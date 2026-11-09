@@ -58,10 +58,10 @@ nativeDb.exec(`
   CREATE TABLE IF NOT EXISTS boats (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     nome TEXT NOT NULL UNIQUE,
-    targa TEXT NOT NULL UNIQUE,
+    targa TEXT UNIQUE,
     portata_passeggeri INTEGER NOT NULL,
-    soglia_tronchetto REAL NOT NULL,
-    soglia_scomenzera REAL NOT NULL
+    soglia_tronchetto REAL,
+    soglia_scomenzera REAL
   );
   CREATE TABLE IF NOT EXISTS reports (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -116,7 +116,41 @@ nativeDb.exec(`
   CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON user_notifications(user_id, created_at DESC);
 `);
 
-let dirtyVersion = schemaNeedsMigration ? 1 : 0;
+// Le schede iniziali contengono nome e portata; targa e soglie verranno
+// compilate in seguito. Ricostruisce la vecchia tabella conservando gli ID,
+// usati dalle segnalazioni e dai preferiti.
+const boatColumns = nativeDb.prepare('PRAGMA table_info(boats)').all();
+const boatSchemaNeedsMigration = boatColumns.some(column =>
+  ['targa', 'soglia_tronchetto', 'soglia_scomenzera'].includes(column.name) && column.notnull === 1
+);
+if (boatSchemaNeedsMigration) {
+  nativeDb.pragma('foreign_keys = OFF');
+  try {
+    nativeDb.exec(`
+      BEGIN IMMEDIATE;
+      CREATE TABLE boats_next (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome TEXT NOT NULL UNIQUE,
+        targa TEXT UNIQUE,
+        portata_passeggeri INTEGER NOT NULL,
+        soglia_tronchetto REAL,
+        soglia_scomenzera REAL
+      );
+      INSERT INTO boats_next SELECT id, nome, targa, portata_passeggeri, soglia_tronchetto, soglia_scomenzera FROM boats;
+      DROP TABLE boats;
+      ALTER TABLE boats_next RENAME TO boats;
+      COMMIT;
+    `);
+    if (nativeDb.pragma('foreign_key_check').length) throw new Error('Relazioni imbarcazioni non valide dopo migrazione');
+  } catch (error) {
+    if (nativeDb.inTransaction) nativeDb.exec('ROLLBACK');
+    throw error;
+  } finally {
+    nativeDb.pragma('foreign_keys = ON');
+  }
+}
+
+let dirtyVersion = schemaNeedsMigration || boatSchemaNeedsMigration ? 1 : 0;
 let persistedVersion = 0;
 const persistedRef = { current: persistedVersion };
 const trackedDb = new Proxy(nativeDb, {

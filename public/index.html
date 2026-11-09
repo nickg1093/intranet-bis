@@ -64,16 +64,9 @@
           <select id="boat-select"><option value="">Caricamento imbarcazioni…</option></select>
         </div>
         <div id="boat-summary" class="boat-summary" aria-live="polite">Seleziona un’imbarcazione per vedere il riepilogo.</div>
-        <p class="muted">Le schede sono caricate da <code>resources/boats.csv</code> all’avvio del servizio.</p>
-        <details class="demo-preview">
-          <summary>Anteprima dimostrativa: più imbarcazioni e registro</summary>
-          <p class="demo-notice">Esempio grafico con nomi, targhe, soglie e segnalazioni fittizi. Non sono dati aziendali e non vengono salvati.</p>
-          <div class="demo-boat-grid">
-            <article class="demo-boat-card"><div class="demo-boat-top"><span class="demo-boat-mark">01</span><span class="badge-status warn">Problema aperto</span></div><h3>Laguna 12</h3><p class="muted">Targa DEMO-12 · 120 passeggeri</p><div class="demo-facts"><span>Tronchetto<strong>+85 cm</strong></span><span>Scomenzera<strong>+95 cm</strong></span></div><div class="demo-report"><small>SEG-2026-124817 · Motore / Propulsione · 8 nov, 09:42</small><strong>Pressione olio anomala</strong><span>Registrata da Mario Rossi</span></div></article>
-            <article class="demo-boat-card"><div class="demo-boat-top"><span class="demo-boat-mark">02</span><span class="badge-status ok">Risolta</span></div><h3>San Marco 4</h3><p class="muted">Targa DEMO-04 · 80 passeggeri</p><div class="demo-facts"><span>Tronchetto<strong>+70 cm</strong></span><span>Scomenzera<strong>+80 cm</strong></span></div><div class="demo-report"><small>SEG-2026-124102 · Sicurezza · 7 nov, 16:10</small><strong>Luci di navigazione guaste</strong><span>Risolta e confermata dal reparto</span></div></article>
-          </div>
-          <div class="demo-guidance"><strong>Inserimento guidato</strong><span>1. Apri la scheda della barca</span><span>2. Scegli ambito e anomalia standard</span><span>3. Aggiungi una nota facoltativa e invia</span></div>
-        </details>
+        <div class="fleet-heading"><div><h3>Flotta</h3><p id="fleet-count" class="muted">Caricamento…</p></div><div class="field fleet-search"><label for="fleet-filter">Cerca per nome</label><input id="fleet-filter" type="search" autocomplete="off" placeholder="Nome imbarcazione"></div></div>
+        <div id="fleet-list" class="fleet-list" aria-live="polite"></div>
+        <button id="fleet-more" class="btn btn-secondary" type="button" hidden>Mostra tutte le imbarcazioni</button>
       </section>
 
       <section class="card surface">

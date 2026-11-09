@@ -13,8 +13,16 @@ test('legge campi e soglie con separatore standard punto e virgola', () => {
   assert.equal(boats[0].soglia_scomenzera, 72.5);
 });
 
-test('ignora le righe commentate e rifiuta righe incomplete', () => {
+test('accetta nome e portata senza inventare targa o soglie', () => {
+  const boats = parseBoatsCsv('nome;portata_passeggeri\nALILAGUNA 1;100\nAFRICA;37\n');
+  assert.equal(boats.length, 2);
+  assert.equal(boats[0].targa, null);
+  assert.equal(boats[0].soglia_tronchetto, null);
+  assert.equal(boats[1].portata_passeggeri, 37);
+});
+
+test('ignora le righe commentate e rifiuta portate incomplete', () => {
   const csv = 'nome;targa;portata_passeggeri;soglia_tronchetto_cm;soglia_scomenzera_cm\n# esempio;XX;1;1;1\n';
   assert.deepEqual(parseBoatsCsv(csv), []);
-  assert.throws(() => parseBoatsCsv(`${csv}Barca;VE-02;45;90;`), /soglie/);
+  assert.throws(() => parseBoatsCsv(`${csv}Barca;VE-02;;90;`), /portata_passeggeri/);
 });

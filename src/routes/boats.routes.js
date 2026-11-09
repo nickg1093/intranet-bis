@@ -5,7 +5,7 @@ import { getTideData } from '../services/tide.service.js';
 const router = Router();
 
 function transitForThreshold(tide, threshold) {
-  if (!tide.available || !Number.isFinite(tide.livello_attuale)) return null;
+  if (threshold == null || !Number.isFinite(threshold) || !tide.available || !Number.isFinite(tide.livello_attuale)) return null;
   const future = tide.forecast_available
     ? tide.punti.filter(point => point.tipo === 'previsione' && new Date(point.time).getTime() <= Date.now() + 18 * 60 * 60 * 1000)
     : [];
@@ -24,8 +24,8 @@ function withTransit(boat, tide) {
   return {
     ...boat,
     transito_attuale: tide.available ? {
-      tronchetto: tide.livello_attuale <= boat.soglia_tronchetto,
-      scomenzera: tide.livello_attuale <= boat.soglia_scomenzera
+      tronchetto: boat.soglia_tronchetto == null ? null : tide.livello_attuale <= boat.soglia_tronchetto,
+      scomenzera: boat.soglia_scomenzera == null ? null : tide.livello_attuale <= boat.soglia_scomenzera
     } : null,
     previsione_tronchetto: transitForThreshold(tide, boat.soglia_tronchetto),
     previsione_scomenzera: transitForThreshold(tide, boat.soglia_scomenzera)

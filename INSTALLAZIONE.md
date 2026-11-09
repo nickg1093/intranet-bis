@@ -15,7 +15,7 @@ Aprire http://localhost:3000. Per aggiornare manualmente il GTFS Alilaguna esegu
 
 ### Imbarcazioni
 
-Compilare `resources/boats.csv` con una riga per mezzo. Il separatore è il punto e virgola; i nomi delle colonne sono già presenti nel file. Le soglie sono espresse in centimetri. Il servizio importa e aggiorna le schede all'avvio, quindi dopo aver modificato il CSV riavviare localmente o distribuire la modifica su Render. Il file di esempio è `resources/boats.example.csv`. Le righe vuote e quelle che iniziano con `#` vengono ignorate; nomi e targhe devono essere univoci.
+`resources/boats.csv` contiene 73 imbarcazioni ricavate dal prospetto `pax.pdf`: il primo numero della determina (per esempio `100` in `100+2`) è registrato come portata passeggeri. Il separatore è il punto e virgola. Per ora sono obbligatori solo `nome` e `portata_passeggeri`. Targa e soglie di transito sono facoltative; quando verranno fornite, usare le colonne `targa`, `soglia_tronchetto_cm` e `soglia_scomenzera_cm` come nel file `resources/boats.example.csv`. Finché le soglie sono vuote l'app non dichiara il transito consentito. Il servizio importa e aggiorna le schede all'avvio, quindi dopo aver modificato il CSV riavviare localmente o distribuire la modifica su Render. Le righe vuote e quelle che iniziano con `#` vengono ignorate; nomi e targhe compilate devono essere univoci.
 
 ### Maree e corse
 

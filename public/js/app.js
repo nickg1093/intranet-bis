@@ -66,6 +66,7 @@ document.addEventListener('DOMContentLoaded', () => {
 let currentBoatId = null;
 let favoriteBoatIds = new Set();
 let boatRecords = [];
+let showAllBoats = false;
 let tideData = null;
 let pendingReportAction = null;
 let gtfsTrips = [];
@@ -154,9 +155,9 @@ function renderTideSVG(punti, boat = null) {
   const startTime = Math.min(...times, now - 6 * 60 * 60 * 1000);
   const endTime = Math.max(...times, now + 18 * 60 * 60 * 1000);
   const thresholds = boat ? [
-    { label: 'Tronchetto', value: Number(boat.soglia_tronchetto), color: 'var(--warn)' },
-    { label: 'Scomenzera', value: Number(boat.soglia_scomenzera), color: 'var(--late)' }
-  ] : [];
+    { label: 'Tronchetto', value: boat.soglia_tronchetto, color: 'var(--warn)' },
+    { label: 'Scomenzera', value: boat.soglia_scomenzera, color: 'var(--late)' }
+  ].filter(item => item.value != null && Number.isFinite(Number(item.value))).map(item => ({ ...item, value: Number(item.value) })) : [];
   const values = usable.map(point => Number(point.valore)).concat(thresholds.map(item => item.value));
   const minVal = Math.min(0, ...values) - 10;
   const maxVal = Math.max(80, ...values) + 10;
@@ -212,6 +213,7 @@ async function loadBoats() {
     favoriteBoatIds = new Set(favorites.map(item => Number(item.boat_id)));
     boatRecords = boats.sort((a, b) => Number(favoriteBoatIds.has(b.id)) - Number(favoriteBoatIds.has(a.id)) || a.nome.localeCompare(b.nome, 'it'));
     const selector = document.getElementById('boat-select');
+    const previous = selector.value;
     if (!boatRecords.length) {
       selector.innerHTML = '<option value="">Nessuna imbarcazione configurata</option>';
       selector.disabled = true;
@@ -220,16 +222,18 @@ async function loadBoats() {
     }
     selector.disabled = false;
     selector.innerHTML = '<option value="">Seleziona un’imbarcazione</option>' + boatRecords.map(boat =>
-      `<option value="${escapeHtml(boat.id)}">${favoriteBoatIds.has(boat.id) ? 'Preferita · ' : ''}${escapeHtml(boat.nome)} · ${escapeHtml(boat.targa)}</option>`
+      `<option value="${escapeHtml(boat.id)}">${favoriteBoatIds.has(boat.id) ? 'Preferita · ' : ''}${escapeHtml(boat.nome)}${boat.targa ? ` · ${escapeHtml(boat.targa)}` : ''}</option>`
     ).join('');
-    const preferred = boatRecords.find(boat => favoriteBoatIds.has(boat.id)) || boatRecords[0];
+    const preferred = boatRecords.find(boat => String(boat.id) === previous) || boatRecords.find(boat => favoriteBoatIds.has(boat.id)) || boatRecords[0];
     selector.value = String(preferred.id);
     // La proprietà assegna un solo listener anche dopo aggiornamenti della lista.
     selector.onchange = () => {
       renderBoatSummary();
       renderTideSVG(tideData?.punti || [], selectedBoat());
+      renderBoatDirectory();
     };
     renderBoatSummary();
+    renderBoatDirectory();
   } catch (e) {
     console.error('Errore imbarcazioni:', e);
     document.getElementById('boat-select').innerHTML = '<option value="">Imbarcazioni non disponibili</option>';
@@ -237,19 +241,45 @@ async function loadBoats() {
   }
 }
 
+function renderBoatDirectory() {
+  const query = document.getElementById('fleet-filter').value.trim().toLocaleLowerCase('it');
+  const filtered = boatRecords.filter(boat => boat.nome.toLocaleLowerCase('it').includes(query));
+  const visible = query || showAllBoats ? filtered : filtered.slice(0, 12);
+  const selectedId = selectedBoat()?.id;
+  document.getElementById('fleet-count').textContent = `${boatRecords.length} imbarcazioni · ${filtered.length} visualizzate dal filtro`;
+  const more = document.getElementById('fleet-more');
+  more.hidden = Boolean(query) || showAllBoats || filtered.length <= 12;
+  const list = document.getElementById('fleet-list');
+  if (!visible.length) { list.textContent = 'Nessuna imbarcazione trovata.'; return; }
+  list.innerHTML = visible.map(boat => `<button class="fleet-item ${Number(boat.id) === Number(selectedId) ? 'is-selected' : ''}" type="button" data-boat-id="${escapeHtml(boat.id)}" aria-label="Apri scheda ${escapeHtml(boat.nome)}">
+    <span class="fleet-icon" aria-hidden="true"><svg class="ic"><use href="/icons/sprite.svg#i-boat"/></svg></span>
+    <span class="fleet-copy"><strong>${escapeHtml(boat.nome)}</strong><small>${escapeHtml(boat.portata_passeggeri)} passeggeri${boat.targa ? ` · ${escapeHtml(boat.targa)}` : ''}</small></span>
+    <span class="fleet-state">${boat.soglia_tronchetto == null && boat.soglia_scomenzera == null ? 'Soglie da inserire' : 'Apri scheda'}</span>
+  </button>`).join('');
+  list.querySelectorAll('[data-boat-id]').forEach(button => button.addEventListener('click', () => {
+    document.getElementById('boat-select').value = button.dataset.boatId;
+    renderBoatSummary();
+    renderTideSVG(tideData?.punti || [], selectedBoat());
+    renderBoatDirectory();
+    document.getElementById('boat-summary').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }));
+}
+document.getElementById('fleet-filter').addEventListener('input', renderBoatDirectory);
+document.getElementById('fleet-more').addEventListener('click', () => { showAllBoats = true; renderBoatDirectory(); });
+
 function selectedBoat() {
   const id = Number(document.getElementById('boat-select')?.value);
   return boatRecords.find(boat => Number(boat.id) === id) || null;
 }
 
 function transitDescription(status, location) {
-  if (!tideData?.available || status == null) return `${location ? `${location}: ` : ''}non determinabile senza una misura aggiornata.`;
+  if (status == null) return `${location ? `${location}: ` : ''}soglia da inserire o misura non disponibile.`;
   return `${location ? `${location}: ` : ''}${status ? 'transito consentito' : 'soglia superata'}.`;
 }
 
 function forecastDescription(status, location) {
   const prefix = location ? `${location}: ` : '';
-  if (!tideData?.available || !status || status.consentito_previsione === null) return `${prefix}previsione non disponibile.`;
+  if (!tideData?.available || !status || status.consentito_previsione === null) return `${prefix}soglia da inserire o previsione non disponibile.`;
   if (status.primo_superamento) {
     const when = new Date(status.primo_superamento.time).toLocaleString('it-IT', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
     return `${prefix}soglia superata dalle ${when} (${status.primo_superamento.valore} cm).`;
@@ -268,16 +298,20 @@ function renderBoatSummary() {
   const isFavorite = favoriteBoatIds.has(Number(boat.id));
   const currentT = boat.transito_attuale?.tronchetto;
   const currentS = boat.transito_attuale?.scomenzera;
-  container.innerHTML = `
-    <div class="boat-summary-head"><div><h3>${escapeHtml(boat.nome)}</h3><p class="muted">Targa ${escapeHtml(boat.targa)} · Portata ${escapeHtml(boat.portata_passeggeri)} passeggeri</p></div>
-      <button id="btn-boat-favorite" class="btn btn-secondary btn-sm" type="button" aria-pressed="${isFavorite}">${isFavorite ? 'Rimuovi preferito' : 'Aggiungi preferito'}</button></div>
-    <div class="boat-summary-grid">
-      <p><strong>Soglia Tronchetto</strong><span>${escapeHtml(boat.soglia_tronchetto)} cm</span></p>
-      <p><strong>Soglia Scomenzera</strong><span>${escapeHtml(boat.soglia_scomenzera)} cm</span></p>
+  const hasThreshold = boat.soglia_tronchetto != null || boat.soglia_scomenzera != null;
+  const thresholdCards = hasThreshold ? `
+      <p><strong>Soglia Tronchetto</strong><span>${boat.soglia_tronchetto == null ? 'Da inserire' : `${escapeHtml(boat.soglia_tronchetto)} cm`}</span></p>
+      <p><strong>Soglia Scomenzera</strong><span>${boat.soglia_scomenzera == null ? 'Da inserire' : `${escapeHtml(boat.soglia_scomenzera)} cm`}</span></p>
       <p class="${currentT == null ? 'status-unknown' : currentT ? 'status-ok' : 'status-warn'}"><strong>Transito attuale · Tronchetto</strong><span>${currentT == null ? 'Non determinabile' : currentT ? 'Consentito' : 'Soglia superata'}</span></p>
       <p class="${currentS == null ? 'status-unknown' : currentS ? 'status-ok' : 'status-warn'}"><strong>Transito attuale · Scomenzera</strong><span>${currentS == null ? 'Non determinabile' : currentS ? 'Consentito' : 'Soglia superata'}</span></p>
       <p><strong>Previsione · Tronchetto</strong><span>${escapeHtml(forecastDescription(boat.previsione_tronchetto, ''))}</span></p>
-      <p><strong>Previsione · Scomenzera</strong><span>${escapeHtml(forecastDescription(boat.previsione_scomenzera, ''))}</span></p>
+      <p><strong>Previsione · Scomenzera</strong><span>${escapeHtml(forecastDescription(boat.previsione_scomenzera, ''))}</span></p>`
+    : '<p class="boat-no-threshold"><strong>Marea e transito</strong><span>Le soglie di questo mezzo devono ancora essere inserite. I dati del Centro Maree restano consultabili nel grafico.</span></p>';
+  container.innerHTML = `
+    <div class="boat-summary-head"><div><h3>${escapeHtml(boat.nome)}</h3><p class="muted">${boat.targa ? `Targa ${escapeHtml(boat.targa)} · ` : ''}Portata ${escapeHtml(boat.portata_passeggeri)} passeggeri</p></div>
+      <button id="btn-boat-favorite" class="btn btn-secondary btn-sm" type="button" aria-pressed="${isFavorite}">${isFavorite ? 'Rimuovi preferito' : 'Aggiungi preferito'}</button></div>
+    <div class="boat-summary-grid">
+      ${thresholdCards}
     </div>
     <button id="btn-open-boat-details" class="btn btn-primary" type="button">Apri scheda e registro segnalazioni</button>`;
   container.querySelector('#btn-open-boat-details').addEventListener('click', () => openBoatDetails(boat.id));
@@ -290,7 +324,7 @@ function renderBoatSummary() {
     const selectedId = selector.value;
     selector.innerHTML = '<option value="">Seleziona un’imbarcazione</option>' + [...boatRecords]
       .sort((a, b) => Number(favoriteBoatIds.has(Number(b.id))) - Number(favoriteBoatIds.has(Number(a.id))) || a.nome.localeCompare(b.nome, 'it'))
-      .map(item => `<option value="${escapeHtml(item.id)}">${favoriteBoatIds.has(Number(item.id)) ? 'Preferita · ' : ''}${escapeHtml(item.nome)} · ${escapeHtml(item.targa)}</option>`).join('');
+      .map(item => `<option value="${escapeHtml(item.id)}">${favoriteBoatIds.has(Number(item.id)) ? 'Preferita · ' : ''}${escapeHtml(item.nome)}${item.targa ? ` · ${escapeHtml(item.targa)}` : ''}</option>`).join('');
     selector.value = selectedId;
     renderBoatSummary();
   });
@@ -302,13 +336,13 @@ async function openBoatDetails(boatId) {
   if (!res.ok) return;
   const { boat, tide } = await res.json();
 
-  document.getElementById('mb-title').textContent = boat.nome + ' (' + boat.targa + ')';
+  document.getElementById('mb-title').textContent = boat.nome + (boat.targa ? ` (${boat.targa})` : '');
   document.getElementById('mb-specs').innerHTML = `
     <p><strong>Portata Passeggeri:</strong> ${escapeHtml(boat.portata_passeggeri)} persone</p>
-    <p><strong>Soglia Marea Tronchetto:</strong> ${escapeHtml(boat.soglia_tronchetto)} cm</p>
-    <p><strong>Soglia Marea Scomenzera:</strong> ${escapeHtml(boat.soglia_scomenzera)} cm</p>
+    ${boat.soglia_tronchetto != null || boat.soglia_scomenzera != null ? `<p><strong>Soglia Marea Tronchetto:</strong> ${boat.soglia_tronchetto == null ? 'Da inserire' : `${escapeHtml(boat.soglia_tronchetto)} cm`}</p>
+    <p><strong>Soglia Marea Scomenzera:</strong> ${boat.soglia_scomenzera == null ? 'Da inserire' : `${escapeHtml(boat.soglia_scomenzera)} cm`}</p>
     <p><strong>Stato attuale:</strong> ${escapeHtml(transitDescription(boat.transito_attuale?.tronchetto, 'Tronchetto'))} ${escapeHtml(transitDescription(boat.transito_attuale?.scomenzera, 'Scomenzera'))}</p>
-    <p><strong>Previsione fino a 18 ore:</strong> ${escapeHtml(forecastDescription(boat.previsione_tronchetto, 'Tronchetto'))} ${escapeHtml(forecastDescription(boat.previsione_scomenzera, 'Scomenzera'))}</p>
+    <p><strong>Previsione fino a 18 ore:</strong> ${escapeHtml(forecastDescription(boat.previsione_tronchetto, 'Tronchetto'))} ${escapeHtml(forecastDescription(boat.previsione_scomenzera, 'Scomenzera'))}</p>` : '<p class="muted">Soglie di transito da inserire. La marea resta visibile nel grafico.</p>'}
   `;
   renderTideSVG(tide.punti, boat);
 
