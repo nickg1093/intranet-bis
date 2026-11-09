@@ -6,7 +6,8 @@ const transporter = nodemailer.createTransport({
   secure: false,
   auth: {
     user: process.env.SMTP_USER || '',
-    pass: process.env.SMTP_PASS || ''
+    // Gmail mostra la password per app in gruppi separati; Nodemailer vuole il valore continuo.
+    pass: (process.env.SMTP_PASS || '').replace(/\s/g, '')
   },
   disableFileAccess: true,
   disableUrlAccess: true
