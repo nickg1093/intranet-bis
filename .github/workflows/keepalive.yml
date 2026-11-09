@@ -1,0 +1,19 @@
+name: Keep-alive Render Service
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    # Runner slim riduce i consumi; ogni job è limitato a un minuto.
+    runs-on: ubuntu-slim
+    timeout-minutes: 1
+    steps:
+      - name: Ping health check
+        run: |
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 45 https://intranet-imbarcazioni-aziendali.onrender.com/healthz || echo 000)
+          echo "health check: HTTP $code"
+          [ "$code" = "200" ]
