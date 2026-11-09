@@ -18,9 +18,9 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/intranet-bis-source
           unzip -q Intranet-BIS-GitHub-persistence.zip -d /tmp/intranet-bis-source
+          rm -rf /tmp/intranet-bis-source/Intranet-BIS/.github
           cp -a /tmp/intranet-bis-source/Intranet-BIS/. .
           rm -f Intranet-BIS-GitHub-persistence.zip
-          rm -f .github/workflows/import-source.yml
       - name: Commit application source
         run: |
           git config user.name "github-actions[bot]"
