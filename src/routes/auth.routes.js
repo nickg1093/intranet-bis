@@ -6,6 +6,7 @@ import db from '../config/database.js';
 import { sendOTP } from '../services/service.js';
 import { requireAuth } from '../middleware/auth.js';
 import { getJwtSecret } from '../config/security.js';
+import { persistPendingWrites } from '../config/database.js';
 
 const router = Router();
 
@@ -31,6 +32,14 @@ router.post('/register', async (req, res) => {
   db.prepare('INSERT INTO otps (email, code, type, payload, expires_at) VALUES (?, ?, ?, ?, ?)').run(
     email, code, 'REGISTER', payload, expiresAt
   );
+
+  // Conferma la persistenza cifrata prima di inviare il codice: ogni OTP ricevuto deve essere verificabile dopo un riavvio.
+  try {
+    await persistPendingWrites();
+  } catch (err) {
+    console.error('Persistenza OTP registrazione non riuscita:', err.message);
+    return res.status(503).json({ error: 'Archivio temporaneamente non disponibile. Riprova più tardi.' });
+  }
 
   if (!await sendOTP(email, code, 'REGISTER')) {
     db.prepare('DELETE FROM otps WHERE email = ? AND type = ?').run(email, 'REGISTER');
@@ -109,6 +118,13 @@ router.post('/request-update-otp', requireAuth, async (req, res) => {
   db.prepare('INSERT INTO otps (email, code, type, expires_at) VALUES (?, ?, ?, ?)').run(
     user.email, code, 'UPDATE_SECURITY', expiresAt
   );
+
+  try {
+    await persistPendingWrites();
+  } catch (err) {
+    console.error('Persistenza OTP profilo non riuscita:', err.message);
+    return res.status(503).json({ error: 'Archivio temporaneamente non disponibile. Riprova più tardi.' });
+  }
 
   if (!await sendOTP(user.email, code, 'UPDATE_SECURITY')) {
     db.prepare('DELETE FROM otps WHERE email = ? AND type = ?').run(user.email, 'UPDATE_SECURITY');
