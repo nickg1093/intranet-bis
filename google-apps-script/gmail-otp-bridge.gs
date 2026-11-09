@@ -54,3 +54,24 @@ function json(value) {
   return ContentService.createTextOutput(JSON.stringify(value))
     .setMimeType(ContentService.MimeType.JSON);
 }
+
+/** Installs one 10-minute heartbeat using the existing Google project. */
+function installKeepAliveTrigger() {
+  const exists = ScriptApp.getProjectTriggers()
+    .some(trigger => trigger.getHandlerFunction() === 'keepRenderAwake');
+  if (!exists) ScriptApp.newTrigger('keepRenderAwake').timeBased().everyMinutes(10).create();
+}
+
+function keepRenderAwake() {
+  const url = 'https://intranet-imbarcazioni-aziendali.onrender.com/healthz';
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const status = UrlFetchApp.fetch(url, { muteHttpExceptions: true }).getResponseCode();
+      if (status >= 200 && status < 300) return;
+      console.warn('Render health check HTTP ' + status + ', attempt ' + attempt);
+    } catch (error) {
+      console.warn('Render health check failed, attempt ' + attempt);
+    }
+    if (attempt < 3) Utilities.sleep(10_000);
+  }
+}

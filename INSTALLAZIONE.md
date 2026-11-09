@@ -63,6 +63,8 @@ Lo script non registra email o codici OTP nei log. Il segreto è una credenziale
 
 Il workflow keep-alive tenta fino a tre richieste quando Render restituisce un errore temporaneo. Render Free può comunque sospendere il servizio e non garantisce disponibilità continua.
 
+Per un secondo ping con l'account Google già usato per gli OTP, aggiornare `Code.gs` e `appsscript.json` con i file in `google-apps-script`, poi eseguire una volta `installKeepAliveTrigger` dall'editor Apps Script e autorizzare le nuove richieste. La funzione crea un solo trigger ogni 10 minuti e chiama `/healthz` via HTTPS; non serve modificare le variabili Render. Verificare nella sezione **Attivatori** di Apps Script che il trigger `keepRenderAwake` sia presente. Gli orari dei trigger possono variare e Render Free può riavviare il servizio in qualsiasi momento.
+
 ## Sicurezza
 
 Pagine e API richiedono autenticazione. Il codice dell'interfaccia, essendo inviato al browser, può comunque essere ispezionato con DevTools; credenziali e chiavi restano solo lato server. Conservare una copia offline della chiave e predisporre il recupero dell'archivio cifrato.
