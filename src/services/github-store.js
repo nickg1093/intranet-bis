@@ -1,0 +1,187 @@
+/**
+ * Archivio persistente cifrato su un branch GitHub privato.
+ * Il repository conserva soltanto blob AES-256-GCM: token e chiave restano
+ * nei segreti d'ambiente del runtime e non vengono mai scritti su disco.
+ */
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { gzipSync, gunzipSync } from 'node:zlib';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { getDataEncryptionKey } from '../config/master-key.js';
+
+const API = 'https://api.github.com';
+const API_VERSION = '2022-11-28';
+const BRANCH = 'intranet-encrypted-data';
+const FILE_PATH = 'state/database.enc';
+const MAGIC = Buffer.from('BISENC01');
+const MAX_ARCHIVE_BYTES = 25 * 1024 * 1024;
+
+function readKey() {
+  return getDataEncryptionKey();
+}
+
+function credentials() {
+  const token = process.env.GITHUB_TOKEN;
+  const repo = process.env.GITHUB_DATA_REPO;
+  if (!token || !repo || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
+    throw new Error('Configurare GITHUB_TOKEN e GITHUB_DATA_REPO (proprietario/repository).');
+  }
+  return { token, repo };
+}
+
+export function encodeArchive(sqliteBytes) {
+  const compressed = gzipSync(sqliteBytes, { level: 9 });
+  const nonce = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', readKey(), nonce);
+  const ciphertext = Buffer.concat([cipher.update(compressed), cipher.final()]);
+  const archive = Buffer.concat([MAGIC, nonce, cipher.getAuthTag(), ciphertext]);
+  if (archive.length > MAX_ARCHIVE_BYTES) {
+    throw new Error(`Archivio cifrato troppo grande (${archive.length} byte; massimo ${MAX_ARCHIVE_BYTES}).`);
+  }
+  return archive;
+}
+
+export function decodeArchive(archive) {
+  if (archive.length < 36 || !archive.subarray(0, 8).equals(MAGIC)) {
+    throw new Error('Formato dell’archivio GitHub non riconosciuto.');
+  }
+  const nonce = archive.subarray(8, 20);
+  const tag = archive.subarray(20, 36);
+  const decipher = createDecipheriv('aes-256-gcm', readKey(), nonce);
+  decipher.setAuthTag(tag);
+  return gunzipSync(Buffer.concat([decipher.update(archive.subarray(36)), decipher.final()]));
+}
+
+export function isGitHubStoreConfigured() {
+  return Boolean(process.env.GITHUB_TOKEN && process.env.DATA_ENCRYPTION_KEY && process.env.GITHUB_DATA_REPO);
+}
+
+export function createGitHubStore() {
+  const { token, repo } = credentials();
+  readKey();
+  const base = `/repos/${repo}`;
+  let contentSha = null;
+  let branchReady = false;
+  let queue = Promise.resolve();
+
+  async function request(endpoint, { method = 'GET', body, accept = 'application/vnd.github+json', allow404 = false } = {}) {
+    let response;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      response = await fetch(`${API}${endpoint}`, {
+        method,
+        headers: {
+          Accept: accept,
+          Authorization: `Bearer ${token}`,
+          'X-GitHub-Api-Version': API_VERSION,
+          'Content-Type': 'application/json',
+          'User-Agent': 'intranet-imbarcazioni'
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(20_000)
+      });
+      if (response.ok || (allow404 && response.status === 404)) break;
+      if (![429, 502, 503, 504].includes(response.status) || attempt === 3) break;
+      await new Promise(resolve => setTimeout(resolve, 400 * (2 ** attempt)));
+    }
+    if (allow404 && response.status === 404) return null;
+    if (!response.ok) {
+      const detail = (await response.text()).slice(0, 400);
+      const error = new Error(`GitHub API ${method} ${endpoint} ha risposto ${response.status}: ${detail}`);
+      error.status = response.status;
+      throw error;
+    }
+    if (response.status === 204) return null;
+    return response.json();
+  }
+
+  async function ensureBranch() {
+    if (branchReady) return;
+    const existing = await request(`${base}/git/ref/heads/${BRANCH}`, { allow404: true });
+    if (existing) {
+      branchReady = true;
+      return;
+    }
+    const repository = await request(base);
+    const defaultRef = await request(`${base}/git/ref/heads/${encodeURIComponent(repository.default_branch)}`);
+    await request(`${base}/git/refs`, {
+      method: 'POST',
+      body: { ref: `refs/heads/${BRANCH}`, sha: defaultRef.object.sha }
+    });
+    branchReady = true;
+  }
+
+  async function getCurrentFile() {
+    const metadata = await request(`${base}/contents/${FILE_PATH}?ref=${encodeURIComponent(BRANCH)}`, { allow404: true });
+    if (!metadata) {
+      contentSha = null;
+      return null;
+    }
+    // Git Blob API evita i limiti di risposta dell'endpoint Contents sui file >1 MB.
+    const blob = await request(`${base}/git/blobs/${metadata.sha}`);
+    contentSha = metadata.sha;
+    return Buffer.from(blob.content, 'base64');
+  }
+
+  async function restore(databasePath) {
+    await ensureBranch();
+    const archive = await getCurrentFile();
+    if (!archive) return false;
+    const sqliteBytes = decodeArchive(archive);
+    await mkdir(path.dirname(databasePath), { recursive: true });
+    const temporary = `${databasePath}.restore-${randomBytes(6).toString('hex')}`;
+    await writeFile(temporary, sqliteBytes, { mode: 0o600 });
+    await rm(`${databasePath}-wal`, { force: true });
+    await rm(`${databasePath}-shm`, { force: true });
+    await rename(temporary, databasePath);
+    return true;
+  }
+
+  async function writeArchive(archive) {
+    await ensureBranch();
+    // Rileggi lo SHA per risolvere deploy concorrenti o un commit remoto manuale.
+    const current = await request(`${base}/contents/${FILE_PATH}?ref=${encodeURIComponent(BRANCH)}`, { allow404: true });
+    contentSha = current?.sha || null;
+    const payload = {
+      message: 'Aggiorna archivio cifrato intranet',
+      content: archive.toString('base64'),
+      branch: BRANCH,
+      ...(contentSha ? { sha: contentSha } : {})
+    };
+    try {
+      const saved = await request(`${base}/contents/${FILE_PATH}`, { method: 'PUT', body: payload });
+      contentSha = saved.content?.sha || null;
+    } catch (error) {
+      // Una modifica contemporanea del blob può produrre un conflitto SHA; il
+      // chiamante riproverà l'intero snapshot in coda, mantenendo il DB locale.
+      if (error.status === 409 || error.status === 422) contentSha = null;
+      throw error;
+    }
+  }
+
+  async function persistDatabase(database, getDirtyVersion, persisted, markPersisted, databasePath) {
+    const operation = queue.then(async () => {
+      while (getDirtyVersion() > persisted.current) {
+        const version = getDirtyVersion();
+        const tempPath = `${databasePath}.snapshot-${randomBytes(6).toString('hex')}`;
+        try {
+          await database.backup(tempPath);
+          const bytes = await readFile(tempPath);
+          await writeArchive(encodeArchive(bytes));
+          markPersisted(version);
+        } finally {
+          await rm(tempPath, { force: true });
+          await rm(`${tempPath}-wal`, { force: true });
+          await rm(`${tempPath}-shm`, { force: true });
+        }
+      }
+    });
+    queue = operation.catch(() => {});
+    return operation;
+  }
+
+  return { restore, persistDatabase };
+}
+
+
+
+

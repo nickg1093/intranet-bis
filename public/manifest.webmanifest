@@ -1,0 +1,17 @@
+{
+  "name": "Intranet Navigazione Aziendale",
+  "short_name": "IntranetNav",
+  "description": "Gestionale imbarcazioni, marea e registro segnalazioni",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a1019",
+  "theme_color": "#0b62c4",
+  "icons": [
+    {
+      "src": "/icons/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

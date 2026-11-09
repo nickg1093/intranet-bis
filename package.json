@@ -1,0 +1,30 @@
+{
+  "name": "intranet-imbarcazioni",
+  "version": "1.0.0",
+  "description": "Gestionale imbarcazioni aziendali, marea in tempo reale e registro segnalazioni",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "gtfs:update": "node scripts/update-gtfs.mjs"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "better-sqlite3": "12.10.1",
+    "cookie-parser": "^1.4.6",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.0",
+    "express-rate-limit": "^7.4.0",
+    "fflate": "0.8.3",
+    "jsonwebtoken": "^9.0.2",
+    "nodemailer": "10.4.0"
+  },
+  "allowScripts": {
+    "better-sqlite3@12.10.1": true
+  },
+  "engines": {
+    "node": ">=26 <27",
+    "npm": ">=12"
+  }
+}

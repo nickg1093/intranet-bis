@@ -1,0 +1,74 @@
+// Carica la configurazione locale prima dei moduli che leggono le variabili d'ambiente.
+import 'dotenv/config';
+import express from 'express';
+import cookieParser from 'cookie-parser';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import rateLimit from 'express-rate-limit';
+import { persistPendingWrites } from './config/database.js';
+
+import { requireAuth } from './middleware/auth.js';
+import authRoutes from './routes/auth.routes.js';
+import boatsRoutes from './routes/boats.routes.js';
+import reportsRoutes from './routes/reports.routes.js';
+import gtfsRoutes from './routes/gtfs.routes.js';
+import tideRoutes from './routes/tide.routes.js';
+import favoritesRoutes from './routes/favorites.routes.js';
+import notificationsRoutes from './routes/notifications.routes.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();
+
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 100,
+  message: { error: 'Troppe richieste inviate. Riprova più tardi.' }
+});
+
+app.use(limiter);
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+app.use(cookieParser());
+// Prima di inviare una risposta, rendi durevoli le scritture SQLite.
+// Se GitHub non conferma il commit cifrato, la modifica resta in coda e il
+// client riceve 503: non mostriamo una conferma che potrebbe andare persa.
+app.use((req, res, next) => {
+  const originalEnd = res.end.bind(res);
+  let ending = false;
+  res.end = (...args) => {
+    if (ending) return res;
+    ending = true;
+    persistPendingWrites().then(() => originalEnd(...args)).catch((error) => {
+      console.error('Persistenza GitHub non riuscita:', error.message);
+      if (res.headersSent) return originalEnd(...args);
+      res.statusCode = 503;
+      res.removeHeader('Content-Length');
+      res.removeHeader('Content-Encoding');
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      originalEnd(JSON.stringify({ error: 'Archivio temporaneamente non disponibile. La modifica non è stata confermata.' }));
+    });
+    return res;
+  };
+  next();
+});
+
+app.get('/healthz', (req, res) => res.status(200).send('OK'));
+
+app.use('/api/auth', authRoutes);
+
+app.use(requireAuth);
+
+app.use(express.static(path.join(__dirname, '../public')));
+
+app.use('/api/boats', boatsRoutes);
+app.use('/api/reports', reportsRoutes);
+app.use('/api/gtfs', gtfsRoutes);
+app.use('/api/tide', tideRoutes);
+app.use('/api/favorites', favoritesRoutes);
+app.use('/api/notifications', notificationsRoutes);
+
+export default app;
+
+

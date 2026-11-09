@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: intranet-imbarcazioni-aziendali
+    env: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: node src/server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: '26'
+      - key: NODE_ENV
+        value: production
+      - key: GITHUB_DATA_REPO
+        value: nickg1093/intranet-bis
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: DATA_ENCRYPTION_KEY
+        sync: false

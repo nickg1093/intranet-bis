@@ -1,0 +1,169 @@
+/**
+ * SQLite locale come cache transazionale dell'applicazione.
+ * In produzione il database viene ripristinato e cifrato su GitHub prima che
+ * il server accetti richieste; il file di lavoro resta sul filesystem effimero.
+ */
+import 'dotenv/config';
+import Database from 'better-sqlite3';
+import { mkdir } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createGitHubStore, isGitHubStoreConfigured } from '../services/github-store.js';
+
+const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+const projectDir = path.resolve(moduleDir, '../../..');
+const dataDir = process.env.DATA_DIR
+  || (process.env.NODE_ENV === 'production' ? path.join(os.tmpdir(), 'intranet-bis') : path.join(projectDir, 'data'));
+const databasePath = process.env.DB_PATH || path.join(dataDir, 'app.db');
+
+if (process.env.NODE_ENV === 'production' && !isGitHubStoreConfigured()) {
+  throw new Error('Archivio non configurato: servono GITHUB_TOKEN, DATA_ENCRYPTION_KEY e GITHUB_DATA_REPO.');
+}
+
+const store = isGitHubStoreConfigured() ? createGitHubStore() : null;
+await mkdir(path.dirname(databasePath), { recursive: true });
+if (store) await store.restore(databasePath);
+
+const nativeDb = new Database(databasePath);
+nativeDb.pragma('journal_mode = WAL');
+nativeDb.pragma('foreign_keys = ON');
+const requiredSchemaObjects = new Set([
+  'users', 'otps', 'boats', 'reports', 'report_updates', 'boat_favorites', 'user_notifications',
+  'idx_reports_boat_created', 'idx_updates_report_created', 'idx_notifications_user_created'
+]);
+const existingSchemaObjects = new Set(
+  nativeDb.prepare("SELECT name FROM sqlite_master WHERE type IN ('table', 'index')").all().map(row => row.name)
+);
+const schemaNeedsMigration = [...requiredSchemaObjects].some(name => !existingSchemaObjects.has(name));
+nativeDb.exec(`
+  CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    matricola TEXT UNIQUE NOT NULL,
+    nome TEXT NOT NULL,
+    cognome TEXT NOT NULL,
+    email TEXT UNIQUE NOT NULL,
+    password_hash TEXT NOT NULL,
+    verified INTEGER DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE TABLE IF NOT EXISTS otps (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL,
+    code TEXT NOT NULL,
+    type TEXT NOT NULL,
+    payload TEXT,
+    expires_at DATETIME NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS boats (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nome TEXT NOT NULL UNIQUE,
+    targa TEXT NOT NULL UNIQUE,
+    portata_passeggeri INTEGER NOT NULL,
+    soglia_tronchetto REAL NOT NULL,
+    soglia_scomenzera REAL NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code TEXT UNIQUE NOT NULL,
+    boat_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    ambitos TEXT NOT NULL,
+    descrizione_std TEXT NOT NULL,
+    dettaglio TEXT,
+    stato TEXT DEFAULT 'APERT',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(boat_id) REFERENCES boats(id),
+    FOREIGN KEY(user_id) REFERENCES users(id)
+  );
+  CREATE TABLE IF NOT EXISTS report_updates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    azione TEXT NOT NULL,
+    commento TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(report_id) REFERENCES reports(id),
+    FOREIGN KEY(user_id) REFERENCES users(id)
+  );
+  CREATE TABLE IF NOT EXISTS boat_favorites (
+    user_id INTEGER NOT NULL,
+    boat_id INTEGER NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY(user_id, boat_id),
+    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY(boat_id) REFERENCES boats(id) ON DELETE CASCADE
+  );
+  CREATE TABLE IF NOT EXISTS user_notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    report_id INTEGER,
+    event_type TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    read_at DATETIME,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY(report_id) REFERENCES reports(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS idx_reports_boat_created ON reports(boat_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_updates_report_created ON report_updates(report_id, created_at);
+  CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON user_notifications(user_id, created_at DESC);
+`);
+
+let dirtyVersion = schemaNeedsMigration ? 1 : 0;
+let persistedVersion = 0;
+const persistedRef = { current: persistedVersion };
+const trackedDb = new Proxy(nativeDb, {
+  get(target, property) {
+    if (property === 'prepare') {
+      return (sql, options) => {
+        const statement = target.prepare(sql, options);
+        return new Proxy(statement, {
+          get(inner, key) {
+            if (key === 'run') {
+              return (...args) => {
+                const result = inner.run(...args);
+                if (result.changes > 0) dirtyVersion++;
+                return result;
+              };
+            }
+            const value = Reflect.get(inner, key, inner);
+            return typeof value === 'function' ? value.bind(inner) : value;
+          }
+        });
+      };
+    }
+    if (property === 'exec') {
+      return (...args) => {
+        const result = target.exec(...args);
+        dirtyVersion++;
+        return result;
+      };
+    }
+    if (property === 'transaction') {
+      return (callback) => target.transaction((...args) => callback(...args));
+    }
+    const value = Reflect.get(target, property, target);
+    return typeof value === 'function' ? value.bind(target) : value;
+  }
+});
+
+export async function persistPendingWrites() {
+  if (!store || dirtyVersion <= persistedVersion) return;
+  await store.persistDatabase(nativeDb, () => dirtyVersion, persistedRef, (version) => {
+    persistedVersion = Math.max(persistedVersion, version);
+    persistedRef.current = persistedVersion;
+  }, databasePath);
+}
+
+// In locale SQLite è già persistente sul disco del PC. In cloud il server
+// attende il commit cifrato GitHub all'avvio e prima di ogni risposta di scrittura.
+export async function persistInitialDatabase() {
+  if (store) await persistPendingWrites();
+}
+
+export default trackedDb;
+
+
+
