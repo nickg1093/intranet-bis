@@ -4,42 +4,46 @@ import { getTideData } from '../services/tide.service.js';
 
 const router = Router();
 
+function transitForThreshold(tide, threshold) {
+  if (!tide.available || !Number.isFinite(tide.livello_attuale)) return null;
+  const future = tide.forecast_available
+    ? tide.punti.filter(point => point.tipo === 'previsione' && new Date(point.time).getTime() <= Date.now() + 18 * 60 * 60 * 1000)
+    : [];
+  const firstExceedance = future.find(point => point.valore > threshold);
+  const forecastCoversWindow = Boolean(tide.forecast_covered_until)
+    && new Date(tide.forecast_covered_until).getTime() >= Date.now() + 18 * 60 * 60 * 1000;
+  return {
+    consentito_ora: tide.livello_attuale <= threshold,
+    consentito_previsione: firstExceedance ? false : forecastCoversWindow ? true : null,
+    primo_superamento: firstExceedance ? { time: firstExceedance.time, valore: firstExceedance.valore } : null,
+    picco_18h: future.length ? Math.max(...future.map(point => point.valore)) : null
+  };
+}
+
+function withTransit(boat, tide) {
+  return {
+    ...boat,
+    transito_attuale: tide.available ? {
+      tronchetto: tide.livello_attuale <= boat.soglia_tronchetto,
+      scomenzera: tide.livello_attuale <= boat.soglia_scomenzera
+    } : null,
+    previsione_tronchetto: transitForThreshold(tide, boat.soglia_tronchetto),
+    previsione_scomenzera: transitForThreshold(tide, boat.soglia_scomenzera)
+  };
+}
+
 router.get('/', async (req, res) => {
-  const boats = db.prepare('SELECT * FROM boats ORDER BY nome ASC').all();
+  const boats = db.prepare('SELECT * FROM boats ORDER BY nome COLLATE NOCASE ASC').all();
   const tide = await getTideData();
-
-  const result = boats.map(boat => {
-    const att = tide.livello_attuale;
-    const max18 = tide.max_previsione_18h;
-
-    const okTronchettoNow = tide.available ? att <= boat.soglia_tronchetto : null;
-    const okScomenzeraNow = tide.available ? att <= boat.soglia_scomenzera : null;
-
-    const okTronchetto18h = tide.forecast_available ? max18 <= boat.soglia_tronchetto : null;
-    const okScomenzera18h = tide.forecast_available ? max18 <= boat.soglia_scomenzera : null;
-
-    return {
-      ...boat,
-      transito_attuale: tide.available ? {
-        tronchetto: okTronchettoNow,
-        scomenzera: okScomenzeraNow
-      } : null,
-      transito_previsione_18h: tide.forecast_available ? {
-        tronchetto: okTronchetto18h,
-        scomenzera: okScomenzera18h
-      } : null
-    };
-  });
-
-  res.json(result);
+  res.json(boats.map(boat => withTransit(boat, tide)));
 });
 
 router.get('/:id', async (req, res) => {
   const boat = db.prepare('SELECT * FROM boats WHERE id = ?').get(req.params.id);
   if (!boat) return res.status(404).json({ error: 'Imbarcazione non trovata.' });
-
   const tide = await getTideData();
-  res.json({ boat, tide });
+  res.json({ boat: withTransit(boat, tide), tide });
 });
 
+export { transitForThreshold };
 export default router;

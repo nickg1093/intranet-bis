@@ -20,6 +20,10 @@ document.addEventListener('DOMContentLoaded', () => {
   loadGTFS();
   loadUser();
   loadNotifications();
+  setInterval(async () => {
+    await loadTide();
+    await loadBoats();
+  }, 5 * 60 * 1000);
   setInterval(loadNotifications, 60000);
 
   const modalBoat = document.getElementById('modal-boat');
@@ -58,7 +62,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
 let currentBoatId = null;
 let favoriteBoatIds = new Set();
-let gtfsDepartures = [];
+let boatRecords = [];
+let tideData = null;
+let gtfsTrips = [];
 let gtfsRoutes = new Map();
 
 // Escapa i valori provenienti dal database/API prima di inserirli in markup.
@@ -70,110 +76,190 @@ function escapeHtml(value) {
 
 async function loadTide() {
   try {
-    const res = await fetch('/api/tide');
+    const res = await fetch('/api/tide', { cache: 'no-store' });
+    if (!res.ok) throw new Error(`Servizio marea HTTP ${res.status}`);
     const tide = await res.json();
+    if (!tide || !Array.isArray(tide.punti)) throw new Error('Formato dati marea non valido.');
+    tideData = tide;
 
-    if (!tide.available) {
-      document.getElementById('tide-curr').textContent = 'Non disponibile';
-      document.getElementById('tide-max').textContent = 'Non disponibile';
-      document.getElementById('tide-updated').textContent = 'Fonte marea non raggiungibile';
-      document.getElementById('tide-chart-svg').replaceChildren();
-      return;
-    }
-
-    document.getElementById('tide-curr').textContent = tide.livello_attuale + ' cm';
-    document.getElementById('tide-max').textContent = tide.forecast_available ? tide.max_previsione_18h + ' cm' : 'Previsione assente';
-    document.getElementById('tide-updated').textContent = 'Agg. ' + new Date(tide.updated_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
-
-    renderTideSVG(tide.punti);
+    const hasLevel = Number.isFinite(tide.livello_attuale);
+    document.getElementById('tide-curr').textContent = hasLevel
+      ? `${tide.livello_attuale} cm${tide.available ? '' : ' · ultimo dato locale'}`
+      : 'Non disponibile';
+    document.getElementById('tide-max').textContent = tide.forecast_available && Number.isFinite(tide.max_previsione_18h)
+      ? `${tide.max_previsione_18h} cm`
+      : 'Previsione non disponibile';
+    document.getElementById('tide-updated').textContent = tide.updated_at
+      ? `Misura ${new Date(tide.updated_at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} · ${tide.source || 'Centro Maree'}`
+      : 'Centro Maree non raggiungibile';
+    document.getElementById('tide-message').textContent = !tide.available
+      ? 'Dato attuale non disponibile: il transito non è determinabile.'
+      : !tide.forecast_available
+        ? 'Previsione non disponibile: il grafico mostra solo le misure registrate.'
+        : tide.forecast_covered_until && new Date(tide.forecast_covered_until).getTime() < Date.now() + 18 * 60 * 60 * 1000
+          ? `Previsione ufficiale disponibile fino alle ${new Date(tide.forecast_covered_until).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}.`
+          : '';
+    renderTideSVG(tide.punti, selectedBoat());
+    renderBoatSummary();
   } catch (e) {
-    console.error('Errore marea:', e);
+    document.getElementById('tide-curr').textContent = 'Non disponibile';
+    document.getElementById('tide-max').textContent = 'Previsione non disponibile';
+    document.getElementById('tide-updated').textContent = 'Centro Maree non raggiungibile';
+    document.getElementById('tide-message').textContent = 'Dati marea non disponibili. Gli stati di transito non possono essere valutati.';
+    document.getElementById('tide-chart-svg').replaceChildren();
+    document.getElementById('tide-scrubber').disabled = true;
+    document.getElementById('tide-scrubber-value').textContent = 'Grafico non disponibile.';
+    console.error('Errore caricamento marea:', e);
   }
 }
 
-function renderTideSVG(punti) {
+function renderTideSVG(punti, boat = null) {
   const svg = document.getElementById('tide-chart-svg');
-  if (!punti || punti.length < 2) return;
-
-  const width = 600;
-  const height = 160;
-  const padding = 20;
-
-  const minVal = Math.min(...punti.map(p => p.valore), 0);
-  const maxVal = Math.max(...punti.map(p => p.valore), 120);
-
-  const getX = (i) => padding + (i / (punti.length - 1)) * (width - 2 * padding);
-  const getY = (val) => height - padding - ((val - minVal) / (maxVal - minVal)) * (height - 2 * padding);
-
-  let pathD = `M ${getX(0)} ${getY(punti[0].valore)}`;
-  for (let i = 1; i < punti.length; i++) {
-    pathD += ` L ${getX(i)} ${getY(punti[i].valore)}`;
+  const usable = (punti || []).filter(point => Number.isFinite(Number(point.valore)) && Number.isFinite(new Date(point.time).getTime()));
+  if (tideData?.available && Number.isFinite(tideData.livello_attuale)) {
+    usable.push({ time: new Date().toISOString(), valore: tideData.livello_attuale, tipo: 'attuale' });
+    usable.sort((a, b) => new Date(a.time) - new Date(b.time));
+  }
+  const slider = document.getElementById('tide-scrubber');
+  const label = document.getElementById('tide-scrubber-value');
+  if (usable.length < 2) {
+    svg.replaceChildren();
+    slider.disabled = true;
+    label.textContent = 'Non ci sono ancora misure sufficienti per tracciare la curva.';
+    return;
   }
 
-  svg.innerHTML = `
-    <line x1="${padding}" y1="${getY(0)}" x2="${width - padding}" y2="${getY(0)}" stroke="var(--line-strong)" stroke-dasharray="4" />
-    <path d="${pathD}" fill="none" stroke="var(--accent)" stroke-width="3" />
-  `;
+  const width = 600, height = 160, left = 48, right = 12, top = 10, bottom = 18;
+  const times = usable.map(point => new Date(point.time).getTime());
+  const now = Date.now();
+  const startTime = Math.min(...times, now - 6 * 60 * 60 * 1000);
+  const endTime = Math.max(...times, now + 18 * 60 * 60 * 1000);
+  const thresholds = boat ? [
+    { label: 'Tronchetto', value: Number(boat.soglia_tronchetto), color: 'var(--warn)' },
+    { label: 'Scomenzera', value: Number(boat.soglia_scomenzera), color: 'var(--late)' }
+  ] : [];
+  const values = usable.map(point => Number(point.valore)).concat(thresholds.map(item => item.value));
+  const minVal = Math.min(0, ...values) - 10;
+  const maxVal = Math.max(80, ...values) + 10;
+  const x = time => left + ((time - startTime) / (endTime - startTime)) * (width - left - right);
+  const y = value => height - bottom - ((value - minVal) / Math.max(1, maxVal - minVal)) * (height - top - bottom);
+  const curve = group => group.map((point, index) => `${index ? 'L' : 'M'} ${x(new Date(point.time).getTime()).toFixed(1)} ${y(Number(point.valore)).toFixed(1)}`).join(' ');
+  const past = usable.filter(point => point.tipo !== 'previsione');
+  const future = usable.filter(point => point.tipo === 'previsione');
+  const currentPoint = usable.find(point => point.tipo === 'attuale');
+  const futureCurve = currentPoint ? [currentPoint, ...future] : future;
+  const thresholdLines = thresholds.map(item => `<line x1="${left}" y1="${y(item.value)}" x2="${width - right}" y2="${y(item.value)}" stroke="${item.color}" stroke-dasharray="5 4"/><text x="${left + 4}" y="${y(item.value) - 4}" fill="${item.color}" font-size="10">${item.label} ${item.value} cm</text>`).join('');
+  const selected = Math.min(Number(slider.value) || 0, usable.length - 1);
+  const selectedPoint = usable[selected];
+  const markerX = x(new Date(selectedPoint.time).getTime());
+  const markerY = y(Number(selectedPoint.valore));
+  svg.innerHTML = `<line x1="${left}" y1="${y(0)}" x2="${width - right}" y2="${y(0)}" stroke="var(--line-strong)" stroke-dasharray="3 4"/>${thresholdLines}<path d="${curve(past)}" fill="none" stroke="var(--accent)" stroke-width="3"/><path d="${curve(futureCurve)}" fill="none" stroke="var(--ok)" stroke-width="3" stroke-dasharray="6 4"/><line x1="${markerX}" y1="${top}" x2="${markerX}" y2="${height - bottom}" stroke="var(--fg)" stroke-opacity=".45"/><circle cx="${markerX}" cy="${markerY}" r="4" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>`;
+  slider.max = String(usable.length - 1);
+  slider.value = String(selected);
+  slider.disabled = false;
+  label.textContent = `${new Date(selectedPoint.time).toLocaleString('it-IT')} · ${selectedPoint.valore} cm${selectedPoint.tipo === 'previsione' ? ' · previsione' : ' · misura'}`;
 }
+
+document.getElementById('tide-scrubber').addEventListener('input', () => renderTideSVG(tideData?.punti || [], selectedBoat()));
 
 async function loadBoats() {
   try {
     const res = await fetch('/api/boats');
+    if (!res.ok) throw new Error(`Imbarcazioni HTTP ${res.status}`);
     const boats = await res.json();
     const favoritesResponse = await fetch('/api/favorites');
     const favorites = favoritesResponse.ok ? await favoritesResponse.json() : [];
     favoriteBoatIds = new Set(favorites.map(item => Number(item.boat_id)));
-    const container = document.getElementById('boats-list');
-    container.innerHTML = '';
-
-    boats.sort((a, b) => Number(favoriteBoatIds.has(b.id)) - Number(favoriteBoatIds.has(a.id)) || a.nome.localeCompare(b.nome, 'it'));
-    boats.forEach(b => {
-      const okT = b.transito_attuale?.tronchetto;
-      const okS = b.transito_attuale?.scomenzera;
-      const unknown = okT == null || okS == null;
-      const statusClass = !unknown && okT && okS ? 'ok' : 'warn';
-      const statusText = unknown ? 'Marea non disponibile' : (okT && okS) ? 'Transito consentito' : 'Verificare soglie';
-
-      const card = document.createElement('div');
-      card.className = 'boat-card';
-      const isFavorite = favoriteBoatIds.has(b.id);
-      card.innerHTML = `
-        <div class="boat-card-top">
-          <div class="boat-title">
-            <span>${escapeHtml(b.nome)}</span>
-            <span class="badge-status ${statusClass}">${statusText}</span>
-          </div>
-          <button class="boat-favorite" type="button" aria-pressed="${isFavorite}" aria-label="${isFavorite ? 'Rimuovi dai preferiti' : 'Aggiungi ai preferiti'}">
-            <svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-star"/></svg><span>${isFavorite ? 'Preferita' : 'Preferiti'}</span>
-          </button>
-        </div>
-        <div class="muted">Targa: ${escapeHtml(b.targa)} | Capienza: ${escapeHtml(b.portata_passeggeri)} pax</div>
-        <div class="muted" style="margin-top: 4px;">Soglia Tronchetto: ${escapeHtml(b.soglia_tronchetto)}cm</div>
-      `;
-      card.addEventListener('click', () => openBoatDetails(b.id));
-      const favoriteButton = card.querySelector('.boat-favorite');
-      favoriteButton.addEventListener('click', async event => {
-        event.stopPropagation();
-        const wasFavorite = favoriteBoatIds.has(b.id);
-        const response = await fetch(`/api/favorites/${b.id}`, { method: wasFavorite ? 'DELETE' : 'PUT' });
-        if (!response.ok) return;
-        if (wasFavorite) favoriteBoatIds.delete(b.id); else favoriteBoatIds.add(b.id);
-        const nowFavorite = favoriteBoatIds.has(b.id);
-        favoriteButton.setAttribute('aria-pressed', String(nowFavorite));
-        favoriteButton.setAttribute('aria-label', nowFavorite ? 'Rimuovi dai preferiti' : 'Aggiungi ai preferiti');
-        favoriteButton.querySelector('span').textContent = nowFavorite ? 'Preferita' : 'Preferiti';
-        container.prepend(card);
-      });
-      container.appendChild(card);
-    });
+    boatRecords = boats.sort((a, b) => Number(favoriteBoatIds.has(b.id)) - Number(favoriteBoatIds.has(a.id)) || a.nome.localeCompare(b.nome, 'it'));
+    const selector = document.getElementById('boat-select');
+    if (!boatRecords.length) {
+      selector.innerHTML = '<option value="">Nessuna imbarcazione configurata</option>';
+      selector.disabled = true;
+      document.getElementById('boat-summary').textContent = 'Compilare resources/boats.csv e riavviare il servizio per caricare le schede.';
+      return;
+    }
+    selector.disabled = false;
+    selector.innerHTML = '<option value="">Seleziona un’imbarcazione</option>' + boatRecords.map(boat =>
+      `<option value="${escapeHtml(boat.id)}">${favoriteBoatIds.has(boat.id) ? 'Preferita · ' : ''}${escapeHtml(boat.nome)} · ${escapeHtml(boat.targa)}</option>`
+    ).join('');
+    const preferred = boatRecords.find(boat => favoriteBoatIds.has(boat.id)) || boatRecords[0];
+    selector.value = String(preferred.id);
+    // La proprietà assegna un solo listener anche dopo aggiornamenti della lista.
+    selector.onchange = () => {
+      renderBoatSummary();
+      renderTideSVG(tideData?.punti || [], selectedBoat());
+    };
+    renderBoatSummary();
   } catch (e) {
     console.error('Errore imbarcazioni:', e);
+    document.getElementById('boat-select').innerHTML = '<option value="">Imbarcazioni non disponibili</option>';
+    document.getElementById('boat-summary').textContent = 'Non è stato possibile caricare le imbarcazioni.';
   }
+}
+
+function selectedBoat() {
+  const id = Number(document.getElementById('boat-select')?.value);
+  return boatRecords.find(boat => Number(boat.id) === id) || null;
+}
+
+function transitDescription(status, location) {
+  if (!tideData?.available || status == null) return `${location ? `${location}: ` : ''}non determinabile senza una misura aggiornata.`;
+  return `${location ? `${location}: ` : ''}${status ? 'transito consentito' : 'soglia superata'}.`;
+}
+
+function forecastDescription(status, location) {
+  const prefix = location ? `${location}: ` : '';
+  if (!tideData?.available || !status || status.consentito_previsione === null) return `${prefix}previsione non disponibile.`;
+  if (status.primo_superamento) {
+    const when = new Date(status.primo_superamento.time).toLocaleString('it-IT', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    return `${prefix}soglia superata dalle ${when} (${status.primo_superamento.valore} cm).`;
+  }
+  if (!status.consentito_previsione) return `${prefix}previsione da verificare.`;
+  return `${prefix}soglia rispettata per l’intero intervallo previsto.`;
+}
+
+function renderBoatSummary() {
+  const boat = selectedBoat();
+  const container = document.getElementById('boat-summary');
+  if (!boat) {
+    container.textContent = 'Seleziona un’imbarcazione per vedere il riepilogo.';
+    return;
+  }
+  const isFavorite = favoriteBoatIds.has(Number(boat.id));
+  const currentT = boat.transito_attuale?.tronchetto;
+  const currentS = boat.transito_attuale?.scomenzera;
+  container.innerHTML = `
+    <div class="boat-summary-head"><div><h3>${escapeHtml(boat.nome)}</h3><p class="muted">Targa ${escapeHtml(boat.targa)} · Portata ${escapeHtml(boat.portata_passeggeri)} passeggeri</p></div>
+      <button id="btn-boat-favorite" class="btn btn-secondary btn-sm" type="button" aria-pressed="${isFavorite}">${isFavorite ? 'Rimuovi preferito' : 'Aggiungi preferito'}</button></div>
+    <div class="boat-summary-grid">
+      <p><strong>Soglia Tronchetto</strong><span>${escapeHtml(boat.soglia_tronchetto)} cm</span></p>
+      <p><strong>Soglia Scomenzera</strong><span>${escapeHtml(boat.soglia_scomenzera)} cm</span></p>
+      <p class="${currentT == null ? 'status-unknown' : currentT ? 'status-ok' : 'status-warn'}"><strong>Transito attuale · Tronchetto</strong><span>${currentT == null ? 'Non determinabile' : currentT ? 'Consentito' : 'Soglia superata'}</span></p>
+      <p class="${currentS == null ? 'status-unknown' : currentS ? 'status-ok' : 'status-warn'}"><strong>Transito attuale · Scomenzera</strong><span>${currentS == null ? 'Non determinabile' : currentS ? 'Consentito' : 'Soglia superata'}</span></p>
+      <p><strong>Previsione · Tronchetto</strong><span>${escapeHtml(forecastDescription(boat.previsione_tronchetto, ''))}</span></p>
+      <p><strong>Previsione · Scomenzera</strong><span>${escapeHtml(forecastDescription(boat.previsione_scomenzera, ''))}</span></p>
+    </div>
+    <button id="btn-open-boat-details" class="btn btn-primary" type="button">Apri scheda e registro segnalazioni</button>`;
+  container.querySelector('#btn-open-boat-details').addEventListener('click', () => openBoatDetails(boat.id));
+  container.querySelector('#btn-boat-favorite').addEventListener('click', async () => {
+    const wasFavorite = favoriteBoatIds.has(Number(boat.id));
+    const response = await fetch(`/api/favorites/${boat.id}`, { method: wasFavorite ? 'DELETE' : 'PUT' });
+    if (!response.ok) return;
+    if (wasFavorite) favoriteBoatIds.delete(Number(boat.id)); else favoriteBoatIds.add(Number(boat.id));
+    const selector = document.getElementById('boat-select');
+    const selectedId = selector.value;
+    selector.innerHTML = '<option value="">Seleziona un’imbarcazione</option>' + [...boatRecords]
+      .sort((a, b) => Number(favoriteBoatIds.has(Number(b.id))) - Number(favoriteBoatIds.has(Number(a.id))) || a.nome.localeCompare(b.nome, 'it'))
+      .map(item => `<option value="${escapeHtml(item.id)}">${favoriteBoatIds.has(Number(item.id)) ? 'Preferita · ' : ''}${escapeHtml(item.nome)} · ${escapeHtml(item.targa)}</option>`).join('');
+    selector.value = selectedId;
+    renderBoatSummary();
+  });
 }
 
 async function openBoatDetails(boatId) {
   currentBoatId = boatId;
   const res = await fetch('/api/boats/' + boatId);
+  if (!res.ok) return;
   const { boat, tide } = await res.json();
 
   document.getElementById('mb-title').textContent = boat.nome + ' (' + boat.targa + ')';
@@ -181,9 +267,10 @@ async function openBoatDetails(boatId) {
     <p><strong>Portata Passeggeri:</strong> ${escapeHtml(boat.portata_passeggeri)} persone</p>
     <p><strong>Soglia Marea Tronchetto:</strong> ${escapeHtml(boat.soglia_tronchetto)} cm</p>
     <p><strong>Soglia Marea Scomenzera:</strong> ${escapeHtml(boat.soglia_scomenzera)} cm</p>
-    <p><strong>Stato Transito Attuale:</strong> ${!tide.available ? 'Non determinabile: marea non disponibile' : tide.livello_attuale <= boat.soglia_tronchetto ? 'Consentito a Tronchetto' : 'Non consentito a Tronchetto'}</p>
-    <p><strong>Previsione 18 ore:</strong> ${!tide.forecast_available ? 'Non disponibile' : tide.max_previsione_18h <= boat.soglia_tronchetto ? 'Soglia Tronchetto rispettata' : 'Superamento soglia Tronchetto previsto'}</p>
+    <p><strong>Stato attuale:</strong> ${escapeHtml(transitDescription(boat.transito_attuale?.tronchetto, 'Tronchetto'))} ${escapeHtml(transitDescription(boat.transito_attuale?.scomenzera, 'Scomenzera'))}</p>
+    <p><strong>Previsione fino a 18 ore:</strong> ${escapeHtml(forecastDescription(boat.previsione_tronchetto, 'Tronchetto'))} ${escapeHtml(forecastDescription(boat.previsione_scomenzera, 'Scomenzera'))}</p>
   `;
+  renderTideSVG(tide.punti, boat);
 
   await loadReports(boatId);
   document.getElementById('modal-boat').hidden = false;
@@ -292,50 +379,53 @@ window.updateReportStatus = async function(report_id, azione) {
 };
 
 async function loadGTFS() {
-  const res = await fetch('/api/gtfs/departures');
-  const data = await res.json();
   const container = document.getElementById('gtfs-list');
   const status = document.getElementById('gtfs-status');
-  if (!data.available) {
-    status.textContent = data.message || 'Orari non disponibili per la data selezionata.';
-    container.textContent = data.validFrom ? `Feed valido dal ${data.validFrom} al ${data.validThrough}.` : '';
-    return;
+  try {
+    const res = await fetch('/api/gtfs/departures', { cache: 'no-store' });
+    if (!res.ok) throw new Error(`GTFS HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data.available) {
+      status.textContent = data.message || 'Orari non disponibili per la data selezionata.';
+      container.textContent = data.validFrom ? `Feed valido dal ${data.validFrom} al ${data.validThrough}.` : '';
+      return;
+    }
+    gtfsTrips = data.trips;
+    gtfsRoutes = new Map(data.routes.map(route => [route.id, route]));
+    const lineFilter = document.getElementById('gtfs-line-filter');
+    lineFilter.innerHTML = '<option value="">Tutte le linee</option>' + data.routes.map(route =>
+      `<option value="${escapeHtml(route.id)}">${escapeHtml(route.shortName)} · ${escapeHtml(route.longName)}</option>`
+    ).join('');
+    status.textContent = `${data.tripCount} corse · ${data.departureCount} partenze · servizio ${escapeHtml(data.serviceDate)} · GTFS ${escapeHtml(data.feedVersion || '')}. Gli orari oltre le 24:00 appartengono al giorno di servizio.`;
+    renderGTFS();
+  } catch (error) {
+    status.textContent = 'Orari GTFS non disponibili.';
+    container.textContent = 'Non è stato possibile caricare le corse. Riprova più tardi.';
+    console.error('Errore caricamento GTFS:', error);
   }
-  gtfsDepartures = data.departures;
-  gtfsRoutes = new Map(data.routes.map(route => [route.id, route]));
-  const lineFilter = document.getElementById('gtfs-line-filter');
-  lineFilter.innerHTML = '<option value="">Tutte le linee</option>' + data.routes.map(route =>
-    `<option value="${escapeHtml(route.id)}">${escapeHtml(route.shortName)} · ${escapeHtml(route.longName)}</option>`
-  ).join('');
-  status.textContent = `Orari statici ${escapeHtml(data.serviceDate)} · GTFS ${escapeHtml(data.feedVersion || '')}. Al capolinea è indicato l'arrivo; gli orari oltre le 24:00 appartengono al giorno di servizio.`;
-  renderGTFS();
 }
 
 function renderGTFS() {
   const container = document.getElementById('gtfs-list');
   const line = document.getElementById('gtfs-line-filter').value;
   const query = document.getElementById('gtfs-stop-filter').value.trim().toLocaleLowerCase('it');
-  const rows = gtfsDepartures.filter(row => {
-    const route = gtfsRoutes.get(row.routeId);
-    return (!line || row.routeId === line) && (!query || `${row.stopName} ${row.headsign} ${route?.shortName || ''}`.toLocaleLowerCase('it').includes(query));
+  const trips = gtfsTrips.filter(trip => {
+    const route = gtfsRoutes.get(trip.routeId);
+    const searchable = `${trip.origin} ${trip.destination} ${trip.headsign} ${trip.stops.map(stop => stop.name).join(' ')} ${route?.shortName || ''} ${route?.longName || ''}`.toLocaleLowerCase('it');
+    return (!line || trip.routeId === line) && (!query || searchable.includes(query));
   });
-  if (!rows.length) {
+  if (!trips.length) {
     container.textContent = 'Nessun orario trovato per i filtri scelti.';
     return;
   }
-  let html = `
-    <table class="gtfs-table">
-      <thead>
-        <tr><th>Linea</th><th>Fermata</th><th>Orario</th><th>Direzione</th><th>Tipo</th></tr>
-      </thead>
-      <tbody>
-  `;
-  rows.forEach(row => {
-    const route = gtfsRoutes.get(row.routeId);
-    html += `<tr><td><strong>${escapeHtml(route?.shortName || row.routeId)}</strong></td><td>${escapeHtml(row.stopName)}</td><td>${escapeHtml(row.time)}</td><td>${escapeHtml(row.headsign)}</td><td>${row.timeType === 'arrivo' ? 'Arrivo capolinea' : 'Partenza'}</td></tr>`;
-  });
-  html += '</tbody></table>';
-  container.innerHTML = html;
+  container.innerHTML = trips.map(trip => {
+    const route = gtfsRoutes.get(trip.routeId);
+    const destination = trip.destination || trip.headsign || 'Direzione non specificata';
+    return `<details class="gtfs-trip">
+      <summary><span class="gtfs-route-badge">${escapeHtml(route?.shortName || trip.routeId)}</span><span class="gtfs-trip-heading"><strong>${escapeHtml(trip.origin)} → ${escapeHtml(destination)}</strong><small>${escapeHtml(trip.headsign || route?.longName || '')}</small></span><time>${escapeHtml(trip.departureTime)}</time></summary>
+      <ol class="gtfs-stop-list">${trip.stops.map(stop => `<li><time>${escapeHtml(stop.time)}</time><span>${escapeHtml(stop.name)}</span></li>`).join('')}</ol>
+    </details>`;
+  }).join('');
 }
 
 document.getElementById('gtfs-line-filter').addEventListener('change', renderGTFS);

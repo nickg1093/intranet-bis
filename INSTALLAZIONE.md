@@ -11,7 +11,19 @@ npm ci
 npm start
 ```
 
-Aprire http://localhost:3000. Per aggiornare manualmente il GTFS Alilaguna eseguire `npm run gtfs:update`. In locale il database resta in `data/app.db`; `.env`, `data` e `node_modules` sono esclusi da Git. Senza credenziali GitHub, la modalità locale usa solo SQLite locale.
+Aprire http://localhost:3000. Per aggiornare manualmente il GTFS Alilaguna eseguire `npm run gtfs:update`. Nella struttura locale attuale il database è in `../data/app.db` (una cartella sopra `main`); `.env`, `data` e `node_modules` sono esclusi da Git. Senza credenziali GitHub, la modalità locale usa solo SQLite locale.
+
+### Imbarcazioni
+
+Compilare `resources/boats.csv` con una riga per mezzo. Il separatore è il punto e virgola; i nomi delle colonne sono già presenti nel file. Le soglie sono espresse in centimetri. Il servizio importa e aggiorna le schede all'avvio, quindi dopo aver modificato il CSV riavviare localmente o distribuire la modifica su Render. Il file di esempio è `resources/boats.example.csv`. Le righe vuote e quelle che iniziano con `#` vengono ignorate; nomi e targhe devono essere univoci.
+
+### Maree e corse
+
+Le misure e gli estremali di previsione vengono letti dagli endpoint JSON ufficiali `livello.json` e `previsione.json` del Centro Maree. La misura viene convertita da metri a centimetri; le previsioni sono espresse in centimetri. Il grafico usa le misure locali persistite nelle ultime sei ore e interpola la curva tra gli estremali ufficiali. Se la fonte non risponde, non genera valori simulati e indica che il transito non è determinabile.
+
+Il GTFS è organizzato per `trip_id`: ogni corsa si apre e mostra le sue fermate in sequenza, con i soli campi `departure_time`. Il capolinea può apparire come destinazione, ma il suo orario di arrivo non viene mostrato. Per aggiornare il feed eseguire `npm run gtfs:update`.
+
+Eseguire i controlli automatici con `npm test`.
 
 ## Persistenza cifrata su GitHub
 

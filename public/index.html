@@ -44,20 +44,30 @@
         <div class="tide-chart-container">
           <svg id="tide-chart-svg" viewBox="0 0 600 160" preserveAspectRatio="none"></svg>
         </div>
+        <label class="tide-scrubber-label" for="tide-scrubber">Esplora l’andamento nelle ultime 6 ore e nelle prossime 18</label>
+        <input id="tide-scrubber" class="tide-scrubber" type="range" min="0" max="0" value="0" step="1" disabled aria-describedby="tide-scrubber-value">
+        <p id="tide-scrubber-value" class="muted" aria-live="polite">Dati del grafico non disponibili.</p>
+        <p id="tide-message" class="tide-message muted" role="status" aria-live="polite"></p>
+        <p class="muted">La curva futura interpola gli estremali pubblicati. Le misure automatiche del Centro Maree possono non essere validate.</p>
       </section>
 
       <section class="card surface">
         <div class="card-h">
           <h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-boat"/></svg> Imbarcazioni Aziendali</h2>
         </div>
-        <div id="boats-list" class="boats-grid">
+        <div class="field boat-picker">
+          <label for="boat-select">Seleziona un’imbarcazione</label>
+          <select id="boat-select"><option value="">Caricamento imbarcazioni…</option></select>
         </div>
+        <div id="boat-summary" class="boat-summary" aria-live="polite">Seleziona un’imbarcazione per vedere il riepilogo.</div>
+        <p class="muted">Le schede sono caricate da <code>resources/boats.csv</code> all’avvio del servizio.</p>
       </section>
 
       <section class="card surface">
         <div class="card-h">
           <h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-clock"/></svg> GTFS Orari Partenze</h2>
         </div>
+        <p class="muted">Le corse sono raggruppate per viaggio. Apri una corsa per vedere le fermate e i soli orari di partenza; l’arrivo al capolinea non viene mostrato.</p>
         <div class="gtfs-filters">
           <div class="field">
             <label for="gtfs-line-filter">Linea</label>
@@ -69,8 +79,7 @@
           </div>
         </div>
         <p id="gtfs-status" class="muted" aria-live="polite"></p>
-        <div id="gtfs-list" class="gtfs-table-wrap">
-        </div>
+        <div id="gtfs-list" class="gtfs-trip-list"></div>
       </section>
     </main>
 

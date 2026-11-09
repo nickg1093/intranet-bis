@@ -29,7 +29,7 @@ const nativeDb = new Database(databasePath);
 nativeDb.pragma('journal_mode = WAL');
 nativeDb.pragma('foreign_keys = ON');
 const requiredSchemaObjects = new Set([
-  'users', 'otps', 'boats', 'reports', 'report_updates', 'boat_favorites', 'user_notifications',
+  'users', 'otps', 'boats', 'reports', 'report_updates', 'boat_favorites', 'user_notifications', 'tide_observations',
   'idx_reports_boat_created', 'idx_updates_report_created', 'idx_notifications_user_created'
 ]);
 const existingSchemaObjects = new Set(
@@ -106,6 +106,11 @@ nativeDb.exec(`
     FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY(report_id) REFERENCES reports(id) ON DELETE CASCADE
   );
+  CREATE TABLE IF NOT EXISTS tide_observations (
+    observed_at TEXT PRIMARY KEY,
+    value_cm REAL NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_tide_observations_time ON tide_observations(observed_at);
   CREATE INDEX IF NOT EXISTS idx_reports_boat_created ON reports(boat_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_updates_report_created ON report_updates(report_id, created_at);
   CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON user_notifications(user_id, created_at DESC);
