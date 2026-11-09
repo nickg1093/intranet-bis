@@ -28,6 +28,9 @@ const limiter = rateLimit({
 });
 
 app.use(limiter);
+// Health check indipendente dall'archivio remoto: il ping non deve fallire
+// solo perché GitHub sta rispondendo lentamente durante un riavvio/deploy.
+app.get('/healthz', (req, res) => res.set('Cache-Control', 'no-store').status(200).send('OK'));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
@@ -53,8 +56,6 @@ app.use((req, res, next) => {
   };
   next();
 });
-
-app.get('/healthz', (req, res) => res.status(200).send('OK'));
 
 app.use('/api/auth', authRoutes);
 

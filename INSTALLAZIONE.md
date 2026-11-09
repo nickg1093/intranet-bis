@@ -39,19 +39,29 @@ Conservarne una copia offline: senza la chiave, i backup non si possono decifrar
 
 ## Render
 
-Il Blueprint `render.yaml` configura il piano Free, senza PostgreSQL né disco persistente. Impostazioni non segrete: `GITHUB_DATA_REPO`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_FROM`. Segreti da inserire nel pannello Render:
+Il Blueprint `render.yaml` configura il piano Free, senza PostgreSQL né disco persistente. Il codice e i dati cifrati restano su GitHub. Inserire nel pannello Render questi segreti:
 
 - `GITHUB_TOKEN`: PAT GitHub limitato al repository e a Contents;
 - `DATA_ENCRYPTION_KEY`: chiave Base64 generata sopra;
-- `SMTP_PASS`: password per app Gmail.
+- `GMAIL_BRIDGE_URL`: URL della Web App Apps Script descritta sotto;
+- `GMAIL_BRIDGE_SECRET`: chiave casuale generata e conservata nelle proprietà dello script.
 
 Il JWT di produzione deriva dalla chiave dati. Render Free può sospendere il servizio dopo 15 minuti senza traffico, riavviarlo in qualsiasi momento e cancellare i file locali ai riavvii o deploy. Il workflow GitHub `keepalive.yml` riduce le sospensioni per inattività ma non garantisce disponibilità continua. Il servizio ha una sola istanza e il piano non supporta scalabilità orizzontale. Controllare i limiti di Render e il consumo GitHub Actions; prezzi e quote possono cambiare.
 
-## OTP con Gmail
+## OTP con Gmail su Render Free
 
-Il mittente configurato è `progettirender@gmail.com`; l'SMTP è `smtp.gmail.com`, porta 587 con STARTTLS. Attivare la verifica in due passaggi dell'account Google e creare una password per app. Inserirla esclusivamente nel segreto Render `SMTP_PASS`; non usare la password Google normale e non inviare la password per app in chat o nel repository. Google richiede la verifica in due passaggi per creare password per app e può revocarle dopo un cambio della password principale.
+Render Free blocca le connessioni SMTP sulle porte standard. La password per app e SMTP possono funzionare sul PC ma non dal servizio Render. Per mantenere Gmail senza un provider email aggiuntivo, il progetto include `google-apps-script/gmail-otp-bridge.gs`: Render chiama lo script via HTTPS e lo script invia la mail dal tuo account.
 
-In locale lasciare `SMTP_PASS` vuota: l'OTP viene simulato nella console. In produzione senza password valida l'invio OTP e la registrazione non funzionano. Gmail personale può limitare l'invio oltre 500 messaggi al giorno e la consegna può dipendere dai controlli antispam.
+1. Accedi a [script.google.com](https://script.google.com) con `progettirender@gmail.com` e crea un nuovo progetto.
+2. Sostituisci il contenuto di `Code.gs` con `google-apps-script/gmail-otp-bridge.gs` e, in **Impostazioni progetto**, abilita la visualizzazione del file manifest `appsscript.json`; sostituiscilo con quello incluso nel progetto.
+3. Seleziona ed esegui `generateBridgeSecret`. Autorizza l'invio email. Copia il valore registrato nell'esecuzione e conservalo: non va committato né inviato in chat.
+4. Da **Distribuisci → Nuova distribuzione → App web**, imposta **Esegui come: Me** e accesso **Chiunque**. Distribuisci e copia l'URL che termina in `/exec`.
+5. In Render → servizio → **Environment**, imposta `GMAIL_BRIDGE_URL` con l'URL `/exec` e `GMAIL_BRIDGE_SECRET` con il valore generato. Salva e attendi il deploy.
+6. Prova una nuova registrazione con un indirizzo controllato. Se cambi il codice Apps Script, crea una nuova versione della distribuzione.
+
+Lo script non registra email o codici OTP nei log. Il segreto è una credenziale: chi può leggere o modificare il progetto Google potrebbe accedervi. Apps Script e Gmail personale hanno quote giornaliere di invio definite da Google; controllale nel pannello del tuo account. In locale puoi continuare a usare SMTP con `.env` oppure simulare le email senza credenziali. Non usare una password Google normale.
+
+Il workflow keep-alive tenta fino a tre richieste quando Render restituisce un errore temporaneo. Render Free può comunque sospendere il servizio e non garantisce disponibilità continua.
 
 ## Sicurezza
 

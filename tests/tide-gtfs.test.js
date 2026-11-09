@@ -27,6 +27,32 @@ test('interpreta la data del Centro Maree come ora solare UTC+1 e converte metri
   assert.equal(tideInternals.valueInCentimetres('-999', 100), null);
 });
 
+test('mantiene i quattro prossimi estremi ufficiali in ordine e arrotonda livelli', () => {
+  const now = new Date('2026-11-09T08:00:00Z');
+  const issued = '2026-11-09 09:00:00';
+  const rows = [
+    ['2026-11-09 11:00:00', '78.26', 'max'],
+    ['2026-11-09 15:00:00', '21.04', 'min'],
+    ['2026-11-09 19:00:00', '82.75', 'max'],
+    ['2026-11-09 23:00:00', '18.25', 'min'],
+    ['2026-11-10 03:00:00', '85.00', 'max']
+  ].map(([time, value, type]) => ({ DATA_PREVISIONE: issued, DATA_ESTREMALE: time, VALORE: value, TIPO_ESTREMALE: type }));
+  const forecast = tideInternals.parseForecast(rows, now);
+  assert.equal(forecast.length, 5);
+  assert.deepEqual(forecast.slice(0, 4).map(point => point.type), ['max', 'min', 'max', 'min']);
+  assert.equal(forecast[0].value, 78.26);
+});
+
+test('la curva interpolata passa per ogni estremo senza la spezzata lineare', () => {
+  const anchors = [
+    { time: new Date('2026-11-09T00:00:00Z'), value: 0 },
+    { time: new Date('2026-11-09T04:00:00Z'), value: 80 }
+  ];
+  assert.equal(tideInternals.interpolate(anchors, Date.parse('2026-11-09T00:00:00Z')), 0);
+  assert.equal(tideInternals.interpolate(anchors, Date.parse('2026-11-09T04:00:00Z')), 80);
+  assert.ok(tideInternals.interpolate(anchors, Date.parse('2026-11-09T01:00:00Z')) < 20);
+});
+
 test('raggruppa le partenze in corse e non mostra orari di arrivo', () => {
   const result = getDepartures('2026-11-09');
   assert.equal(result.available, true);

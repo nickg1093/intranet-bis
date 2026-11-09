@@ -17,13 +17,7 @@ services:
         sync: false
       - key: DATA_ENCRYPTION_KEY
         sync: false
-      - key: SMTP_HOST
-        value: smtp.gmail.com
-      - key: SMTP_PORT
-        value: '587'
-      - key: SMTP_USER
-        value: progettirender@gmail.com
-      - key: SMTP_FROM
-        value: 'Intranet Imbarcazioni <progettirender@gmail.com>'
-      - key: SMTP_PASS
+      - key: GMAIL_BRIDGE_URL
+        sync: false
+      - key: GMAIL_BRIDGE_SECRET
         sync: false

@@ -30,6 +30,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const modalNewReport = document.getElementById('modal-new-report');
   const modalProfile = document.getElementById('modal-profile');
   const modalNotifications = document.getElementById('modal-notifications');
+  const modalReportAction = document.getElementById('modal-report-action');
 
   document.querySelectorAll('.modal-close, .modal-close-rep, .modal-close-prof, .modal-close-notifications').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -37,8 +38,10 @@ document.addEventListener('DOMContentLoaded', () => {
       modalNewReport.hidden = true;
       modalProfile.hidden = true;
       modalNotifications.hidden = true;
+      modalReportAction.hidden = true;
     });
   });
+  document.getElementById('btn-confirm-report-action').addEventListener('click', submitReportAction);
 
   document.getElementById('btn-logout').addEventListener('click', async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
@@ -64,6 +67,7 @@ let currentBoatId = null;
 let favoriteBoatIds = new Set();
 let boatRecords = [];
 let tideData = null;
+let pendingReportAction = null;
 let gtfsTrips = [];
 let gtfsRoutes = new Map();
 
@@ -99,6 +103,7 @@ async function loadTide() {
         : tide.forecast_covered_until && new Date(tide.forecast_covered_until).getTime() < Date.now() + 18 * 60 * 60 * 1000
           ? `Previsione ufficiale disponibile fino alle ${new Date(tide.forecast_covered_until).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}.`
           : '';
+    renderTideExtrema(tide.estremi || []);
     renderTideSVG(tide.punti, selectedBoat());
     renderBoatSummary();
   } catch (e) {
@@ -107,10 +112,24 @@ async function loadTide() {
     document.getElementById('tide-updated').textContent = 'Centro Maree non raggiungibile';
     document.getElementById('tide-message').textContent = 'Dati marea non disponibili. Gli stati di transito non possono essere valutati.';
     document.getElementById('tide-chart-svg').replaceChildren();
+    renderTideExtrema([]);
     document.getElementById('tide-scrubber').disabled = true;
     document.getElementById('tide-scrubber-value').textContent = 'Grafico non disponibile.';
     console.error('Errore caricamento marea:', e);
   }
+}
+
+function renderTideExtrema(extrema) {
+  const container = document.getElementById('tide-extrema');
+  if (!Array.isArray(extrema) || !extrema.length) {
+    container.innerHTML = '<li class="muted">Estremi ufficiali non disponibili.</li>';
+    return;
+  }
+  container.innerHTML = extrema.slice(0, 4).map(point => {
+    const date = new Date(point.time);
+    const kind = point.tipo === 'min' ? 'Minima' : 'Massima';
+    return `<li class="tide-extremum ${point.tipo === 'min' ? 'is-low' : 'is-high'}"><span class="extremum-kind">${kind}</span><time datetime="${escapeHtml(date.toISOString())}">${escapeHtml(date.toLocaleString('it-IT', { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))}</time><strong>${escapeHtml(point.valore)} cm</strong></li>`;
+  }).join('');
 }
 
 function renderTideSVG(punti, boat = null) {
@@ -143,7 +162,18 @@ function renderTideSVG(punti, boat = null) {
   const maxVal = Math.max(80, ...values) + 10;
   const x = time => left + ((time - startTime) / (endTime - startTime)) * (width - left - right);
   const y = value => height - bottom - ((value - minVal) / Math.max(1, maxVal - minVal)) * (height - top - bottom);
-  const curve = group => group.map((point, index) => `${index ? 'L' : 'M'} ${x(new Date(point.time).getTime()).toFixed(1)} ${y(Number(point.valore)).toFixed(1)}`).join(' ');
+  const smoothCurve = group => {
+    const coords = group.map(point => [x(new Date(point.time).getTime()), y(Number(point.valore))]);
+    if (coords.length < 3) return coords.map((point, index) => `${index ? 'L' : 'M'} ${point[0].toFixed(1)} ${point[1].toFixed(1)}`).join(' ');
+    let path = `M ${coords[0][0].toFixed(1)} ${coords[0][1].toFixed(1)}`;
+    for (let i = 0; i < coords.length - 1; i++) {
+      const p0 = coords[Math.max(0, i - 1)], p1 = coords[i], p2 = coords[i + 1], p3 = coords[Math.min(coords.length - 1, i + 2)];
+      const c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
+      const c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+      path += ` C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
+    }
+    return path;
+  };
   const past = usable.filter(point => point.tipo !== 'previsione');
   const future = usable.filter(point => point.tipo === 'previsione');
   const currentPoint = usable.find(point => point.tipo === 'attuale');
@@ -153,7 +183,17 @@ function renderTideSVG(punti, boat = null) {
   const selectedPoint = usable[selected];
   const markerX = x(new Date(selectedPoint.time).getTime());
   const markerY = y(Number(selectedPoint.valore));
-  svg.innerHTML = `<line x1="${left}" y1="${y(0)}" x2="${width - right}" y2="${y(0)}" stroke="var(--line-strong)" stroke-dasharray="3 4"/>${thresholdLines}<path d="${curve(past)}" fill="none" stroke="var(--accent)" stroke-width="3"/><path d="${curve(futureCurve)}" fill="none" stroke="var(--ok)" stroke-width="3" stroke-dasharray="6 4"/><line x1="${markerX}" y1="${top}" x2="${markerX}" y2="${height - bottom}" stroke="var(--fg)" stroke-opacity=".45"/><circle cx="${markerX}" cy="${markerY}" r="4" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>`;
+  const grid = Array.from({ length: 4 }, (_, index) => {
+    const value = minVal + (maxVal - minVal) * index / 3;
+    return `<line x1="${left}" y1="${y(value)}" x2="${width - right}" y2="${y(value)}" stroke="var(--line)"/><text x="${left - 6}" y="${y(value) + 3}" text-anchor="end" fill="var(--muted)" font-size="10">${Math.round(value)}</text>`;
+  }).join('');
+  const extremaMarks = (tideData?.estremi || []).filter(point => Number.isFinite(Number(point.valore)) && new Date(point.time).getTime() <= endTime).map(point => {
+    const px = x(new Date(point.time).getTime()), py = y(Number(point.valore));
+    const label = point.tipo === 'min' ? 'B' : 'A';
+    const color = point.tipo === 'min' ? 'var(--ok)' : 'var(--warn)';
+    return `<circle cx="${px}" cy="${py}" r="4" fill="${color}" stroke="var(--surface)" stroke-width="2"><title>${label} · ${point.valore} cm</title></circle><text x="${px}" y="${py - 8}" text-anchor="middle" fill="${color}" font-size="10" font-weight="700">${label} ${point.valore}</text>`;
+  }).join('');
+  svg.innerHTML = `${grid}<line x1="${left}" y1="${y(0)}" x2="${width - right}" y2="${y(0)}" stroke="var(--line-strong)" stroke-dasharray="3 4"/>${thresholdLines}<path d="${smoothCurve(past)}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"/><path d="${smoothCurve(futureCurve)}" fill="none" stroke="var(--ok)" stroke-width="3" stroke-linecap="round" stroke-dasharray="7 5"/>${extremaMarks}<line x1="${markerX}" y1="${top}" x2="${markerX}" y2="${height - bottom}" stroke="var(--fg)" stroke-opacity=".45"/><circle cx="${markerX}" cy="${markerY}" r="4" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>`;
   slider.max = String(usable.length - 1);
   slider.value = String(selected);
   slider.disabled = false;
@@ -330,19 +370,31 @@ document.getElementById('btn-new-report').addEventListener('click', async () => 
     selAmbito.innerHTML += `<option value="${a}">${a}</option>`;
   });
 
+  document.getElementById('rep-boat-id').value = currentBoatId;
+  document.getElementById('rep-preview').textContent = 'Seleziona ambito e anomalia per controllare la segnalazione.';
   selAmbito.onchange = () => {
     const selected = selAmbito.value;
-    if (!selected) { selAnomalia.disabled = true; return; }
-    selAnomalia.disabled = false;
-    selAnomalia.innerHTML = '<option value="">-- Seleziona Anomalia --</option>';
-    options[selected].forEach(anom => {
-      selAnomalia.innerHTML += `<option value="${anom}">${anom}</option>`;
-    });
+    if (!selected) { selAnomalia.disabled = true; selAnomalia.innerHTML = '<option value="">Prima scegli un ambito</option>'; }
+    else {
+      selAnomalia.disabled = false;
+      selAnomalia.innerHTML = '<option value="">Scegli un’anomalia</option>' + options[selected].map(anom => `<option value="${escapeHtml(anom)}">${escapeHtml(anom)}</option>`).join('');
+    }
+    updateNewReportPreview();
   };
-
-  document.getElementById('rep-boat-id').value = currentBoatId;
+  selAnomalia.onchange = updateNewReportPreview;
   document.getElementById('modal-new-report').hidden = false;
 });
+
+function updateNewReportPreview() {
+  const boat = boatRecords.find(item => Number(item.id) === Number(currentBoatId));
+  const ambito = document.getElementById('rep-ambito').value;
+  const anomalia = document.getElementById('rep-anomalia').value;
+  const note = document.getElementById('rep-dettaglio').value.trim();
+  document.getElementById('rep-preview').textContent = anomalia
+    ? `Anteprima: ${boat?.nome || 'Imbarcazione'} · ${ambito} · ${anomalia}${note ? ` · Nota: ${note}` : ''}`
+    : 'Seleziona ambito e anomalia per controllare la segnalazione.';
+}
+document.getElementById('rep-dettaglio').addEventListener('input', updateNewReportPreview);
 
 document.getElementById('form-create-report').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -351,32 +403,58 @@ document.getElementById('form-create-report').addEventListener('submit', async (
   const descrizione_std = document.getElementById('rep-anomalia').value;
   const dettaglio = document.getElementById('rep-dettaglio').value;
 
-  await fetch('/api/reports/create', {
+  const response = await fetch('/api/reports/create', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ boat_id, ambito, descrizione_std, dettaglio })
   });
-
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    alert(error.error || 'Impossibile registrare la segnalazione. Riprova.');
+    return;
+  }
+  const result = await response.json();
   document.getElementById('modal-new-report').hidden = true;
+  document.getElementById('form-create-report').reset();
+  alert(`Segnalazione registrata con codice ${result.code}.`);
   await loadReports(boat_id);
 });
 
 window.updateReportStatus = async function(report_id, azione) {
-  const promptText = azione === 'MARCA_RISOLTO' ? 'Inserisci una nota sulla risoluzione:'
-    : azione === 'CONFERMA_PRESENTE' ? 'Confermi che il problema è ancora presente? Aggiungi nota:'
-      : 'Scrivi un commento sulla segnalazione:';
-  const commento = prompt(promptText);
-  if (commento === null) return;
-  if (azione === 'COMMENTO' && !commento.trim()) return;
+  pendingReportAction = { report_id, azione };
+  const title = azione === 'MARCA_RISOLTO' ? 'Conferma problema risolto'
+    : azione === 'CONFERMA_PRESENTE' ? 'Conferma problema ancora presente'
+      : 'Commenta la segnalazione';
+  document.getElementById('report-action-title').textContent = title;
+  document.getElementById('report-action-note').value = '';
+  document.getElementById('report-action-note').required = azione === 'COMMENTO';
+  document.getElementById('report-action-hint').textContent = azione === 'COMMENTO'
+    ? 'Il commento sarà aggiunto alla cronologia della segnalazione.'
+    : 'Puoi aggiungere una nota facoltativa; l’aggiornamento sarà visibile a tutti.';
+  document.getElementById('modal-report-action').hidden = false;
+};
 
-  await fetch('/api/reports/update', {
+async function submitReportAction() {
+  if (!pendingReportAction) return;
+  const commento = document.getElementById('report-action-note').value.trim();
+  if (pendingReportAction.azione === 'COMMENTO' && !commento) {
+    document.getElementById('report-action-note').focus();
+    return;
+  }
+  const response = await fetch('/api/reports/update', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ report_id, azione, commento })
+    body: JSON.stringify({ ...pendingReportAction, commento })
   });
-
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    alert(error.error || 'Impossibile aggiornare la segnalazione.');
+    return;
+  }
+  document.getElementById('modal-report-action').hidden = true;
+  pendingReportAction = null;
   await loadReports(currentBoatId);
-};
+}
 
 async function loadGTFS() {
   const container = document.getElementById('gtfs-list');

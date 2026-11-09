@@ -44,6 +44,10 @@
         <div class="tide-chart-container">
           <svg id="tide-chart-svg" viewBox="0 0 600 160" preserveAspectRatio="none"></svg>
         </div>
+        <div class="tide-extrema-wrap">
+          <div class="tide-extrema-heading"><strong>Prossimi quattro estremi</strong><span class="muted">previsione ufficiale</span></div>
+          <ol id="tide-extrema" class="tide-extrema" aria-live="polite"><li class="muted">Caricamento estremi di marea…</li></ol>
+        </div>
         <label class="tide-scrubber-label" for="tide-scrubber">Esplora l’andamento nelle ultime 6 ore e nelle prossime 18</label>
         <input id="tide-scrubber" class="tide-scrubber" type="range" min="0" max="0" value="0" step="1" disabled aria-describedby="tide-scrubber-value">
         <p id="tide-scrubber-value" class="muted" aria-live="polite">Dati del grafico non disponibili.</p>
@@ -61,6 +65,15 @@
         </div>
         <div id="boat-summary" class="boat-summary" aria-live="polite">Seleziona un’imbarcazione per vedere il riepilogo.</div>
         <p class="muted">Le schede sono caricate da <code>resources/boats.csv</code> all’avvio del servizio.</p>
+        <details class="demo-preview">
+          <summary>Anteprima dimostrativa: più imbarcazioni e registro</summary>
+          <p class="demo-notice">Esempio grafico con nomi, targhe, soglie e segnalazioni fittizi. Non sono dati aziendali e non vengono salvati.</p>
+          <div class="demo-boat-grid">
+            <article class="demo-boat-card"><div class="demo-boat-top"><span class="demo-boat-mark">01</span><span class="badge-status warn">Problema aperto</span></div><h3>Laguna 12</h3><p class="muted">Targa DEMO-12 · 120 passeggeri</p><div class="demo-facts"><span>Tronchetto<strong>+85 cm</strong></span><span>Scomenzera<strong>+95 cm</strong></span></div><div class="demo-report"><small>SEG-2026-124817 · Motore / Propulsione · 8 nov, 09:42</small><strong>Pressione olio anomala</strong><span>Registrata da Mario Rossi</span></div></article>
+            <article class="demo-boat-card"><div class="demo-boat-top"><span class="demo-boat-mark">02</span><span class="badge-status ok">Risolta</span></div><h3>San Marco 4</h3><p class="muted">Targa DEMO-04 · 80 passeggeri</p><div class="demo-facts"><span>Tronchetto<strong>+70 cm</strong></span><span>Scomenzera<strong>+80 cm</strong></span></div><div class="demo-report"><small>SEG-2026-124102 · Sicurezza · 7 nov, 16:10</small><strong>Luci di navigazione guaste</strong><span>Risolta e confermata dal reparto</span></div></article>
+          </div>
+          <div class="demo-guidance"><strong>Inserimento guidato</strong><span>1. Apri la scheda della barca</span><span>2. Scegli ambito e anomalia standard</span><span>3. Aggiungi una nota facoltativa e invia</span></div>
+        </details>
       </section>
 
       <section class="card surface">
@@ -114,22 +127,23 @@
         <form id="form-create-report" class="modal-content">
           <input type="hidden" id="rep-boat-id">
           <div class="field">
-            <label for="rep-ambito">Ambito Intervento</label>
+            <label for="rep-ambito">1. Ambito del problema</label>
             <select id="rep-ambito" required>
               <option value="">-- Seleziona Ambito --</option>
             </select>
           </div>
           <div class="field">
-            <label for="rep-anomalia">Anomalia Standardizzata</label>
+            <label for="rep-anomalia">2. Tipo di anomalia</label>
             <select id="rep-anomalia" required disabled>
               <option value="">-- Prima seleziona un ambito --</option>
             </select>
           </div>
           <div class="field">
-            <label for="rep-dettaglio">Note Aggiuntive / Dettagli (Opzionale)</label>
+            <label for="rep-dettaglio">3. Nota operativa facoltativa</label>
             <textarea id="rep-dettaglio" rows="3" placeholder="Aggiungi eventuali dettagli operativi utili..."></textarea>
           </div>
-          <button type="submit" class="btn btn-primary">Invia Segnalazione</button>
+          <p id="rep-preview" class="report-form-preview" aria-live="polite">Seleziona ambito e anomalia per controllare la segnalazione.</p>
+          <button type="submit" class="btn btn-primary">Registra segnalazione</button>
         </form>
       </div>
     </div>
@@ -171,6 +185,15 @@
             </div>
           </form>
         </div>
+      </div>
+    </div>
+
+    <div id="modal-report-action" class="modal-overlay" hidden>
+      <div class="modal-body surface" role="dialog" aria-modal="true" aria-labelledby="report-action-title">
+        <div class="modal-header"><h2 id="report-action-title">Aggiorna segnalazione</h2><button class="ibtn modal-close-action" type="button" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div>
+        <div class="field"><label for="report-action-note">Nota o commento</label><textarea id="report-action-note" rows="4" maxlength="1000" placeholder="Descrivi brevemente l’aggiornamento"></textarea></div>
+        <p id="report-action-hint" class="muted">L’aggiornamento sarà visibile nel registro della barca.</p>
+        <button id="btn-confirm-report-action" class="btn btn-primary" type="button">Conferma aggiornamento</button>
       </div>
     </div>
 

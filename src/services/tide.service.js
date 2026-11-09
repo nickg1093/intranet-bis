@@ -63,7 +63,9 @@ function parseForecast(rows, now) {
   const valid = rows.map(row => ({
     time: parseSourceDate(row.DATA_ESTREMALE),
     value: valueInCentimetres(row.VALORE),
-    issuedAt: parseSourceDate(row.DATA_PREVISIONE)
+    issuedAt: parseSourceDate(row.DATA_PREVISIONE),
+    type: String(row.TIPO_ESTREMALE || '').trim().toLocaleLowerCase('it'),
+    title: String(row.TITOLO || '').trim()
   })).filter(point => point.time && point.value !== null && point.issuedAt);
 
   const latestIssue = Math.max(0, ...valid.map(point => point.issuedAt.getTime()));
@@ -90,8 +92,11 @@ function interpolate(anchors, targetTime) {
   const right = anchors[rightIndex];
   const span = right.time.getTime() - left.time.getTime();
   if (span <= 0) return right.value;
-  const fraction = (targetTime - left.time.getTime()) / span;
-  return left.value + (right.value - left.value) * fraction;
+  const fraction = Math.max(0, Math.min(1, (targetTime - left.time.getTime()) / span));
+  // Smoothstep produce tangenti orizzontali sugli estremi ufficiali,
+  // evitando la spezzata lineare senza inventare nuovi picchi.
+  const eased = fraction * fraction * (3 - 2 * fraction);
+  return left.value + (right.value - left.value) * eased;
 }
 
 function makePoints(reading, forecast, now) {
@@ -164,6 +169,12 @@ export async function getTideData() {
       forecast_available: chart.hasForecast,
       livello_attuale: Number(reading.level.toFixed(1)),
       max_previsione_18h: predictionPoints.length ? Math.max(...predictionPoints.map(point => point.valore)) : null,
+      estremi: forecast.slice(0, 4).map(point => ({
+        time: point.time.toISOString(),
+        valore: Number(point.value.toFixed(1)),
+        tipo: point.type.includes('min') || point.type.includes('bass') ? 'min' : point.type.includes('max') || point.type.includes('mass') || point.type.includes('alt') ? 'max' : point.type,
+        titolo: point.title
+      })),
       punti: chart.points.map(point => ({ time: point.time.toISOString(), valore: point.valore, tipo: point.tipo, estremo: Boolean(point.estremo) })),
       updated_at: reading.observedAt.toISOString(),
       forecast_updated_at: forecast[0]?.issuedAt.toISOString() ?? null,
@@ -181,4 +192,4 @@ export async function getTideData() {
 }
 
 // Exportate per testare parsing e interpolazione senza fare richieste esterne.
-export const tideInternals = { parseSourceDate, valueInCentimetres, interpolate };
+export const tideInternals = { parseSourceDate, valueInCentimetres, interpolate, parseForecast };
