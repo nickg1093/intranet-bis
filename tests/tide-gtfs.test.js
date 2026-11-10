@@ -53,6 +53,14 @@ test('la curva interpolata passa per ogni estremo senza la spezzata lineare', ()
   assert.ok(tideInternals.interpolate(anchors, Date.parse('2026-11-09T01:00:00Z')) < 20);
 });
 
+test('ricostruisce le misure delle ultime 24 ore dalla tabella ufficiale', () => {
+  const html = '<table><tr><th>Data</th></tr><tr><td>2026-11-09 06:00:00</td><td>0.42</td><td>13.0</td></tr><tr><td>2026-11-09 06:05:00</td><td>0.43</td><td>13.0</td></tr></table>';
+  const rows = tideInternals.parseRecentHistory(html, Date.parse('2026-11-09T08:00:00Z'));
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows.map(row => row.level), [42, 43]);
+  assert.equal(rows[0].observedAt.toISOString(), '2026-11-09T05:00:00.000Z');
+});
+
 test('raggruppa le partenze in corse e non mostra orari di arrivo', () => {
   const result = getDepartures('2026-11-09');
   assert.equal(result.available, true);

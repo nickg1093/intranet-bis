@@ -15,10 +15,7 @@
         <span>Intranet Navigazione</span>
       </div>
       <div class="nav-actions">
-        <button id="btn-notifications" class="ibtn notification-button" type="button" title="Notifiche" aria-label="Notifiche">
-          <svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-bell"/></svg>
-          <span id="notification-count" class="notification-count" hidden></span>
-        </button>
+        <button id="btn-admin" class="ibtn" type="button" title="Gestione utenti" aria-label="Gestione utenti" hidden><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-users"/></svg></button>
         <button id="btn-theme" class="ibtn" title="Cambia Tema"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-moon"/></svg></button>
         <button id="btn-profile" class="ibtn" title="Area Personale"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-user"/></svg></button>
         <button id="btn-logout" class="ibtn" title="Logout"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-logout"/></svg></button>
@@ -26,7 +23,14 @@
     </header>
 
     <main class="main-content">
-      <section class="card surface tide-card">
+      <div id="dashboard" class="dashboard-grid" aria-label="Sezioni principali">
+        <button class="home-panel surface" type="button" data-open-view="marea"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-tide"/></svg> Centro Maree</span><strong>Marea</strong><span id="home-tide" class="home-panel-data">Caricamento livello…</span><span id="home-peak" class="home-panel-foot">Previsione in caricamento</span></button>
+        <button class="home-panel surface" type="button" data-open-view="flotta"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-boat"/></svg> Transito e segnalazioni</span><strong>Flotta</strong><span id="home-fleet" class="home-panel-data">Caricamento imbarcazioni…</span><span id="home-fleet-future" class="home-panel-foot">Previsione nelle prossime due ore</span></button>
+        <button class="home-panel surface" type="button" data-open-view="orari"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-clock"/></svg> Linee e fermate</span><strong>Orari</strong><span id="home-trips" class="home-panel-data">Corse GTFS</span><span class="home-panel-foot">Consulta le partenze per corsa</span></button>
+        <button class="home-panel surface" type="button" data-open-view="turni"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg> Organizzazione</span><strong>Turni</strong><span class="home-panel-data">In preparazione</span><span class="home-panel-foot">Sezione non ancora alimentata</span></button>
+      </div>
+      <div id="view-toolbar" class="view-toolbar" hidden><button id="btn-back" class="btn btn-secondary" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-back"/></svg> Indietro</button><h1 id="view-title"></h1></div>
+      <section class="card surface tide-card app-view" data-view="marea" hidden>
         <div class="card-h">
           <h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-tide"/></svg> Marea Venezia (Centro Maree)</h2>
           <span id="tide-updated" class="muted">Aggiornamento...</span>
@@ -36,40 +40,39 @@
             <span class="muted">Livello Attuale</span>
             <div class="tide-val" id="tide-curr">-- cm</div>
           </div>
-          <div class="tide-box">
-            <span class="muted">Picco Previsione (18h)</span>
-            <div class="tide-val" id="tide-max">-- cm</div>
-          </div>
+          <div class="tide-box"><span class="muted">Condizione</span><div class="tide-val tide-category" id="tide-category">--</div></div>
         </div>
         <div class="tide-chart-container">
-          <svg id="tide-chart-svg" viewBox="0 0 600 160" preserveAspectRatio="none"></svg>
+          <svg id="tide-chart-svg" viewBox="0 0 600 210" preserveAspectRatio="none" role="img" aria-label="Andamento marea osservata e prevista"></svg>
         </div>
         <div class="tide-extrema-wrap">
           <div class="tide-extrema-heading"><strong>Prossimi quattro estremi</strong><span class="muted">previsione ufficiale</span></div>
           <ol id="tide-extrema" class="tide-extrema" aria-live="polite"><li class="muted">Caricamento estremi di marea…</li></ol>
         </div>
-        <label class="tide-scrubber-label" for="tide-scrubber">Esplora l’andamento nelle ultime 6 ore e nelle prossime 18</label>
+        <label class="tide-scrubber-label" for="tide-scrubber">Esplora le ultime 6 ore e la previsione fino al picco successivo</label>
         <input id="tide-scrubber" class="tide-scrubber" type="range" min="0" max="0" value="0" step="1" disabled aria-describedby="tide-scrubber-value">
         <p id="tide-scrubber-value" class="muted" aria-live="polite">Dati del grafico non disponibili.</p>
         <p id="tide-message" class="tide-message muted" role="status" aria-live="polite"></p>
         <p class="muted">La curva futura interpola gli estremali pubblicati. Le misure automatiche del Centro Maree possono non essere validate.</p>
       </section>
 
-      <section class="card surface">
+      <section class="card surface app-view" data-view="flotta" hidden>
         <div class="card-h">
           <h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-boat"/></svg> Imbarcazioni Aziendali</h2>
         </div>
+        <div id="fleet-transit-summary" class="fleet-transit-summary" aria-live="polite">Verifica dei transiti in corso…</div>
         <div class="field boat-picker">
           <label for="boat-select">Seleziona un’imbarcazione</label>
           <select id="boat-select"><option value="">Caricamento imbarcazioni…</option></select>
         </div>
         <div id="boat-summary" class="boat-summary" aria-live="polite">Seleziona un’imbarcazione per vedere il riepilogo.</div>
+        <section class="reports-section fleet-reports-panel" aria-labelledby="fleet-reports-title"><div class="card-h"><div><h3 id="fleet-reports-title">Segnalazioni</h3><p id="reports-boat-name" class="muted">Scegli un’imbarcazione</p></div><button id="btn-new-report" class="btn btn-primary btn-sm" type="button">Nuova segnalazione</button></div><div id="reports-list" class="reports-list" aria-live="polite"></div></section>
         <div class="fleet-heading"><div><h3>Flotta</h3><p id="fleet-count" class="muted">Caricamento…</p></div><div class="field fleet-search"><label for="fleet-filter">Cerca per nome</label><input id="fleet-filter" type="search" autocomplete="off" placeholder="Nome imbarcazione"></div></div>
         <div id="fleet-list" class="fleet-list" aria-live="polite"></div>
         <button id="fleet-more" class="btn btn-secondary" type="button" hidden>Mostra tutte le imbarcazioni</button>
       </section>
 
-      <section class="card surface">
+      <section class="card surface app-view" data-view="orari" hidden>
         <div class="card-h">
           <h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-clock"/></svg> GTFS Orari Partenze</h2>
         </div>
@@ -87,6 +90,7 @@
         <p id="gtfs-status" class="muted" aria-live="polite"></p>
         <div id="gtfs-list" class="gtfs-trip-list"></div>
       </section>
+      <section class="card surface app-view" data-view="turni" hidden><div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg> Turni</h2></div><p>Il calendario dei turni non è ancora stato configurato.</p></section>
     </main>
 
     <div id="modal-boat" class="modal-overlay" hidden>
@@ -98,15 +102,6 @@
         <div class="modal-content">
           <div id="mb-specs" class="specs-grid"></div>
 
-          <hr class="divider">
-
-          <div class="reports-section">
-            <div class="card-h">
-              <h3>Registro Segnalazioni Tecniche</h3>
-              <button id="btn-new-report" class="btn btn-primary btn-sm">+ Nuova Segnalazione</button>
-            </div>
-            <div id="reports-list" class="reports-list"></div>
-          </div>
         </div>
       </div>
     </div>
@@ -190,18 +185,7 @@
       </div>
     </div>
 
-    <div id="modal-notifications" class="modal-overlay" hidden>
-      <section class="modal-body surface" role="dialog" aria-modal="true" aria-labelledby="notifications-title">
-        <div class="modal-header">
-          <h2 id="notifications-title">Notifiche</h2>
-          <div class="notification-actions">
-            <button id="btn-read-all" class="btn btn-secondary btn-sm" type="button">Segna tutte come lette</button>
-            <button class="ibtn modal-close-notifications" type="button" aria-label="Chiudi notifiche"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button>
-          </div>
-        </div>
-        <div id="notifications-list" class="notifications-list" aria-live="polite"></div>
-      </section>
-    </div>
+    <div id="modal-admin" class="modal-overlay" hidden><section class="modal-body surface admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-title"><div class="modal-header"><h2 id="admin-title">Gestione utenti</h2><button class="ibtn modal-close-admin" type="button" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div><p class="muted">Gli amministratori possono assegnare gruppi, ruoli e reimpostare gli account. Le segnalazioni restano attribuite agli autori.</p><p id="admin-status" role="status"></p><div id="admin-users" class="admin-users"></div></section></div>
 
   </div>
 

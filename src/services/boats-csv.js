@@ -81,6 +81,10 @@ export async function syncBoatsFromCsv(database, filePath) {
       portata_passeggeri = excluded.portata_passeggeri,
       soglia_tronchetto = COALESCE(excluded.soglia_tronchetto, boats.soglia_tronchetto),
       soglia_scomenzera = COALESCE(excluded.soglia_scomenzera, boats.soglia_scomenzera)
+    WHERE boats.targa IS NOT COALESCE(excluded.targa, boats.targa)
+       OR boats.portata_passeggeri IS NOT excluded.portata_passeggeri
+       OR boats.soglia_tronchetto IS NOT COALESCE(excluded.soglia_tronchetto, boats.soglia_tronchetto)
+       OR boats.soglia_scomenzera IS NOT COALESCE(excluded.soglia_scomenzera, boats.soglia_scomenzera)
   `);
   const upsertAll = database.transaction(items => items.forEach(item => upsert.run(item)));
   upsertAll(boats);

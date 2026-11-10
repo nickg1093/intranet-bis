@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { getJwtSecret } from '../config/security.js';
+import db from '../config/database.js';
 
 export function requireAuth(req, res, next) {
   const token = req.cookies?.auth_token;
@@ -24,17 +25,24 @@ export function requireAuth(req, res, next) {
   }
 
   if (!token) {
-    if (req.accepts('html')) return res.redirect('/login.html');
+    if (!req.path.startsWith('/api/') && req.accepts('html')) return res.redirect('/login.html');
     return res.status(401).json({ error: 'Accesso negato. Autenticazione richiesta.' });
   }
 
   try {
     const decoded = jwt.verify(token, getJwtSecret());
-    req.user = decoded;
+    const account = db.prepare('SELECT id, role, group_name, active, verified FROM users WHERE id = ?').get(decoded.id);
+    if (!account || account.active !== 1 || account.verified !== 1) throw new Error('Account non attivo');
+    req.user = { ...decoded, role: account.role, group_name: account.group_name };
     next();
   } catch (err) {
     res.clearCookie('auth_token');
-    if (req.accepts('html')) return res.redirect('/login.html');
+    if (!req.path.startsWith('/api/') && req.accepts('html')) return res.redirect('/login.html');
     return res.status(401).json({ error: 'Sessione scaduta o non valida.' });
   }
+}
+
+export function requireAdmin(req, res, next) {
+  if (req.user?.role !== 'admin') return res.status(403).json({ error: 'Operazione riservata agli amministratori.' });
+  next();
 }

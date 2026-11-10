@@ -20,6 +20,18 @@ function transitForThreshold(tide, threshold) {
   };
 }
 
+function nextTwoHours(tide, threshold) {
+  if (threshold == null || !Number.isFinite(threshold) || !tide.available || !tide.forecast_available) return null;
+  const end = Date.now() + 2 * 60 * 60 * 1000;
+  const points = tide.punti.filter(point => point.tipo === 'previsione' && new Date(point.time).getTime() <= end);
+  const exceeded = points.find(point => point.valore > threshold);
+  const covered = new Date(tide.forecast_covered_until).getTime() >= end;
+  return {
+    consentito: exceeded ? false : covered ? true : null,
+    primo_superamento: exceeded ? { time: exceeded.time, valore: exceeded.valore } : null
+  };
+}
+
 function withTransit(boat, tide) {
   return {
     ...boat,
@@ -28,7 +40,11 @@ function withTransit(boat, tide) {
       scomenzera: boat.soglia_scomenzera == null ? null : tide.livello_attuale <= boat.soglia_scomenzera
     } : null,
     previsione_tronchetto: transitForThreshold(tide, boat.soglia_tronchetto),
-    previsione_scomenzera: transitForThreshold(tide, boat.soglia_scomenzera)
+    previsione_scomenzera: transitForThreshold(tide, boat.soglia_scomenzera),
+    prossime_due_ore: {
+      tronchetto: nextTwoHours(tide, boat.soglia_tronchetto),
+      scomenzera: nextTwoHours(tide, boat.soglia_scomenzera)
+    }
   };
 }
 

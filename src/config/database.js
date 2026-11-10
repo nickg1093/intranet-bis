@@ -29,7 +29,7 @@ const nativeDb = new Database(databasePath);
 nativeDb.pragma('journal_mode = WAL');
 nativeDb.pragma('foreign_keys = ON');
 const requiredSchemaObjects = new Set([
-  'users', 'otps', 'boats', 'reports', 'report_updates', 'boat_favorites', 'user_notifications', 'tide_observations',
+  'users', 'otps', 'boats', 'reports', 'report_updates', 'boat_favorites', 'user_notifications', 'tide_observations', 'app_settings',
   'idx_reports_boat_created', 'idx_updates_report_created', 'idx_notifications_user_created'
 ]);
 const existingSchemaObjects = new Set(
@@ -45,7 +45,10 @@ nativeDb.exec(`
     email TEXT UNIQUE NOT NULL,
     password_hash TEXT NOT NULL,
     verified INTEGER DEFAULT 0,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    role TEXT NOT NULL DEFAULT 'member',
+    group_name TEXT NOT NULL DEFAULT 'Generale',
+    active INTEGER NOT NULL DEFAULT 1
   );
   CREATE TABLE IF NOT EXISTS otps (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -110,11 +113,38 @@ nativeDb.exec(`
     observed_at TEXT PRIMARY KEY,
     value_cm REAL NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   CREATE INDEX IF NOT EXISTS idx_tide_observations_time ON tide_observations(observed_at);
   CREATE INDEX IF NOT EXISTS idx_reports_boat_created ON reports(boat_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_updates_report_created ON report_updates(report_id, created_at);
   CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON user_notifications(user_id, created_at DESC);
 `);
+
+const userColumns = new Set(nativeDb.prepare('PRAGMA table_info(users)').all().map(column => column.name));
+let userSchemaNeedsMigration = false;
+for (const [name, definition] of [
+  ['verified', 'INTEGER NOT NULL DEFAULT 0'],
+  ['role', "TEXT NOT NULL DEFAULT 'member'"],
+  ['group_name', "TEXT NOT NULL DEFAULT 'Generale'"],
+  ['active', 'INTEGER NOT NULL DEFAULT 1']
+]) {
+  if (!userColumns.has(name)) {
+    nativeDb.exec(`ALTER TABLE users ADD COLUMN ${name} ${definition}`);
+    userSchemaNeedsMigration = true;
+  }
+}
+
+// Promozione iniziale: solo per un account già verificato. Il marcatore
+// persistente impedisce che una nuova registrazione futura erediti i poteri.
+let adminBootstrapped = false;
+if (!nativeDb.prepare("SELECT 1 FROM app_settings WHERE key = 'admin_bootstrap_v1'").get()) {
+  const candidate = nativeDb.prepare('SELECT id FROM users WHERE matricola = ? AND verified = 1 AND active = 1').get(process.env.ADMIN_BOOTSTRAP_MATRICOLA || '745');
+  if (candidate) {
+    nativeDb.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(candidate.id);
+    nativeDb.prepare("INSERT INTO app_settings (key, value) VALUES ('admin_bootstrap_v1', ?)").run(String(candidate.id));
+    adminBootstrapped = true;
+  }
+}
 
 // Le schede iniziali contengono nome e portata; targa e soglie verranno
 // compilate in seguito. Ricostruisce la vecchia tabella conservando gli ID,
@@ -150,7 +180,7 @@ if (boatSchemaNeedsMigration) {
   }
 }
 
-let dirtyVersion = schemaNeedsMigration || boatSchemaNeedsMigration ? 1 : 0;
+let dirtyVersion = schemaNeedsMigration || boatSchemaNeedsMigration || userSchemaNeedsMigration || adminBootstrapped ? 1 : 0;
 let persistedVersion = 0;
 const persistedRef = { current: persistedVersion };
 const trackedDb = new Proxy(nativeDb, {

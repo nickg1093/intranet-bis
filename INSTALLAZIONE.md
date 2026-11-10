@@ -19,7 +19,9 @@ Aprire http://localhost:3000. Per aggiornare manualmente il GTFS Alilaguna esegu
 
 ### Maree e corse
 
-Le misure e gli estremali di previsione vengono letti dagli endpoint JSON ufficiali `livello.json` e `previsione.json` del Centro Maree. La misura viene convertita da metri a centimetri; le previsioni sono espresse in centimetri. Il grafico usa le misure locali persistite nelle ultime sei ore e interpola la curva tra gli estremali ufficiali. Se la fonte non risponde, non genera valori simulati e indica che il transito non è determinabile.
+Le misure e gli estremali di previsione vengono letti dagli endpoint JSON ufficiali `livello.json` e `previsione.json` del Centro Maree. La misura viene convertita da metri a centimetri; le previsioni sono espresse in centimetri. Il server recupera anche la tabella ufficiale delle ultime 24 ore della stazione Punta Salute, così il grafico mostra subito le sei ore osservate dopo un riavvio. La curva futura interpola gli estremali pubblicati e tutti i livelli visualizzati sono arrotondati a centimetri interi. Se la misura corrente non è disponibile, il transito non viene dichiarato consentito.
+
+La pagina iniziale contiene Marea, Flotta, Orari e Turni. Si entra toccando un pannello e si torna con **Indietro** o con il comando Indietro del browser/telefono. Turni indica che la sorgente dati non è ancora configurata. La Flotta riepiloga i transiti oltre soglia ora e nelle prossime due ore. Finché le soglie nel CSV sono vuote, non viene emessa una valutazione di transitabilità.
 
 Il GTFS è organizzato per `trip_id`: ogni corsa si apre e mostra le sue fermate in sequenza, con i soli campi `departure_time`. Il capolinea può apparire come destinazione, ma il suo orario di arrivo non viene mostrato. Per aggiornare il feed eseguire `npm run gtfs:update`.
 
@@ -28,6 +30,10 @@ Eseguire i controlli automatici con `npm test`.
 ## Persistenza cifrata su GitHub
 
 In produzione il database SQLite viene ripristinato dal branch privato `intranet-encrypted-data`, cifrato con AES-256-GCM, compresso e caricato come `state/database.enc`. Il server attende il commit prima di confermare una scrittura all'utente; se GitHub non è raggiungibile risponde 503. Il file ha un limite di 25 MiB.
+
+La cartella `C:\Users\Nickg\Desktop\Intranet-BIS\data` è intenzionalmente separata da `main`: conserva account, segnalazioni e preferiti nei test locali quando si aggiorna il codice. In produzione il disco di Render è temporaneo e l'archivio cifrato nel branch dati è la fonte persistente. Non copiare il database locale sul branch del codice.
+
+Le categorie guidate sono in `resources/report-categories.csv`. Solo gli amministratori possono chiudere una segnalazione. Il primo amministratore è la matricola **745**, promossa all'avvio solo se l'account è già verificato; la promozione viene registrata una volta nel database. Dal pulsante Gestione utenti l'amministratore assegna gruppi e altri amministratori, disattiva un account per consentire una nuova registrazione con la stessa matricola/email oppure elimina un account senza cronologia. Le segnalazioni esistenti conservano sempre l'autore.
 
 Il token deve essere un fine-grained PAT limitato a `nickg1093/intranet-bis`, permesso `Contents: Read and write`. Generare una chiave dati da 32 byte con:
 
@@ -61,7 +67,7 @@ Render Free blocca le connessioni SMTP sulle porte standard. La password per app
 
 Lo script non registra email o codici OTP nei log. Il segreto è una credenziale: chi può leggere o modificare il progetto Google potrebbe accedervi. Apps Script e Gmail personale hanno quote giornaliere di invio definite da Google; controllale nel pannello del tuo account. In locale puoi continuare a usare SMTP con `.env` oppure simulare le email senza credenziali. Non usare una password Google normale.
 
-Il workflow keep-alive tenta fino a tre richieste quando Render restituisce un errore temporaneo. Render Free può comunque sospendere il servizio e non garantisce disponibilità continua.
+Il CSV viene letto **solo all'avvio**. La riga ripetuta nei log insieme a `Running node src/server.js` e `SIGTERM` indica quindi nuovi avvii di Render, non un caricamento periodico del CSV. Il workflow keep-alive tenta fino a quattro richieste quando Render restituisce un errore temporaneo. Il ping interno funziona soltanto mentre il processo è vivo; il workflow GitHub e l'eventuale trigger Apps Script sono i controlli esterni. Anche con questi controlli Render Free può riavviare il servizio e non garantisce disponibilità continua.
 
 Per un secondo ping con l'account Google già usato per gli OTP, aggiornare `Code.gs` e `appsscript.json` con i file in `google-apps-script`, poi eseguire una volta `installKeepAliveTrigger` dall'editor Apps Script e autorizzare le nuove richieste. La funzione crea un solo trigger ogni 10 minuti e chiama `/healthz` via HTTPS; non serve modificare le variabili Render. Verificare nella sezione **Attivatori** di Apps Script che il trigger `keepRenderAwake` sia presente. Gli orari dei trigger possono variare e Render Free può riavviare il servizio in qualsiasi momento.
 

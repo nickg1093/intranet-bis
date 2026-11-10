@@ -17,27 +17,24 @@ document.addEventListener('DOMContentLoaded', () => {
 
   loadTide();
   loadBoats();
-  loadGTFS();
   loadUser();
-  loadNotifications();
   setInterval(async () => {
     await loadTide();
     await loadBoats();
   }, 5 * 60 * 1000);
-  setInterval(loadNotifications, 60000);
 
   const modalBoat = document.getElementById('modal-boat');
   const modalNewReport = document.getElementById('modal-new-report');
   const modalProfile = document.getElementById('modal-profile');
-  const modalNotifications = document.getElementById('modal-notifications');
+  const modalAdmin = document.getElementById('modal-admin');
   const modalReportAction = document.getElementById('modal-report-action');
 
-  document.querySelectorAll('.modal-close, .modal-close-rep, .modal-close-prof, .modal-close-notifications').forEach(btn => {
+  document.querySelectorAll('.modal-close, .modal-close-rep, .modal-close-prof, .modal-close-admin').forEach(btn => {
     btn.addEventListener('click', () => {
       modalBoat.hidden = true;
       modalNewReport.hidden = true;
       modalProfile.hidden = true;
-      modalNotifications.hidden = true;
+      modalAdmin.hidden = true;
       modalReportAction.hidden = true;
     });
   });
@@ -52,15 +49,17 @@ document.addEventListener('DOMContentLoaded', () => {
     modalProfile.hidden = false;
   });
 
-  document.getElementById('btn-notifications').addEventListener('click', () => {
-    modalNotifications.hidden = false;
-    loadNotifications();
+  document.querySelectorAll('[data-open-view]').forEach(button => button.addEventListener('click', () => openView(button.dataset.openView)));
+  document.getElementById('btn-back').addEventListener('click', () => {
+    if (history.state?.view) return history.back();
+    const url = new URL(location.href);
+    url.searchParams.delete('view');
+    history.replaceState(null, '', url);
+    showView(null);
   });
-
-  document.getElementById('btn-read-all').addEventListener('click', async () => {
-    await fetch('/api/notifications/read-all', { method: 'POST' });
-    loadNotifications();
-  });
+  window.addEventListener('popstate', () => showView(new URL(location.href).searchParams.get('view')));
+  showView(new URL(location.href).searchParams.get('view'));
+  document.getElementById('btn-admin').addEventListener('click', () => { modalAdmin.hidden = false; loadAdminUsers(); });
 });
 
 let currentBoatId = null;
@@ -71,6 +70,36 @@ let tideData = null;
 let pendingReportAction = null;
 let gtfsTrips = [];
 let gtfsRoutes = new Map();
+let gtfsLoadedAt = 0;
+let currentUser = null;
+
+const views = new Set(['marea', 'flotta', 'orari', 'turni']);
+function showView(name) {
+  const active = views.has(name) ? name : null;
+  document.getElementById('dashboard').hidden = Boolean(active);
+  document.getElementById('view-toolbar').hidden = !active;
+  document.getElementById('view-title').textContent = active ? active[0].toLocaleUpperCase('it') + active.slice(1) : '';
+  document.querySelectorAll('.app-view').forEach(panel => { panel.hidden = panel.dataset.view !== active; });
+  if (active === 'orari' && Date.now() - gtfsLoadedAt > 60 * 60 * 1000) loadGTFS();
+  window.scrollTo(0, 0);
+}
+function openView(name) {
+  if (!views.has(name)) return;
+  const url = new URL(location.href);
+  url.searchParams.set('view', name);
+  history.pushState({ view: name }, '', url);
+  showView(name);
+}
+
+function tideCategory(level) {
+  if (!Number.isFinite(level)) return { label: 'Dato non disponibile', css: 'unknown' };
+  if (level < -90) return { label: 'Bassa eccezionale', css: 'low' };
+  if (level < -50) return { label: 'Marea bassa', css: 'low' };
+  if (level < 80) return { label: 'Marea normale', css: 'normal' };
+  if (level < 110) return { label: 'Marea sostenuta', css: 'raised' };
+  if (level < 140) return { label: 'Marea molto sostenuta', css: 'high' };
+  return { label: 'Marea eccezionale', css: 'high' };
+}
 
 // Escapa i valori provenienti dal database/API prima di inserirli in markup.
 function escapeHtml(value) {
@@ -91,9 +120,17 @@ async function loadTide() {
     document.getElementById('tide-curr').textContent = hasLevel
       ? `${tide.livello_attuale} cm${tide.available ? '' : ' · ultimo dato locale'}`
       : 'Non disponibile';
-    document.getElementById('tide-max').textContent = tide.forecast_available && Number.isFinite(tide.max_previsione_18h)
-      ? `${tide.max_previsione_18h} cm`
-      : 'Previsione non disponibile';
+    const category = tideCategory(tide.available ? tide.livello_attuale : null);
+    const categoryNode = document.getElementById('tide-category');
+    categoryNode.textContent = category.label;
+    categoryNode.className = `tide-val tide-category category-${category.css}`;
+    const homeTide = document.getElementById('home-tide');
+    homeTide.textContent = tide.available ? `${Math.round(tide.livello_attuale)} cm · ${category.label}` : 'Misura non disponibile';
+    homeTide.dataset.level = category.css;
+    const nextPeak = tide.estremi?.[0];
+    document.getElementById('home-peak').textContent = nextPeak
+      ? `Prossima ${nextPeak.tipo === 'min' ? 'minima' : 'massima'} ${Math.round(nextPeak.valore)} cm · ${new Date(nextPeak.time).toLocaleString('it-IT', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}`
+      : 'Prossimo picco non disponibile';
     document.getElementById('tide-updated').textContent = tide.updated_at
       ? `Misura ${new Date(tide.updated_at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} · ${tide.source || 'Centro Maree'}`
       : 'Centro Maree non raggiungibile';
@@ -107,9 +144,12 @@ async function loadTide() {
     renderTideExtrema(tide.estremi || []);
     renderTideSVG(tide.punti, selectedBoat());
     renderBoatSummary();
+    renderFleetTransitSummary();
   } catch (e) {
     document.getElementById('tide-curr').textContent = 'Non disponibile';
-    document.getElementById('tide-max').textContent = 'Previsione non disponibile';
+    document.getElementById('tide-category').textContent = 'Non disponibile';
+    document.getElementById('home-tide').textContent = 'Misura non disponibile';
+    document.getElementById('home-peak').textContent = 'Previsione non disponibile';
     document.getElementById('tide-updated').textContent = 'Centro Maree non raggiungibile';
     document.getElementById('tide-message').textContent = 'Dati marea non disponibili. Gli stati di transito non possono essere valutati.';
     document.getElementById('tide-chart-svg').replaceChildren();
@@ -149,7 +189,7 @@ function renderTideSVG(punti, boat = null) {
     return;
   }
 
-  const width = 600, height = 160, left = 48, right = 12, top = 10, bottom = 18;
+  const width = 600, height = 210, left = 48, right = 14, top = 19, bottom = 29;
   const times = usable.map(point => new Date(point.time).getTime());
   const now = Date.now();
   const startTime = Math.min(...times, now - 6 * 60 * 60 * 1000);
@@ -180,7 +220,8 @@ function renderTideSVG(punti, boat = null) {
   const currentPoint = usable.find(point => point.tipo === 'attuale');
   const futureCurve = currentPoint ? [currentPoint, ...future] : future;
   const thresholdLines = thresholds.map(item => `<line x1="${left}" y1="${y(item.value)}" x2="${width - right}" y2="${y(item.value)}" stroke="${item.color}" stroke-dasharray="5 4"/><text x="${left + 4}" y="${y(item.value) - 4}" fill="${item.color}" font-size="10">${item.label} ${item.value} cm</text>`).join('');
-  const selected = Math.min(Number(slider.value) || 0, usable.length - 1);
+  const initialIndex = usable.reduce((best, point, index) => Math.abs(new Date(point.time).getTime() - now) < Math.abs(new Date(usable[best].time).getTime() - now) ? index : best, 0);
+  const selected = slider.disabled ? initialIndex : Math.min(Number(slider.value) || 0, usable.length - 1);
   const selectedPoint = usable[selected];
   const markerX = x(new Date(selectedPoint.time).getTime());
   const markerY = y(Number(selectedPoint.valore));
@@ -188,13 +229,20 @@ function renderTideSVG(punti, boat = null) {
     const value = minVal + (maxVal - minVal) * index / 3;
     return `<line x1="${left}" y1="${y(value)}" x2="${width - right}" y2="${y(value)}" stroke="var(--line)"/><text x="${left - 6}" y="${y(value) + 3}" text-anchor="end" fill="var(--muted)" font-size="10">${Math.round(value)}</text>`;
   }).join('');
+  const timeGrid = Array.from({ length: 5 }, (_, index) => {
+    const tick = startTime + (endTime - startTime) * index / 4;
+    const px = x(tick);
+    const label = new Date(tick).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+    return `<line x1="${px}" y1="${top}" x2="${px}" y2="${height - bottom}" stroke="var(--line)"/><text x="${px}" y="${height - 8}" text-anchor="middle" fill="var(--muted)" font-size="11">${label}</text>`;
+  }).join('');
   const extremaMarks = (tideData?.estremi || []).filter(point => Number.isFinite(Number(point.valore)) && new Date(point.time).getTime() <= endTime).map(point => {
     const px = x(new Date(point.time).getTime()), py = y(Number(point.valore));
     const label = point.tipo === 'min' ? 'B' : 'A';
     const color = point.tipo === 'min' ? 'var(--ok)' : 'var(--warn)';
     return `<circle cx="${px}" cy="${py}" r="4" fill="${color}" stroke="var(--surface)" stroke-width="2"><title>${label} · ${point.valore} cm</title></circle><text x="${px}" y="${py - 8}" text-anchor="middle" fill="${color}" font-size="10" font-weight="700">${label} ${point.valore}</text>`;
   }).join('');
-  svg.innerHTML = `${grid}<line x1="${left}" y1="${y(0)}" x2="${width - right}" y2="${y(0)}" stroke="var(--line-strong)" stroke-dasharray="3 4"/>${thresholdLines}<path d="${smoothCurve(past)}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"/><path d="${smoothCurve(futureCurve)}" fill="none" stroke="var(--ok)" stroke-width="3" stroke-linecap="round" stroke-dasharray="7 5"/>${extremaMarks}<line x1="${markerX}" y1="${top}" x2="${markerX}" y2="${height - bottom}" stroke="var(--fg)" stroke-opacity=".45"/><circle cx="${markerX}" cy="${markerY}" r="4" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>`;
+  const nowX = x(now);
+  svg.innerHTML = `${grid}${timeGrid}<line x1="${left}" y1="${y(0)}" x2="${width - right}" y2="${y(0)}" stroke="var(--line-strong)" stroke-dasharray="3 4"/>${thresholdLines}<line x1="${nowX}" y1="${top}" x2="${nowX}" y2="${height - bottom}" stroke="var(--accent)" stroke-opacity=".6"/><path d="${smoothCurve(past)}" fill="none" stroke="var(--accent)" stroke-width="3.5" stroke-linecap="round"/><path d="${smoothCurve(futureCurve)}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-dasharray="7 5"/>${extremaMarks}<line x1="${markerX}" y1="${top}" x2="${markerX}" y2="${height - bottom}" stroke="var(--fg)" stroke-opacity=".45"/><circle cx="${markerX}" cy="${markerY}" r="5" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>`;
   slider.max = String(usable.length - 1);
   slider.value = String(selected);
   slider.disabled = false;
@@ -231,14 +279,44 @@ async function loadBoats() {
       renderBoatSummary();
       renderTideSVG(tideData?.punti || [], selectedBoat());
       renderBoatDirectory();
+      loadSelectedReports();
     };
     renderBoatSummary();
     renderBoatDirectory();
+    renderFleetTransitSummary();
+    loadSelectedReports();
   } catch (e) {
     console.error('Errore imbarcazioni:', e);
     document.getElementById('boat-select').innerHTML = '<option value="">Imbarcazioni non disponibili</option>';
     document.getElementById('boat-summary').textContent = 'Non è stato possibile caricare le imbarcazioni.';
   }
+}
+
+function renderFleetTransitSummary() {
+  const nowBlocked = [];
+  const soonBlocked = [];
+  let configured = 0;
+  for (const boat of boatRecords) {
+    for (const [key, label] of [['tronchetto', 'Tronchetto'], ['scomenzera', 'Scomenzera']]) {
+      if (boat[`soglia_${key}`] == null) continue;
+      configured++;
+      if (boat.transito_attuale?.[key] === false) nowBlocked.push(`${boat.nome} · ${label}`);
+      const forecast = boat.prossime_due_ore?.[key];
+      if (forecast?.consentito === false && boat.transito_attuale?.[key] !== false) {
+        const time = forecast.primo_superamento?.time;
+        soonBlocked.push(`${boat.nome} · ${label}${time ? ` dalle ${new Date(time).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` : ''}`);
+      }
+    }
+  }
+  const nowText = configured === 0 ? 'Soglie dei ponti da compilare nel CSV'
+    : !tideData?.available ? 'Transiti non determinabili: misura non disponibile'
+      : nowBlocked.length ? `${nowBlocked.length} transiti oltre soglia ora` : 'Nessun transito oltre soglia ora';
+  document.getElementById('home-fleet').textContent = nowText;
+  document.getElementById('home-fleet-future').textContent = soonBlocked.length
+    ? `${soonBlocked.length} ulteriori transiti oltre soglia entro 2 ore` : configured ? 'Nessun ulteriore superamento previsto entro 2 ore' : 'Soglie di Tronchetto e Scomenzera da definire';
+  document.getElementById('fleet-transit-summary').innerHTML = `
+    <div><h3>Transito attuale</h3>${nowBlocked.length ? `<ul>${nowBlocked.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>` : `<p>${escapeHtml(nowText)}</p>`}</div>
+    <div><h3>Prossime 2 ore</h3>${soonBlocked.length ? `<ul>${soonBlocked.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>` : `<p>${configured ? 'Nessun nuovo superamento previsto, se la previsione copre l’intervallo.' : 'Soglie non configurate.'}</p>`}</div>`;
 }
 
 function renderBoatDirectory() {
@@ -261,6 +339,7 @@ function renderBoatDirectory() {
     renderBoatSummary();
     renderTideSVG(tideData?.punti || [], selectedBoat());
     renderBoatDirectory();
+    loadSelectedReports();
     document.getElementById('boat-summary').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }));
 }
@@ -270,6 +349,17 @@ document.getElementById('fleet-more').addEventListener('click', () => { showAllB
 function selectedBoat() {
   const id = Number(document.getElementById('boat-select')?.value);
   return boatRecords.find(boat => Number(boat.id) === id) || null;
+}
+
+function loadSelectedReports() {
+  const boat = selectedBoat();
+  currentBoatId = boat?.id ?? null;
+  document.getElementById('reports-boat-name').textContent = boat ? boat.nome : 'Scegli un’imbarcazione';
+  document.getElementById('btn-new-report').disabled = !boat;
+  if (boat) loadReports(boat.id).catch(error => {
+    document.getElementById('reports-list').textContent = 'Segnalazioni non disponibili.';
+    console.error('Errore registro segnalazioni:', error);
+  });
 }
 
 function transitDescription(status, location) {
@@ -286,6 +376,12 @@ function forecastDescription(status, location) {
   }
   if (!status.consentito_previsione) return `${prefix}previsione da verificare.`;
   return `${prefix}soglia rispettata per l’intero intervallo previsto.`;
+}
+
+function twoHourDescription(status) {
+  if (!status || status.consentito === null) return 'Non determinabile';
+  if (status.consentito) return 'Transito consentito nelle prossime 2 ore';
+  return `Soglia superata${status.primo_superamento ? ` dalle ${new Date(status.primo_superamento.time).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` : ''}`;
 }
 
 function renderBoatSummary() {
@@ -305,15 +401,17 @@ function renderBoatSummary() {
       <p class="${currentT == null ? 'status-unknown' : currentT ? 'status-ok' : 'status-warn'}"><strong>Transito attuale · Tronchetto</strong><span>${currentT == null ? 'Non determinabile' : currentT ? 'Consentito' : 'Soglia superata'}</span></p>
       <p class="${currentS == null ? 'status-unknown' : currentS ? 'status-ok' : 'status-warn'}"><strong>Transito attuale · Scomenzera</strong><span>${currentS == null ? 'Non determinabile' : currentS ? 'Consentito' : 'Soglia superata'}</span></p>
       <p><strong>Previsione · Tronchetto</strong><span>${escapeHtml(forecastDescription(boat.previsione_tronchetto, ''))}</span></p>
-      <p><strong>Previsione · Scomenzera</strong><span>${escapeHtml(forecastDescription(boat.previsione_scomenzera, ''))}</span></p>`
+      <p><strong>Previsione · Scomenzera</strong><span>${escapeHtml(forecastDescription(boat.previsione_scomenzera, ''))}</span></p>
+      <p><strong>Prossime 2 ore · Tronchetto</strong><span>${escapeHtml(twoHourDescription(boat.prossime_due_ore?.tronchetto))}</span></p>
+      <p><strong>Prossime 2 ore · Scomenzera</strong><span>${escapeHtml(twoHourDescription(boat.prossime_due_ore?.scomenzera))}</span></p>`
     : '<p class="boat-no-threshold"><strong>Marea e transito</strong><span>Le soglie di questo mezzo devono ancora essere inserite. I dati del Centro Maree restano consultabili nel grafico.</span></p>';
   container.innerHTML = `
     <div class="boat-summary-head"><div><h3>${escapeHtml(boat.nome)}</h3><p class="muted">${boat.targa ? `Targa ${escapeHtml(boat.targa)} · ` : ''}Portata ${escapeHtml(boat.portata_passeggeri)} passeggeri</p></div>
-      <button id="btn-boat-favorite" class="btn btn-secondary btn-sm" type="button" aria-pressed="${isFavorite}">${isFavorite ? 'Rimuovi preferito' : 'Aggiungi preferito'}</button></div>
+      <button id="btn-boat-favorite" class="btn btn-secondary btn-sm" type="button" aria-pressed="${isFavorite}"><svg class="ic sm ${isFavorite ? 'is-favorite' : ''}" aria-hidden="true"><use href="/icons/sprite.svg#i-star"/></svg>${isFavorite ? 'Preferita' : 'Preferiti'}</button></div>
     <div class="boat-summary-grid">
       ${thresholdCards}
     </div>
-    <button id="btn-open-boat-details" class="btn btn-primary" type="button">Apri scheda e registro segnalazioni</button>`;
+    <button id="btn-open-boat-details" class="btn btn-secondary" type="button">Scheda completa</button>`;
   container.querySelector('#btn-open-boat-details').addEventListener('click', () => openBoatDetails(boat.id));
   container.querySelector('#btn-boat-favorite').addEventListener('click', async () => {
     const wasFavorite = favoriteBoatIds.has(Number(boat.id));
@@ -346,13 +444,14 @@ async function openBoatDetails(boatId) {
   `;
   renderTideSVG(tide.punti, boat);
 
-  await loadReports(boatId);
   document.getElementById('modal-boat').hidden = false;
 }
 
 async function loadReports(boatId) {
   const res = await fetch('/api/reports/boat/' + boatId);
+  if (!res.ok) throw new Error(`Registro HTTP ${res.status}`);
   const reports = await res.json();
+  if (Number(currentBoatId) !== Number(boatId)) return;
 
   const container = document.getElementById('reports-list');
   container.innerHTML = '';
@@ -384,7 +483,7 @@ async function loadReports(boatId) {
 
       <div style="margin-top:10px; display:flex; gap:8px;">
         <button class="btn btn-secondary btn-sm" onclick="updateReportStatus(${r.id}, 'CONFERMA_PRESENTE')">Problema ancora presente</button>
-        <button class="btn btn-primary btn-sm" onclick="updateReportStatus(${r.id}, 'MARCA_RISOLTO')">Marca come risolto</button>
+        ${currentUser?.role === 'admin' && r.stato === 'APERT' ? `<button class="btn btn-primary btn-sm" onclick="updateReportStatus(${r.id}, 'MARCA_RISOLTO')">Chiudi come risolto</button>` : ''}
         <button class="btn btn-secondary btn-sm" onclick="updateReportStatus(${r.id}, 'COMMENTO')">Commenta</button>
       </div>
     `;
@@ -401,7 +500,7 @@ document.getElementById('btn-new-report').addEventListener('click', async () => 
 
   selAmbito.innerHTML = '<option value="">-- Seleziona Ambito --</option>';
   Object.keys(options).forEach(a => {
-    selAmbito.innerHTML += `<option value="${a}">${a}</option>`;
+    selAmbito.innerHTML += `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`;
   });
 
   document.getElementById('rep-boat-id').value = currentBoatId;
@@ -503,12 +602,14 @@ async function loadGTFS() {
       return;
     }
     gtfsTrips = data.trips;
+    gtfsLoadedAt = Date.now();
     gtfsRoutes = new Map(data.routes.map(route => [route.id, route]));
     const lineFilter = document.getElementById('gtfs-line-filter');
     lineFilter.innerHTML = '<option value="">Tutte le linee</option>' + data.routes.map(route =>
       `<option value="${escapeHtml(route.id)}">${escapeHtml(route.shortName)} · ${escapeHtml(route.longName)}</option>`
     ).join('');
     status.textContent = `${data.tripCount} corse · ${data.departureCount} partenze · servizio ${escapeHtml(data.serviceDate)} · GTFS ${escapeHtml(data.feedVersion || '')}. Gli orari oltre le 24:00 appartengono al giorno di servizio.`;
+    document.getElementById('home-trips').textContent = `${data.tripCount} corse disponibili`;
     renderGTFS();
   } catch (error) {
     status.textContent = 'Orari GTFS non disponibili.';
@@ -545,42 +646,42 @@ document.getElementById('gtfs-stop-filter').addEventListener('input', renderGTFS
 
 async function loadUser() {
   const res = await fetch('/api/auth/me');
+  if (!res.ok) { location.href = '/login.html'; return; }
   const u = await res.json();
+  currentUser = u;
+  document.getElementById('btn-admin').hidden = u.role !== 'admin';
   document.getElementById('prof-mat').textContent = u.matricola;
   document.getElementById('prof-nome').textContent = u.nome;
   document.getElementById('prof-cog').textContent = u.cognome;
 }
 
-async function loadNotifications() {
-  try {
-    const response = await fetch('/api/notifications', { cache: 'no-store' });
-    if (!response.ok) return;
-    const data = await response.json();
-    const badge = document.getElementById('notification-count');
-    badge.hidden = !data.unread;
-    badge.textContent = data.unread > 99 ? '99+' : String(data.unread || '');
-    const list = document.getElementById('notifications-list');
-    if (!data.items.length) {
-      list.textContent = 'Non hai notifiche.';
-      return;
-    }
-    list.innerHTML = data.items.map(item => {
-      const isoDate = String(item.created_at).replace(' ', 'T') + 'Z';
-      const date = new Date(isoDate);
-      const label = Number.isNaN(date.getTime()) ? item.created_at : date.toLocaleString('it-IT');
-      return `<button class="notification-item ${item.read_at ? '' : 'unread'}" type="button" data-notification-id="${escapeHtml(item.id)}" aria-label="${item.read_at ? 'Notifica letta' : 'Notifica non letta'}: ${escapeHtml(item.title)}">
-        <strong>${escapeHtml(item.title)}</strong><span>${escapeHtml(item.body)}</span><time>${escapeHtml(label)}</time>
-      </button>`;
-    }).join('');
-    list.querySelectorAll('[data-notification-id]').forEach(button => {
-      button.addEventListener('click', async () => {
-        await fetch(`/api/notifications/${button.dataset.notificationId}/read`, { method: 'POST' });
-        loadNotifications();
-      });
+async function loadAdminUsers() {
+  const status = document.getElementById('admin-status');
+  const response = await fetch('/api/admin/users');
+  if (!response.ok) { status.textContent = 'Elenco utenti non disponibile.'; return; }
+  const users = await response.json();
+  const list = document.getElementById('admin-users');
+  list.innerHTML = users.map(user => `<article class="admin-user">
+    <div><strong>${escapeHtml(user.nome)} ${escapeHtml(user.cognome)}</strong><small>Matricola ${escapeHtml(user.matricola)} · ${escapeHtml(user.email)} · ${user.active ? 'Attivo' : 'Disattivato'}</small></div>
+    <label>Gruppo<input data-field="group" data-id="${user.id}" value="${escapeHtml(user.group_name)}" maxlength="50"></label>
+    <label>Ruolo<select data-field="role" data-id="${user.id}"><option value="member" ${user.role === 'member' ? 'selected' : ''}>Dipendente</option><option value="admin" ${user.role === 'admin' ? 'selected' : ''}>Amministratore</option></select></label>
+    <div class="admin-user-actions"><button class="btn btn-primary btn-sm" data-action="save" data-id="${user.id}" type="button">Salva</button>${user.id !== currentUser?.id ? `<button class="btn btn-secondary btn-sm" data-action="reset" data-id="${user.id}" type="button">Reset account</button><button class="btn btn-secondary btn-sm" data-action="delete" data-id="${user.id}" type="button">Elimina se senza cronologia</button>` : ''}</div>
+  </article>`).join('');
+  list.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', async () => {
+    const id = button.dataset.id;
+    const action = button.dataset.action;
+    if (action !== 'save' && !confirm(action === 'reset' ? 'Disattivare questo account? Potrà registrarsi di nuovo con la stessa matricola ed email.' : 'Eliminare questo account solo se privo di cronologia?')) return;
+    const role = list.querySelector(`[data-field="role"][data-id="${id}"]`).value;
+    const group_name = list.querySelector(`[data-field="group"][data-id="${id}"]`).value.trim();
+    const result = await fetch(`/api/admin/users/${id}${action === 'reset' ? '/reset' : ''}`, {
+      method: action === 'save' ? 'PATCH' : action === 'reset' ? 'POST' : 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: action === 'save' ? JSON.stringify({ role, group_name }) : undefined
     });
-  } catch (error) {
-    console.error('Errore caricamento notifiche:', error);
-  }
+    const data = await result.json().catch(() => ({}));
+    status.textContent = result.ok ? 'Modifica salvata.' : data.error || 'Operazione non riuscita.';
+    if (result.ok) loadAdminUsers();
+  }));
 }
 
 document.getElementById('btn-req-otp-prof').addEventListener('click', async () => {

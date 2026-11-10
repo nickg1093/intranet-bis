@@ -1,37 +1,20 @@
 import { Router } from 'express';
 import { randomInt } from 'node:crypto';
 import db from '../config/database.js';
-import { notifyOtherUsers } from '../services/notification.service.js';
+import { readFileSync } from 'node:fs';
 
 const router = Router();
 
-const ANOMALIE_STANDARD = {
-  'Motore / Propulsione': [
-    'Temperatura acqua alta',
-    'Pressione olio anomala',
-    'Perdita liquido refrigerante',
-    'Rumorosità/Vibrazione anomala invertitore',
-    'Mancata accensione / Avviamento difficoltoso'
-  ],
-  'Timoneria / Governabilità': [
-    'Gioco eccessivo al timone',
-    'Perdita olio idraulico timoneria',
-    'Risposta lenta ai comandi'
-  ],
-  'Scafo / Coperta / Ormeggio': [
-    'Danno a parabordo / Cinghiatura',
-    'Infiltrazione d\'acqua in sentina',
-    'Puntale / Boccola di poppa danneggiata',
-    'Galleggiamento sbilanciato'
-  ],
-  'Equipaggiamento / Sicurezza': [
-    'Estintore scarico / Scaduto',
-    'Zattera di salvataggio / Salvagenti mancanti',
-    'Luci di navigazione guaste',
-    'Pompa di sentina non automatica',
-    'VHF / Apparato radio non funzionante'
-  ]
-};
+const ANOMALIE_STANDARD = {};
+const rows = readFileSync(new URL('../../resources/report-categories.csv', import.meta.url), 'utf8').trim().split(/\r?\n/);
+if (rows.shift()?.trim() !== 'ambito;anomalia') throw new Error('Intestazione categorie segnalazioni non valida');
+for (const row of rows) {
+  const divider = row.indexOf(';');
+  const area = row.slice(0, divider).trim();
+  const anomaly = row.slice(divider + 1).trim();
+  if (divider < 1 || !area || !anomaly || area.length > 80 || anomaly.length > 120) throw new Error('Categoria segnalazione non valida');
+  (ANOMALIE_STANDARD[area] ||= []).push(anomaly);
+}
 
 router.get('/standard-options', (req, res) => {
   res.json(ANOMALIE_STANDARD);
@@ -73,6 +56,7 @@ router.post('/create', (req, res) => {
   if (!Number.isSafeInteger(boatId) || boatId < 1) {
     return res.status(400).json({ error: 'Imbarcazione non valida.' });
   }
+  if (!db.prepare('SELECT 1 FROM boats WHERE id = ?').get(boatId)) return res.status(404).json({ error: 'Imbarcazione non trovata.' });
   if (!ANOMALIE_STANDARD[ambito]?.includes(descrizione_std)) {
     return res.status(400).json({ error: 'Selezionare un ambito e un’anomalia dall’elenco.' });
   }
@@ -88,15 +72,6 @@ router.post('/create', (req, res) => {
   `);
 
   const info = stmt.run(code, boatId, req.user.id, ambito, descrizione_std, dettaglio || '');
-  const boat = db.prepare('SELECT nome FROM boats WHERE id = ?').get(boatId);
-  notifyOtherUsers({
-    actorId: req.user.id,
-    reportId: info.lastInsertRowid,
-    eventType: 'report-created',
-    title: `Nuova segnalazione ${code}`,
-    body: `${boat?.nome || 'Imbarcazione'} · ${ambito} · ${descrizione_std}`
-  });
-
   res.json({ success: true, code, report_id: info.lastInsertRowid });
 });
 
@@ -108,6 +83,7 @@ router.post('/update', (req, res) => {
   }
   const allowedActions = new Set(['CONFERMA_PRESENTE', 'MARCA_RISOLTO', 'COMMENTO']);
   if (!allowedActions.has(azione)) return res.status(400).json({ error: 'Azione non valida.' });
+  if (azione === 'MARCA_RISOLTO' && req.user.role !== 'admin') return res.status(403).json({ error: 'Solo un amministratore può chiudere una segnalazione.' });
   if (commento != null && (typeof commento !== 'string' || commento.length > 1000)) {
     return res.status(400).json({ error: 'Il commento deve contenere al massimo 1000 caratteri.' });
   }
@@ -122,18 +98,9 @@ router.post('/update', (req, res) => {
   if (azione === 'MARCA_RISOLTO') {
     db.prepare(`UPDATE reports SET stato = 'RISOL' WHERE id = ?`).run(report_id);
   } else if (azione === 'CONFERMA_PRESENTE') {
-    db.prepare(`UPDATE reports SET stato = 'APERT' WHERE id = ?`).run(report_id);
+    // Confermare la persistenza lascia invariata una chiusura già verificata.
+    db.prepare("UPDATE reports SET stato = 'APERT' WHERE id = ? AND stato = 'APERT'").run(report_id);
   }
-
-  notifyOtherUsers({
-    actorId: req.user.id,
-    reportId: report.id,
-    eventType: azione === 'COMMENTO' ? 'report-comment' : 'report-status',
-    title: `Aggiornamento segnalazione ${report.code}`,
-    body: azione === 'MARCA_RISOLTO' ? 'Un dipendente ha indicato il problema come risolto.'
-      : azione === 'CONFERMA_PRESENTE' ? 'Un dipendente ha confermato che il problema è ancora presente.'
-        : 'È stato aggiunto un commento alla segnalazione.'
-  });
 
   res.json({ success: true });
 });

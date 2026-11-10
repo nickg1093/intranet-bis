@@ -14,7 +14,7 @@ import reportsRoutes from './routes/reports.routes.js';
 import gtfsRoutes from './routes/gtfs.routes.js';
 import tideRoutes from './routes/tide.routes.js';
 import favoritesRoutes from './routes/favorites.routes.js';
-import notificationsRoutes from './routes/notifications.routes.js';
+import adminRoutes from './routes/admin.routes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -81,7 +81,7 @@ app.use('/api/reports', reportsRoutes);
 app.use('/api/gtfs', gtfsRoutes);
 app.use('/api/tide', tideRoutes);
 app.use('/api/favorites', favoritesRoutes);
-app.use('/api/notifications', notificationsRoutes);
+app.use('/api/admin', adminRoutes);
 
 export default app;
 
