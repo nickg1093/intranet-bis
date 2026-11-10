@@ -48,8 +48,9 @@ async function fetchJson(url) {
   }
 }
 
-// La tabella ufficiale delle ultime 24 ore ripristina la curva osservata
-// anche quando Render ha spento o riavviato il processo durante la notte.
+// Quando è accessibile, la tabella ufficiale ricostruisce le ultime 24 ore.
+// Il sito del Comune può bloccare gli IP dei server: in quel caso restano
+// utilizzabili le misure già raccolte e archiviate dall'applicazione.
 export function parseRecentHistory(html, now = Date.now()) {
   const observations = [];
   for (const row of html.match(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi) || []) {
