@@ -25,18 +25,3 @@ jobs:
             if [ "$attempt" -lt 4 ]; then sleep 10; fi
           done
           exit 1
-
-  tide_probe:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-slim
-    timeout-minutes: 2
-    steps:
-      - name: Check official 24-hour readings
-        shell: bash
-        run: |
-          body=$(mktemp)
-          curl -fsSL --max-time 20 -o "$body" 'https://www.comune.venezia.it/sites/default/files/publicCPSM2/stazioni/temporeale/Punta_Salute.html'
-          bytes=$(wc -c < "$body")
-          rows=$(grep -c '<tr><td>20' "$body" || true)
-          echo "official history bytes=$bytes rows=$rows"
-          test "$rows" -ge 12
