@@ -71,7 +71,10 @@ async function refreshRecentHistory(now) {
   const html = await response.text();
   if (Buffer.byteLength(html, 'utf8') > MAX_BODY_BYTES) throw new Error('Cronologia Centro Maree troppo grande');
   const rows = parseRecentHistory(html, now);
-  if (rows.length < 12) throw new Error('Cronologia Centro Maree incompleta');
+  if (rows.length < 12) {
+    const sample = html.slice(0, 120).replace(/\s+/g, ' ');
+    throw new Error(`Cronologia Centro Maree incompleta (${rows.length} righe, ${html.length} caratteri, ${JSON.stringify(sample)})`);
+  }
   const insert = db.prepare('INSERT OR IGNORE INTO tide_observations (observed_at, value_cm) VALUES (?, ?)');
   db.transaction(() => rows.forEach(row => insert.run(row.observedAt.toISOString(), row.level)))();
   lastHistoryAt = now;
