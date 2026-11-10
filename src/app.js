@@ -20,6 +20,13 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('Referrer-Policy', 'no-referrer');
+  res.set('X-Frame-Options', 'DENY');
+  next();
+});
 // Render termina HTTPS sul proprio proxy. L'IP client serve ai limiti per
 // accesso; un hop evita di trattare tutti i dipendenti come un solo proxy.
 if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);

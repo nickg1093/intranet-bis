@@ -34,6 +34,7 @@ export function requireAuth(req, res, next) {
     const account = db.prepare('SELECT id, role, group_name, active, verified FROM users WHERE id = ?').get(decoded.id);
     if (!account || account.active !== 1 || account.verified !== 1) throw new Error('Account non attivo');
     req.user = { ...decoded, role: account.role, group_name: account.group_name };
+    res.set('Cache-Control', 'no-store, private');
     next();
   } catch (err) {
     res.clearCookie('auth_token');
