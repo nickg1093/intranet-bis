@@ -11,10 +11,11 @@ process.env.DB_PATH = path.join(testDirectory, 'test.sqlite');
 process.env.GITHUB_TOKEN = '';
 process.env.GITHUB_DATA_REPO = '';
 process.env.DATA_ENCRYPTION_KEY = '';
-const [{ tideInternals }, { getDepartures }, { default: db }] = await Promise.all([
+const [{ tideInternals }, { getDepartures }, { default: db }, { nextTwoHours }] = await Promise.all([
   import('../src/services/tide.service.js'),
   import('../src/services/gtfs.service.js'),
-  import('../src/config/database.js')
+  import('../src/config/database.js'),
+  import('../src/routes/boats.routes.js')
 ]);
 after(() => {
   db.close();
@@ -59,6 +60,17 @@ test('ricostruisce le misure delle ultime 24 ore dalla tabella ufficiale', () =>
   assert.equal(rows.length, 2);
   assert.deepEqual(rows.map(row => row.level), [42, 43]);
   assert.equal(rows[0].observedAt.toISOString(), '2026-11-09T05:00:00.000Z');
+});
+
+test('il transito nelle due ore include la misura attuale e distingue la previsione assente', () => {
+  const now = Date.now();
+  const tide = { available: true, forecast_available: false, livello_attuale: 85, updated_at: new Date(now).toISOString(), punti: [] };
+  assert.equal(nextTwoHours(tide, 80).consentito, false);
+  assert.equal(nextTwoHours({ ...tide, livello_attuale: 70 }, 80), null);
+  const future = { ...tide, livello_attuale: 70, forecast_available: true,
+    forecast_covered_until: new Date(now + 3 * 60 * 60 * 1000).toISOString(),
+    punti: [{ tipo: 'previsione', time: new Date(now + 60 * 60 * 1000).toISOString(), valore: 85 }] };
+  assert.equal(nextTwoHours(future, 80).consentito, false);
 });
 
 test('raggruppa le partenze in corse e non mostra orari di arrivo', () => {

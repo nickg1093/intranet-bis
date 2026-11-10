@@ -312,11 +312,17 @@ function renderFleetTransitSummary() {
     : !tideData?.available ? 'Transiti non determinabili: misura non disponibile'
       : nowBlocked.length ? `${nowBlocked.length} transiti oltre soglia ora` : 'Nessun transito oltre soglia ora';
   document.getElementById('home-fleet').textContent = nowText;
-  document.getElementById('home-fleet-future').textContent = soonBlocked.length
-    ? `${soonBlocked.length} ulteriori transiti oltre soglia entro 2 ore` : configured ? 'Nessun ulteriore superamento previsto entro 2 ore' : 'Soglie di Tronchetto e Scomenzera da definire';
+  const forecastComplete = configured > 0 && boatRecords.every(boat =>
+    [['tronchetto', boat.soglia_tronchetto], ['scomenzera', boat.soglia_scomenzera]]
+      .every(([key, threshold]) => threshold == null || boat.prossime_due_ore?.[key]?.consentito != null));
+  const futureText = soonBlocked.length
+    ? `${soonBlocked.length} ulteriori transiti oltre soglia entro 2 ore`
+    : configured === 0 ? 'Soglie di Tronchetto e Scomenzera da definire'
+      : forecastComplete ? 'Nessun ulteriore superamento previsto entro 2 ore' : 'Previsione delle prossime 2 ore incompleta';
+  document.getElementById('home-fleet-future').textContent = futureText;
   document.getElementById('fleet-transit-summary').innerHTML = `
     <div><h3>Transito attuale</h3>${nowBlocked.length ? `<ul>${nowBlocked.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>` : `<p>${escapeHtml(nowText)}</p>`}</div>
-    <div><h3>Prossime 2 ore</h3>${soonBlocked.length ? `<ul>${soonBlocked.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>` : `<p>${configured ? 'Nessun nuovo superamento previsto, se la previsione copre l’intervallo.' : 'Soglie non configurate.'}</p>`}</div>`;
+    <div><h3>Prossime 2 ore</h3>${soonBlocked.length ? `<ul>${soonBlocked.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>` : `<p>${escapeHtml(futureText)}</p>`}</div>`;
 }
 
 function renderBoatDirectory() {

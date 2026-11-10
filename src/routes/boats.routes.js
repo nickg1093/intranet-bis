@@ -21,7 +21,12 @@ function transitForThreshold(tide, threshold) {
 }
 
 function nextTwoHours(tide, threshold) {
-  if (threshold == null || !Number.isFinite(threshold) || !tide.available || !tide.forecast_available) return null;
+  if (threshold == null || !Number.isFinite(threshold) || !tide.available) return null;
+  if (tide.livello_attuale > threshold) return {
+    consentito: false,
+    primo_superamento: { time: tide.updated_at, valore: tide.livello_attuale }
+  };
+  if (!tide.forecast_available) return null;
   const end = Date.now() + 2 * 60 * 60 * 1000;
   const points = tide.punti.filter(point => point.tipo === 'previsione' && new Date(point.time).getTime() <= end);
   const exceeded = points.find(point => point.valore > threshold);
@@ -61,5 +66,5 @@ router.get('/:id', async (req, res) => {
   res.json({ boat: withTransit(boat, tide), tide });
 });
 
-export { transitForThreshold };
+export { transitForThreshold, nextTwoHours };
 export default router;
