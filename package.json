@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "gtfs:update": "node scripts/update-gtfs.mjs"
+    "gtfs:update": "node scripts/update-gtfs.mjs",
+    "test": "node --test"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

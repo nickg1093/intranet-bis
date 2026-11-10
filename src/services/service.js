@@ -6,7 +6,8 @@ const transporter = nodemailer.createTransport({
   secure: false,
   auth: {
     user: process.env.SMTP_USER || '',
-    pass: process.env.SMTP_PASS || ''
+    // Gmail mostra la password per app in gruppi separati; Nodemailer vuole il valore continuo.
+    pass: (process.env.SMTP_PASS || '').replace(/\s/g, '')
   },
   disableFileAccess: true,
   disableUrlAccess: true
@@ -19,11 +20,41 @@ export async function sendOTP(toEmail, code, type) {
 
   const text = `Il tuo codice di sicurezza OTP è: ${code}. Scade tra 10 minuti.\n\nSe non hai richiesto questo codice, ignora questa email.`;
 
-  if (!process.env.SMTP_USER) {
-    if (process.env.NODE_ENV === 'production') {
-      console.error('SMTP non configurato: invio OTP disabilitato in produzione.');
+  const bridgeUrl = process.env.GMAIL_BRIDGE_URL?.trim();
+  const bridgeSecret = process.env.GMAIL_BRIDGE_SECRET?.trim();
+  if (bridgeUrl || bridgeSecret) {
+    if (!bridgeUrl || !bridgeSecret || !/^https:\/\//i.test(bridgeUrl)) {
+      console.error('Bridge Gmail non configurato correttamente; OTP non inviato.');
       return false;
     }
+    try {
+      const response = await fetch(bridgeUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ secret: bridgeSecret, email: toEmail, code, type }),
+        signal: AbortSignal.timeout(15_000),
+        redirect: 'follow'
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || payload?.ok !== true) {
+        console.error(`Bridge Gmail ha rifiutato l'invio OTP (HTTP ${response.status}).`);
+        return false;
+      }
+      return true;
+    } catch (err) {
+      console.error('Errore di connessione al bridge Gmail:', err.name === 'TimeoutError' ? 'timeout' : err.name);
+      return false;
+    }
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    // Render Free blocca le porte SMTP. Fallire subito evita timeout lunghi
+    // e OTP in sospeso; in produzione configurare il bridge HTTPS Gmail.
+    console.error('Invio OTP non configurato: Render Free blocca SMTP; configurare GMAIL_BRIDGE_URL e GMAIL_BRIDGE_SECRET.');
+    return false;
+  }
+
+  if (!process.env.SMTP_USER) {
     console.log(`\n==============================================`);
     console.log(`[EMAIL SIMULATA] Destinatario: ${toEmail}`);
     console.log(`[EMAIL SIMULATA] Oggetto: ${subject}`);
@@ -41,7 +72,7 @@ export async function sendOTP(toEmail, code, type) {
     });
     return true;
   } catch (err) {
-    console.error('Errore invio email:', err.message);
+    console.error('Errore invio email:', err.name === 'TimeoutError' ? 'timeout' : err.code || err.name);
     return false;
   }
 }

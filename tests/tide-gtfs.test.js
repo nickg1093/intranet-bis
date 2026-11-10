@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after } from 'node:test';
+
+const testDirectory = mkdtempSync(path.join(os.tmpdir(), 'intranet-bis-tests-'));
+process.env.NODE_ENV = 'test';
+process.env.DB_PATH = path.join(testDirectory, 'test.sqlite');
+process.env.GITHUB_TOKEN = '';
+process.env.GITHUB_DATA_REPO = '';
+process.env.DATA_ENCRYPTION_KEY = '';
+const [{ tideInternals }, { getDepartures }, { default: db }] = await Promise.all([
+  import('../src/services/tide.service.js'),
+  import('../src/services/gtfs.service.js'),
+  import('../src/config/database.js')
+]);
+after(() => {
+  db.close();
+  rmSync(testDirectory, { recursive: true, force: true });
+});
+
+test('interpreta la data del Centro Maree come ora solare UTC+1 e converte metri in centimetri', () => {
+  assert.equal(tideInternals.parseSourceDate('2026-07-01 10:00:00').toISOString(), '2026-07-01T09:00:00.000Z');
+  assert.equal(tideInternals.valueInCentimetres('-0.13 m', 100), -13);
+  assert.equal(tideInternals.valueInCentimetres('-999', 100), null);
+});
+
+test('mantiene i quattro prossimi estremi ufficiali in ordine e arrotonda livelli', () => {
+  const now = new Date('2026-11-09T08:00:00Z');
+  const issued = '2026-11-09 09:00:00';
+  const rows = [
+    ['2026-11-09 11:00:00', '78.26', 'max'],
+    ['2026-11-09 15:00:00', '21.04', 'min'],
+    ['2026-11-09 19:00:00', '82.75', 'max'],
+    ['2026-11-09 23:00:00', '18.25', 'min'],
+    ['2026-11-10 03:00:00', '85.00', 'max']
+  ].map(([time, value, type]) => ({ DATA_PREVISIONE: issued, DATA_ESTREMALE: time, VALORE: value, TIPO_ESTREMALE: type }));
+  const forecast = tideInternals.parseForecast(rows, now);
+  assert.equal(forecast.length, 5);
+  assert.deepEqual(forecast.slice(0, 4).map(point => point.type), ['max', 'min', 'max', 'min']);
+  assert.equal(forecast[0].value, 78.26);
+});
+
+test('la curva interpolata passa per ogni estremo senza la spezzata lineare', () => {
+  const anchors = [
+    { time: new Date('2026-11-09T00:00:00Z'), value: 0 },
+    { time: new Date('2026-11-09T04:00:00Z'), value: 80 }
+  ];
+  assert.equal(tideInternals.interpolate(anchors, Date.parse('2026-11-09T00:00:00Z')), 0);
+  assert.equal(tideInternals.interpolate(anchors, Date.parse('2026-11-09T04:00:00Z')), 80);
+  assert.ok(tideInternals.interpolate(anchors, Date.parse('2026-11-09T01:00:00Z')) < 20);
+});
+
+test('ricostruisce le misure delle ultime 24 ore dalla tabella ufficiale', () => {
+  const html = '<table><tr><th>Data</th></tr><tr><td>2026-11-09 06:00:00</td><td>0.42</td><td>13.0</td></tr><tr><td>2026-11-09 06:05:00</td><td>0.43</td><td>13.0</td></tr></table>';
+  const rows = tideInternals.parseRecentHistory(html, Date.parse('2026-11-09T08:00:00Z'));
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows.map(row => row.level), [42, 43]);
+  assert.equal(rows[0].observedAt.toISOString(), '2026-11-09T05:00:00.000Z');
+});
+
+test('raggruppa le partenze in corse e non mostra orari di arrivo', () => {
+  const result = getDepartures('2026-11-09');
+  assert.equal(result.available, true);
+  assert.ok(result.trips.length > 0);
+  assert.ok(result.trips.every(trip => trip.stops.length > 0));
+  assert.equal(result.departureCount, result.trips.reduce((sum, trip) => sum + trip.stops.length, 0));
+  assert.ok(result.trips.every(trip => trip.stops.every(stop => /^\d{1,3}:\d{2}:\d{2}$/.test(stop.time))));
+});

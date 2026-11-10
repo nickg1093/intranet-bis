@@ -6,6 +6,7 @@ import db from '../config/database.js';
 import { sendOTP } from '../services/service.js';
 import { requireAuth } from '../middleware/auth.js';
 import { getJwtSecret } from '../config/security.js';
+import { persistPendingWrites } from '../config/database.js';
 
 const router = Router();
 
@@ -17,7 +18,7 @@ router.post('/register', async (req, res) => {
   }
 
   const existing = db.prepare('SELECT * FROM users WHERE matricola = ? OR email = ?').get(matricola, email);
-  if (existing) {
+  if (existing && (existing.active !== 0 || existing.matricola !== matricola || existing.email !== email)) {
     return res.status(400).json({ error: 'Matricola o Email già registrate nel sistema.' });
   }
 
@@ -31,6 +32,14 @@ router.post('/register', async (req, res) => {
   db.prepare('INSERT INTO otps (email, code, type, payload, expires_at) VALUES (?, ?, ?, ?, ?)').run(
     email, code, 'REGISTER', payload, expiresAt
   );
+
+  // Conferma la persistenza cifrata prima di inviare il codice: ogni OTP ricevuto deve essere verificabile dopo un riavvio.
+  try {
+    await persistPendingWrites();
+  } catch (err) {
+    console.error('Persistenza OTP registrazione non riuscita:', err.message);
+    return res.status(503).json({ error: 'Archivio temporaneamente non disponibile. Riprova più tardi.' });
+  }
 
   if (!await sendOTP(email, code, 'REGISTER')) {
     db.prepare('DELETE FROM otps WHERE email = ? AND type = ?').run(email, 'REGISTER');
@@ -53,9 +62,15 @@ router.post('/verify-otp', (req, res) => {
 
   const { matricola, nome, cognome, passwordHash } = JSON.parse(otpRecord.payload);
 
-  db.prepare('INSERT INTO users (matricola, nome, cognome, email, password_hash, verified) VALUES (?, ?, ?, ?, ?, 1)').run(
-    matricola, nome, cognome, email, passwordHash
-  );
+  const inactive = db.prepare('SELECT id FROM users WHERE matricola = ? AND email = ? AND active = 0').get(matricola, email);
+  if (inactive) {
+    db.prepare("UPDATE users SET nome = ?, cognome = ?, password_hash = ?, verified = 1, active = 1, group_name = 'Generale', role = 'member' WHERE id = ?")
+      .run(nome, cognome, passwordHash, inactive.id);
+  } else {
+    db.prepare('INSERT INTO users (matricola, nome, cognome, email, password_hash, verified) VALUES (?, ?, ?, ?, ?, 1)').run(
+      matricola, nome, cognome, email, passwordHash
+    );
+  }
 
   db.prepare('DELETE FROM otps WHERE email = ?').run(email);
   res.json({ success: true, message: 'Registrazione completata con successo. Ora puoi effettuare il login.' });
@@ -65,7 +80,7 @@ router.post('/login', async (req, res) => {
   const { matricola, password } = req.body;
 
   const user = db.prepare('SELECT * FROM users WHERE matricola = ?').get(matricola);
-  if (!user) {
+  if (!user || user.active !== 1 || user.verified !== 1) {
     return res.status(401).json({ error: 'Matricola o password non corretti.' });
   }
 
@@ -96,7 +111,7 @@ router.post('/logout', requireAuth, (req, res) => {
 });
 
 router.get('/me', requireAuth, (req, res) => {
-  const user = db.prepare('SELECT id, matricola, nome, cognome, email FROM users WHERE id = ?').get(req.user.id);
+  const user = db.prepare('SELECT id, matricola, nome, cognome, email, role, group_name FROM users WHERE id = ?').get(req.user.id);
   res.json(user);
 });
 
@@ -109,6 +124,13 @@ router.post('/request-update-otp', requireAuth, async (req, res) => {
   db.prepare('INSERT INTO otps (email, code, type, expires_at) VALUES (?, ?, ?, ?)').run(
     user.email, code, 'UPDATE_SECURITY', expiresAt
   );
+
+  try {
+    await persistPendingWrites();
+  } catch (err) {
+    console.error('Persistenza OTP profilo non riuscita:', err.message);
+    return res.status(503).json({ error: 'Archivio temporaneamente non disponibile. Riprova più tardi.' });
+  }
 
   if (!await sendOTP(user.email, code, 'UPDATE_SECURITY')) {
     db.prepare('DELETE FROM otps WHERE email = ? AND type = ?').run(user.email, 'UPDATE_SECURITY');

@@ -14,20 +14,43 @@ import reportsRoutes from './routes/reports.routes.js';
 import gtfsRoutes from './routes/gtfs.routes.js';
 import tideRoutes from './routes/tide.routes.js';
 import favoritesRoutes from './routes/favorites.routes.js';
-import notificationsRoutes from './routes/notifications.routes.js';
+import adminRoutes from './routes/admin.routes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('Referrer-Policy', 'no-referrer');
+  res.set('X-Frame-Options', 'DENY');
+  next();
+});
+// Render termina HTTPS sul proprio proxy. L'IP client serve ai limiti per
+// accesso; un hop evita di trattare tutti i dipendenti come un solo proxy.
+if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
 
-const limiter = rateLimit({
+const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100,
+  max: 600,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Troppe richieste inviate. Riprova più tardi.' }
+});
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
   message: { error: 'Troppe richieste inviate. Riprova più tardi.' }
 });
 
-app.use(limiter);
+// Health check indipendente dall'archivio remoto: il ping non deve fallire
+// solo perché GitHub sta rispondendo lentamente durante un riavvio/deploy.
+app.get('/healthz', (req, res) => res.set('Cache-Control', 'no-store').status(200).send('OK'));
+app.use('/api', apiLimiter);
+app.use(['/api/auth/login', '/api/auth/register', '/api/auth/verify-otp', '/api/auth/request-update-otp'], authLimiter);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
@@ -54,8 +77,6 @@ app.use((req, res, next) => {
   next();
 });
 
-app.get('/healthz', (req, res) => res.status(200).send('OK'));
-
 app.use('/api/auth', authRoutes);
 
 app.use(requireAuth);
@@ -67,7 +88,7 @@ app.use('/api/reports', reportsRoutes);
 app.use('/api/gtfs', gtfsRoutes);
 app.use('/api/tide', tideRoutes);
 app.use('/api/favorites', favoritesRoutes);
-app.use('/api/notifications', notificationsRoutes);
+app.use('/api/admin', adminRoutes);
 
 export default app;
 

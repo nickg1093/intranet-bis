@@ -98,14 +98,14 @@ function normalize(files, downloadedAt, sourceHash) {
   const departures = [];
   for (const [tripId, rows] of grouped) {
     rows.sort((a, b) => Number(a.stop_sequence) - Number(b.stop_sequence));
-    rows.forEach((s, index) => {
-      const isTerminal = index === rows.length - 1;
-      // Il terminale descrive l'arrivo. In tutti gli altri casi prevale la partenza;
-      // se manca, l'unico orario disponibile viene mantenuto.
-      const time = isTerminal
-        ? (s.arrival_time || s.departure_time)
-        : (s.departure_time || s.arrival_time);
-      if (!/^\d{1,3}:\d{2}:\d{2}$/.test(time || '')) throw new Error(`Orario non valido nella corsa ${tripId}`);
+    trips[tripId].origin = stops[rows.find(row => row.departure_time)?.stop_id]?.name || '';
+    trips[tripId].destination = stops[rows.at(-1)?.stop_id]?.name || trips[tripId].headsign;
+    rows.forEach(s => {
+      // L'ultima fermata è di norma un arrivo: non inventiamo una partenza e
+      // non la mostriamo nella tabella delle partenze.
+      if (!s.departure_time) return;
+      const time = s.departure_time;
+      if (!/^\d{1,3}:\d{2}:\d{2}$/.test(time)) throw new Error(`Orario di partenza non valido nella corsa ${tripId}`);
       departures.push({
         tripId,
         routeId: trips[tripId].routeId,
@@ -113,7 +113,7 @@ function normalize(files, downloadedAt, sourceHash) {
         stopId: s.stop_id,
         stopSequence: Number(s.stop_sequence),
         time,
-        timeType: isTerminal ? 'arrivo' : 'partenza',
+        timeType: 'partenza',
         stopName: stops[s.stop_id].name,
         headsign: trips[tripId].headsign
       });
@@ -125,7 +125,7 @@ function normalize(files, downloadedAt, sourceHash) {
   const feedInfo = feedEntry ? csv(strFromU8(feedEntry[1]))[0] || {} : {};
   if (!departures.length) throw new Error('Il GTFS non contiene corse consultabili.');
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     sourceUrl: URL,
     downloadedAt,
     sourceHash,
@@ -161,7 +161,9 @@ const data = normalize(unpacked, new Date().toISOString(), sourceHash);
 fs.mkdirSync(path.dirname(output), { recursive: true });
 if (fs.existsSync(output)) {
   try {
-    if (JSON.parse(fs.readFileSync(output, 'utf8')).sourceHash === sourceHash) {
+    const previous = JSON.parse(fs.readFileSync(output, 'utf8'));
+    const isDepartureOnly = previous.schemaVersion >= 2 && previous.departures.every(row => row.timeType === 'partenza');
+    if (previous.sourceHash === sourceHash && isDepartureOnly) {
       console.log(`GTFS ${data.feedInfo.version || '(senza versione)'} invariato.`);
       process.exit(0);
     }
