@@ -19,6 +19,7 @@ const PREFERRED_STATIONS = ['Punta Salute Canal Grande', 'Punta Salute Canale Gi
 let tideCache = { timestamp: 0, data: null };
 let lastArchiveAt = 0;
 let lastHistoryAt = 0;
+let lastHistoryAttemptAt = 0;
 let inFlight = null;
 
 function parseSourceDate(value) {
@@ -65,16 +66,34 @@ export function parseRecentHistory(html, now = Date.now()) {
 }
 
 async function refreshRecentHistory(now) {
-  if (now - lastHistoryAt < 15 * 60 * 1000) return;
-  const response = await fetch(HISTORY_URL, { signal: AbortSignal.timeout(12_000) });
-  if (!response.ok) throw new Error(`Cronologia Centro Maree HTTP ${response.status}`);
-  const html = await response.text();
-  if (Buffer.byteLength(html, 'utf8') > MAX_BODY_BYTES) throw new Error('Cronologia Centro Maree troppo grande');
-  const rows = parseRecentHistory(html, now);
-  if (rows.length < 12) throw new Error('Cronologia Centro Maree incompleta');
-  const insert = db.prepare('INSERT OR IGNORE INTO tide_observations (observed_at, value_cm) VALUES (?, ?)');
-  db.transaction(() => rows.forEach(row => insert.run(row.observedAt.toISOString(), row.level)))();
-  lastHistoryAt = now;
+  if (now - lastHistoryAt < 15 * 60 * 1000 || now - lastHistoryAttemptAt < 15 * 60 * 1000) return;
+  lastHistoryAttemptAt = now;
+  const variants = [
+    HISTORY_URL,
+    `${HISTORY_URL}?v=${Math.floor(now / (15 * 60 * 1000))}`,
+    HISTORY_URL.replace('www.comune.', 'comune.')
+  ];
+  let failure = 'fonte non disponibile';
+  for (const url of variants) {
+    try {
+      const response = await fetch(url, {
+        headers: { Accept: 'text/html', 'User-Agent': 'Mozilla/5.0 (compatible; Intranet-BIS/1.0)' },
+        signal: AbortSignal.timeout(12_000)
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const html = await response.text();
+      if (Buffer.byteLength(html, 'utf8') > MAX_BODY_BYTES) throw new Error('risposta troppo grande');
+      const rows = parseRecentHistory(html, now);
+      if (rows.length < 12) throw new Error(`tabella non disponibile (${html.length} caratteri)`);
+      const insert = db.prepare('INSERT OR IGNORE INTO tide_observations (observed_at, value_cm) VALUES (?, ?)');
+      db.transaction(() => rows.forEach(row => insert.run(row.observedAt.toISOString(), row.level)))();
+      lastHistoryAt = now;
+      return;
+    } catch (error) {
+      failure = error.message;
+    }
+  }
+  throw new Error(`Cronologia Centro Maree non disponibile: ${failure}`);
 }
 
 function valueInCentimetres(value, multiplier = 1) {
