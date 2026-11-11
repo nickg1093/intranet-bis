@@ -62,8 +62,6 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 .is-high .extremum-kind { color: var(--warn); }
 .tide-extremum time { font-size: var(--fs-xs); color: var(--muted); text-transform: capitalize; }
 .tide-extremum strong { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
-.tide-scrubber-label { display: block; margin: 10px 0 4px; font-size: var(--fs-sm); font-weight: 700; }
-.tide-scrubber { display: block; width: 100%; min-height: 32px; accent-color: var(--accent); }
 .tide-message { min-height: 1.2em; margin: 4px 0 0; }
 
 .boat-picker { margin-top: 4px; }
@@ -185,6 +183,8 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 .tide-chart-container { height: clamp(210px, 32vw, 320px); background: var(--surface-2); }
 .tide-chart-container { height:auto; padding:10px; overflow:hidden; }
 .tide-chart-container svg { display:block; width:100%; height:auto; overflow:visible; touch-action:pan-y; cursor:crosshair; }
+#tide-chart-svg { width:100%; height:auto; }
+#tide-chart-svg:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
 .tide-chart-readout { margin:10px 0 6px; font-weight:800; font-size:var(--fs-lg); font-variant-numeric:tabular-nums; color:var(--fg); }
 .tide-chart-legend { display:flex; gap:18px; margin:10px 0 0; color:var(--muted); font-size:var(--fs-sm); }
 .tide-chart-legend span { display:flex; align-items:center; gap:6px; }
@@ -258,6 +258,39 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 .admin-user label { display: grid; gap: 4px; font-size: var(--fs-sm); font-weight: 700; }
 .admin-user input, .admin-user select { min-height: 42px; width: 100%; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--fg); padding: 7px; font: inherit; }
 .admin-user-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+/* Vista marea compatta: livello e quattro estremi occupano lo stesso blocco. */
+.tide-summary { display:grid; grid-template-columns:minmax(190px,.7fr) minmax(300px,1.3fr); gap:12px; align-items:stretch; }
+.tide-summary > .tide-box:first-child { display:flex; flex-wrap:wrap; align-content:center; align-items:center; column-gap:12px; }
+.tide-summary > .tide-box:first-child > .muted { flex-basis:100%; }
+.tide-extrema-box > strong { display:block; margin-bottom:9px; font-size:var(--fs-sm); }
+.tide-extrema { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+.tide-extremum { padding:8px 10px; gap:1px; border-radius:9px; }
+.tide-extremum time { color:var(--fg); }
+.tide-extremum strong { display:flex; align-items:center; gap:6px; color:var(--fg); font-size:var(--fs-md); }
+.tide-level-dot { display:inline-block; width:10px; height:10px; flex:none; border-radius:50%; background:var(--muted); }
+.tide-level-dot.category-normal { background:var(--ok); }
+.tide-level-dot.category-raised { background:var(--warn); }
+.tide-level-dot.category-high { background:var(--late); }
+.tide-level-dot.category-low { background:var(--accent); }
+#tide-curr { display:inline-block; margin-right:12px; font-size:clamp(1.5rem,4vw,2rem); }
+#tide-category { display:inline-flex; align-items:center; min-height:30px; padding:3px 10px; border:1px solid currentColor; border-radius:999px; font-size:var(--fs-sm); vertical-align:middle; }
+.tide-transit { border-top:1px solid var(--line); margin-top:18px; padding-top:16px; }
+.tide-transit .card-h { gap:8px; flex-wrap:wrap; }
+.tide-transit .bridge-card p { line-height:1.35; }
+.tide-transit .bridge-card .muted { color:var(--muted); }
+.fleet-transit-summary.is-empty { display:block; color:var(--muted); }
+.reports-toolbar { display:grid; grid-template-columns:minmax(180px,1fr) minmax(125px,180px) auto; gap:10px; align-items:end; }
+.reports-toolbar .field { margin:0; }
+.reports-toolbar .btn { margin-bottom:0; }
+#all-reports-more { margin-top:14px; width:100%; }
+.report-head { flex-wrap:wrap; gap:6px 12px; }
+.report-head > strong { flex:1; min-width:130px; font-size:var(--fs-sm); }
+.report-actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+.report-actions .btn { margin:0; }
+.favorites-list { display:grid; gap:6px; }
+.favorite-choice { min-height:44px; display:flex; align-items:center; gap:10px; padding:9px 12px; border:1px solid var(--line); border-radius:var(--r-sm); background:var(--surface-2); color:var(--fg); font:inherit; font-weight:700; text-align:left; cursor:pointer; }
+.favorite-choice .ic { color:var(--warn); }
+.favorite-choice:focus-visible { outline:3px solid var(--accent); }
 @media (max-width: 700px) {
   .dashboard-grid, .fleet-transit-summary, .boat-summary-grid { grid-template-columns: 1fr; }
   .fleet-tabs { width:100%; }
@@ -275,4 +308,18 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
   .view-toolbar h1 { font-size: var(--fs-lg); }
   .tide-card .card-h { flex-direction: column; align-items: flex-start; gap: 4px; }
   .tide-card .card-h h2 { font-size: var(--fs-md); }
+  .tide-summary { grid-template-columns:1fr; }
+  .reports-toolbar { grid-template-columns:1fr 1fr; }
+  .reports-toolbar .field:first-child { grid-column:1 / -1; }
+  .reports-toolbar .btn { grid-column:1 / -1; }
+  .report-actions .btn { flex:1 1 155px; white-space:normal; }
+}
+@media (max-width: 430px) {
+  .nav-brand span { display:none; }
+  .top-nav { padding-inline:8px; }
+  .ibtn { width:40px; height:40px; }
+  .card { padding:12px; }
+  .tide-extremum { padding:7px; }
+  .tide-extremum strong { font-size:var(--fs-sm); }
+  .modal-body { padding:15px; }
 }

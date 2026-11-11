@@ -1,4 +1,4 @@
-// Grafico marea: misure ufficiali osservate, curva prevista e cursore accessibile.
+// Grafico marea: sei ore osservate, 18 ore future e mirino accessibile.
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
 let chosenTime = null;
@@ -35,25 +35,23 @@ function between(points, time, maxGap = Infinity) {
 
 export function renderTideChart(data, boat = null) {
   const svg = document.getElementById('tide-chart-svg');
-  const slider = document.getElementById('tide-scrubber');
-  const readout = document.getElementById('tide-scrubber-value');
+  const readout = document.getElementById('tide-cursor-value');
   const historyNote = document.getElementById('tide-history-note');
-  if (!svg || !slider || !readout) return;
+  if (!svg || !readout) return;
   const now = Date.now();
   const from = now - 6 * HOUR;
   const raw = Array.isArray(data?.punti) ? data.punti : [];
   const normalize = type => raw.filter(p => p.tipo === type).map(p => ({ t: Date.parse(p.time), v: Number(p.valore) }))
     .filter(p => Number.isFinite(p.t) && Number.isFinite(p.v)).sort((a, b) => a.t - b.t);
   const observed = normalize('osservazione').filter(p => p.t >= from && p.t <= now + 5 * MINUTE);
-  const forecast = normalize('previsione').filter(p => p.t >= now && p.t <= now + 30 * HOUR);
+  const allForecast = normalize('previsione').filter(p => p.t >= now);
   if (data?.available && Number.isFinite(data.livello_attuale) && data.updated_at) {
     const t = Date.parse(data.updated_at);
     if (Number.isFinite(t) && !observed.some(point => point.t === t)) observed.push({ t, v: data.livello_attuale });
     observed.sort((a, b) => a.t - b.t);
   }
-  if (!observed.length && !forecast.length) {
+  if (!observed.length && !allForecast.length) {
     svg.replaceChildren();
-    slider.disabled = true;
     readout.textContent = 'Misure e previsioni non disponibili.';
     historyNote.textContent = 'La cronologia osservata non è disponibile.';
     return;
@@ -64,13 +62,15 @@ export function renderTideChart(data, boat = null) {
     ? 'Cronologia osservata parziale: i tratti senza misure restano vuoti. Il CSV ufficiale viene usato quando disponibile.'
     : 'Linea continua: misure osservate. Linea tratteggiata: curva ricavata dalla previsione ufficiale.';
 
-  const to = Math.max(now + 18 * HOUR, forecast.at(-1)?.t || now);
-  const width = Math.max(320, Math.min(900, Math.round(svg.parentElement.clientWidth || 360)));
+  const to = now + 18 * HOUR;
+  const forecast = allForecast.filter(point => point.t <= to);
+  const width = svg.parentElement.clientWidth ? Math.max(1, svg.parentElement.clientWidth - 22) : 360;
   const height = width < 450 ? 250 : 290;
   const L = 44, R = 12, T = 25, B = 34;
   const bridgeLines = [['tronchetto', 'Tronchetto'], ['scomenzera', 'Scomenzera'], ['guglie', 'Guglie']]
-    .map(([key, label]) => ({ label, value: Number(boat?.[`soglia_${key}`]) }))
-    .filter(item => boat?.[`soglia_${item.label.toLowerCase()}`] != null && Number.isFinite(item.value));
+    .filter(([key]) => boat?.[`soglia_${key}`] != null)
+    .map(([key, label]) => ({ label, value: Number(boat[`soglia_${key}`]) }))
+    .filter(item => Number.isFinite(item.value));
   const values = [...observed, ...forecast].map(point => point.v).concat(bridgeLines.map(line => line.value));
   let low = Math.floor((Math.min(...values) - 10) / 20) * 20;
   let high = Math.ceil((Math.max(...values) + 10) / 20) * 20;
@@ -87,7 +87,7 @@ export function renderTideChart(data, boat = null) {
     grid += `<line class="tide-grid" x1="${L}" x2="${width - R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="tide-axis" x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${signed(v)}</text>`;
   }
   const tickHours = width < 450 ? 6 : 3;
-  for (let offset = -6; offset <= 30; offset += tickHours) {
+  for (let offset = -6; offset <= Math.ceil((to - now) / HOUR); offset += tickHours) {
     const t = now + offset * HOUR;
     if (t > to) break;
     const px = X(t);
@@ -101,12 +101,10 @@ export function renderTideChart(data, boat = null) {
   }).join('');
   const thresholds = bridgeLines.map((line, index) => `<line class="tide-threshold tide-threshold-${index}" x1="${L}" x2="${width - R}" y1="${Y(line.value)}" y2="${Y(line.value)}"/><text class="tide-threshold-label" x="${L + 4}" y="${Y(line.value) - 5}">${line.label} ${signed(line.value)}</text>`).join('');
   svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-  svg.setAttribute('aria-label', 'Marea nelle ultime sei ore e previsione futura. Usa il cursore sotto il grafico per leggere il valore.');
+  svg.setAttribute('width', String(width));
+  svg.setAttribute('height', String(height));
+  svg.setAttribute('aria-label', 'Marea nelle ultime sei ore e nelle prossime 18 ore. Tocca il grafico o usa le frecce per spostare il mirino.');
   svg.innerHTML = `<title>Livello di marea osservato e previsto</title>${grid}${thresholds}<line class="tide-now" x1="${X(now)}" x2="${X(now)}" y1="${T}" y2="${height - B}"/>${obsPaths}${forecastPath}${marks}<line id="tide-cursor-line" class="tide-cursor" y1="${T}" y2="${height - B}"/><circle id="tide-cursor-dot" class="tide-cursor-dot" r="6"/>`;
-  slider.min = String(from);
-  slider.max = String(to);
-  slider.step = String(5 * MINUTE);
-  slider.disabled = false;
   const setCursor = time => {
     const t = Math.max(from, Math.min(to, time));
     chosenTime = Math.abs(t - now) < 2 * MINUTE ? null : t;
@@ -119,17 +117,22 @@ export function renderTideChart(data, boat = null) {
     const dot = svg.querySelector('#tide-cursor-dot');
     dot.hidden = value == null;
     if (value != null) { dot.setAttribute('cx', px); dot.setAttribute('cy', Y(value)); }
-    slider.value = String(t);
     const label = new Date(t).toLocaleString('it-IT', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
     readout.textContent = `${label} · ${value == null ? 'nessun dato disponibile' : `${signed(value)} cm · ${kind}`}`;
-    slider.setAttribute('aria-valuetext', `${label}: ${value == null ? 'nessun dato' : `${signed(value)} centimetri, ${kind}`}`);
+    svg.setAttribute('aria-label', `Marea osservata e prevista. ${label}: ${value == null ? 'nessun dato' : `${signed(value)} centimetri, ${kind}`}`);
   };
-  slider.oninput = () => setCursor(Number(slider.value));
+  svg.onkeydown = event => {
+    const delta = { ArrowLeft: -5 * MINUTE, ArrowDown: -5 * MINUTE,
+      ArrowRight: 5 * MINUTE, ArrowUp: 5 * MINUTE, PageDown: -30 * MINUTE, PageUp: 30 * MINUTE }[event.key];
+    if (delta == null && event.key !== 'Home' && event.key !== 'End') return;
+    event.preventDefault();
+    setCursor(event.key === 'Home' ? from : event.key === 'End' ? to : (chosenTime ?? now) + delta);
+  };
   const pointerTime = event => {
     const rect = svg.getBoundingClientRect();
     return from + ((event.clientX - rect.left) / rect.width * width - L) / (width - L - R) * (to - from);
   };
-  svg.onpointerdown = event => { svg.setPointerCapture?.(event.pointerId); setCursor(pointerTime(event)); };
+  svg.onpointerdown = event => { svg.focus(); svg.setPointerCapture?.(event.pointerId); setCursor(pointerTime(event)); };
   svg.onpointermove = event => { if (event.buttons) setCursor(pointerTime(event)); };
   setCursor(chosenTime ?? now);
 }

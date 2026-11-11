@@ -7,23 +7,17 @@ import { sendOTP } from '../services/service.js';
 import { requireAuth } from '../middleware/auth.js';
 import { getJwtSecret } from '../config/security.js';
 import { persistPendingWrites } from '../config/database.js';
+import { validateRegistration } from '../services/registration-validation.js';
 
 const router = Router();
 
 router.post('/register', async (req, res) => {
-  const { matricola, nome, cognome, email, password } = req.body;
+  const validation = validateRegistration(req.body);
+  if (validation.error) return res.status(400).json({ error: validation.error, field: validation.field });
+  const { matricola, nome, cognome, email, password } = validation.values;
 
-  if (!matricola || !nome || !cognome || !email || !password) {
-    return res.status(400).json({ error: 'Tutti i campi sono obbligatori.' });
-  }
-  if (!/^\d{1,10}$/.test(String(matricola)) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email)) ||
-      String(email).length > 254 || String(nome).trim().length < 2 || String(cognome).trim().length < 2 ||
-      String(nome).length > 80 || String(cognome).length > 80 || String(password).length < 12 || String(password).length > 128) {
-    return res.status(400).json({ error: 'Controlla matricola, nome, cognome, email e password (almeno 12 caratteri).' });
-  }
-
-  const existing = db.prepare('SELECT * FROM users WHERE matricola = ? OR email = ?').get(matricola, email);
-  if (existing && (existing.active !== 0 || existing.matricola !== matricola || existing.email !== email)) {
+  const existing = db.prepare('SELECT * FROM users WHERE matricola = ? COLLATE NOCASE OR email = ? COLLATE NOCASE').get(matricola, email);
+  if (existing && (existing.active !== 0 || existing.matricola.toUpperCase() !== matricola || existing.email.toLowerCase() !== email)) {
     return res.status(400).json({ error: 'Matricola o Email già registrate nel sistema.' });
   }
   if (existing && (existing.nome.toLocaleLowerCase('it') !== nome.trim().toLocaleLowerCase('it') ||
@@ -58,7 +52,9 @@ router.post('/register', async (req, res) => {
 });
 
 router.post('/verify-otp', (req, res) => {
-  const { email, code } = req.body;
+  const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const code = typeof req.body.code === 'string' ? req.body.code.trim() : '';
+  if (!/^\d{6}$/.test(code) || !email) return res.status(400).json({ error: 'Inserisci email e codice a sei cifre.' });
 
   const otpRecord = db.prepare('SELECT * FROM otps WHERE email = ? AND code = ? AND type = ?').get(email, code, 'REGISTER');
   if (!otpRecord) {
@@ -71,24 +67,31 @@ router.post('/verify-otp', (req, res) => {
 
   const { matricola, nome, cognome, passwordHash } = JSON.parse(otpRecord.payload);
 
-  const inactive = db.prepare('SELECT id FROM users WHERE matricola = ? AND email = ? AND active = 0').get(matricola, email);
-  if (inactive) {
-    db.prepare("UPDATE users SET password_hash = ?, verified = 1, active = 1, group_name = 'Generale', role = 'member' WHERE id = ?")
-      .run(passwordHash, inactive.id);
-  } else {
-    db.prepare('INSERT INTO users (matricola, nome, cognome, email, password_hash, verified) VALUES (?, ?, ?, ?, ?, 1)').run(
-      matricola, nome, cognome, email, passwordHash
-    );
-  }
-
-  db.prepare('DELETE FROM otps WHERE email = ?').run(email);
+  const complete = db.transaction(() => {
+    const existing = db.prepare('SELECT * FROM users WHERE matricola = ? COLLATE NOCASE OR email = ? COLLATE NOCASE').get(matricola, email);
+    if (existing && (existing.active !== 0 || existing.matricola.toUpperCase() !== matricola || existing.email.toLowerCase() !== email ||
+        existing.nome.toLocaleLowerCase('it') !== nome.toLocaleLowerCase('it') || existing.cognome.toLocaleLowerCase('it') !== cognome.toLocaleLowerCase('it'))) return false;
+    if (existing) {
+      db.prepare("UPDATE users SET password_hash = ?, verified = 1, active = 1, group_name = 'Generale', role = 'member' WHERE id = ?")
+        .run(passwordHash, existing.id);
+    } else {
+      db.prepare('INSERT INTO users (matricola, nome, cognome, email, password_hash, verified) VALUES (?, ?, ?, ?, ?, 1)').run(
+        matricola, nome, cognome, email, passwordHash
+      );
+    }
+    db.prepare('DELETE FROM otps WHERE email = ?').run(email);
+    return true;
+  });
+  if (!complete()) return res.status(409).json({ error: 'Account modificato durante la verifica. Ripeti la registrazione o contatta un amministratore.' });
   res.json({ success: true, message: 'Registrazione completata con successo. Ora puoi effettuare il login.' });
 });
 
 router.post('/login', async (req, res) => {
-  const { matricola, password } = req.body;
+  const matricola = typeof req.body.matricola === 'string' ? req.body.matricola.trim().toUpperCase() : '';
+  const password = typeof req.body.password === 'string' ? req.body.password : '';
+  if (!matricola || !password) return res.status(400).json({ error: 'Inserisci matricola e password.' });
 
-  const user = db.prepare('SELECT * FROM users WHERE matricola = ?').get(matricola);
+  const user = db.prepare('SELECT * FROM users WHERE matricola = ? COLLATE NOCASE').get(matricola);
   if (!user || user.active !== 1 || user.verified !== 1) {
     return res.status(401).json({ error: 'Matricola o password non corretti.' });
   }
@@ -149,7 +152,8 @@ router.post('/request-update-otp', requireAuth, async (req, res) => {
 });
 
 router.post('/update-profile', requireAuth, async (req, res) => {
-  const { otp, newEmail, newPassword } = req.body;
+  const { otp, newPassword } = req.body;
+  const newEmail = typeof req.body.newEmail === 'string' ? req.body.newEmail.trim().toLowerCase() : req.body.newEmail;
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
 
   if (!newEmail && !newPassword) return res.status(400).json({ error: 'Indica una modifica da applicare.' });
@@ -159,7 +163,7 @@ router.post('/update-profile', requireAuth, async (req, res) => {
   if (newPassword && (typeof newPassword !== 'string' || newPassword.length < 12 || newPassword.length > 128)) {
     return res.status(400).json({ error: 'La password deve contenere da 12 a 128 caratteri.' });
   }
-  if (newEmail && newEmail !== user.email && db.prepare('SELECT id FROM users WHERE email = ?').get(newEmail)) {
+  if (newEmail && newEmail.toLowerCase() !== user.email.toLowerCase() && db.prepare('SELECT id FROM users WHERE email = ? COLLATE NOCASE').get(newEmail)) {
     return res.status(409).json({ error: 'Indirizzo email già utilizzato.' });
   }
 

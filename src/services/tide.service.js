@@ -10,10 +10,9 @@ const LEVEL_URL = 'https://dati.venezia.it/sites/default/files/dataset/opendata/
 const FORECAST_URL = 'https://dati.venezia.it/sites/default/files/dataset/opendata/previsione.json';
 const HISTORY_URL = 'https://www.comune.venezia.it/sites/default/files/publicCPSM2/stazioni/temporeale/Punta_Salute.html';
 const ARCHIVE_URL = 'https://www.comune.venezia.it/sites/default/files/publicCPSM2/stazioni/trimestrale/Stazione_PuntaSalute_CanalGrande.csv';
-const CACHE_MS = 5 * 60 * 1000;
+const CACHE_MS = 60 * 1000;
 const HISTORY_MS = 6 * 60 * 60 * 1000;
 const FORECAST_MS = 18 * 60 * 60 * 1000;
-const CHART_MS = 30 * 60 * 60 * 1000;
 const MAX_BODY_BYTES = 1_000_000;
 const PREFERRED_STATIONS = ['Punta Salute Canal Grande', 'Punta Salute Canale Giudecca'];
 
@@ -207,9 +206,7 @@ function makePoints(reading, forecast, now) {
   }
   rows.sort((a, b) => a.time - b.time);
 
-  const forecastEnd = now + CHART_MS;
-  const usableForecast = forecast.filter(point => point.time.getTime() <= forecastEnd);
-  const forecastCoveredUntil = Math.min(forecastEnd, forecast.at(-1)?.time.getTime() || now);
+  const forecastCoveredUntil = forecast.at(-1)?.time.getTime() || now;
   const hasForecast = forecast.length > 0;
   if (!hasForecast) return { points: rows, forecastCoveredUntil, hasForecast: false };
 
@@ -218,11 +215,14 @@ function makePoints(reading, forecast, now) {
     ...forecast.map(point => ({ time: point.time, value: point.value }))
   ];
   const points = [];
-  const coveredEnd = forecastCoveredUntil;
-  for (let time = now + 15 * 60 * 1000; time <= coveredEnd; time += 15 * 60 * 1000) {
+  // Campionamento più rado dopo il primo giorno: curva completa con meno banda.
+  const coveredEnd = Math.min(forecastCoveredUntil, now + 18 * 60 * 60 * 1000);
+  for (let time = now + 15 * 60 * 1000; time <= coveredEnd;) {
     points.push({ time: new Date(time), valore: Math.round(interpolate(anchors, time)), tipo: 'previsione' });
+    time += time < now + 24 * 60 * 60 * 1000 ? 15 * 60 * 1000 : 30 * 60 * 1000;
   }
-  usableForecast.forEach(point => points.push({ time: point.time, valore: point.value, tipo: 'previsione', estremo: true }));
+  forecast.filter(point => point.time.getTime() <= coveredEnd)
+    .forEach(point => points.push({ time: point.time, valore: point.value, tipo: 'previsione', estremo: true }));
   points.sort((a, b) => a.time - b.time);
   return { points: [...rows, ...points], forecastCoveredUntil, hasForecast: true };
 }
@@ -270,7 +270,7 @@ async function refreshTideData() {
       livello_attuale: Math.round(reading.level),
       max_previsione_18h: predictionPoints.some(point => point.time.getTime() <= now + FORECAST_MS)
         ? Math.max(...predictionPoints.filter(point => point.time.getTime() <= now + FORECAST_MS).map(point => point.valore)) : null,
-      estremi: forecast.slice(0, 4).map(point => ({
+      estremi: forecast.map(point => ({
         time: point.time.toISOString(),
         valore: Math.round(point.value),
         tipo: point.type.includes('min') || point.type.includes('bass') ? 'min' : point.type.includes('max') || point.type.includes('mass') || point.type.includes('alt') ? 'max' : point.type,
@@ -313,4 +313,4 @@ export function startTideCollector() {
 }
 
 // Exportate per testare parsing e interpolazione senza fare richieste esterne.
-export const tideInternals = { parseSourceDate, valueInCentimetres, interpolate, parseForecast, parseRecentHistory, parseRecentCsv };
+export const tideInternals = { parseSourceDate, valueInCentimetres, interpolate, parseForecast, parseRecentHistory, parseRecentCsv, makePoints };

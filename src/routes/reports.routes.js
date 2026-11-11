@@ -20,6 +20,49 @@ router.get('/standard-options', (req, res) => {
   res.json(ANOMALIE_STANDARD);
 });
 
+const updatesForReport = db.prepare(`
+  SELECT ru.*, u.nome || ' ' || u.cognome AS autore_nome, u.matricola AS autore_matricola
+  FROM report_updates ru JOIN users u ON ru.user_id = u.id
+  WHERE ru.report_id = ? ORDER BY ru.created_at ASC, ru.id ASC
+`);
+const withUpdates = reports => reports.map(report => ({ ...report, updates: updatesForReport.all(report.id) }));
+
+router.get('/summary', (req, res) => {
+  const total = db.prepare('SELECT COUNT(*) AS n FROM reports').get().n;
+  const latest = db.prepare(`SELECT r.code, r.created_at, b.nome AS boat_name
+    FROM reports r JOIN boats b ON b.id = r.boat_id
+    ORDER BY r.created_at DESC, r.id DESC LIMIT 1`).get() || null;
+  res.json({ total, latest });
+});
+
+// Elenco generale paginato: evita di caricare tutta la cronologia in memoria.
+router.get('/all', (req, res) => {
+  const status = String(req.query.status || '');
+  const query = String(req.query.q || '').trim();
+  const boatId = req.query.boat_id ? Number(req.query.boat_id) : null;
+  const offset = Number(req.query.offset || 0);
+  if (!['', 'APERT', 'RISOL'].includes(status) || query.length > 80 ||
+      (boatId !== null && (!Number.isSafeInteger(boatId) || boatId < 1)) ||
+      !Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) {
+    return res.status(400).json({ error: 'Filtri segnalazioni non validi.' });
+  }
+  const where = [];
+  const params = [];
+  if (status) { where.push('r.stato = ?'); params.push(status); }
+  if (boatId !== null) { where.push('r.boat_id = ?'); params.push(boatId); }
+  if (query) {
+    where.push('(r.code LIKE ? OR b.nome LIKE ? OR r.ambitos LIKE ? OR r.descrizione_std LIKE ?)');
+    params.push(...Array(4).fill(`%${query}%`));
+  }
+  const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const from = `FROM reports r JOIN boats b ON b.id = r.boat_id JOIN users u ON u.id = r.user_id ${clause}`;
+  const total = db.prepare(`SELECT COUNT(*) AS n ${from}`).get(...params).n;
+  const items = db.prepare(`SELECT r.*, b.nome AS boat_name,
+      u.nome || ' ' || u.cognome AS autore_nome, u.matricola AS autore_matricola
+      ${from} ORDER BY r.created_at DESC, r.id DESC LIMIT 25 OFFSET ?`).all(...params, offset);
+  res.json({ total, items: withUpdates(items), nextOffset: offset + items.length < total ? offset + items.length : null });
+});
+
 router.get('/boat/:boatId', (req, res) => {
   const reports = db.prepare(`
     SELECT r.*, u.nome || ' ' || u.cognome AS autore_nome, u.matricola AS autore_matricola
@@ -29,20 +72,7 @@ router.get('/boat/:boatId', (req, res) => {
     ORDER BY r.created_at DESC
   `).all(req.params.boatId);
 
-  const stmtUpdates = db.prepare(`
-    SELECT ru.*, u.nome || ' ' || u.cognome AS autore_nome, u.matricola AS autore_matricola
-    FROM report_updates ru
-    JOIN users u ON ru.user_id = u.id
-    WHERE ru.report_id = ?
-    ORDER BY ru.created_at ASC
-  `);
-
-  const enriched = reports.map(r => ({
-    ...r,
-    updates: stmtUpdates.all(r.id)
-  }));
-
-  res.json(enriched);
+  res.json(withUpdates(reports));
 });
 
 router.post('/create', (req, res) => {
@@ -87,20 +117,21 @@ router.post('/update', (req, res) => {
   if (commento != null && (typeof commento !== 'string' || commento.length > 1000)) {
     return res.status(400).json({ error: 'Il commento deve contenere al massimo 1000 caratteri.' });
   }
-  const report = db.prepare('SELECT id, code FROM reports WHERE id = ?').get(report_id);
+  if (azione === 'COMMENTO' && !String(commento || '').trim()) return res.status(400).json({ error: 'Inserisci un commento.' });
+  const report = db.prepare('SELECT id, code, stato FROM reports WHERE id = ?').get(report_id);
   if (!report) return res.status(404).json({ error: 'Segnalazione non trovata.' });
+  if (azione === 'MARCA_RISOLTO' && report.stato === 'RISOL') return res.status(409).json({ error: 'Segnalazione già chiusa.' });
 
-  db.prepare(`
-    INSERT INTO report_updates (report_id, user_id, azione, commento)
-    VALUES (?, ?, ?, ?)
-  `).run(report_id, req.user.id, azione, commento || '');
+  // Il commento e lo stato devono arrivare insieme anche in caso di errore SQLite.
+  db.transaction(() => {
+    db.prepare(`
+      INSERT INTO report_updates (report_id, user_id, azione, commento)
+      VALUES (?, ?, ?, ?)
+    `).run(report_id, req.user.id, azione, commento || '');
 
-  if (azione === 'MARCA_RISOLTO') {
-    db.prepare(`UPDATE reports SET stato = 'RISOL' WHERE id = ?`).run(report_id);
-  } else if (azione === 'CONFERMA_PRESENTE') {
-    // Confermare la persistenza lascia invariata una chiusura già verificata.
-    db.prepare("UPDATE reports SET stato = 'APERT' WHERE id = ? AND stato = 'APERT'").run(report_id);
-  }
+    if (azione === 'MARCA_RISOLTO') db.prepare("UPDATE reports SET stato = 'RISOL' WHERE id = ?").run(report_id);
+    if (azione === 'CONFERMA_PRESENTE') db.prepare("UPDATE reports SET stato = 'APERT' WHERE id = ?").run(report_id);
+  })();
 
   res.json({ success: true });
 });

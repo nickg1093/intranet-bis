@@ -24,7 +24,11 @@ async function postJson(url, payload) {
     body: JSON.stringify(payload)
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || 'Operazione non riuscita.');
+  if (!response.ok) {
+    const error = new Error(data.error || 'Operazione non riuscita.');
+    error.field = data.field;
+    throw error;
+  }
   return data;
 }
 
@@ -55,6 +59,8 @@ formLogin.addEventListener('submit', async event => {
 formRegister.addEventListener('submit', async event => {
   event.preventDefault();
   showMessage('');
+  const button = formRegister.querySelector('button[type="submit"]');
+  button.disabled = true;
   const email = document.getElementById('reg-email').value.trim();
   try {
     await postJson('/api/auth/register', {
@@ -64,11 +70,14 @@ formRegister.addEventListener('submit', async event => {
       email,
       password: document.getElementById('reg-password').value
     });
-    pendingEmail = email;
+    pendingEmail = email.toLowerCase();
     showForm(formOtp);
     showMessage('Codice inviato. Controlla la posta e inseriscilo qui.', true);
   } catch (error) {
     showMessage(error.message);
+    if (error.field) document.getElementById(`reg-${error.field}`)?.focus();
+  } finally {
+    button.disabled = false;
   }
 });
 
