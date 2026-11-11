@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { createServer } from 'node:http';
+import bcrypt from 'bcryptjs';
+
+test('solo admin chiude; ogni dipendente riapre; il reset invalida il login', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'intranet-auth-test-'));
+  process.env.DB_PATH = path.join(directory, 'test.db');
+  process.env.GITHUB_TOKEN = '';
+  process.env.GITHUB_DATA_REPO = '';
+  process.env.NODE_ENV = 'test';
+  const { default: db } = await import('../src/config/database.js');
+  const { default: app } = await import('../src/app.js');
+  const hash = bcrypt.hashSync('TestPass12345!', 10);
+  const admin = db.prepare("INSERT INTO users (matricola,nome,cognome,email,password_hash,verified,role) VALUES ('ADMIN1','Admin','Prova','admin@example.invalid',?,1,'admin')").run(hash).lastInsertRowid;
+  const member = db.prepare("INSERT INTO users (matricola,nome,cognome,email,password_hash,verified,role) VALUES ('MEMBER1','Membro','Prova','member@example.invalid',?,1,'member')").run(hash).lastInsertRowid;
+  const boat = db.prepare("INSERT INTO boats (nome,portata_passeggeri) VALUES ('Prova',20)").run().lastInsertRowid;
+  const report = db.prepare("INSERT INTO reports (code,boat_id,user_id,ambitos,descrizione_std,stato) VALUES ('SEG-TEST-1',?,?,'Motore','Prova','APERT')").run(boat, member).lastInsertRowid;
+  const server = createServer(app);
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const post = (url, body, cookie) => fetch(base + url, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie || '' }, body: JSON.stringify(body) });
+  try {
+    const adminLogin = await post('/api/auth/login', { matricola: 'ADMIN1', password: 'TestPass12345!' });
+    const memberLogin = await post('/api/auth/login', { matricola: 'MEMBER1', password: 'TestPass12345!' });
+    assert.equal(adminLogin.status, 200);
+    assert.equal(memberLogin.status, 200);
+    const adminCookie = adminLogin.headers.get('set-cookie').split(';')[0];
+    const memberCookie = memberLogin.headers.get('set-cookie').split(';')[0];
+    assert.equal((await post('/api/reports/update', { report_id: report, azione: 'MARCA_RISOLTO' }, memberCookie)).status, 403);
+    assert.equal((await post('/api/reports/update', { report_id: report, azione: 'MARCA_RISOLTO' }, adminCookie)).status, 200);
+    assert.equal(db.prepare('SELECT stato FROM reports WHERE id = ?').get(report).stato, 'RISOL');
+    assert.equal((await post('/api/reports/update', { report_id: report, azione: 'CONFERMA_PRESENTE' }, memberCookie)).status, 200);
+    assert.equal(db.prepare('SELECT stato FROM reports WHERE id = ?').get(report).stato, 'APERT');
+    assert.equal((await post(`/api/admin/users/${member}/reset`, {}, adminCookie)).status, 200);
+    assert.equal((await post('/api/auth/login', { matricola: 'MEMBER1', password: 'TestPass12345!' })).status, 401);
+    assert.equal((await fetch(base + '/api/reports/summary', { headers: { Cookie: memberCookie } })).status, 401);
+    assert.equal(db.prepare('SELECT user_id FROM reports WHERE id = ?').get(report).user_id, member);
+    db.prepare('INSERT INTO otps (email,code,type,payload,expires_at) VALUES (?,?,?,?,?)').run(
+      'member@example.invalid', '123456', 'REGISTER',
+      JSON.stringify({ matricola: 'MEMBER1', nome: 'Membro', cognome: 'Prova', passwordHash: hash }),
+      new Date(Date.now() + 60_000).toISOString()
+    );
+    assert.equal((await post('/api/auth/verify-otp', { email: 'MEMBER@example.invalid', code: '123456' })).status, 200);
+    assert.equal(db.prepare('SELECT id, nome, active FROM users WHERE matricola = ?').get('MEMBER1').id, member);
+    assert.equal(db.prepare('SELECT nome FROM users WHERE id = ?').get(member).nome, 'Membro');
+    assert.equal((await post('/api/auth/login', { matricola: 'member1', password: 'TestPass12345!' })).status, 200);
+    const list = await (await fetch(base + '/api/reports/all', { headers: { Cookie: adminCookie } })).json();
+    assert.equal(list.total, 1);
+    assert.equal(list.items[0].code, 'SEG-TEST-1');
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    db.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

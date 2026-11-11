@@ -28,7 +28,7 @@ test('interpreta la data del Centro Maree come ora solare UTC+1 e converte metri
   assert.equal(tideInternals.valueInCentimetres('-999', 100), null);
 });
 
-test('mantiene i quattro prossimi estremi ufficiali in ordine e arrotonda livelli', () => {
+test('mantiene gli estremi ufficiali e limita il grafico alle 18 ore successive', () => {
   const now = new Date('2026-11-09T08:00:00Z');
   const issued = '2026-11-09 09:00:00';
   const rows = [
@@ -36,12 +36,16 @@ test('mantiene i quattro prossimi estremi ufficiali in ordine e arrotonda livell
     ['2026-11-09 15:00:00', '21.04', 'min'],
     ['2026-11-09 19:00:00', '82.75', 'max'],
     ['2026-11-09 23:00:00', '18.25', 'min'],
-    ['2026-11-10 03:00:00', '85.00', 'max']
+    ['2026-11-10 07:00:00', '85.00', 'max']
   ].map(([time, value, type]) => ({ DATA_PREVISIONE: issued, DATA_ESTREMALE: time, VALORE: value, TIPO_ESTREMALE: type }));
   const forecast = tideInternals.parseForecast(rows, now);
   assert.equal(forecast.length, 5);
   assert.deepEqual(forecast.slice(0, 4).map(point => point.type), ['max', 'min', 'max', 'min']);
   assert.equal(forecast[0].value, 78.26);
+  const chart = tideInternals.makePoints({ observedAt: now, level: 65 }, forecast, now.getTime());
+  assert.equal(chart.forecastCoveredUntil, forecast.at(-1).time.getTime());
+  assert.ok(chart.points.every(point => point.tipo !== 'previsione' || point.time.getTime() <= now.getTime() + 18 * 60 * 60 * 1000));
+  assert.ok(!chart.points.some(point => point.time.getTime() === forecast.at(-1).time.getTime()));
 });
 
 test('la curva interpolata passa per ogni estremo senza la spezzata lineare', () => {
