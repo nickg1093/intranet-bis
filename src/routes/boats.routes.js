@@ -3,6 +3,7 @@ import db from '../config/database.js';
 import { getTideData } from '../services/tide.service.js';
 
 const router = Router();
+const BRIDGES = ['tronchetto', 'scomenzera', 'guglie'];
 
 function transitForThreshold(tide, threshold) {
   if (threshold == null || !Number.isFinite(threshold) || !tide.available || !Number.isFinite(tide.livello_attuale)) return null;
@@ -40,16 +41,12 @@ function nextTwoHours(tide, threshold) {
 function withTransit(boat, tide) {
   return {
     ...boat,
-    transito_attuale: tide.available ? {
-      tronchetto: boat.soglia_tronchetto == null ? null : tide.livello_attuale <= boat.soglia_tronchetto,
-      scomenzera: boat.soglia_scomenzera == null ? null : tide.livello_attuale <= boat.soglia_scomenzera
-    } : null,
+    transito_attuale: tide.available ? Object.fromEntries(BRIDGES.map(key =>
+      [key, boat[`soglia_${key}`] == null ? null : tide.livello_attuale <= boat[`soglia_${key}`]])) : null,
     previsione_tronchetto: transitForThreshold(tide, boat.soglia_tronchetto),
     previsione_scomenzera: transitForThreshold(tide, boat.soglia_scomenzera),
-    prossime_due_ore: {
-      tronchetto: nextTwoHours(tide, boat.soglia_tronchetto),
-      scomenzera: nextTwoHours(tide, boat.soglia_scomenzera)
-    }
+    previsione_guglie: transitForThreshold(tide, boat.soglia_guglie),
+    prossime_due_ore: Object.fromEntries(BRIDGES.map(key => [key, nextTwoHours(tide, boat[`soglia_${key}`])]))
   };
 }
 

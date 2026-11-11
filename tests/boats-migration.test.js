@@ -22,11 +22,13 @@ test('migra lo schema vecchio conservando ID e riferimenti delle segnalazioni', 
     legacy.close();
 
     const script = `import db from './src/config/database.js';
-      const nullable = db.prepare('PRAGMA table_info(boats)').all().filter(x => ['targa','soglia_tronchetto','soglia_scomenzera'].includes(x.name)).every(x => x.notnull === 0);
+      const cols = db.prepare('PRAGMA table_info(boats)').all();
+      const nullable = cols.filter(x => ['targa','soglia_tronchetto','soglia_scomenzera','soglia_guglie','equipaggio'].includes(x.name)).every(x => x.notnull === 0);
+      const added = ['equipaggio','soglia_guglie'].every(name => cols.some(x => x.name === name));
       const boat = db.prepare('SELECT id,nome FROM boats WHERE id=7').get();
       const report = db.prepare('SELECT boat_id FROM reports WHERE id=3').get();
       const foreignKeys = db.pragma('foreign_key_check');
-      console.log(JSON.stringify({nullable,boat,report,foreignKeys})); db.close();`;
+      console.log(JSON.stringify({nullable,added,boat,report,foreignKeys})); db.close();`;
     const child = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
       cwd: path.resolve(import.meta.dirname, '..'),
       env: { ...process.env, NODE_ENV: 'test', DB_PATH: file, GITHUB_TOKEN: '', DATA_ENCRYPTION_KEY: '', GITHUB_DATA_REPO: '' },
@@ -35,6 +37,7 @@ test('migra lo schema vecchio conservando ID e riferimenti delle segnalazioni', 
     assert.equal(child.status, 0, child.stderr);
     const result = JSON.parse(child.stdout.trim());
     assert.equal(result.nullable, true);
+    assert.equal(result.added, true);
     assert.deepEqual(result.boat, { id: 7, nome: 'Barca prova' });
     assert.deepEqual(result.report, { boat_id: 7 });
     assert.deepEqual(result.foreignKeys, []);

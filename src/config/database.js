@@ -63,8 +63,10 @@ nativeDb.exec(`
     nome TEXT NOT NULL UNIQUE,
     targa TEXT UNIQUE,
     portata_passeggeri INTEGER NOT NULL,
+    equipaggio INTEGER,
     soglia_tronchetto REAL,
-    soglia_scomenzera REAL
+    soglia_scomenzera REAL,
+    soglia_guglie REAL
   );
   CREATE TABLE IF NOT EXISTS reports (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -146,9 +148,8 @@ if (!nativeDb.prepare("SELECT 1 FROM app_settings WHERE key = 'admin_bootstrap_v
   }
 }
 
-// Le schede iniziali contengono nome e portata; targa e soglie verranno
-// compilate in seguito. Ricostruisce la vecchia tabella conservando gli ID,
-// usati dalle segnalazioni e dai preferiti.
+// Ricostruisce il vecchio schema con colonne obbligatorie troppo rigide,
+// conservando gli ID a cui fanno riferimento segnalazioni e preferiti.
 const boatColumns = nativeDb.prepare('PRAGMA table_info(boats)').all();
 const boatSchemaNeedsMigration = boatColumns.some(column =>
   ['targa', 'soglia_tronchetto', 'soglia_scomenzera'].includes(column.name) && column.notnull === 1
@@ -180,7 +181,16 @@ if (boatSchemaNeedsMigration) {
   }
 }
 
-let dirtyVersion = schemaNeedsMigration || boatSchemaNeedsMigration || userSchemaNeedsMigration || adminBootstrapped ? 1 : 0;
+const currentBoatColumns = new Set(nativeDb.prepare('PRAGMA table_info(boats)').all().map(column => column.name));
+let boatFieldsAdded = false;
+for (const [name, type] of [['equipaggio', 'INTEGER'], ['soglia_guglie', 'REAL']]) {
+  if (!currentBoatColumns.has(name)) {
+    nativeDb.exec(`ALTER TABLE boats ADD COLUMN ${name} ${type}`);
+    boatFieldsAdded = true;
+  }
+}
+
+let dirtyVersion = schemaNeedsMigration || boatSchemaNeedsMigration || boatFieldsAdded || userSchemaNeedsMigration || adminBootstrapped ? 1 : 0;
 let persistedVersion = 0;
 const persistedRef = { current: persistedVersion };
 const trackedDb = new Proxy(nativeDb, {

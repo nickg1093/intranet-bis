@@ -42,16 +42,18 @@
           </div>
           <div class="tide-box"><span class="muted">Condizione</span><div class="tide-val tide-category" id="tide-category">--</div></div>
         </div>
+        <p id="tide-scrubber-value" class="tide-chart-readout" aria-live="polite">Dati del grafico in caricamento.</p>
         <div class="tide-chart-container">
-          <svg id="tide-chart-svg" viewBox="0 0 600 210" preserveAspectRatio="none" role="img" aria-label="Andamento marea osservata e prevista"></svg>
+          <svg id="tide-chart-svg" viewBox="0 0 360 250" role="img" aria-label="Andamento marea osservata e prevista"></svg>
         </div>
+        <div class="tide-chart-legend" aria-label="Legenda del grafico"><span><i class="legend-observed" aria-hidden="true"></i> osservato</span><span><i class="legend-forecast" aria-hidden="true"></i> previsto</span></div>
+        <p id="tide-history-note" class="muted"></p>
         <div class="tide-extrema-wrap">
           <div class="tide-extrema-heading"><strong>Prossimi quattro estremi</strong><span class="muted">previsione ufficiale</span></div>
           <ol id="tide-extrema" class="tide-extrema" aria-live="polite"><li class="muted">Caricamento estremi di marea…</li></ol>
         </div>
         <label class="tide-scrubber-label" for="tide-scrubber">Esplora le ultime 6 ore e la previsione fino al picco successivo</label>
         <input id="tide-scrubber" class="tide-scrubber" type="range" min="0" max="0" value="0" step="1" disabled aria-describedby="tide-scrubber-value">
-        <p id="tide-scrubber-value" class="muted" aria-live="polite">Dati del grafico non disponibili.</p>
         <p id="tide-message" class="tide-message muted" role="status" aria-live="polite"></p>
         <p class="muted">La curva futura interpola gli estremali pubblicati. Le misure automatiche del Centro Maree possono non essere validate.</p>
       </section>
@@ -60,16 +62,25 @@
         <div class="card-h">
           <h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-boat"/></svg> Imbarcazioni Aziendali</h2>
         </div>
-        <div id="fleet-transit-summary" class="fleet-transit-summary" aria-live="polite">Verifica dei transiti in corso…</div>
-        <div class="field boat-picker">
-          <label for="boat-select">Seleziona un’imbarcazione</label>
-          <select id="boat-select"><option value="">Caricamento imbarcazioni…</option></select>
+        <div class="fleet-tabs" role="tablist" aria-label="Sezioni flotta">
+          <button id="fleet-tab-overview" class="fleet-tab" role="tab" type="button" aria-selected="true" aria-controls="fleet-overview">Quadro flotta</button>
+          <button id="fleet-tab-vessel" class="fleet-tab" role="tab" type="button" aria-selected="false" aria-controls="fleet-vessel" tabindex="-1">Scheda imbarcazione</button>
         </div>
-        <div id="boat-summary" class="boat-summary" aria-live="polite">Seleziona un’imbarcazione per vedere il riepilogo.</div>
-        <section class="reports-section fleet-reports-panel" aria-labelledby="fleet-reports-title"><div class="card-h"><div><h3 id="fleet-reports-title">Segnalazioni</h3><p id="reports-boat-name" class="muted">Scegli un’imbarcazione</p></div><button id="btn-new-report" class="btn btn-primary btn-sm" type="button">Nuova segnalazione</button></div><div id="reports-list" class="reports-list" aria-live="polite"></div></section>
-        <div class="fleet-heading"><div><h3>Flotta</h3><p id="fleet-count" class="muted">Caricamento…</p></div><div class="field fleet-search"><label for="fleet-filter">Cerca per nome</label><input id="fleet-filter" type="search" autocomplete="off" placeholder="Nome imbarcazione"></div></div>
-        <div id="fleet-list" class="fleet-list" aria-live="polite"></div>
-        <button id="fleet-more" class="btn btn-secondary" type="button" hidden>Mostra tutte le imbarcazioni</button>
+        <div id="fleet-overview" role="tabpanel" aria-labelledby="fleet-tab-overview">
+          <p class="muted">Transiti valutati sulla misura attuale di Punta Salute e sulla curva delle prossime due ore. Una soglia vuota nel CSV indica dato non disponibile.</p>
+          <div id="fleet-transit-summary" class="fleet-transit-summary" aria-live="polite">Verifica dei transiti in corso…</div>
+          <button id="fleet-open-vessel" class="btn btn-primary" type="button">Cerca un’imbarcazione</button>
+        </div>
+        <div id="fleet-vessel" role="tabpanel" aria-labelledby="fleet-tab-vessel" hidden>
+          <div class="field vessel-search">
+            <label for="vessel-query">Nome imbarcazione</label>
+            <input id="vessel-query" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="vessel-suggestions" placeholder="Scrivi il nome o scegli una preferita">
+            <div id="vessel-suggestions" class="vessel-suggestions" role="listbox" hidden></div>
+            <p id="vessel-search-hint" class="muted">Scrivi almeno una lettera: compaiono i risultati. Le preferite sono mostrate per prime.</p>
+          </div>
+          <div id="boat-summary" class="boat-summary" aria-live="polite">Scegli un’imbarcazione per vedere la scheda.</div>
+          <section class="reports-section fleet-reports-panel" aria-labelledby="fleet-reports-title"><div class="card-h"><div><h3 id="fleet-reports-title">Segnalazioni</h3><p id="reports-boat-name" class="muted">Scegli un’imbarcazione</p></div><button id="btn-new-report" class="btn btn-primary btn-sm" type="button">Nuova segnalazione</button></div><div id="reports-list" class="reports-list" aria-live="polite"></div></section>
+        </div>
       </section>
 
       <section class="card surface app-view" data-view="orari" hidden>
@@ -92,19 +103,6 @@
       </section>
       <section class="card surface app-view" data-view="turni" hidden><div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg> Turni</h2></div><p>Il calendario dei turni non è ancora stato configurato.</p></section>
     </main>
-
-    <div id="modal-boat" class="modal-overlay" hidden>
-      <div class="modal-body surface">
-        <div class="modal-header">
-          <h2 id="mb-title">Dettaglio Imbarcazione</h2>
-          <button class="ibtn modal-close"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button>
-        </div>
-        <div class="modal-content">
-          <div id="mb-specs" class="specs-grid"></div>
-
-        </div>
-      </div>
-    </div>
 
     <div id="modal-new-report" class="modal-overlay" hidden>
       <div class="modal-body surface">
@@ -160,7 +158,7 @@
             </div>
             <div class="field">
               <label for="prof-pass">Nuova Password</label>
-              <input type="password" id="prof-pass" placeholder="••••••••">
+              <input type="password" id="prof-pass" minlength="12" maxlength="128" placeholder="Almeno 12 caratteri">
             </div>
             <button type="button" id="btn-req-otp-prof" class="btn btn-secondary">Richiedi Codice OTP via Mail</button>
             
@@ -185,10 +183,10 @@
       </div>
     </div>
 
-    <div id="modal-admin" class="modal-overlay" hidden><section class="modal-body surface admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-title"><div class="modal-header"><h2 id="admin-title">Gestione utenti</h2><button class="ibtn modal-close-admin" type="button" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div><p class="muted">Gli amministratori possono assegnare gruppi, ruoli e reimpostare gli account. Le segnalazioni restano attribuite agli autori.</p><p id="admin-status" role="status"></p><div id="admin-users" class="admin-users"></div></section></div>
+    <div id="modal-admin" class="modal-overlay" hidden><section class="modal-body surface admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-title"><div class="modal-header"><h2 id="admin-title">Gestione utenti</h2><button class="ibtn modal-close-admin" type="button" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div><p class="muted">Gli amministratori possono assegnare gruppi, ruoli e reimpostare gli account. Le segnalazioni restano attribuite agli autori.</p><label for="admin-search">Cerca per nome, matricola o gruppo</label><input id="admin-search" type="search" autocomplete="off" placeholder="Cerca tra gli utenti"><p id="admin-count" class="muted"></p><p id="admin-status" role="status"></p><div id="admin-users" class="admin-users"></div></section></div>
 
   </div>
 
-  <script src="/js/app.js"></script>
+  <script type="module" src="/js/app.js"></script>
 </body>
 </html>

@@ -9,6 +9,7 @@ import db, { persistPendingWrites } from '../config/database.js';
 const LEVEL_URL = 'https://dati.venezia.it/sites/default/files/dataset/opendata/livello.json';
 const FORECAST_URL = 'https://dati.venezia.it/sites/default/files/dataset/opendata/previsione.json';
 const HISTORY_URL = 'https://www.comune.venezia.it/sites/default/files/publicCPSM2/stazioni/temporeale/Punta_Salute.html';
+const ARCHIVE_URL = 'https://www.comune.venezia.it/sites/default/files/publicCPSM2/stazioni/trimestrale/Stazione_PuntaSalute_CanalGrande.csv';
 const CACHE_MS = 5 * 60 * 1000;
 const HISTORY_MS = 6 * 60 * 60 * 1000;
 const FORECAST_MS = 18 * 60 * 60 * 1000;
@@ -20,6 +21,7 @@ let tideCache = { timestamp: 0, data: null };
 let lastArchiveAt = 0;
 let lastHistoryAt = 0;
 let lastHistoryAttemptAt = 0;
+let lastArchiveAttemptAt = 0;
 let inFlight = null;
 
 function parseSourceDate(value) {
@@ -66,6 +68,28 @@ export function parseRecentHistory(html, now = Date.now()) {
   return observations;
 }
 
+// Il CSV ufficiale di sei mesi può ricostruire le misure fino al suo ultimo
+// aggiornamento. Non si inventano punti dopo quell'istante.
+export function parseRecentCsv(csv, now = Date.now()) {
+  const tail = csv.slice(-90_000);
+  const observations = [];
+  for (const line of tail.split(/\r?\n/)) {
+    const [dateText, levelText] = line.split(';');
+    if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(dateText || '')) continue;
+    const observedAt = parseSourceDate(dateText);
+    const level = valueInCentimetres(levelText, 100);
+    if (observedAt && level !== null && observedAt.getTime() >= now - 24 * 60 * 60 * 1000 && observedAt.getTime() <= now + 5 * 60 * 1000) {
+      observations.push({ observedAt, level: Math.round(level) });
+    }
+  }
+  return observations;
+}
+
+function saveHistory(rows) {
+  const insert = db.prepare('INSERT OR IGNORE INTO tide_observations (observed_at, value_cm) VALUES (?, ?)');
+  db.transaction(() => rows.forEach(row => insert.run(row.observedAt.toISOString(), row.level)))();
+}
+
 async function refreshRecentHistory(now) {
   if (now - lastHistoryAt < 15 * 60 * 1000 || now - lastHistoryAttemptAt < 15 * 60 * 1000) return;
   lastHistoryAttemptAt = now;
@@ -86,12 +110,30 @@ async function refreshRecentHistory(now) {
       if (Buffer.byteLength(html, 'utf8') > MAX_BODY_BYTES) throw new Error('risposta troppo grande');
       const rows = parseRecentHistory(html, now);
       if (rows.length < 12) throw new Error(`tabella non disponibile (${html.length} caratteri)`);
-      const insert = db.prepare('INSERT OR IGNORE INTO tide_observations (observed_at, value_cm) VALUES (?, ?)');
-      db.transaction(() => rows.forEach(row => insert.run(row.observedAt.toISOString(), row.level)))();
+      saveHistory(rows);
       lastHistoryAt = now;
       return;
     } catch (error) {
       failure = error.message;
+    }
+  }
+  if (now - lastArchiveAttemptAt >= 6 * 60 * 60 * 1000) {
+    lastArchiveAttemptAt = now;
+    try {
+      const response = await fetch(ARCHIVE_URL, {
+        headers: { Accept: 'text/csv,application/octet-stream', 'User-Agent': 'Mozilla/5.0 (compatible; Intranet-BIS/1.0)' },
+        signal: AbortSignal.timeout(20_000)
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const csv = await response.text();
+      if (Buffer.byteLength(csv, 'utf8') > 2_500_000) throw new Error('CSV oltre il limite');
+      const rows = parseRecentCsv(csv, now);
+      if (rows.length < 12) throw new Error('CSV non aggiornato o non disponibile');
+      saveHistory(rows);
+      lastHistoryAt = now;
+      return;
+    } catch (error) {
+      failure = `${failure}; archivio CSV: ${error.message}`;
     }
   }
   throw new Error(`Cronologia Centro Maree non disponibile: ${failure}`);
@@ -271,4 +313,4 @@ export function startTideCollector() {
 }
 
 // Exportate per testare parsing e interpolazione senza fare richieste esterne.
-export const tideInternals = { parseSourceDate, valueInCentimetres, interpolate, parseForecast, parseRecentHistory };
+export const tideInternals = { parseSourceDate, valueInCentimetres, interpolate, parseForecast, parseRecentHistory, parseRecentCsv };

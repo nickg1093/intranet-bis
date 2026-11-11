@@ -1,2 +1,2 @@
-nome;targa;portata_passeggeri;soglia_tronchetto_cm;soglia_scomenzera_cm
-Motonave esempio;XX-001;50;80;70
+nome;targa;portata_passeggeri;equipaggio;tronchetto;scomenzera;guglie
+Motonave esempio;XX-001;50;2;80;70;65
