@@ -16,17 +16,26 @@ router.post('/register', async (req, res) => {
   if (!matricola || !nome || !cognome || !email || !password) {
     return res.status(400).json({ error: 'Tutti i campi sono obbligatori.' });
   }
+  if (!/^\d{1,10}$/.test(String(matricola)) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email)) ||
+      String(email).length > 254 || String(nome).trim().length < 2 || String(cognome).trim().length < 2 ||
+      String(nome).length > 80 || String(cognome).length > 80 || String(password).length < 12 || String(password).length > 128) {
+    return res.status(400).json({ error: 'Controlla matricola, nome, cognome, email e password (almeno 12 caratteri).' });
+  }
 
   const existing = db.prepare('SELECT * FROM users WHERE matricola = ? OR email = ?').get(matricola, email);
   if (existing && (existing.active !== 0 || existing.matricola !== matricola || existing.email !== email)) {
     return res.status(400).json({ error: 'Matricola o Email già registrate nel sistema.' });
+  }
+  if (existing && (existing.nome.toLocaleLowerCase('it') !== nome.trim().toLocaleLowerCase('it') ||
+      existing.cognome.toLocaleLowerCase('it') !== cognome.trim().toLocaleLowerCase('it'))) {
+    return res.status(400).json({ error: 'I dati anagrafici devono corrispondere all’account disattivato. Contatta un amministratore.' });
   }
 
   const code = randomInt(100000, 1000000).toString();
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
 
   const passwordHash = await bcrypt.hash(password, 10);
-  const payload = JSON.stringify({ matricola, nome, cognome, email, passwordHash });
+  const payload = JSON.stringify({ matricola, nome: nome.trim(), cognome: cognome.trim(), email, passwordHash });
 
   db.prepare('DELETE FROM otps WHERE email = ? AND type = ?').run(email, 'REGISTER');
   db.prepare('INSERT INTO otps (email, code, type, payload, expires_at) VALUES (?, ?, ?, ?, ?)').run(
@@ -64,8 +73,8 @@ router.post('/verify-otp', (req, res) => {
 
   const inactive = db.prepare('SELECT id FROM users WHERE matricola = ? AND email = ? AND active = 0').get(matricola, email);
   if (inactive) {
-    db.prepare("UPDATE users SET nome = ?, cognome = ?, password_hash = ?, verified = 1, active = 1, group_name = 'Generale', role = 'member' WHERE id = ?")
-      .run(nome, cognome, passwordHash, inactive.id);
+    db.prepare("UPDATE users SET password_hash = ?, verified = 1, active = 1, group_name = 'Generale', role = 'member' WHERE id = ?")
+      .run(passwordHash, inactive.id);
   } else {
     db.prepare('INSERT INTO users (matricola, nome, cognome, email, password_hash, verified) VALUES (?, ?, ?, ?, ?, 1)').run(
       matricola, nome, cognome, email, passwordHash
@@ -142,6 +151,17 @@ router.post('/request-update-otp', requireAuth, async (req, res) => {
 router.post('/update-profile', requireAuth, async (req, res) => {
   const { otp, newEmail, newPassword } = req.body;
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+
+  if (!newEmail && !newPassword) return res.status(400).json({ error: 'Indica una modifica da applicare.' });
+  if (newEmail && (typeof newEmail !== 'string' || newEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail))) {
+    return res.status(400).json({ error: 'Indirizzo email non valido.' });
+  }
+  if (newPassword && (typeof newPassword !== 'string' || newPassword.length < 12 || newPassword.length > 128)) {
+    return res.status(400).json({ error: 'La password deve contenere da 12 a 128 caratteri.' });
+  }
+  if (newEmail && newEmail !== user.email && db.prepare('SELECT id FROM users WHERE email = ?').get(newEmail)) {
+    return res.status(409).json({ error: 'Indirizzo email già utilizzato.' });
+  }
 
   const otpRecord = db.prepare('SELECT * FROM otps WHERE email = ? AND code = ? AND type = ?').get(user.email, otp, 'UPDATE_SECURITY');
   if (!otpRecord || new Date(otpRecord.expires_at) < new Date()) {

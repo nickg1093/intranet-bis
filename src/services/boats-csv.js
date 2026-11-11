@@ -45,17 +45,24 @@ export function parseBoatsCsv(text) {
     const name = record.nome.trim();
     const registration = (record.targa || '').trim() || null;
     const capacityText = record.portata_passeggeri.trim();
-    const tronchettoText = (record.soglia_tronchetto_cm || '').trim();
-    const scomenzeraText = (record.soglia_scomenzera_cm || '').trim();
+    const crewText = (record.equipaggio || '').trim();
+    const thresholdText = key => (record[key] || record[`soglia_${key}_cm`] || '').trim();
+    const tronchettoText = thresholdText('tronchetto');
+    const scomenzeraText = thresholdText('scomenzera');
+    const guglieText = thresholdText('guglie');
     const capacity = Number(capacityText);
+    const crew = crewText ? Number(crewText) : null;
     const tronchetto = tronchettoText ? Number(tronchettoText.replace(',', '.')) : null;
     const scomenzera = scomenzeraText ? Number(scomenzeraText.replace(',', '.')) : null;
+    const guglie = guglieText ? Number(guglieText.replace(',', '.')) : null;
     if (!name) throw new Error(`boats.csv riga ${line}: nome obbligatorio.`);
     if (!Number.isInteger(capacity) || capacity < 1) throw new Error(`boats.csv riga ${line}: portata_passeggeri deve essere un intero positivo.`);
-    if ((tronchettoText && !Number.isFinite(tronchetto)) || (scomenzeraText && !Number.isFinite(scomenzera))) {
+    if (crewText && (!Number.isInteger(crew) || crew < 1 || crew > 20)) throw new Error(`boats.csv riga ${line}: equipaggio non valido.`);
+    if ([tronchetto, scomenzera, guglie].some(value => value !== null && (!Number.isFinite(value) || value < -200 || value > 300))) {
       throw new Error(`boats.csv riga ${line}: le soglie compilate devono essere numeri in centimetri.`);
     }
-    return { nome: name, targa: registration, portata_passeggeri: capacity, soglia_tronchetto: tronchetto, soglia_scomenzera: scomenzera };
+    return { nome: name, targa: registration, portata_passeggeri: capacity, equipaggio: crew,
+      soglia_tronchetto: tronchetto, soglia_scomenzera: scomenzera, soglia_guglie: guglie };
   });
 
   const seenTags = new Set();
@@ -74,17 +81,21 @@ export async function syncBoatsFromCsv(database, filePath) {
   const contents = await readFile(filePath, 'utf8');
   const boats = parseBoatsCsv(contents);
   const upsert = database.prepare(`
-    INSERT INTO boats (nome, targa, portata_passeggeri, soglia_tronchetto, soglia_scomenzera)
-    VALUES (@nome, @targa, @portata_passeggeri, @soglia_tronchetto, @soglia_scomenzera)
+    INSERT INTO boats (nome, targa, portata_passeggeri, equipaggio, soglia_tronchetto, soglia_scomenzera, soglia_guglie)
+    VALUES (@nome, @targa, @portata_passeggeri, @equipaggio, @soglia_tronchetto, @soglia_scomenzera, @soglia_guglie)
     ON CONFLICT(nome) DO UPDATE SET
-      targa = COALESCE(excluded.targa, boats.targa),
+      targa = excluded.targa,
       portata_passeggeri = excluded.portata_passeggeri,
-      soglia_tronchetto = COALESCE(excluded.soglia_tronchetto, boats.soglia_tronchetto),
-      soglia_scomenzera = COALESCE(excluded.soglia_scomenzera, boats.soglia_scomenzera)
-    WHERE boats.targa IS NOT COALESCE(excluded.targa, boats.targa)
+      equipaggio = excluded.equipaggio,
+      soglia_tronchetto = excluded.soglia_tronchetto,
+      soglia_scomenzera = excluded.soglia_scomenzera,
+      soglia_guglie = excluded.soglia_guglie
+    WHERE boats.targa IS NOT excluded.targa
        OR boats.portata_passeggeri IS NOT excluded.portata_passeggeri
-       OR boats.soglia_tronchetto IS NOT COALESCE(excluded.soglia_tronchetto, boats.soglia_tronchetto)
-       OR boats.soglia_scomenzera IS NOT COALESCE(excluded.soglia_scomenzera, boats.soglia_scomenzera)
+       OR boats.equipaggio IS NOT excluded.equipaggio
+       OR boats.soglia_tronchetto IS NOT excluded.soglia_tronchetto
+       OR boats.soglia_scomenzera IS NOT excluded.soglia_scomenzera
+       OR boats.soglia_guglie IS NOT excluded.soglia_guglie
   `);
   const upsertAll = database.transaction(items => items.forEach(item => upsert.run(item)));
   upsertAll(boats);

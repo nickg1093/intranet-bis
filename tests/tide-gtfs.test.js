@@ -62,6 +62,15 @@ test('ricostruisce le misure delle ultime 24 ore dalla tabella ufficiale', () =>
   assert.equal(rows[0].observedAt.toISOString(), '2026-11-09T05:00:00.000Z');
 });
 
+test('legge il CSV ufficiale di sei mesi senza estendere artificialmente la storia', () => {
+  const csv = 'Data;P. Salute Liv.Idrom. medio 1m;P. Salute Temp. Acqua\n2026-11-10 22:55:00;0.72;13.0\n2026-11-10 23:00:00;0.73;13.0\n';
+  const rows = tideInternals.parseRecentCsv(csv, Date.parse('2026-11-11T05:00:00Z'));
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1].level, 73);
+  assert.equal(rows[1].observedAt.toISOString(), '2026-11-10T22:00:00.000Z');
+  assert.equal(tideInternals.parseRecentCsv(csv, Date.parse('2026-11-13T05:00:00Z')).length, 0);
+});
+
 test('il transito nelle due ore include la misura attuale e distingue la previsione assente', () => {
   const now = Date.now();
   const tide = { available: true, forecast_available: false, livello_attuale: 85, updated_at: new Date(now).toISOString(), punti: [] };
