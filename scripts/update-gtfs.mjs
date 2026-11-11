@@ -1,5 +1,5 @@
-// Scarica e normalizza il GTFS Alilaguna in un JSON compatto usato dal server.
-// Gli orari intermedi sono le partenze; per l'ultima fermata si usa l'arrivo.
+// Scarica e normalizza il GTFS Alilaguna: partenze alle fermate ordinarie,
+// arrivo solo al capolinea finale. Shape e coordinate restano dati statici.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -65,12 +65,30 @@ function normalize(files, downloadedAt, sourceHash) {
   for (const t of parsed['trips.txt']) {
     field(t, 'trip_id', 'trips.txt');
     if (!routes[t.route_id]) throw new Error(`Corsa ${t.trip_id}: linea sconosciuta ${t.route_id}`);
-    trips[t.trip_id] = { id: t.trip_id, routeId: t.route_id, serviceId: t.service_id, headsign: t.trip_headsign || '', directionId: t.direction_id || '' };
+    trips[t.trip_id] = { id: t.trip_id, routeId: t.route_id, serviceId: t.service_id, headsign: t.trip_headsign || '', directionId: t.direction_id || '', shapeId: t.shape_id || '' };
   }
 
   const stops = {};
   for (const s of parsed['stops.txt']) {
-    if (s.stop_id) stops[s.stop_id] = { id: s.stop_id, name: s.stop_name || s.stop_id };
+    if (!s.stop_id) continue;
+    const lat = Number(s.stop_lat), lon = Number(s.stop_lon);
+    stops[s.stop_id] = { id: s.stop_id, name: s.stop_name || s.stop_id,
+      lat: Number.isFinite(lat) && Math.abs(lat) <= 90 ? lat : null,
+      lon: Number.isFinite(lon) && Math.abs(lon) <= 180 ? lon : null };
+  }
+
+  const shapeEntry = Object.entries(files).find(([key]) => key.split('/').at(-1).toLowerCase() === 'shapes.txt');
+  const shapes = {};
+  if (shapeEntry) {
+    for (const point of csv(strFromU8(shapeEntry[1]))) {
+      const lat = Number(point.shape_pt_lat), lon = Number(point.shape_pt_lon);
+      if (!point.shape_id || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+      (shapes[point.shape_id] ||= []).push([Number(point.shape_pt_sequence), lat, lon]);
+    }
+    for (const [id, points] of Object.entries(shapes)) {
+      points.sort((a, b) => a[0] - b[0]);
+      shapes[id] = points.map(([, lat, lon]) => [lat, lon]);
+    }
   }
 
   const calendar = {};
@@ -100,9 +118,14 @@ function normalize(files, downloadedAt, sourceHash) {
     rows.sort((a, b) => Number(a.stop_sequence) - Number(b.stop_sequence));
     trips[tripId].origin = stops[rows.find(row => row.departure_time)?.stop_id]?.name || '';
     trips[tripId].destination = stops[rows.at(-1)?.stop_id]?.name || trips[tripId].headsign;
-    rows.forEach(s => {
-      // L'ultima fermata è di norma un arrivo: non inventiamo una partenza e
-      // non la mostriamo nella tabella delle partenze.
+    const last = rows.at(-1);
+    const terminalTime = last.arrival_time || last.departure_time || '';
+    if (terminalTime && !/^\d{1,3}:\d{2}:\d{2}$/.test(terminalTime)) throw new Error(`Orario capolinea non valido nella corsa ${tripId}`);
+    trips[tripId].terminus = terminalTime ? {
+      stopId: last.stop_id, name: stops[last.stop_id].name, time: terminalTime,
+      timeType: last.arrival_time ? 'arrivo' : 'partenza'
+    } : null;
+    rows.slice(0, -1).forEach(s => {
       if (!s.departure_time) return;
       const time = s.departure_time;
       if (!/^\d{1,3}:\d{2}:\d{2}$/.test(time)) throw new Error(`Orario di partenza non valido nella corsa ${tripId}`);
@@ -125,7 +148,7 @@ function normalize(files, downloadedAt, sourceHash) {
   const feedInfo = feedEntry ? csv(strFromU8(feedEntry[1]))[0] || {} : {};
   if (!departures.length) throw new Error('Il GTFS non contiene corse consultabili.');
   return {
-    schemaVersion: 2,
+    schemaVersion: 4,
     sourceUrl: URL,
     downloadedAt,
     sourceHash,
@@ -138,6 +161,8 @@ function normalize(files, downloadedAt, sourceHash) {
     },
     routes,
     trips,
+    stops,
+    shapes,
     calendar,
     departures
   };
@@ -162,7 +187,7 @@ fs.mkdirSync(path.dirname(output), { recursive: true });
 if (fs.existsSync(output)) {
   try {
     const previous = JSON.parse(fs.readFileSync(output, 'utf8'));
-    const isDepartureOnly = previous.schemaVersion >= 2 && previous.departures.every(row => row.timeType === 'partenza');
+    const isDepartureOnly = previous.schemaVersion >= 4 && previous.departures.every(row => row.timeType === 'partenza');
     if (previous.sourceHash === sourceHash && isDepartureOnly) {
       console.log(`GTFS ${data.feedInfo.version || '(senza versione)'} invariato.`);
       process.exit(0);

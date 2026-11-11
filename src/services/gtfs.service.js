@@ -1,5 +1,5 @@
-// Trasforma le righe GTFS in corse complete, mantenendo solo gli orari di
-// partenza. Il capolinea resta indicato come destinazione, senza orario arrivo.
+// Trasforma il GTFS in corse: partenze alle fermate ordinarie e solo l'arrivo
+// finale al capolinea. I dati geografici sono serviti a parte, su richiesta.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,8 +41,8 @@ export function getDepartures(requestedDate = dayInVenice()) {
     .filter(([, service]) => service.weekdays[weekday] && serviceYmd >= service.startDate && serviceYmd <= service.endDate)
     .map(([serviceId]) => serviceId));
 
-  // Supporta anche la risorsa precedente: le righe di arrivo non entrano mai
-  // nell'elenco orari; possono solo fornire il nome del capolinea.
+  // Supporta anche la risorsa precedente. Gli arrivi delle fermate ordinarie
+  // non entrano nell'elenco; il capolinea finale è tenuto separato.
   const rows = feed.departures.filter(row => active.has(row.serviceId));
   const grouped = new Map();
   for (const row of rows) {
@@ -56,6 +56,9 @@ export function getDepartures(requestedDate = dayInVenice()) {
         headsign: sourceTrip.headsign || row.headsign || '',
         origin: sourceTrip.origin || '',
         destination: sourceTrip.destination || '',
+        directionId: sourceTrip.directionId || '',
+        shapeId: sourceTrip.shapeId || '',
+        terminus: sourceTrip.terminus || null,
         stops: []
       };
       grouped.set(row.tripId, trip);
@@ -65,7 +68,7 @@ export function getDepartures(requestedDate = dayInVenice()) {
       if (row.stopSequence >= Math.max(0, ...trip.stops.map(stop => stop.sequence))) trip.destination ||= row.stopName;
       continue;
     }
-    trip.stops.push({ name: row.stopName, time: row.time, sequence: row.stopSequence });
+    trip.stops.push({ stopId: row.stopId, name: row.stopName, time: row.time, sequence: row.stopSequence });
   }
 
   const trips = [...grouped.values()]
@@ -92,5 +95,16 @@ export function getDepartures(requestedDate = dayInVenice()) {
     trips,
     message: trips.length ? null : 'Il GTFS non prevede corse per questa data.'
   };
+}
+
+export function getMapData(requestedDate) {
+  const schedule = getDepartures(requestedDate);
+  if (!schedule.available) return { available: false, serviceDate: schedule.serviceDate, message: schedule.message };
+  // Anche le corse del giorno di servizio precedente (oltre 24:00) possono
+  // usare una shape assente nel servizio odierno: il feed completo è piccolo.
+  const shapes = Object.fromEntries(Object.entries(feed.shapes || {}).filter(([, points]) => points.length > 1));
+  const stops = Object.fromEntries(Object.entries(feed.stops || {}).filter(([, stop]) =>
+    Number.isFinite(stop.lat) && Number.isFinite(stop.lon)));
+  return { available: true, serviceDate: schedule.serviceDate, shapes, stops };
 }
 

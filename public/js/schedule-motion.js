@@ -1,0 +1,94 @@
+// Geometria della simulazione GTFS. Non usa GPS né stime di ritardo.
+export function secondsOf(value) {
+  const match = /^(\d{1,3}):(\d{2}):(\d{2})$/.exec(String(value || ''));
+  if (!match || +match[2] > 59 || +match[3] > 59) return null;
+  return +match[1] * 3600 + +match[2] * 60 + +match[3];
+}
+
+export function hhmm(value) {
+  const seconds = secondsOf(value);
+  if (seconds == null) return '—';
+  // Il formato GTFS 25:00 indica l'una del giorno successivo del servizio.
+  return `${String(Math.floor(seconds / 3600)).padStart(2, '0')}:${String(Math.floor(seconds % 3600 / 60)).padStart(2, '0')}`;
+}
+
+export function routeStyle(route) {
+  const hex = /^[0-9a-f]{6}$/i.test(route?.color || '') ? `#${route.color}` : '#1763a6';
+  const channels = [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16) / 255)
+    .map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4);
+  const luminance = .2126 * channels[0] + .7152 * channels[1] + .0722 * channels[2];
+  return `--route-color:${hex};--route-text:${luminance > .18 ? '#0b1520' : '#ffffff'}`;
+}
+
+export function veniceClock(now = new Date()) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Rome', hourCycle: 'h23', year: 'numeric', month: '2-digit',
+    day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit'
+  }).formatToParts(now).filter(part => part.type !== 'literal').map(part => [part.type, part.value]));
+  return { date: `${parts.year}-${parts.month}-${parts.day}`,
+    seconds: +parts.hour * 3600 + +parts.minute * 60 + +parts.second };
+}
+
+export function secondsForService(serviceDate, clock) {
+  if (serviceDate === clock.date) return clock.seconds;
+  const previous = new Date(`${serviceDate}T12:00:00Z`);
+  if (!Number.isFinite(previous.getTime())) return null;
+  previous.setUTCDate(previous.getUTCDate() + 1);
+  return previous.toISOString().slice(0, 10) === clock.date ? clock.seconds + 86400 : null;
+}
+
+const distance = (a, b) => {
+  const north = (a[0] - b[0]) * 111_320;
+  const east = (a[1] - b[1]) * 111_320 * Math.cos((a[0] + b[0]) * Math.PI / 360);
+  return Math.hypot(north, east);
+};
+
+export function makeTrack(trip, shapes, stops) {
+  const timed = [...trip.stops, ...(trip.terminus ? [trip.terminus] : [])]
+    .map(stop => ({ ...stop, seconds: secondsOf(stop.time), gps: stops[stop.stopId] }))
+    .filter(stop => stop.seconds != null && Number.isFinite(stop.gps?.lat) && Number.isFinite(stop.gps?.lon));
+  if (timed.length < 2) return null;
+  const rawShape = shapes[trip.shapeId];
+  const points = Array.isArray(rawShape) && rawShape.length > 1 ? rawShape : timed.map(stop => [stop.gps.lat, stop.gps.lon]);
+  const cumulative = [0];
+  for (let i = 1; i < points.length; i++) cumulative.push(cumulative[i - 1] + distance(points[i - 1], points[i]));
+  let lastIndex = 0, lastOffset = 0;
+  for (const stop of timed) {
+    const target = [stop.gps.lat, stop.gps.lon];
+    let best = { error: Infinity, offset: lastOffset, index: lastIndex };
+    // La ricerca parte dal punto precedente: una shape con anelli non riporta
+    // il mezzo indietro a un tratto già percorso.
+    for (let i = lastIndex; i < points.length - 1; i++) {
+      const a = points[i], b = points[i + 1];
+      const latScale = 111_320, lonScale = latScale * Math.cos(target[0] * Math.PI / 180);
+      const ax = (a[1] - target[1]) * lonScale, ay = (a[0] - target[0]) * latScale;
+      const bx = (b[1] - target[1]) * lonScale, by = (b[0] - target[0]) * latScale;
+      const dx = bx - ax, dy = by - ay;
+      const fraction = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+      const error = Math.hypot(ax + fraction * dx, ay + fraction * dy);
+      if (error < best.error) best = { error, offset: cumulative[i] + fraction * (cumulative[i + 1] - cumulative[i]), index: i };
+    }
+    stop.offset = Math.max(lastOffset, best.offset);
+    lastOffset = stop.offset;
+    lastIndex = best.index;
+  }
+  return { points, cumulative, timed };
+}
+
+export function positionAt(track, seconds) {
+  const stops = track?.timed;
+  if (!stops?.length || seconds < stops[0].seconds || seconds > stops.at(-1).seconds) return null;
+  let index = 0;
+  while (index + 1 < stops.length && seconds > stops[index + 1].seconds) index++;
+  const a = stops[index], b = stops[Math.min(index + 1, stops.length - 1)];
+  const fraction = b.seconds === a.seconds ? 0 : Math.max(0, Math.min(1, (seconds - a.seconds) / (b.seconds - a.seconds)));
+  const offset = a.offset + (b.offset - a.offset) * fraction;
+  const cumulative = track.cumulative;
+  let segment = 0;
+  while (segment + 1 < cumulative.length && cumulative[segment + 1] < offset) segment++;
+  const length = cumulative[segment + 1] - cumulative[segment] || 1;
+  const ratio = Math.max(0, Math.min(1, (offset - cumulative[segment]) / length));
+  const p = track.points[segment], q = track.points[Math.min(segment + 1, track.points.length - 1)];
+  return { lat: p[0] + (q[0] - p[0]) * ratio, lon: p[1] + (q[1] - p[1]) * ratio,
+    stopIndex: index, fraction };
+}

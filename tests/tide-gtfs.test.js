@@ -86,11 +86,12 @@ test('il transito nelle due ore include la misura attuale e distingue la previsi
   assert.equal(nextTwoHours(future, 80).consentito, false);
 });
 
-test('raggruppa le partenze in corse e non mostra orari di arrivo', () => {
+test('raggruppa le partenze in corse e separa l’arrivo finale', () => {
   const result = getDepartures('2026-11-09');
   assert.equal(result.available, true);
   assert.ok(result.trips.length > 0);
   assert.ok(result.trips.every(trip => trip.stops.length > 0));
   assert.equal(result.departureCount, result.trips.reduce((sum, trip) => sum + trip.stops.length, 0));
   assert.ok(result.trips.every(trip => trip.stops.every(stop => /^\d{1,3}:\d{2}:\d{2}$/.test(stop.time))));
+  assert.ok(result.trips.some(trip => trip.terminus?.timeType === 'arrivo'));
 });

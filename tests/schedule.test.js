@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { getDepartures, getMapData } from '../src/services/gtfs.service.js';
+import { hhmm, makeTrack, positionAt, secondsForService, secondsOf, veniceClock } from '../public/js/schedule-motion.js';
+
+test('il GTFS mostra partenze ordinarie e solo l’arrivo al capolinea', () => {
+  const schedule = getDepartures('2026-11-11');
+  assert.equal(schedule.available, true);
+  assert.ok(schedule.trips.length > 0);
+  assert.ok(schedule.trips.every(trip => trip.stops.every(stop => stop.time && stop.stopId)));
+  assert.ok(schedule.trips.some(trip => trip.terminus?.timeType === 'arrivo'));
+  assert.ok(schedule.trips.every(trip => !trip.terminus ||
+    !trip.stops.some(stop => stop.stopId === trip.terminus.stopId && stop.time === trip.terminus.time)));
+  assert.equal(hhmm('25:07:00'), '25:07');
+  assert.equal(secondsOf('25:07:00'), 90420);
+});
+
+test('la mappa usa shape e coordinate delle fermate e interpola lungo il percorso', () => {
+  const schedule = getDepartures('2026-11-11');
+  const map = getMapData('2026-11-11');
+  assert.equal(map.available, true);
+  assert.ok(Object.keys(map.shapes).length > 0);
+  assert.ok(Object.keys(map.stops).length > 0);
+  const trip = schedule.trips.find(item => item.stops.length > 1 && item.terminus && map.shapes[item.shapeId]);
+  assert.ok(trip);
+  const track = makeTrack(trip, map.shapes, map.stops);
+  assert.ok(track?.timed.length > 2);
+  const start = track.timed[0].seconds, end = track.timed.at(-1).seconds;
+  assert.equal(positionAt(track, start - 1), null);
+  assert.equal(positionAt(track, end + 1), null);
+  const current = positionAt(track, Math.floor((start + end) / 2));
+  assert.ok(Number.isFinite(current.lat) && Number.isFinite(current.lon));
+  assert.ok(track.timed.every((stop, index) => !index || stop.offset >= track.timed[index - 1].offset));
+});
+
+test('una corsa GTFS oltre 24:00 resta attiva dopo la mezzanotte', () => {
+  const clock = veniceClock(new Date('2026-11-11T00:15:00Z'));
+  assert.equal(clock.date, '2026-11-11');
+  assert.equal(secondsForService('2026-11-10', clock), clock.seconds + 86400);
+  assert.equal(secondsForService('2026-11-09', clock), null);
+});

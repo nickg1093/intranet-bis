@@ -23,7 +23,9 @@ const app = express();
 app.disable('x-powered-by');
 app.use((req, res, next) => {
   res.set('X-Content-Type-Options', 'nosniff');
-  res.set('Referrer-Policy', 'no-referrer');
+  // Le mattonelle OSM richiedono l'origine del sito; URL e dati personali
+  // non vengono inviati a domini esterni.
+  res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.set('X-Frame-Options', 'DENY');
   next();
 });

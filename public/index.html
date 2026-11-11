@@ -27,7 +27,7 @@
       <div id="dashboard" class="dashboard-grid" aria-label="Sezioni principali">
         <button class="home-panel surface" type="button" data-open-view="marea"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-tide"/></svg> Centro Maree</span><strong>Marea</strong><span id="home-tide" class="home-panel-data">Caricamento livello…</span><span id="home-peak" class="home-panel-foot">Previsione in caricamento</span></button>
         <button class="home-panel surface" type="button" data-open-view="flotta"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-boat"/></svg> Segnalazioni imbarcazioni</span><strong>Flotta</strong><span id="home-fleet" class="home-panel-data">Caricamento imbarcazioni…</span><span id="home-fleet-future" class="home-panel-foot">Segnalazioni in caricamento</span></button>
-        <button class="home-panel surface" type="button" data-open-view="orari"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-clock"/></svg> Linee e fermate</span><strong>Orari</strong><span id="home-trips" class="home-panel-data">Corse GTFS</span><span class="home-panel-foot">Consulta le partenze per corsa</span></button>
+        <button class="home-panel surface" type="button" data-open-view="orari"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-clock"/></svg> Linee e fermate</span><strong>Orari</strong><span id="home-trips" class="home-panel-data">Corse GTFS</span><span class="home-panel-foot">Mappa e partenze programmate</span></button>
         <button class="home-panel surface" type="button" data-open-view="turni"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg> Organizzazione</span><strong>Turni</strong><span class="home-panel-data">In preparazione</span><span class="home-panel-foot">Sezione non ancora alimentata</span></button>
       </div>
       <div id="view-toolbar" class="view-toolbar" hidden><button id="btn-back" class="btn btn-secondary" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-back"/></svg> Indietro</button><h1 id="view-title"></h1></div>
@@ -79,23 +79,32 @@
         <div id="fleet-reports" role="tabpanel" aria-labelledby="fleet-tab-reports" hidden><div class="reports-toolbar"><div class="field"><label for="all-reports-query">Cerca codice, imbarcazione o ambito</label><input id="all-reports-query" type="search" autocomplete="off" placeholder="Cerca nelle segnalazioni"></div><div class="field"><label for="all-reports-status">Stato</label><select id="all-reports-status"><option value="">Tutte</option><option value="APERT">Aperte</option><option value="RISOL">Risolte</option></select></div><button id="btn-global-new-report" class="btn btn-primary" type="button">Nuova segnalazione</button></div><p id="all-reports-count" class="muted" role="status"></p><div id="all-reports-list" class="reports-list"></div><button id="all-reports-more" class="btn btn-secondary" type="button" hidden>Mostra altre segnalazioni</button></div>
       </section>
 
-      <section class="card surface app-view" data-view="orari" hidden>
+      <section class="card surface app-view schedule-view" data-view="orari" hidden>
         <div class="card-h">
-          <h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-clock"/></svg> GTFS Orari Partenze</h2>
+          <h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-clock"/></svg> Orari Alilaguna</h2>
         </div>
-        <p class="muted">Le corse sono raggruppate per viaggio. Apri una corsa per vedere le fermate e i soli orari di partenza; l’arrivo al capolinea non viene mostrato.</p>
-        <div class="gtfs-filters">
-          <div class="field">
-            <label for="gtfs-line-filter">Linea</label>
-            <select id="gtfs-line-filter"><option value="">Tutte le linee</option></select>
+        <div class="schedule-toolbar">
+          <div class="schedule-tabs" role="tablist" aria-label="Visualizzazione orari">
+            <button id="schedule-tab-map" class="schedule-tab" role="tab" type="button" aria-selected="true" aria-controls="schedule-map-panel">Mappa</button>
+            <button id="schedule-tab-list" class="schedule-tab" role="tab" type="button" aria-selected="false" aria-controls="schedule-list-panel" tabindex="-1">Elenco</button>
           </div>
-          <div class="field">
-            <label for="gtfs-stop-filter">Cerca fermata o direzione</label>
-            <input id="gtfs-stop-filter" type="search" autocomplete="off" placeholder="Nome fermata o destinazione">
-          </div>
+          <div class="field"><label for="gtfs-line-filter">Linea</label><select id="gtfs-line-filter"><option value="">Tutte le linee</option></select></div>
         </div>
         <p id="gtfs-status" class="muted" aria-live="polite"></p>
-        <div id="gtfs-list" class="gtfs-trip-list"></div>
+        <div id="schedule-map-panel" role="tabpanel" aria-labelledby="schedule-tab-map">
+          <p class="schedule-disclaimer">Posizioni simulate dagli orari GTFS: non rappresentano la posizione reale delle imbarcazioni.</p>
+          <div class="schedule-map-shell">
+            <div id="schedule-map" role="application" aria-label="Mappa delle corse programmate"></div>
+            <aside id="schedule-rail" class="schedule-rail surface" aria-label="Dettaglio della corsa" hidden></aside>
+          </div>
+          <p id="schedule-map-status" class="muted" role="status"></p>
+        </div>
+        <div id="schedule-list-panel" role="tabpanel" aria-labelledby="schedule-tab-list" hidden>
+          <div class="field schedule-stop-search"><label for="gtfs-stop-filter">Cerca una fermata</label><input id="gtfs-stop-filter" type="search" list="gtfs-stop-suggestions" autocomplete="off" placeholder="Scrivi il nome della fermata"><datalist id="gtfs-stop-suggestions"></datalist></div>
+          <p id="gtfs-list-status" class="muted" role="status"></p>
+          <div id="gtfs-list" class="gtfs-trip-list"></div>
+          <button id="gtfs-more" class="btn btn-secondary" type="button" hidden>Mostra altre corse</button>
+        </div>
       </section>
       <section class="card surface app-view" data-view="turni" hidden><div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg> Turni</h2></div><p>Il calendario dei turni non è ancora stato configurato.</p></section>
     </main>
