@@ -1,5 +1,6 @@
 import { renderTideChart } from './tide-chart.js';
 import { evaluateTransit } from './transit.js';
+import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded } from './schedule-ui.js';
 
 document.addEventListener('DOMContentLoaded', () => {
   if ('serviceWorker' in navigator) {
@@ -22,6 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
   loadBoats();
   loadUser();
   loadReportSummary();
+  initSchedule();
   // La scheda aperta si aggiorna senza ricaricare la pagina. Le schede in
   // background sospendono il polling per contenere il traffico mensile.
   setInterval(() => {
@@ -31,6 +33,7 @@ document.addEventListener('DOMContentLoaded', () => {
     loadReportSummary();
     if (!document.getElementById('fleet-reports').hidden && !document.querySelector('[data-view="flotta"]').hidden) loadAllReports();
     if (!document.getElementById('modal-admin').hidden && !document.getElementById('modal-admin').contains(document.activeElement)) loadAdminUsers();
+    refreshScheduleIfNeeded();
   }, 60_000);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
@@ -118,9 +121,6 @@ let boatRecords = [];
 let selectedBoatId = null;
 let tideData = null;
 let pendingReportAction = null;
-let gtfsTrips = [];
-let gtfsRoutes = new Map();
-let gtfsLoadedAt = 0;
 let currentUser = null;
 let adminUsers = [];
 let allReportsOffset = null;
@@ -134,7 +134,8 @@ function showView(name) {
   document.getElementById('view-toolbar').hidden = !active;
   document.getElementById('view-title').textContent = active ? active[0].toLocaleUpperCase('it') + active.slice(1) : '';
   document.querySelectorAll('.app-view').forEach(panel => { panel.hidden = panel.dataset.view !== active; });
-  if (active === 'orari' && Date.now() - gtfsLoadedAt > 60 * 60 * 1000) loadGTFS();
+  if (active === 'orari') activateSchedule();
+  else deactivateSchedule();
   if (active === 'marea' && tideData) requestAnimationFrame(() => renderTideSVG(tideData.punti, selectedBoat()));
   if (active === 'flotta' && !document.getElementById('fleet-reports').hidden) loadAllReports();
   window.scrollTo(0, 0);
@@ -607,61 +608,6 @@ async function submitReportAction() {
   } catch (error) { alert(error.message || 'Connessione non disponibile. Riprova.'); }
   finally { button.disabled = false; }
 }
-
-async function loadGTFS() {
-  const container = document.getElementById('gtfs-list');
-  const status = document.getElementById('gtfs-status');
-  try {
-    const res = await fetch('/api/gtfs/departures', { cache: 'no-store' });
-    if (!res.ok) throw new Error(`GTFS HTTP ${res.status}`);
-    const data = await res.json();
-    if (!data.available) {
-      status.textContent = data.message || 'Orari non disponibili per la data selezionata.';
-      container.textContent = data.validFrom ? `Feed valido dal ${data.validFrom} al ${data.validThrough}.` : '';
-      return;
-    }
-    gtfsTrips = data.trips;
-    gtfsLoadedAt = Date.now();
-    gtfsRoutes = new Map(data.routes.map(route => [route.id, route]));
-    const lineFilter = document.getElementById('gtfs-line-filter');
-    lineFilter.innerHTML = '<option value="">Tutte le linee</option>' + data.routes.map(route =>
-      `<option value="${escapeHtml(route.id)}">${escapeHtml(route.shortName)} · ${escapeHtml(route.longName)}</option>`
-    ).join('');
-    status.textContent = `${data.tripCount} corse · ${data.departureCount} partenze · servizio ${escapeHtml(data.serviceDate)} · GTFS ${escapeHtml(data.feedVersion || '')}. Gli orari oltre le 24:00 appartengono al giorno di servizio.`;
-    document.getElementById('home-trips').textContent = `${data.tripCount} corse disponibili`;
-    renderGTFS();
-  } catch (error) {
-    status.textContent = 'Orari GTFS non disponibili.';
-    container.textContent = 'Non è stato possibile caricare le corse. Riprova più tardi.';
-    console.error('Errore caricamento GTFS:', error);
-  }
-}
-
-function renderGTFS() {
-  const container = document.getElementById('gtfs-list');
-  const line = document.getElementById('gtfs-line-filter').value;
-  const query = document.getElementById('gtfs-stop-filter').value.trim().toLocaleLowerCase('it');
-  const trips = gtfsTrips.filter(trip => {
-    const route = gtfsRoutes.get(trip.routeId);
-    const searchable = `${trip.origin} ${trip.destination} ${trip.headsign} ${trip.stops.map(stop => stop.name).join(' ')} ${route?.shortName || ''} ${route?.longName || ''}`.toLocaleLowerCase('it');
-    return (!line || trip.routeId === line) && (!query || searchable.includes(query));
-  });
-  if (!trips.length) {
-    container.textContent = 'Nessun orario trovato per i filtri scelti.';
-    return;
-  }
-  container.innerHTML = trips.map(trip => {
-    const route = gtfsRoutes.get(trip.routeId);
-    const destination = trip.destination || trip.headsign || 'Direzione non specificata';
-    return `<details class="gtfs-trip">
-      <summary><span class="gtfs-route-badge">${escapeHtml(route?.shortName || trip.routeId)}</span><span class="gtfs-trip-heading"><strong>${escapeHtml(trip.origin)} → ${escapeHtml(destination)}</strong><small>${escapeHtml(trip.headsign || route?.longName || '')}</small></span><time>${escapeHtml(trip.departureTime)}</time></summary>
-      <ol class="gtfs-stop-list">${trip.stops.map(stop => `<li><time>${escapeHtml(stop.time)}</time><span>${escapeHtml(stop.name)}</span></li>`).join('')}</ol>
-    </details>`;
-  }).join('');
-}
-
-document.getElementById('gtfs-line-filter').addEventListener('change', renderGTFS);
-document.getElementById('gtfs-stop-filter').addEventListener('input', renderGTFS);
 
 async function loadUser() {
   const res = await fetch('/api/auth/me');
