@@ -1,9 +1,10 @@
-import { hhmm, routeStyle, veniceClock } from './schedule-motion.js';
+import { groupTripsByDestination, hhmm, routeStyle, veniceClock } from './schedule-motion.js';
 
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 let schedule = null, loadedAt = 0, active = false, tab = 'map', visibleCount = 35;
 let mapModule = null, mapLoading = null;
+let stopNames = [];
 
 const routeOf = trip => schedule?.routes.find(route => route.id === trip.routeId) || {};
 const lineValue = () => $('gtfs-line-filter').value;
@@ -15,18 +16,42 @@ const tripButton = (trip, time = trip.departureTime, description = '') => {
     <time>${esc(hhmm(time))}</time></button>`;
 };
 
+function updateStopNames() {
+  const trips = schedule?.trips.filter(trip => !lineValue() || trip.routeId === lineValue()) || [];
+  stopNames = [...new Set(trips.flatMap(trip => [...trip.stops, ...(trip.terminus ? [trip.terminus] : [])].map(stop => stop.name)))].sort((a, b) => a.localeCompare(b, 'it'));
+}
+
+function closeStopSuggestions() {
+  $('gtfs-stop-suggestions').hidden = true;
+  $('gtfs-stop-filter').setAttribute('aria-expanded', 'false');
+}
+
+function renderStopSuggestions() {
+  const input = $('gtfs-stop-filter'), list = $('gtfs-stop-suggestions');
+  const query = input.value.trim().toLocaleLowerCase('it');
+  const matches = query ? stopNames.filter(name => name.toLocaleLowerCase('it').includes(query)).slice(0, 10) : [];
+  list.innerHTML = matches.length ? matches.map(name => `<button type="button" role="option" data-stop-name="${esc(name)}" aria-selected="${name.toLocaleLowerCase('it') === query}"><span>${esc(name)}</span></button>`).join('')
+    : `<p class="muted">${query ? 'Nessuna fermata trovata.' : 'Scrivi il nome della fermata per cercare.'}</p>`;
+  list.hidden = false;
+  input.setAttribute('aria-expanded', 'true');
+}
+
 function renderList() {
   if (!schedule?.available) return;
   const list = $('gtfs-list'), line = lineValue();
   const query = $('gtfs-stop-filter').value.trim().toLocaleLowerCase('it');
   const trips = schedule.trips.filter(trip => !line || trip.routeId === line);
   if (!query) {
-    $('gtfs-list-status').textContent = `${trips.length} corse · ordinate per prima partenza`;
-    list.innerHTML = trips.slice(0, visibleCount).map(trip => tripButton(trip)).join('') || '<p class="muted">Nessuna corsa per la linea scelta.</p>';
-    $('gtfs-more').hidden = trips.length <= visibleCount;
+    const groups = groupTripsByDestination(trips);
+    const perDestination = Math.max(1, Math.ceil(visibleCount / Math.max(1, groups.length)));
+    $('gtfs-list-status').textContent = `${trips.length} corse · ${groups.length} destinazioni`;
+    list.innerHTML = groups.map(group => `<section class="schedule-destination" aria-label="Corse per ${esc(group.destination)}">
+      <div class="schedule-destination-head"><h3>Per ${esc(group.destination)}</h3><span>${group.trips.length} ${group.trips.length === 1 ? 'corsa' : 'corse'}</span></div>
+      <div class="schedule-destination-rows">${group.trips.slice(0, perDestination).map(trip => tripButton(trip, trip.departureTime, `Da ${trip.origin}`)).join('')}</div></section>`).join('') || '<p class="muted">Nessuna corsa per la linea scelta.</p>';
+    $('gtfs-more').hidden = groups.every(group => group.trips.length <= perDestination);
     return;
   }
-  // Un nome esatto selezionato dal datalist prevale sui risultati parziali.
+  // La scelta esatta dai suggerimenti prevale sui risultati parziali.
   const names = [...new Set(trips.flatMap(trip => [...trip.stops, trip.terminus].filter(Boolean).map(stop => stop.name)))];
   const exact = names.find(name => name.toLocaleLowerCase('it') === query);
   const matching = exact ? [exact] : names.filter(name => name.toLocaleLowerCase('it').includes(query)).slice(0, 6);
@@ -69,8 +94,7 @@ async function loadSchedule() {
   $('gtfs-line-filter').innerHTML = '<option value="">Tutte le linee</option>' + data.routes.map(route =>
     `<option value="${esc(route.id)}">${esc(route.shortName)} · ${esc(route.longName)}</option>`).join('');
   if (data.routes.some(route => route.id === line)) $('gtfs-line-filter').value = line;
-  const names = [...new Set(data.trips.flatMap(trip => [...trip.stops, ...(trip.terminus ? [trip.terminus] : [])].map(stop => stop.name)))].sort((a, b) => a.localeCompare(b, 'it'));
-  $('gtfs-stop-suggestions').innerHTML = names.map(name => `<option value="${esc(name)}"></option>`).join('');
+  updateStopNames();
   $('gtfs-status').textContent = `${data.tripCount} corse · ${data.departureCount} partenze · servizio ${data.serviceDate} · GTFS ${data.feedVersion || 'senza versione'}. Orari programmati, senza dati in tempo reale. Le ore oltre 24:00 indicano il giorno dopo.`;
   $('home-trips').textContent = `${data.tripCount} corse disponibili`;
   renderList();
@@ -89,7 +113,7 @@ async function selectTab(next) {
   if (!mapLoading) mapLoading = import('./schedule-map.js').then(module => { mapModule = module; return module; });
   try {
     const module = await mapLoading;
-    await module.showScheduleMap(schedule, lineValue());
+    await module.showScheduleMap(schedule);
     if (!active || tab !== 'map') module.setMapActive(false);
   }
   catch { $('schedule-map-status').textContent = 'Mappa non disponibile. Usa la vista Elenco.'; }
@@ -104,9 +128,34 @@ export function initSchedule() {
     selectTab(next); $(`schedule-tab-${next}`).focus();
   });
   $('gtfs-line-filter').addEventListener('change', () => {
-    visibleCount = 35; renderList(); mapModule?.setMapLine(lineValue());
+    visibleCount = 35; updateStopNames(); renderList();
+    if (!$('gtfs-stop-suggestions').hidden) renderStopSuggestions();
   });
-  $('gtfs-stop-filter').addEventListener('input', () => { visibleCount = 35; renderList(); });
+  const stopInput = $('gtfs-stop-filter'), suggestions = $('gtfs-stop-suggestions');
+  stopInput.addEventListener('focus', renderStopSuggestions);
+  stopInput.addEventListener('input', () => { visibleCount = 35; renderList(); renderStopSuggestions(); });
+  stopInput.addEventListener('keydown', event => {
+    if (event.key === 'Escape') { closeStopSuggestions(); return; }
+    if (event.key === 'ArrowDown') { event.preventDefault(); suggestions.querySelector('button')?.focus(); }
+  });
+  suggestions.addEventListener('click', event => {
+    const button = event.target.closest('[data-stop-name]');
+    if (!button) return;
+    stopInput.value = button.dataset.stopName;
+    stopInput.focus(); closeStopSuggestions(); visibleCount = 35; renderList();
+  });
+  suggestions.addEventListener('keydown', event => {
+    const options = [...suggestions.querySelectorAll('button')];
+    const index = options.indexOf(document.activeElement);
+    if (event.key === 'Escape') { stopInput.focus(); closeStopSuggestions(); }
+    if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && options.length) {
+      event.preventDefault();
+      options[(index + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length].focus();
+    }
+  });
+  document.addEventListener('pointerdown', event => {
+    if (!event.target.closest('.schedule-stop-search')) closeStopSuggestions();
+  });
   $('gtfs-more').addEventListener('click', () => { visibleCount += 35; renderList(); });
   $('gtfs-list').addEventListener('click', async event => {
     const button = event.target.closest('[data-trip]');
