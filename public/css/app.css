@@ -123,7 +123,7 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 .schedule-marker { display:grid; place-items:center; width:36px; height:36px; border:3px solid #fff; border-radius:50%; background:var(--route-color,#1763a6); color:var(--route-text,#fff); font-size:.8rem; font-weight:850; box-shadow:0 2px 9px rgba(0,0,0,.45); }
 .schedule-marker.is-selected { outline:3px solid var(--accent); outline-offset:2px; }
 .schedule-rail { position:absolute; z-index:1000; top:10px; right:10px; bottom:32px; width:min(340px,calc(100% - 20px)); overflow:auto; padding:14px; border-radius:var(--r-md); background:var(--surface); }
-.schedule-rail-head { display:flex; justify-content:space-between; gap:8px; position:sticky; top:-14px; z-index:2; padding:8px 0 12px; background:var(--surface); border-bottom:1px solid var(--line); }
+.schedule-rail-head { display:flex; justify-content:space-between; gap:8px; position:sticky; top:-14px; z-index:5; padding:8px 0 12px; background:var(--surface); border-bottom:1px solid var(--line); }
 .schedule-rail-head>div { display:grid; gap:4px; min-width:0; }
 .schedule-rail-head strong { font-size:var(--fs-md); }
 .schedule-rail-head small { color:var(--muted); font-size:var(--fs-xs); }
@@ -138,6 +138,13 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 .schedule-rail-vehicle { position:absolute; left:-2px; z-index:3; transform:translateY(-50%); display:grid; place-items:center; width:30px; height:30px; border-radius:50%; background:var(--accent); color:var(--on-accent); border:2px solid var(--surface); font-size:.7rem; font-weight:850; box-shadow:0 2px 8px rgba(0,0,0,.3); transition:top 10s linear; }
 .schedule-rail-travel { position:absolute; left:12px; width:4px; z-index:2; border-radius:4px; background:var(--accent); transition:height 10s linear; }
 .schedule-stop-search { max-width:430px; margin:14px 0 8px; }
+.schedule-line-filter { max-width:240px; margin:14px 0 0; }
+.schedule-stop-search.vessel-search { max-width:540px; }
+.schedule-destination { min-width:0; margin:8px 0 14px; padding:12px; border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface); }
+.schedule-destination-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding:1px 2px 10px; }
+.schedule-destination-head h3 { margin:0; font-size:var(--fs-md); }
+.schedule-destination-head span { flex:none; color:var(--muted); font-size:var(--fs-xs); font-weight:700; }
+.schedule-destination-rows { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
 .schedule-trip-row { display:flex; align-items:center; gap:10px; width:100%; min-height:54px; padding:9px 12px; border:1px solid var(--line); border-radius:var(--r-sm); background:var(--surface-2); color:var(--fg); text-align:left; font:inherit; cursor:pointer; }
 .schedule-trip-row:hover { border-color:var(--accent); background:var(--accent-soft); }
 .schedule-trip-row .gtfs-route-badge { background:var(--route-color,#1763a6); color:var(--route-text,#fff); }
@@ -155,9 +162,14 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
   .schedule-toolbar .field { flex:1; }
   .schedule-map-shell { height:clamp(470px, 70dvh, 680px); }
   .schedule-rail { top:auto; left:6px; right:6px; bottom:22px; width:auto; max-height:52%; padding:10px 12px; }
+  .schedule-map-shell.has-rail { display:flex; flex-direction:column; }
+  .schedule-map-shell.has-rail #schedule-map { position:relative; inset:auto; flex:0 0 52%; height:52%; }
+  .schedule-map-shell.has-rail .schedule-rail { position:relative; inset:auto; flex:1; width:100%; max-height:none; padding:10px 12px; border:0; border-top:1px solid var(--line); border-radius:0; box-shadow:none; }
   .schedule-rail-head { top:-10px; }
   .schedule-trip-row { gap:7px; padding:8px; }
   .schedule-trip-row time { font-size:var(--fs-sm); }
+  .schedule-destination-rows { grid-template-columns:1fr; }
+  .schedule-destination { padding:10px; }
 }
 @media (prefers-reduced-motion:reduce) {
   .schedule-rail-vehicle,.schedule-rail-travel { transition:none; }

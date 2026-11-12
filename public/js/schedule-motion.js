@@ -20,6 +20,19 @@ export function routeStyle(route) {
   return `--route-color:${hex};--route-text:${luminance > .18 ? '#0b1520' : '#ffffff'}`;
 }
 
+export function groupTripsByDestination(trips) {
+  const groups = new Map();
+  for (const trip of trips) {
+    const destination = String(trip.destination || trip.headsign || 'Direzione non indicata').trim();
+    const key = destination.toLocaleLowerCase('it');
+    if (!groups.has(key)) groups.set(key, { destination, trips: [] });
+    groups.get(key).trips.push(trip);
+  }
+  return [...groups.values()].sort((a, b) => a.destination.localeCompare(b.destination, 'it'))
+    .map(group => ({ ...group, trips: group.trips.sort((a, b) =>
+      a.departureTime.localeCompare(b.departureTime) || a.routeId.localeCompare(b.routeId) || a.id.localeCompare(b.id)) }));
+}
+
 export function veniceClock(now = new Date()) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Europe/Rome', hourCycle: 'h23', year: 'numeric', month: '2-digit',
@@ -45,7 +58,7 @@ const distance = (a, b) => {
 
 export function makeTrack(trip, shapes, stops) {
   const timed = [...trip.stops, ...(trip.terminus ? [trip.terminus] : [])]
-    .map(stop => ({ ...stop, seconds: secondsOf(stop.time), gps: stops[stop.stopId] }))
+    .map((stop, railIndex) => ({ ...stop, railIndex, seconds: secondsOf(stop.time), gps: stops[stop.stopId] }))
     .filter(stop => stop.seconds != null && Number.isFinite(stop.gps?.lat) && Number.isFinite(stop.gps?.lon));
   if (timed.length < 2) return null;
   const rawShape = shapes[trip.shapeId];

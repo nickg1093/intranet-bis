@@ -88,7 +88,6 @@
             <button id="schedule-tab-map" class="schedule-tab" role="tab" type="button" aria-selected="true" aria-controls="schedule-map-panel">Mappa</button>
             <button id="schedule-tab-list" class="schedule-tab" role="tab" type="button" aria-selected="false" aria-controls="schedule-list-panel" tabindex="-1">Elenco</button>
           </div>
-          <div class="field"><label for="gtfs-line-filter">Linea</label><select id="gtfs-line-filter"><option value="">Tutte le linee</option></select></div>
         </div>
         <p id="gtfs-status" class="muted" aria-live="polite"></p>
         <div id="schedule-map-panel" role="tabpanel" aria-labelledby="schedule-tab-map">
@@ -100,7 +99,8 @@
           <p id="schedule-map-status" class="muted" role="status"></p>
         </div>
         <div id="schedule-list-panel" role="tabpanel" aria-labelledby="schedule-tab-list" hidden>
-          <div class="field schedule-stop-search"><label for="gtfs-stop-filter">Cerca una fermata</label><input id="gtfs-stop-filter" type="search" list="gtfs-stop-suggestions" autocomplete="off" placeholder="Scrivi il nome della fermata"><datalist id="gtfs-stop-suggestions"></datalist></div>
+          <div class="field schedule-line-filter"><label for="gtfs-line-filter">Linea</label><select id="gtfs-line-filter"><option value="">Tutte le linee</option></select></div>
+          <div class="field vessel-search schedule-stop-search"><label for="gtfs-stop-filter">Cerca una fermata</label><input id="gtfs-stop-filter" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="gtfs-stop-suggestions" placeholder="Scrivi il nome della fermata"><div id="gtfs-stop-suggestions" class="vessel-suggestions" role="listbox" hidden></div></div>
           <p id="gtfs-list-status" class="muted" role="status"></p>
           <div id="gtfs-list" class="gtfs-trip-list"></div>
           <button id="gtfs-more" class="btn btn-secondary" type="button" hidden>Mostra altre corse</button>

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getDepartures, getMapData } from '../src/services/gtfs.service.js';
-import { hhmm, makeTrack, positionAt, secondsForService, secondsOf, veniceClock } from '../public/js/schedule-motion.js';
+import { groupTripsByDestination, hhmm, makeTrack, positionAt, secondsForService, secondsOf, veniceClock } from '../public/js/schedule-motion.js';
 
 test('il GTFS mostra partenze ordinarie e solo l’arrivo al capolinea', () => {
   const schedule = getDepartures('2026-11-11');
@@ -38,4 +38,14 @@ test('una corsa GTFS oltre 24:00 resta attiva dopo la mezzanotte', () => {
   assert.equal(clock.date, '2026-11-11');
   assert.equal(secondsForService('2026-11-10', clock), clock.seconds + 86400);
   assert.equal(secondsForService('2026-11-09', clock), null);
+});
+
+test('l’elenco raggruppa per destinazione mantenendo le corse ordinate', () => {
+  const trips = getDepartures('2026-11-11').trips;
+  const groups = groupTripsByDestination(trips);
+  assert.equal(groups.reduce((total, group) => total + group.trips.length, 0), trips.length);
+  assert.equal(new Set(groups.map(group => group.destination.toLocaleLowerCase('it'))).size, groups.length);
+  assert.ok(groups.every(group => group.trips.every(trip => trip.destination === group.destination)));
+  assert.ok(groups.every(group => group.trips.every((trip, index) => !index ||
+    trip.departureTime >= group.trips[index - 1].departureTime)));
 });
