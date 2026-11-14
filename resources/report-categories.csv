@@ -1,18 +1,121 @@
-ambito;anomalia
-Motore / Propulsione;Temperatura acqua alta
-Motore / Propulsione;Pressione olio anomala
-Motore / Propulsione;Perdita liquido refrigerante
-Motore / Propulsione;Rumorosità/Vibrazione anomala invertitore
-Motore / Propulsione;Mancata accensione / Avviamento difficoltoso
-Timoneria / Governabilità;Gioco eccessivo al timone
-Timoneria / Governabilità;Perdita olio idraulico timoneria
-Timoneria / Governabilità;Risposta lenta ai comandi
-Scafo / Coperta / Ormeggio;Danno a parabordo / Cinghiatura
-Scafo / Coperta / Ormeggio;Infiltrazione d'acqua in sentina
-Scafo / Coperta / Ormeggio;Puntale / Boccola di poppa danneggiata
-Scafo / Coperta / Ormeggio;Galleggiamento sbilanciato
-Equipaggiamento / Sicurezza;Estintore scarico / Scaduto
-Equipaggiamento / Sicurezza;Zattera di salvataggio / Salvagenti mancanti
-Equipaggiamento / Sicurezza;Luci di navigazione guaste
-Equipaggiamento / Sicurezza;Pompa di sentina non automatica
-Equipaggiamento / Sicurezza;VHF / Apparato radio non funzionante
+ambito;componente;anomalia
+Propulsione e manovra;Motore principale;Mancato avviamento
+Propulsione e manovra;Motore principale;Arresto improvviso
+Propulsione e manovra;Motore principale;Surriscaldamento
+Propulsione e manovra;Motore principale;Pressione olio anomala
+Propulsione e manovra;Motore principale;Rumore o vibrazione anomala
+Propulsione e manovra;Motore principale;Perdita di olio carburante o refrigerante
+Propulsione e manovra;Riduttore e invertitore;Innesto difficoltoso o assente
+Propulsione e manovra;Riduttore e invertitore;Rumore o vibrazione anomala
+Propulsione e manovra;Riduttore e invertitore;Perdita di olio
+Propulsione e manovra;Assi eliche e supporti;Vibrazione anomala
+Propulsione e manovra;Assi eliche e supporti;Danno o usura visibile
+Propulsione e manovra;Assi eliche e supporti;Perdita dalla tenuta
+Propulsione e manovra;Bow thruster;Non si attiva
+Propulsione e manovra;Bow thruster;Spinta ridotta o irregolare
+Propulsione e manovra;Bow thruster;Comando non risponde
+Propulsione e manovra;Bow thruster;Rumore o vibrazione anomala
+Propulsione e manovra;Bow thruster;Allarme o protezione intervenuta
+Propulsione e manovra;Comandi motore e manette;Comando non risponde
+Propulsione e manovra;Comandi motore e manette;Risposta ritardata o irregolare
+Propulsione e manovra;Comandi motore e manette;Indicazione posizione errata
+Timoneria e governo;Volante e comandi timone;Gioco eccessivo
+Timoneria e governo;Volante e comandi timone;Comando duro o bloccato
+Timoneria e governo;Volante e comandi timone;Risposta lenta o irregolare
+Timoneria e governo;Pompa e circuito idraulico;Perdita di olio
+Timoneria e governo;Pompa e circuito idraulico;Pressione insufficiente
+Timoneria e governo;Pompa e circuito idraulico;Rumore anomalo
+Timoneria e governo;Attuatori e organi di governo;Movimento limitato o assente
+Timoneria e governo;Attuatori e organi di governo;Gioco o vibrazione anomala
+Timoneria e governo;Indicatore angolo timone;Indicazione assente o errata
+Timoneria e governo;Governo di emergenza;Non disponibile o non funzionante
+Timoneria e governo;Allarmi timoneria;Allarme persistente o guasto
+Plancia e navigazione;Radar;Non si accende
+Plancia e navigazione;Radar;Immagine assente o instabile
+Plancia e navigazione;Radar;Bersagli o portata non attendibili
+Plancia e navigazione;Radar;Antenna o rotazione anomala
+Plancia e navigazione;Radar;Comandi o display guasti
+Plancia e navigazione;GPS e GNSS;Posizione assente o errata
+Plancia e navigazione;GPS e GNSS;Segnale intermittente
+Plancia e navigazione;Cartografia elettronica;Schermo o software non disponibile
+Plancia e navigazione;Cartografia elettronica;Carta o posizione non attendibile
+Plancia e navigazione;AIS;Non trasmette o non riceve
+Plancia e navigazione;AIS;Dati nave o posizione errati
+Plancia e navigazione;VHF fisso;Trasmissione o ricezione assente
+Plancia e navigazione;VHF fisso;Audio o microfono difettoso
+Plancia e navigazione;VHF portatile;Non funziona o batteria inefficiente
+Plancia e navigazione;Bussola magnetica;Indicazione illeggibile o anomala
+Plancia e navigazione;Ecoscandaglio;Indicazione assente o errata
+Plancia e navigazione;Strumentazione velocità;Indicazione assente o errata
+Plancia e navigazione;Tergivetro e lavavetro;Non funzionante
+Plancia e navigazione;Sbrinamento parabrezza;Non funzionante
+Plancia e navigazione;Illuminazione plancia;Luce o regolazione guasta
+Plancia e navigazione;Pannello allarmi;Segnalazione assente o anomala
+Impianto elettrico;Batterie avviamento;Carica insufficiente o batteria guasta
+Impianto elettrico;Batterie servizi;Carica insufficiente o batteria guasta
+Impianto elettrico;Alternatore;Ricarica assente o irregolare
+Impianto elettrico;Caricabatterie e presa banchina;Ricarica assente o irregolare
+Impianto elettrico;Generatore;Mancato avviamento o arresto
+Impianto elettrico;Generatore;Tensione o frequenza anomala
+Impianto elettrico;Quadro elettrico;Interruttore o fusibile scatta
+Impianto elettrico;Quadro elettrico;Indicazione o comando guasto
+Impianto elettrico;Cavi prese e connettori;Danneggiamento o surriscaldamento
+Impianto elettrico;Inverter e convertitori;Uscita assente o irregolare
+Impianto elettrico;Luci di navigazione;Luce spenta o intermittente
+Impianto elettrico;Luci interne e di emergenza;Luce spenta o intermittente
+Impianto elettrico;Interruttori e pulsanti;Non funzionante o danneggiato
+Impianto elettrico;Messa a terra e isolamento;Allarme o anomalia rilevata
+Impianti di bordo;Pompa sentina automatica;Non si attiva
+Impianti di bordo;Pompa sentina manuale;Non funzionante
+Impianti di bordo;Allarme livello sentina;Non funziona o allarme anomalo
+Impianti di bordo;Tubazioni e valvole acqua;Perdita o ostruzione
+Impianti di bordo;Impianto carburante;Perdita o odore anomalo
+Impianti di bordo;Impianto carburante;Indicatore livello errato
+Impianti di bordo;Impianto carburante;Filtro o alimentazione ostruita
+Impianti di bordo;Ventilazione vano motore;Non funzionante o insufficiente
+Impianti di bordo;Riscaldamento e climatizzazione;Non funzionante
+Impianti di bordo;Impianto acque nere e servizi;Perdita o ostruzione
+Sicurezza e antincendio;Estintori;Mancante o posizione non accessibile
+Sicurezza e antincendio;Estintori;Scarico danneggiato o revisione scaduta
+Sicurezza e antincendio;Impianto antincendio fisso;Allarme o guasto
+Sicurezza e antincendio;Impianto antincendio fisso;Comando o erogazione non disponibile
+Sicurezza e antincendio;Rilevatori fumo e calore;Guasto o allarme anomalo
+Sicurezza e antincendio;Zattere di salvataggio;Mancante danneggiata o revisione scaduta
+Sicurezza e antincendio;Giubbotti di salvataggio;Numero insufficiente o danneggiati
+Sicurezza e antincendio;Salvagenti e boette;Mancanti o danneggiati
+Sicurezza e antincendio;Mezzi di recupero uomo a mare;Mancanti o non utilizzabili
+Sicurezza e antincendio;Segnalazioni acustiche;Sirena o fischio non funzionante
+Sicurezza e antincendio;Segnalazioni luminose;Fanali o lampeggianti non funzionanti
+Sicurezza e antincendio;Vie di fuga e uscite emergenza;Ostruite o non apribili
+Sicurezza e antincendio;Porte tagliafuoco;Non chiude o danneggiata
+Sicurezza e antincendio;Piano emergenza e istruzioni;Mancante o illeggibile
+Sicurezza e antincendio;Cassetta pronto soccorso;Mancante incompleta o scaduta
+Sicurezza e antincendio;Dotazioni di segnalazione emergenza;Mancanti o non funzionanti
+Scafo e coperta;Scafo e sovrastruttura;Urto crepa o danno visibile
+Scafo e coperta;Scafo e sovrastruttura;Infiltrazione di acqua
+Scafo e coperta;Parabordi;Mancanti o danneggiati
+Scafo e coperta;Bottazzo e protezioni;Danneggiamento
+Scafo e coperta;Bitte e passacavi;Allentati o danneggiati
+Scafo e coperta;Cime di ormeggio;Mancanti o usurate
+Scafo e coperta;Ancora verricello e catena;Non funzionante o danneggiato
+Scafo e coperta;Portelli boccaporti e guarnizioni;Non chiudono o infiltrazione
+Scafo e coperta;Parabrezza e finestrature;Rottura o visibilità ridotta
+Scafo e coperta;Pavimento e superfici esterne;Danneggiamento o rischio scivolamento
+Accesso e passeggeri;Porte passeggeri;Non aprono o non chiudono
+Accesso e passeggeri;Porte passeggeri;Sensore o blocco anomalo
+Accesso e passeggeri;Pedana e passerella;Non funzionante o danneggiata
+Accesso e passeggeri;Accessibilità e mobilità ridotta;Dispositivo non utilizzabile
+Accesso e passeggeri;Sedili e arredi;Rotti o non fissati
+Accesso e passeggeri;Corrimano e maniglie;Allentati o danneggiati
+Accesso e passeggeri;Pavimento cabina;Danneggiato o scivoloso
+Accesso e passeggeri;Finestrini e vetri;Rotti o non chiudono
+Accesso e passeggeri;Illuminazione cabina;Non funzionante
+Accesso e passeggeri;Climatizzazione cabina;Non funzionante
+Accesso e passeggeri;Annunci audio;Non udibili o non funzionanti
+Accesso e passeggeri;Display informazioni;Non funzionante o illeggibile
+Accesso e passeggeri;Servizi igienici;Non funzionanti o perdita
+Accesso e passeggeri;Pulizia e condizioni igieniche;Condizioni non adeguate
+Documenti e dotazioni;Documenti di bordo;Mancanti scaduti o illeggibili
+Documenti e dotazioni;Manuali e procedure;Mancanti o non accessibili
+Documenti e dotazioni;Attrezzi e ricambi di bordo;Mancanti o danneggiati
+Documenti e dotazioni;Segnaletica e capacità passeggeri;Mancante o illeggibile

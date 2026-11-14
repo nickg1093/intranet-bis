@@ -510,22 +510,26 @@ document.getElementById('btn-new-report').addEventListener('click', async () => 
   } catch { alert('Categorie non disponibili. Riprova più tardi.'); return; }
 
   const selAmbito = document.getElementById('rep-ambito');
+  const selComponente = document.getElementById('rep-componente');
   const selAnomalia = document.getElementById('rep-anomalia');
 
-  selAmbito.innerHTML = '<option value="">-- Seleziona Ambito --</option>';
-  Object.keys(options).forEach(a => {
-    selAmbito.innerHTML += `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`;
-  });
+  const fillOptions = (select, labels, placeholder) => {
+    select.replaceChildren(new Option(placeholder, ''), ...labels.map(label => new Option(label, label)));
+    select.disabled = labels.length === 0;
+  };
+  fillOptions(selAmbito, Object.keys(options), 'Scegli un ambito');
+  fillOptions(selComponente, [], 'Prima scegli un ambito');
+  fillOptions(selAnomalia, [], 'Prima scegli un componente');
 
   document.getElementById('rep-boat-id').value = currentBoatId;
-  document.getElementById('rep-preview').textContent = 'Seleziona ambito e anomalia per controllare la segnalazione.';
+  document.getElementById('rep-preview').textContent = 'Seleziona ambito, componente e anomalia per controllare la segnalazione.';
   selAmbito.onchange = () => {
-    const selected = selAmbito.value;
-    if (!selected) { selAnomalia.disabled = true; selAnomalia.innerHTML = '<option value="">Prima scegli un ambito</option>'; }
-    else {
-      selAnomalia.disabled = false;
-      selAnomalia.innerHTML = '<option value="">Scegli un’anomalia</option>' + options[selected].map(anom => `<option value="${escapeHtml(anom)}">${escapeHtml(anom)}</option>`).join('');
-    }
+    fillOptions(selComponente, Object.keys(options[selAmbito.value] || {}), 'Scegli un componente');
+    fillOptions(selAnomalia, [], 'Prima scegli un componente');
+    updateNewReportPreview();
+  };
+  selComponente.onchange = () => {
+    fillOptions(selAnomalia, options[selAmbito.value]?.[selComponente.value] || [], 'Scegli un’anomalia');
     updateNewReportPreview();
   };
   selAnomalia.onchange = updateNewReportPreview;
@@ -535,11 +539,12 @@ document.getElementById('btn-new-report').addEventListener('click', async () => 
 function updateNewReportPreview() {
   const boat = boatRecords.find(item => Number(item.id) === Number(currentBoatId));
   const ambito = document.getElementById('rep-ambito').value;
+  const componente = document.getElementById('rep-componente').value;
   const anomalia = document.getElementById('rep-anomalia').value;
   const note = document.getElementById('rep-dettaglio').value.trim();
   document.getElementById('rep-preview').textContent = anomalia
-    ? `Anteprima: ${boat?.nome || 'Imbarcazione'} · ${ambito} · ${anomalia}${note ? ` · Nota: ${note}` : ''}`
-    : 'Seleziona ambito e anomalia per controllare la segnalazione.';
+    ? `Anteprima: ${boat?.nome || 'Imbarcazione'} · ${ambito} · ${componente} · ${anomalia}${note ? ` · Nota: ${note}` : ''}`
+    : 'Seleziona ambito, componente e anomalia per controllare la segnalazione.';
 }
 document.getElementById('rep-dettaglio').addEventListener('input', updateNewReportPreview);
 
@@ -550,13 +555,14 @@ document.getElementById('form-create-report').addEventListener('submit', async (
   button.disabled = true;
   const boat_id = document.getElementById('rep-boat-id').value;
   const ambito = document.getElementById('rep-ambito').value;
-  const descrizione_std = document.getElementById('rep-anomalia').value;
+  const componente = document.getElementById('rep-componente').value;
+  const anomalia = document.getElementById('rep-anomalia').value;
   const dettaglio = document.getElementById('rep-dettaglio').value;
 
   try {
     const response = await fetch('/api/reports/create', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ boat_id, ambito, descrizione_std, dettaglio })
+      body: JSON.stringify({ boat_id, ambito, componente, anomalia, dettaglio })
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || 'Impossibile registrare la segnalazione. Riprova.');

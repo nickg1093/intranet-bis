@@ -51,6 +51,19 @@ test('solo admin chiude; ogni dipendente riapre; il reset invalida il login', as
     const list = await (await fetch(base + '/api/reports/all', { headers: { Cookie: adminCookie } })).json();
     assert.equal(list.total, 1);
     assert.equal(list.items[0].code, 'SEG-TEST-1');
+    const catalogResponse = await fetch(base + '/api/reports/standard-options', { headers: { Cookie: adminCookie } });
+    assert.equal(catalogResponse.status, 200);
+    const catalog = await catalogResponse.json();
+    assert.ok(catalog['Propulsione e manovra']['Bow thruster'].includes('Non si attiva'));
+    assert.ok(catalog['Plancia e navigazione'].Radar.includes('Immagine assente o instabile'));
+    assert.ok(catalog['Sicurezza e antincendio'].Estintori.length > 0);
+    const chosen = { boat_id: boat, ambito: 'Propulsione e manovra', componente: 'Bow thruster', anomalia: 'Non si attiva' };
+    assert.equal((await post('/api/reports/create', { ...chosen, anomalia: 'Valore inventato' }, memberCookie)).status, 400);
+    const created = await post('/api/reports/create', chosen, memberCookie);
+    assert.equal(created.status, 200);
+    const saved = db.prepare('SELECT ambitos, descrizione_std FROM reports WHERE id = ?').get((await created.json()).report_id);
+    assert.equal(saved.ambitos, chosen.ambito);
+    assert.equal(saved.descrizione_std, 'Bow thruster — Non si attiva');
   } finally {
     await new Promise(resolve => server.close(resolve));
     db.close();
