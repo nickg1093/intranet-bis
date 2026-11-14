@@ -74,3 +74,5 @@ Per un secondo ping con l'account Google già usato per gli OTP, aggiornare `Cod
 ## Sicurezza
 
 Pagine e API richiedono autenticazione. Il codice dell'interfaccia, essendo inviato al browser, può comunque essere ispezionato con DevTools; credenziali e chiavi restano solo lato server. Conservare una copia offline della chiave e predisporre il recupero dell'archivio cifrato.
+
+Il catalogo delle segnalazioni usa le colonne `ambito;componente;anomalia` in `resources/report-categories.csv`. Il modulo propone i tre livelli in sequenza e il server verifica che la combinazione sia presente nel catalogo. Dopo una modifica del CSV, riavvia l'applicazione. Le segnalazioni gia salvate restano leggibili.

@@ -124,14 +124,20 @@
             </select>
           </div>
           <div class="field">
-            <label for="rep-anomalia">2. Tipo di anomalia</label>
-            <select id="rep-anomalia" required disabled>
-              <option value="">-- Prima seleziona un ambito --</option>
+            <label for="rep-componente">2. Componente o dotazione</label>
+            <select id="rep-componente" required disabled>
+              <option value="">Prima scegli un ambito</option>
             </select>
           </div>
           <div class="field">
-            <label for="rep-dettaglio">3. Nota operativa facoltativa</label>
-            <textarea id="rep-dettaglio" rows="3" placeholder="Aggiungi eventuali dettagli operativi utili..."></textarea>
+            <label for="rep-anomalia">3. Tipo di anomalia</label>
+            <select id="rep-anomalia" required disabled>
+              <option value="">Prima scegli un componente</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="rep-dettaglio">4. Nota operativa facoltativa</label>
+            <textarea id="rep-dettaglio" rows="3" maxlength="1000" placeholder="Aggiungi eventuali dettagli operativi utili..."></textarea>
           </div>
           <p id="rep-preview" class="report-form-preview" aria-live="polite">Seleziona ambito e anomalia per controllare la segnalazione.</p>
           <button type="submit" class="btn btn-primary">Registra segnalazione</button>

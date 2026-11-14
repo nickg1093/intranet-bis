@@ -5,15 +5,21 @@ import { readFileSync } from 'node:fs';
 
 const router = Router();
 
-const ANOMALIE_STANDARD = {};
+// Catalogo a tre livelli. Le vecchie segnalazioni conservano il testo salvato nel DB.
+const ANOMALIE_STANDARD = Object.create(null);
 const rows = readFileSync(new URL('../../resources/report-categories.csv', import.meta.url), 'utf8').trim().split(/\r?\n/);
-if (rows.shift()?.trim() !== 'ambito;anomalia') throw new Error('Intestazione categorie segnalazioni non valida');
+if (rows.shift()?.trim() !== 'ambito;componente;anomalia') throw new Error('Intestazione categorie segnalazioni non valida');
 for (const row of rows) {
-  const divider = row.indexOf(';');
-  const area = row.slice(0, divider).trim();
-  const anomaly = row.slice(divider + 1).trim();
-  if (divider < 1 || !area || !anomaly || area.length > 80 || anomaly.length > 120) throw new Error('Categoria segnalazione non valida');
-  (ANOMALIE_STANDARD[area] ||= []).push(anomaly);
+  if (!row.trim() || row.startsWith('#')) continue;
+  const parts = row.split(';');
+  if (parts.length !== 3) throw new Error('Categoria segnalazione non valida');
+  const [area, component, anomaly] = parts.map(value => value.trim());
+  if (!area || !component || !anomaly || area.length > 80 || component.length > 80 || anomaly.length > 120 ||
+      [area, component, anomaly].some(value => /[<>\r\n]/.test(value))) throw new Error('Categoria segnalazione non valida');
+  const components = (ANOMALIE_STANDARD[area] ||= Object.create(null));
+  const anomalies = (components[component] ||= []);
+  if (anomalies.includes(anomaly)) throw new Error('Categoria segnalazione duplicata');
+  anomalies.push(anomaly);
 }
 
 router.get('/standard-options', (req, res) => {
@@ -76,10 +82,10 @@ router.get('/boat/:boatId', (req, res) => {
 });
 
 router.post('/create', (req, res) => {
-  const { boat_id, ambito, descrizione_std, dettaglio } = req.body;
+  const { boat_id, ambito, componente, anomalia, dettaglio } = req.body;
 
-  if (!boat_id || !ambito || !descrizione_std) {
-    return res.status(400).json({ error: 'Selezionare imbarcazione, ambito ed anomalia.' });
+  if (!boat_id || !ambito || !componente || !anomalia) {
+    return res.status(400).json({ error: 'Selezionare imbarcazione, ambito, componente e anomalia.' });
   }
 
   const boatId = Number(boat_id);
@@ -87,8 +93,8 @@ router.post('/create', (req, res) => {
     return res.status(400).json({ error: 'Imbarcazione non valida.' });
   }
   if (!db.prepare('SELECT 1 FROM boats WHERE id = ?').get(boatId)) return res.status(404).json({ error: 'Imbarcazione non trovata.' });
-  if (!ANOMALIE_STANDARD[ambito]?.includes(descrizione_std)) {
-    return res.status(400).json({ error: 'Selezionare un ambito e un’anomalia dall’elenco.' });
+  if (!ANOMALIE_STANDARD[ambito]?.[componente]?.includes(anomalia)) {
+    return res.status(400).json({ error: 'Selezionare ambito, componente e anomalia dall’elenco.' });
   }
   if (dettaglio != null && (typeof dettaglio !== 'string' || dettaglio.length > 1000)) {
     return res.status(400).json({ error: 'Le note possono contenere al massimo 1000 caratteri.' });
@@ -101,7 +107,7 @@ router.post('/create', (req, res) => {
     VALUES (?, ?, ?, ?, ?, ?, 'APERT')
   `);
 
-  const info = stmt.run(code, boatId, req.user.id, ambito, descrizione_std, dettaglio || '');
+  const info = stmt.run(code, boatId, req.user.id, ambito, `${componente} — ${anomalia}`, dettaglio || '');
   res.json({ success: true, code, report_id: info.lastInsertRowid });
 });
 
