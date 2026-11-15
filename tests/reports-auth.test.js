@@ -24,6 +24,9 @@ test('solo admin chiude; ogni dipendente riapre; il reset invalida il login', as
   const base = `http://127.0.0.1:${server.address().port}`;
   const post = (url, body, cookie) => fetch(base + url, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie || '' }, body: JSON.stringify(body) });
   try {
+    const health = await fetch(base + '/healthz');
+    assert.equal(health.status, 200);
+    assert.equal(await health.text(), 'OK');
     assert.equal((await fetch(base + '/js/theme-init.js')).status, 200);
     assert.equal((await fetch(base + '/js/app.js')).status, 401);
     assert.equal((await fetch(base + '/api/tide/version')).status, 401);
