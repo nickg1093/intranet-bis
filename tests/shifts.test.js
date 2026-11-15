@@ -5,16 +5,55 @@ import os from 'node:os';
 import path from 'node:path';
 import { createServer } from 'node:http';
 import bcrypt from 'bcryptjs';
-import { shiftTotals, validDate } from '../src/services/shift-math.js';
+import { holiday, isFestive, isSunday, shiftTotals, sumTotals, validDate } from '../src/services/shift-math.js';
 
 test('conteggia in minuti secondo le formule del foglio e il totale del prospetto', () => {
   assert.equal(validDate('2026-02-29'), false);
   const full = { shift_date: '2026-11-15', code: 'LAA3', start_time: '18:00', end_time: '00:20', paid_minutes: 380, note: '' };
-  assert.deepEqual(shiftTotals(full), { worked: 380, night: 140, overtime: 0, compensatory: 0, festive: 360, festive_night: 120, festive_overtime: 0 });
+  assert.deepEqual(shiftTotals(full), { worked: 380, night: 140, overtime: -10, overtime_gross: 0, shortfall: 10,
+    compensatory: 0, sunday: 360, sunday_night: 120, sunday_overtime: 0,
+    festive: 0, festive_night: 0, festive_overtime: 0 });
   const unknown = { shift_date: '2026-11-15', code: 'LAA2', start_time: '10:15', end_time: '18:10', paid_minutes: 445, note: '' };
   assert.equal(shiftTotals(unknown).night, 0);
   assert.equal(shiftTotals(unknown).overtime, 55);
   assert.equal(shiftTotals({ shift_date: '2026-11-16', kind: 'comp_rest', code: 'Riposo compensativo', start_time: '00:00', end_time: '00:00', paid_minutes: 0, note: '' }).overtime, -390);
+});
+
+test('distingue domeniche, feste nazionali e territoriali come il foglio CALCOLI', () => {
+  assert.equal(isSunday('2026-11-15'), true);
+  assert.equal(isFestive('2026-11-15'), false);
+  assert.deepEqual(holiday('2026-11-21'), { type: 'territorial', name: 'Madonna della Salute (Venezia)' });
+  assert.equal(isFestive('2026-11-21'), true);
+  assert.equal(isFestive('2025-10-04'), false);
+  assert.equal(holiday('2026-10-04')?.type, 'national');
+  assert.equal(isSunday('2026-10-04'), true);
+  assert.equal(isFestive('2026-04-05'), false); // Pasqua: domenica, non voce separata nell'elenco Excel.
+  assert.equal(isFestive('2026-04-06'), true);  // Lunedì dell'Angelo.
+  const festive = shiftTotals({ shift_date: '2026-11-21', code: 'F1', start_time: '20:00', end_time: '02:00', paid_minutes: 360, note: '' });
+  assert.equal(festive.festive, 240);
+  assert.equal(festive.festive_night, 120);
+  assert.equal(festive.sunday, 120);
+  assert.equal(festive.sunday_night, 120);
+});
+
+test('saldo mensile Excel: ore oltre soglia meno carenze e riposi compensativi', () => {
+  const shifts = [
+    { shift_date: '2026-11-16', code: 'A', start_time: '06:00', end_time: '13:00', paid_minutes: 420, note: '' },
+    { shift_date: '2026-11-17', code: 'B', start_time: '06:00', end_time: '12:00', paid_minutes: 360, note: '' },
+    { shift_date: '2026-11-18', kind: 'comp_rest', code: 'Riposo compensativo', start_time: '00:00', end_time: '00:00', paid_minutes: 0, note: '' }
+  ];
+  const totals = sumTotals(shifts);
+  assert.equal(totals.overtime_gross, 30);
+  assert.equal(totals.shortfall, 30);
+  assert.equal(totals.compensatory, 390);
+  assert.equal(totals.overtime, -390);
+  const split = sumTotals([
+    { shift_date: '2026-11-22', code: 'M', start_time: '06:00', end_time: '09:00', paid_minutes: 180, note: '' },
+    { shift_date: '2026-11-22', code: 'P', start_time: '14:00', end_time: '18:00', paid_minutes: 240, note: '' }
+  ]);
+  assert.equal(split.overtime_gross, 30);
+  assert.equal(split.shortfall, 0);
+  assert.equal(split.sunday_overtime, 30);
 });
 
 test('turni personali isolati, serie futura e catalogo protetto', async () => {
@@ -43,6 +82,8 @@ test('turni personali isolati, serie futura e catalogo protetto', async () => {
     const mine = await (await request(url, 'GET', null, cookies[0])).json();
     assert.equal(mine.items.length, 4);
     assert.equal(mine.totals.worked, 1560);
+    assert.equal(mine.special_days['2026-11-15'].sunday, true);
+    assert.equal(mine.special_days['2026-11-21'].holiday.type, 'territorial');
     assert.equal((await request('/api/shifts/', 'POST', { shift_date: '2026-11-18', kind: 'comp_rest', note: '' }, cookies[0])).status, 201);
     assert.equal((await (await request(url, 'GET', null, cookies[0])).json()).totals.overtime, -390);
     assert.equal((await (await request(url, 'GET', null, cookies[1])).json()).items.length, 0);

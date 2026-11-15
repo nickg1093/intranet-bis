@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import db from '../config/database.js';
-import { ABSENCE_KINDS, addDays, minutes, sumTotals, validDate, validateShift } from '../services/shift-math.js';
+import { ABSENCE_KINDS, addDays, holiday, isSunday, minutes, sumTotals, validDate, validateShift } from '../services/shift-math.js';
 
 const router = Router();
 // Il catalogo e versionato nel codice; nessun nominativo del prospetto viene importato.
@@ -32,8 +32,14 @@ router.get('/', (req, res) => {
   const from = String(req.query.from || ''), to = String(req.query.to || '');
   if (!validDate(from) || !validDate(to) || from > to || to > addDays(from, 93)) return res.status(400).json({ error: 'Intervallo non valido (massimo 93 giorni).' });
   const items = list.all(req.user.id, from, to);
+  const special_days = {};
+  for (let date = from; date <= to; date = addDays(date, 1)) {
+    const feast = holiday(date), sunday = isSunday(date);
+    if (feast || sunday) special_days[date] = { sunday, holiday: feast };
+  }
   res.json({ items, totals: sumTotals(items), regular_minutes: 390,
-    basis: 'Durata da inizio/fine; se inferiore, prevalgono le ore retribuite del prospetto. Notturno 22–05 dall’intervallo; straordinario oltre 6h30 dalle ore retribuite.' });
+    special_days,
+    basis: 'Durata da inizio/fine; se inferiore, prevalgono le ore retribuite del prospetto. Notturno 22–05 dall’intervallo. Saldo straordinario = ore oltre 6h30 meno ore mancanti a 6h30 e riposi compensativi; domeniche e festività distinte.' });
 });
 
 router.post('/', (req, res) => {
