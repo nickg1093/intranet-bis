@@ -11,6 +11,19 @@ import { validateRegistration } from '../services/registration-validation.js';
 
 const router = Router();
 
+function issueSession(res, user) {
+  const token = jwt.sign(
+    { id: user.id, matricola: user.matricola, nome: user.nome, cognome: user.cognome, email: user.email },
+    getJwtSecret(), { expiresIn: '12h' }
+  );
+  res.cookie('auth_token', token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'strict',
+    maxAge: 12 * 3600 * 1000
+  });
+}
+
 router.post('/register', async (req, res) => {
   const validation = validateRegistration(req.body);
   if (validation.error) return res.status(400).json({ error: validation.error, field: validation.field });
@@ -101,20 +114,18 @@ router.post('/login', async (req, res) => {
     return res.status(401).json({ error: 'Matricola o password non corretti.' });
   }
 
-  const token = jwt.sign(
-    { id: user.id, matricola: user.matricola, nome: user.nome, cognome: user.cognome, email: user.email },
-    getJwtSecret(),
-    { expiresIn: '12h' }
-  );
-
-  res.cookie('auth_token', token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict',
-    maxAge: 12 * 3600 * 1000
-  });
+  issueSession(res, user);
 
   res.json({ success: true, user: { id: user.id, matricola: user.matricola, nome: user.nome, cognome: user.cognome, email: user.email } });
+});
+
+// Rinnova il cookie solo per una sessione ancora valida e un account attivo.
+// Nessuna credenziale viene conservata sul dispositivo oltre al cookie HttpOnly.
+router.post('/refresh', requireAuth, (req, res) => {
+  const user = db.prepare('SELECT id, matricola, nome, cognome, email FROM users WHERE id = ?').get(req.user.id);
+  if (!user) return res.status(401).json({ error: 'Sessione non valida.' });
+  issueSession(res, user);
+  res.json({ success: true });
 });
 
 router.post('/logout', requireAuth, (req, res) => {
