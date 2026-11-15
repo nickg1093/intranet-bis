@@ -116,6 +116,22 @@ nativeDb.exec(`
     value_cm REAL NOT NULL
   );
   CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS personal_shifts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    shift_date TEXT NOT NULL,
+    code TEXT NOT NULL,
+    start_time TEXT NOT NULL,
+    end_time TEXT NOT NULL,
+    paid_minutes INTEGER NOT NULL,
+    break_start TEXT,
+    break_end TEXT,
+    note TEXT NOT NULL DEFAULT '',
+    series_id TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CHECK ((break_start IS NULL) = (break_end IS NULL))
+  );
+  CREATE INDEX IF NOT EXISTS idx_personal_shifts_user_date ON personal_shifts(user_id, shift_date, id);
   CREATE INDEX IF NOT EXISTS idx_tide_observations_time ON tide_observations(observed_at);
   CREATE INDEX IF NOT EXISTS idx_reports_boat_created ON reports(boat_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_updates_report_created ON report_updates(report_id, created_at);
@@ -190,7 +206,8 @@ for (const [name, type] of [['equipaggio', 'INTEGER'], ['soglia_guglie', 'REAL']
   }
 }
 
-let dirtyVersion = schemaNeedsMigration || boatSchemaNeedsMigration || boatFieldsAdded || userSchemaNeedsMigration || adminBootstrapped ? 1 : 0;
+let dirtyVersion = schemaNeedsMigration || boatSchemaNeedsMigration || boatFieldsAdded || userSchemaNeedsMigration || adminBootstrapped ||
+  !existingSchemaObjects.has('personal_shifts') ? 1 : 0;
 let persistedVersion = 0;
 const persistedRef = { current: persistedVersion };
 const trackedDb = new Proxy(nativeDb, {
