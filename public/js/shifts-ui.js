@@ -3,6 +3,7 @@ import { setupShiftPickers } from './shift-pickers.js';
 const el = id => document.getElementById(id);
 const dateOf = value => new Date(`${value}T12:00:00Z`);
 const iso = date => date.toISOString().slice(0, 10);
+const todayInVenice = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const move = (date, days) => { const result = dateOf(date); result.setUTCDate(result.getUTCDate() + days); return iso(result); };
 const pad = n => String(n).padStart(2, '0');
 const fmt = n => n == null ? 'Da completare' : `${n < 0 ? '−' : ''}${Math.floor(Math.abs(n) / 60)}:${pad(Math.abs(n) % 60)}`;
@@ -15,7 +16,8 @@ const summaryGroups = [
   { title: 'Domeniche', fields: [['sunday', 'Lavorate di domenica'], ['sunday_night', 'Notturne di domenica'], ['sunday_overtime', 'Oltre 6h30 di domenica']] },
   { title: 'Festività nazionali e territoriali', fields: [['festive', 'Lavorate festive'], ['festive_night', 'Notturne festive'], ['festive_overtime', 'Oltre 6h30 festive']] }
 ];
-let selected = iso(new Date()), view = 'month', items = [], catalog = [], specialDays = {}, initialized = false, detailRequest = 0;
+let selected = todayInVenice(), view = 'month', items = [], catalog = [], specialDays = {}, initialized = false, detailRequest = 0;
+let loadRequest = 0, lastSnapshot = '';
 const dateLabel = date => dateOf(date).toLocaleDateString('it-IT', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
 function bounds() {
   if (view === 'day') return [selected, selected];
@@ -30,11 +32,16 @@ async function api(path, options) {
   if (!response.ok) throw new Error(data.error || 'Operazione non riuscita.');
   return data;
 }
-async function load() {
+async function load({ silent = false } = {}) {
   const [from, to] = bounds();
-  el('shift-status').textContent = 'Caricamento turni…';
+  const request = ++loadRequest;
+  if (!silent) el('shift-status').textContent = 'Caricamento turni…';
   try {
     const data = await api(`?from=${from}&to=${to}`);
+    if (request !== loadRequest) return;
+    const snapshot = JSON.stringify([from, to, view, data.items, data.totals, data.special_days]);
+    if (silent && snapshot === lastSnapshot) return;
+    lastSnapshot = snapshot;
     items = data.items;
     specialDays = data.special_days || {};
     el('shift-period').textContent = view === 'month' ? dateOf(from).toLocaleDateString('it-IT', { timeZone: 'UTC', month: 'long', year: 'numeric' }) : `${dateLabel(from)}${from === to ? '' : ` – ${dateLabel(to)}`}`;
@@ -57,7 +64,7 @@ async function load() {
     el('shift-summary').replaceChildren(...summary);
     el('shift-status').textContent = `${items.length} ${items.length === 1 ? 'voce' : 'voci'} nel periodo. Il saldo sottrae le ore sotto 6h30 e i riposi compensativi. Le fasce domenicali e festive sono dettagli delle ore lavorate; se coincidono, compaiono in entrambe.`;
     render(from, to);
-  } catch (error) { el('shift-status').textContent = error.message; }
+  } catch (error) { if (!silent && request === loadRequest) el('shift-status').textContent = error.message; }
 }
 function render(from, to) {
   const host = el('shift-calendar'); host.replaceChildren(); host.className = `shift-calendar ${view}`;
@@ -194,12 +201,13 @@ function edit(item) {
   remove.addEventListener('click', async () => {
     const scope = el('shift-scope').value;
     if (!confirm(scope === 'future' ? 'Eliminare questo turno e i successivi della stessa serie?' : scope === 'future_code' ? `Eliminare tutti i turni ${item.code} da questa data in poi?` : 'Eliminare questo turno?')) return;
-    try { await api(`/${item.id}?scope=${scope}`, { method: 'DELETE' }); reset(); el('shift-editor').open = false; await load(); }
+    try { await api(`/${item.id}?scope=${scope}`, { method: 'DELETE' }); reset(); el('shift-editor').open = false; await load(); document.dispatchEvent(new Event('personalshiftschange')); }
     catch (error) { el('shift-status').textContent = error.message; }
   });
   el('shift-form').append(remove); el('shift-editor').scrollIntoView({ block: 'nearest' });
 }
 export function activateShifts() { if (!initialized) init(); load(); }
+export function refreshActiveShifts() { if (initialized) load({ silent: true }); }
 function closeCodeOptions() { el('shift-code-options').hidden = true; el('shift-code').setAttribute('aria-expanded', 'false'); }
 function showCodeOptions() {
   const host = el('shift-code-options'); host.replaceChildren();
@@ -246,7 +254,7 @@ function init() {
     document.querySelectorAll('[data-shift-view]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
     load();
   }));
-  el('shift-today').addEventListener('click', () => { selected = iso(new Date()); load(); });
+  el('shift-today').addEventListener('click', () => { selected = todayInVenice(); load(); });
   for (const [id, sign] of [['shift-prev', -1], ['shift-next', 1]]) el(id).addEventListener('click', () => {
     if (view === 'month') { const date = dateOf(selected); date.setUTCMonth(date.getUTCMonth() + sign, 1); selected = iso(date); }
     else selected = move(selected, sign * (view === 'week' ? 7 : 1));
@@ -263,7 +271,7 @@ function init() {
       follow_catalog: el('shift-follow-catalog').checked };
     const submit = event.submitter; submit.disabled = true;
     try { await api(id ? `/${id}` : '/', { method: id ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
-      selected = input.shift_date; reset(); el('shift-editor').open = false; await load(); }
+      selected = input.shift_date; reset(); el('shift-editor').open = false; await load(); document.dispatchEvent(new Event('personalshiftschange')); }
     catch (error) { el('shift-status').textContent = error.message; }
     finally { submit.disabled = false; }
   });

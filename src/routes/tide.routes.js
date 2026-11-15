@@ -8,7 +8,9 @@ const router = Router();
 const versionOf = tide => createHash('sha256').update(JSON.stringify({
   available: tide.available, level: tide.livello_attuale,
   observed: tide.updated_at, forecast: tide.forecast_updated_at,
-  extrema: tide.estremi?.map(point => [point.time, point.valore])
+  forecastCached: tide.forecast_cached, source: tide.source,
+  extrema: tide.estremi?.map(point => [point.time, point.valore]),
+  history: tide.punti?.filter(point => point.tipo === 'osservazione').map(point => [point.time, point.valore])
 })).digest('hex').slice(0, 16);
 
 router.get('/version', async (req, res) => {

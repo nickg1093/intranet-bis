@@ -11,7 +11,7 @@ process.env.DB_PATH = path.join(testDirectory, 'test.sqlite');
 process.env.GITHUB_TOKEN = '';
 process.env.GITHUB_DATA_REPO = '';
 process.env.DATA_ENCRYPTION_KEY = '';
-const [{ tideInternals }, { getDepartures }, { default: db }, { nextTwoHours }] = await Promise.all([
+const [{ tideInternals, getTideData }, { getDepartures }, { default: db }, { nextTwoHours }] = await Promise.all([
   import('../src/services/tide.service.js'),
   import('../src/services/gtfs.service.js'),
   import('../src/config/database.js'),
@@ -73,6 +73,29 @@ test('legge il CSV ufficiale di sei mesi senza estendere artificialmente la stor
   assert.equal(rows[1].level, 73);
   assert.equal(rows[1].observedAt.toISOString(), '2026-11-10T22:00:00.000Z');
   assert.equal(tideInternals.parseRecentCsv(csv, Date.parse('2026-11-13T05:00:00Z')).length, 0);
+});
+
+test('usa la misura recente e il bollettino cifrato dopo un riavvio o un guasto delle fonti', async () => {
+  const now = Date.now();
+  const forecast = [3, 9].map((hours, index) => ({
+    DATA_PREVISIONE: new Date(now - 36 * 60 * 60 * 1000).toISOString(),
+    DATA_ESTREMALE: new Date(now + hours * 60 * 60 * 1000).toISOString(),
+    VALORE: String(index ? 23 : 92), TIPO_ESTREMALE: index ? 'min' : 'max'
+  }));
+  db.prepare('INSERT INTO app_settings (key, value) VALUES (?, ?)').run('tide_forecast_official_v1', JSON.stringify(forecast));
+  db.prepare('INSERT INTO tide_observations (observed_at, value_cm) VALUES (?, ?)')
+    .run(new Date(now - 5 * 60 * 1000).toISOString(), 63);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error('Rete non disponibile'); };
+  try {
+    const result = await getTideData({ force: true });
+    assert.equal(result.available, true);
+    assert.equal(result.livello_attuale, 63);
+    assert.equal(result.forecast_available, true);
+    assert.equal(result.forecast_cached, true);
+    assert.equal(result.estremi.length, 2);
+    assert.ok(result.punti.some(point => point.tipo === 'previsione'));
+  } finally { globalThis.fetch = originalFetch; }
 });
 
 test('il transito nelle due ore include la misura attuale e distingue la previsione assente', () => {

@@ -1,7 +1,7 @@
 import { renderTideChart } from './tide-chart.js';
 import { evaluateTransit } from './transit.js';
 import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded } from './schedule-ui.js';
-import { activateShifts } from './shifts-ui.js';
+import { activateShifts, refreshActiveShifts } from './shifts-ui.js';
 
 document.addEventListener('DOMContentLoaded', () => {
   if ('serviceWorker' in navigator) {
@@ -20,27 +20,40 @@ document.addEventListener('DOMContentLoaded', () => {
   loadBoats();
   loadUser();
   loadReportSummary();
+  loadHomeShifts();
+  refreshSession();
   initSchedule();
   // La scheda aperta si aggiorna senza ricaricare la pagina. Le schede in
   // background sospendono il polling per contenere il traffico mensile.
   setInterval(() => {
     if (document.hidden) return;
     const view = [...document.querySelectorAll('.app-view')].find(panel => !panel.hidden)?.dataset.view || null;
-    if (!view || view === 'marea' || view === 'flotta') checkTide();
-    if ((!view || view === 'marea' || view === 'flotta') && Date.now() - boatsLoadedAt > 10 * 60_000) loadBoats();
-    if (!view || view === 'flotta') loadReportSummary();
+    checkTide();
+    if (Date.now() - boatsLoadedAt > 10 * 60_000) loadBoats();
+    loadReportSummary();
+    loadHomeShifts();
+    refreshSession();
     if (!document.getElementById('fleet-reports').hidden && !document.querySelector('[data-view="flotta"]').hidden) loadAllReports();
     if (!document.getElementById('modal-admin').hidden && !document.getElementById('modal-admin').contains(document.activeElement)) loadAdminUsers();
     refreshScheduleIfNeeded();
+    if (view === 'turni') refreshActiveShifts();
   }, 60_000);
+  // La sessione resta valida durante l'uso: il cookie si rinnova prima delle
+  // 12 ore, senza conservare credenziali nel browser o in un dispositivo.
+  setInterval(refreshSession, 30 * 60_000);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
     const view = [...document.querySelectorAll('.app-view')].find(panel => !panel.hidden)?.dataset.view || null;
-    if (!view || view === 'marea' || view === 'flotta') checkTide();
-    if ((!view || view === 'marea' || view === 'flotta') && Date.now() - boatsLoadedAt > 10 * 60_000) loadBoats();
-    if (!view || view === 'flotta') loadReportSummary();
+    refreshSession();
+    checkTide();
+    if (Date.now() - boatsLoadedAt > 10 * 60_000) loadBoats();
+    loadReportSummary();
+    loadHomeShifts();
     if (!document.getElementById('fleet-reports').hidden && !document.querySelector('[data-view="flotta"]').hidden) loadAllReports();
+    refreshScheduleIfNeeded();
+    if (view === 'turni') refreshActiveShifts();
   });
+  document.addEventListener('personalshiftschange', loadHomeShifts);
 
   const modalNewReport = document.getElementById('modal-new-report');
   const modalProfile = document.getElementById('modal-profile');
@@ -132,7 +145,46 @@ let adminUsers = [];
 let allReportsOffset = null;
 let reportSearchTimer = null;
 let allReportsRequest = 0;
-let tideCheckedAt = 0, boatsLoadedAt = 0, reportSummaryLoadedAt = 0;
+let tideCheckedAt = 0, boatsLoadedAt = 0, reportSummaryLoadedAt = 0, homeShiftsLoadedAt = 0, homeShiftsRequest = 0, sessionRefreshedAt = 0;
+let sessionRefreshAttemptAt = 0, sessionRefreshPromise = null;
+
+const veniceDate = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const nextDate = date => new Date(Date.parse(`${date}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+
+async function loadHomeShifts() {
+  const request = ++homeShiftsRequest;
+  const today = veniceDate(), tomorrow = nextDate(today);
+  try {
+    const response = await fetch(`/api/shifts?from=${today}&to=${tomorrow}`, { cache: 'no-store' });
+    if (!response.ok) throw new Error(`Turni HTTP ${response.status}`);
+    const { items } = await response.json();
+    if (request !== homeShiftsRequest || !Array.isArray(items)) return;
+    for (const [date, id] of [[today, 'home-shift-today'], [tomorrow, 'home-shift-tomorrow']]) {
+      const shifts = items.filter(item => item.shift_date === date);
+      const label = shifts.length ? shifts.map(item => item.kind === 'work'
+        ? `${item.code} · ${item.start_time}–${item.end_time}` : item.code).join(' · ') : 'Nessun turno inserito';
+      const node = document.getElementById(id);
+      if (node.textContent !== label) node.textContent = label;
+    }
+    homeShiftsLoadedAt = Date.now();
+  } catch {
+    if (!homeShiftsLoadedAt) for (const id of ['home-shift-today', 'home-shift-tomorrow'])
+      document.getElementById(id).textContent = 'Turni temporaneamente non disponibili';
+  }
+}
+
+async function refreshSession() {
+  const now = Date.now();
+  if (sessionRefreshPromise || now - sessionRefreshedAt < 20 * 60_000 || now - sessionRefreshAttemptAt < 5 * 60_000) return;
+  sessionRefreshAttemptAt = now;
+  sessionRefreshPromise = fetch('/api/auth/refresh', { method: 'POST', cache: 'no-store' })
+    .then(response => {
+      if (response.ok) sessionRefreshedAt = Date.now();
+      else if (response.status === 401) window.location.assign('/login.html');
+    }).catch(() => { /* Riprova al prossimo controllo, senza interrompere la pagina. */ })
+    .finally(() => { sessionRefreshPromise = null; });
+  await sessionRefreshPromise;
+}
 
 const views = new Set(['marea', 'flotta', 'orari', 'turni']);
 function showView(name) {
@@ -144,6 +196,7 @@ function showView(name) {
   if ((!active || active === 'marea' || active === 'flotta') && Date.now() - tideCheckedAt > 60_000) checkTide();
   if ((!active || active === 'marea' || active === 'flotta') && Date.now() - boatsLoadedAt > 10 * 60_000) loadBoats();
   if ((!active || active === 'flotta') && Date.now() - reportSummaryLoadedAt > 60_000) loadReportSummary();
+  if (!active && Date.now() - homeShiftsLoadedAt > 60_000) loadHomeShifts();
   if (active === 'orari') activateSchedule();
   else deactivateSchedule();
   if (active === 'marea' && tideData) requestAnimationFrame(() => renderTideSVG(tideData.punti, selectedBoat()));
@@ -220,13 +273,16 @@ async function loadTide() {
     document.getElementById('tide-updated').textContent = tide.updated_at
       ? `Misura ${new Date(tide.updated_at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} · ${tide.source || 'Centro Maree'}`
       : 'Centro Maree non raggiungibile';
+    const forecastNotice = tide.forecast_cached && tide.forecast_updated_at
+      ? `Ultimo bollettino ufficiale salvato, emesso il ${new Date(tide.forecast_updated_at).toLocaleString('it-IT', { timeZone: 'Europe/Rome', dateStyle: 'short', timeStyle: 'short' })}.`
+      : '';
     document.getElementById('tide-message').textContent = !tide.available
       ? 'Dato attuale non disponibile: il transito non è determinabile.'
       : !tide.forecast_available
         ? 'Previsione non disponibile: il grafico mostra solo le misure registrate.'
         : tide.forecast_covered_until && new Date(tide.forecast_covered_until).getTime() < Date.now() + 18 * 60 * 60 * 1000
-          ? `Previsione ufficiale disponibile fino alle ${new Date(tide.forecast_covered_until).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}.`
-          : '';
+          ? `${forecastNotice} Previsione ufficiale disponibile fino alle ${new Date(tide.forecast_covered_until).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}.`.trim()
+          : forecastNotice;
     renderTideExtrema(tide.estremi || []);
     renderTideSVG(tide.punti, selectedBoat());
     renderBoatSummary();
@@ -257,7 +313,12 @@ async function checkTide() {
     if (!response.ok) throw new Error(`Servizio marea HTTP ${response.status}`);
     const { version } = await response.json();
     if (version !== tideData.version) await loadTide();
-  } catch { tideCheckedAt = 0; /* Ultimo dato visibile fino al prossimo tentativo. */ }
+  } catch {
+    tideCheckedAt = 0;
+    // Un dato conservato sullo schermo non può continuare a indicare transito
+    // consentito se il collegamento è interrotto e la misura è ormai vecchia.
+    if (tideData?.available && Date.now() - new Date(tideData.updated_at).getTime() > 15 * 60_000) loadTide();
+  }
 }
 
 function renderTideExtrema(extrema) {

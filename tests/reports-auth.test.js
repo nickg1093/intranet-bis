@@ -37,6 +37,10 @@ test('solo admin chiude; ogni dipendente riapre; il reset invalida il login', as
     assert.equal(memberLogin.status, 200);
     const adminCookie = adminLogin.headers.get('set-cookie').split(';')[0];
     const memberCookie = memberLogin.headers.get('set-cookie').split(';')[0];
+    const renewed = await post('/api/auth/refresh', {}, memberCookie);
+    assert.equal(renewed.status, 200);
+    assert.match(renewed.headers.get('set-cookie'), /^auth_token=/);
+    assert.equal((await post('/api/auth/refresh', {})).status, 401);
     const boatsResponse = await fetch(base + '/api/boats', { headers: { Cookie: memberCookie } });
     assert.equal(boatsResponse.status, 200);
     assert.equal((await boatsResponse.json())[0].previsione_tronchetto, undefined);
@@ -48,6 +52,7 @@ test('solo admin chiude; ogni dipendente riapre; il reset invalida il login', as
     assert.equal((await post(`/api/admin/users/${member}/reset`, {}, adminCookie)).status, 200);
     assert.equal((await post('/api/auth/login', { matricola: 'MEMBER1', password: 'TestPass12345!' })).status, 401);
     assert.equal((await fetch(base + '/api/reports/summary', { headers: { Cookie: memberCookie } })).status, 401);
+    assert.equal((await post('/api/auth/refresh', {}, memberCookie)).status, 401);
     assert.equal(db.prepare('SELECT user_id FROM reports WHERE id = ?').get(report).user_id, member);
     db.prepare('INSERT INTO otps (email,code,type,payload,expires_at) VALUES (?,?,?,?,?)').run(
       'member@example.invalid', '123456', 'REGISTER',
