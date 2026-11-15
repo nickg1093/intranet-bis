@@ -1,28 +1,60 @@
 // Il catalogo descrive i turni, mentre shift-trips.csv collega i tratti GTFS.
 // I due file sono versionati: nessun nominativo del prospetto viene pubblicato.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { minutes, validDate } from './shift-math.js';
 
 const resource = name => new URL(`../../resources/${name}`, import.meta.url);
 const feed = JSON.parse(readFileSync(resource('gtfs/alilaguna.json'), 'utf8'));
-const catalogFields = ['linea', 'codice', 'inizio', 'fine', 'ore_retribuite', 'mezzo_riferimento',
+const catalogFields = ['linea', 'codice', 'inizio', 'fine', 'ore_retribuite',
   'turno_macchina', 'pontile_cambio', 'cavana', 'attivita', 'valido_dal', 'valido_al', 'fonte'];
 const linkFields = ['linea', 'codice', 'trip_id', 'da_ora', 'a_ora', 'stato', 'nota',
   'valido_dal', 'valido_al', 'fonte'];
 
-function readRows(name, fields) {
-  const [header, ...lines] = readFileSync(resource(name), 'utf8').trim().split(/\r?\n/);
-  if (header !== fields.join(';')) throw new Error(`Intestazione non valida: ${name}`);
-  return lines.filter(line => line && !line.startsWith('#')).map((line, index) => {
+function normalizeDate(value, name, line) {
+  const italian = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
+  const date = italian ? `${italian[3]}-${italian[2]}-${italian[1]}` : value;
+  if (!validDate(date)) throw new Error(`${name}, riga ${line}: data non valida (${value})`);
+  return date;
+}
+
+// Le date sono normalizzate solo in memoria; i CSV originali restano editabili.
+function readRows(name, fields, optional = []) {
+  const [header, ...lines] = readFileSync(resource(name), 'utf8').replace(/^\uFEFF/, '').trim().split(/\r?\n/);
+  const columns = header.split(';');
+  if (columns.some(column => !fields.includes(column) && !optional.includes(column)) ||
+      fields.some(field => !columns.includes(field)) || new Set(columns).size !== columns.length)
+    throw new Error(`Intestazione non valida: ${name}`);
+  return lines.map((line, index) => ({ line, number: index + 2 }))
+    .filter(({ line }) => line.trim() && !line.startsWith('#')).map(({ line, number }) => {
     const cells = line.split(';');
-    if (cells.length !== fields.length) throw new Error(`${name}, riga ${index + 2}: numero di colonne errato`);
-    return Object.fromEntries(fields.map((field, i) => [field, cells[i].trim()]));
+    if (cells.length !== columns.length) throw new Error(`${name}, riga ${number}: numero di colonne errato`);
+    const row = Object.fromEntries(columns.map((field, i) => [field, cells[i].trim()]));
+    for (const field of optional) row[field] ??= '';
+    row.valido_dal = normalizeDate(row.valido_dal, name, number);
+    row.valido_al = normalizeDate(row.valido_al, name, number);
+    return row;
   });
 }
 
-export const shiftCatalog = readRows('shift-catalog.csv', catalogFields);
-const configuredLinks = readRows('shift-trips.csv', linkFields);
+// Il prospetto precedente rimane consultabile fino al giorno prima del nuovo.
+// Ogni aggiornamento futuro richiede un nuovo archivio con il proprio termine.
+const historyEnd = '2026-11-15';
+function historyRows(name, fields, optional = []) {
+  if (!existsSync(resource(`history/${name}`))) return [];
+  return readRows(`history/${name}`, fields, optional)
+    .map(row => ({ ...row, valido_al: row.valido_al < historyEnd ? row.valido_al : historyEnd }))
+    .filter(row => row.valido_dal <= row.valido_al);
+}
+export const shiftCatalog = [
+  ...historyRows('shift-catalog-2026-10.csv', catalogFields, ['mezzo_riferimento']),
+  ...readRows('shift-catalog.csv', catalogFields, ['mezzo_riferimento'])
+];
+const configuredLinks = [
+  ...historyRows('shift-trips-2026-10.csv', linkFields),
+  ...readRows('shift-trips.csv', linkFields)
+];
 const knownCodes = new Set(shiftCatalog.map(row => row.codice));
+const clockMinutes = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 const tripTimes = new Map();
 for (const row of feed.departures) {
   const times = tripTimes.get(row.tripId) || new Set();
@@ -52,12 +84,22 @@ export const shiftTripLinks = configuredLinks.filter(row => {
   const trip = feed.trips[row.trip_id];
   const expectedLine = trip?.routeId === 'A' ? 'Arancio' : 'Blu';
   const times = tripTimes.get(row.trip_id);
-  if (!knownCodes.has(row.codice) || !['intera', 'tratto', 'cambio_da_verificare'].includes(row.stato) ||
+  if (!knownCodes.has(row.codice) ||
+      !['intera', 'tratto', 'cambio_da_verificare'].includes(row.stato) ||
       !validDate(row.valido_dal) || !validDate(row.valido_al) || row.valido_dal > row.valido_al)
     throw new Error(`Associazione GTFS non valida: ${row.codice} / ${row.trip_id}`);
   // Un aggiornamento GTFS può cambiare gli ID: il servizio deve continuare a
   // partire. I riferimenti non riconciliati restano segnalati per revisione.
-  if (!trip || row.linea !== expectedLine || (row.da_ora && !times.has(row.da_ora)) || (row.a_ora && !times.has(row.a_ora))) {
+  // Un turno puo coprire piu linee nello stesso giorno (per esempio LAA2).
+  const matchingTemplate = shiftCatalog.some(template =>
+    template.codice === row.codice &&
+    template.valido_dal <= row.valido_dal && template.valido_al >= row.valido_al);
+  const stops = times ? [...times].map(clockMinutes) : [];
+  const withinTrip = time => !time || /^\d{2}:\d{2}$/.test(time) &&
+    stops.length > 0 && clockMinutes(time) >= Math.min(...stops) && clockMinutes(time) <= Math.max(...stops);
+  if (!trip || row.linea !== expectedLine || !matchingTemplate ||
+      !withinTrip(row.da_ora) || !withinTrip(row.a_ora) ||
+      (row.da_ora && row.a_ora && clockMinutes(row.da_ora) > clockMinutes(row.a_ora))) {
     shiftCatalogWarnings.push(`${row.codice} / ${row.trip_id}`);
     return false;
   }
@@ -92,8 +134,10 @@ export function shiftDetail(code, date, schedule) {
       const trip = trips.get(link.trip_id);
       if (!trip) return null;
       const all = [...trip.stops, ...(trip.terminus ? [trip.terminus] : [])];
-      const first = link.da_ora ? all.findIndex(stop => stop.time.slice(0, 5) === link.da_ora) : 0;
-      const last = link.a_ora ? all.findIndex(stop => stop.time.slice(0, 5) === link.a_ora) : all.length - 1;
+      // Un cambio puo essere indicato fra due fermate: mostriamo il tratto
+      // effettivamente coperto senza inventare una fermata all'ora di cambio.
+      const first = link.da_ora ? all.findIndex(stop => stop.time.slice(0, 5) >= link.da_ora) : 0;
+      const last = link.a_ora ? all.findLastIndex(stop => stop.time.slice(0, 5) <= link.a_ora) : all.length - 1;
       if (first < 0 || last < first) return null;
       const stops = all.slice(first, last + 1);
       return { id: trip.id, routeId: trip.routeId, from: stops[0]?.name, to: stops.at(-1)?.name,

@@ -1,20 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getDepartures } from '../src/services/gtfs.service.js';
-import { dutyAssignments, shiftCatalog, shiftCatalogWarnings, shiftDetail, shiftTripLinks, templateForDate } from '../src/services/shift-catalog.service.js';
+import { dutyAssignments, shiftCatalog, shiftCatalogWarnings, shiftDetail, shiftTemplate, shiftTripLinks, templateForDate } from '../src/services/shift-catalog.service.js';
 import { minutes } from '../src/services/shift-math.js';
 
 const date = '2026-11-15';
+const nextDate = '2026-11-16';
 const schedule = getDepartures(date);
+const nextSchedule = getDepartures(nextDate);
 const clock = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 
 test('catalogo compilato e corse GTFS collegate senza attribuzioni fuori orario', () => {
-  assert.equal(shiftCatalog.length, 33);
-  assert.equal(shiftCatalogWarnings.length, 0);
-  assert.equal(shiftTripLinks.length, 125);
+  assert.equal(shiftCatalog.length, 67);
+  assert.equal(shiftTripLinks.filter(link => link.valido_al === date).length, 125);
+  assert.equal(shiftTripLinks.filter(link => link.valido_dal === nextDate).length, 160);
   assert.equal(schedule.trips.filter(trip => trip.duties.length).length, 119);
   assert.ok(schedule.trips.every(trip => trip.duties.every(duty => dutyAssignments(trip.id, date).some(row => row.code === duty.code))));
-  for (const template of shiftCatalog) {
+  for (const template of shiftCatalog.filter(row => row.valido_al === date)) {
     const detail = shiftDetail(template.codice, date, schedule);
     assert.ok(detail);
     const start = minutes(template.inizio), end = minutes(template.fine) + (minutes(template.fine) < start ? 1440 : 0);
@@ -23,6 +25,20 @@ test('catalogo compilato e corse GTFS collegate senza attribuzioni fuori orario'
       assert.ok(clock(run.end) <= end, `${template.codice}: ${run.id} termina dopo il turno`);
     }
   }
+});
+
+test('il nuovo prospetto usa date italiane, lascia lo storico e permette turni su piu linee', () => {
+  assert.equal(shiftCatalogWarnings.length, 0);
+  assert.equal(shiftTemplate('LAA1', date)?.fonte, 'prospetto 15-11-2026');
+  assert.equal(shiftTemplate('LAA1', nextDate)?.fonte, 'prospetto 16-11-2026');
+  assert.equal(shiftTemplate('LAA1', '2027-05-01'), null);
+  assert.ok(shiftCatalog.filter(row => row.valido_dal === nextDate).every(row => row.valido_al === '2027-04-30'));
+  assert.ok(nextSchedule.trips.every(trip => trip.duties.every(duty =>
+    Boolean(shiftTemplate(duty.code, nextDate)))));
+  assert.equal(dutyAssignments('B_AERO_FERR_5', nextDate).some(row => row.code === 'LAA2'), true);
+  assert.ok(shiftDetail('LAA2', nextDate, nextSchedule).trips.some(run => run.id === 'B_FERR_AERO_14'));
+  assert.equal(shiftTemplate('CAR', nextDate)?.ore_retribuite, '06:50');
+  assert.ok(shiftDetail('CAR', nextDate, nextSchedule).trips.length > 0);
 });
 
 test('i cambi a bordo mostrano solo il tratto del rispettivo turno', () => {
