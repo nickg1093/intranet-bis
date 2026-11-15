@@ -14,6 +14,7 @@ function showMessage(message, success = false) {
 
 function showForm(form) {
   [formLogin, formRegister, formOtp].forEach(item => { item.hidden = item !== form; });
+  document.dispatchEvent(new Event('authformchange'));
   showMessage('');
 }
 

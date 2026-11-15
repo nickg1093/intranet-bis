@@ -7,6 +7,7 @@ const router = Router();
 // La curva completa parte soltanto quando misura o previsione cambiano.
 const versionOf = tide => createHash('sha256').update(JSON.stringify({
   available: tide.available, level: tide.livello_attuale,
+  trend: tide.trend,
   observed: tide.updated_at, forecast: tide.forecast_updated_at,
   forecastCached: tide.forecast_cached, source: tide.source,
   extrema: tide.estremi?.map(point => [point.time, point.valore]),

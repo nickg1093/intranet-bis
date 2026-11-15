@@ -23,7 +23,7 @@
       </div>
       <div class="field">
         <label for="login-password">Password</label>
-        <input type="password" id="login-password" required placeholder="••••••••" autocomplete="current-password">
+        <div class="password-control"><input type="password" id="login-password" required placeholder="Password" autocomplete="current-password"><button class="password-toggle" type="button" data-password-toggle="login-password" aria-label="Mostra password" aria-pressed="false" aria-controls="login-password"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-eye"/></svg></button></div>
       </div>
       <button type="submit" class="btn btn-primary">Accedi</button>
       <div class="auth-switch">
@@ -50,7 +50,8 @@
       </div>
       <div class="field">
         <label for="reg-password">Password</label>
-        <input type="password" id="reg-password" required minlength="12" maxlength="128" autocomplete="new-password" placeholder="Minimo 12 caratteri">
+        <div class="password-control"><input type="password" id="reg-password" required minlength="8" maxlength="128" autocomplete="new-password" aria-describedby="reg-password-hint" placeholder="Crea una password"><button class="password-toggle" type="button" data-password-toggle="reg-password" aria-label="Mostra password" aria-pressed="false" aria-controls="reg-password"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-eye"/></svg></button></div>
+        <small id="reg-password-hint" class="field-hint">Da 8 a 128 caratteri, con almeno una lettera maiuscola e un carattere speciale.</small>
       </div>
       <button type="submit" class="btn btn-primary">Richiedi Codice OTP</button>
       <div class="auth-switch">
@@ -72,5 +73,6 @@
   </div>
 
   <script src="/js/login.js"></script>
+  <script type="module" src="/js/password-controls.js"></script>
 </body>
 </html>

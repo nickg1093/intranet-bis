@@ -268,6 +268,27 @@ function interpolate(anchors, targetTime) {
   return left.value + (right.value - left.value) * eased;
 }
 
+// Pendenza delle misure negli ultimi 45 minuti (retta ai minimi quadrati).
+// Tre punti e almeno 15 minuti evitano di dedurre una tendenza da rumore.
+export function trendOf(observations) {
+  if (!observations.length) return null;
+  const last = observations.at(-1);
+  const recent = observations.filter(point => point.time.getTime() >= last.time.getTime() - 45 * 60_000);
+  if (recent.length < 3 || last.time - recent[0].time < 15 * 60_000) return null;
+  const n = recent.length;
+  const meanTime = recent.reduce((sum, point) => sum + point.time.getTime(), 0) / n;
+  const meanLevel = recent.reduce((sum, point) => sum + point.valore, 0) / n;
+  let numerator = 0, denominator = 0;
+  for (const point of recent) {
+    const delta = point.time.getTime() - meanTime;
+    numerator += delta * (point.valore - meanLevel);
+    denominator += delta * delta;
+  }
+  const rate = denominator ? numerator / denominator * 3_600_000 : 0;
+  return { dir: rate >= 3 ? 'up' : rate <= -3 ? 'down' : 'steady',
+    rate: Math.round(rate * 10) / 10, basis: 'osservato' };
+}
+
 function makePoints(reading, forecast, now) {
   const historyStart = now - HISTORY_MS;
   const rows = db.prepare('SELECT observed_at, value_cm FROM tide_observations WHERE observed_at >= ? ORDER BY observed_at')
@@ -342,10 +363,16 @@ async function refreshTideData() {
     saveObservation(reading);
     const { points: forecast, cached: forecastCached } = await forecastTask;
     const chart = makePoints(reading, forecast, now);
+    const observations = chart.points.filter(point => point.tipo === 'osservazione');
+    const trend = trendOf(observations) || (forecast.length ? {
+      dir: forecast[0].type.includes('min') || forecast[0].type.includes('bass') ? 'down' : 'up',
+      rate: null, basis: 'previsione'
+    } : null);
     const predictionPoints = chart.points.filter(point => point.tipo === 'previsione');
     const result = {
       available: true,
       forecast_available: chart.hasForecast,
+      trend,
       livello_attuale: Math.round(reading.level),
       max_previsione_18h: predictionPoints.some(point => point.time.getTime() <= now + FORECAST_MS)
         ? Math.max(...predictionPoints.filter(point => point.time.getTime() <= now + FORECAST_MS).map(point => point.valore)) : null,

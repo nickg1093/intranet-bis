@@ -26,7 +26,7 @@
 
     <main class="main-content">
       <div id="dashboard" class="dashboard-grid" aria-label="Sezioni principali">
-        <button class="home-panel surface" type="button" data-open-view="marea"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-tide"/></svg> Centro Maree</span><strong>Marea</strong><span id="home-tide" class="home-panel-data">Caricamento livello…</span><span id="home-peak" class="home-panel-foot">Previsione in caricamento</span></button>
+        <button class="home-panel surface" type="button" data-open-view="marea"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-tide"/></svg> Centro Maree</span><strong>Marea</strong><span id="home-tide" class="home-panel-data">Caricamento livello…</span><span id="home-trend" class="tide-trend"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-trend-steady"/></svg><span id="home-trend-text">Tendenza in caricamento…</span></span><span id="home-peak" class="home-panel-foot">Previsione in caricamento</span><span id="home-mose" class="home-mose" data-colore="grigio"><i class="mose-dot" aria-hidden="true"></i><span id="home-mose-text">MOSE: caricamento…</span></span></button>
         <button class="home-panel surface" type="button" data-open-view="flotta"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-boat"/></svg> Segnalazioni imbarcazioni</span><strong>Flotta</strong><span id="home-fleet" class="home-panel-data">Caricamento imbarcazioni…</span><span id="home-fleet-future" class="home-panel-foot">Segnalazioni in caricamento</span></button>
         <button class="home-panel surface" type="button" data-open-view="orari"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-clock"/></svg> Linee e fermate</span><strong>Orari</strong><span id="home-trips" class="home-panel-data">Corse GTFS</span><span class="home-panel-foot">Mappa e partenze programmate</span></button>
         <button class="home-panel surface home-panel-shifts" type="button" data-open-view="turni"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg> Organizzazione</span><strong>Turni</strong><span class="home-shifts" aria-live="polite"><span class="home-shift-row"><span class="home-shift-day">Oggi</span><span id="home-shift-today">Caricamento…</span></span><span class="home-shift-row"><span class="home-shift-day">Domani</span><span id="home-shift-tomorrow">Caricamento…</span></span></span><span class="home-panel-foot">Apri il calendario personale</span></button>
@@ -40,10 +40,15 @@
         <div class="tide-summary">
           <div class="tide-box">
             <span class="muted">Livello Attuale</span>
-            <div class="tide-val" id="tide-curr">-- cm</div><div class="tide-val tide-category" id="tide-category">--</div>
+            <div class="tide-val" id="tide-curr">-- cm</div><div class="tide-val tide-category" id="tide-category">--</div><div id="tide-trend" class="tide-trend"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-trend-steady"/></svg><span id="tide-trend-text">Tendenza in caricamento…</span></div>
           </div>
           <div class="tide-box tide-extrema-box"><strong>Prossimi quattro estremi</strong><ol id="tide-extrema" class="tide-extrema" aria-live="polite"><li class="muted">Previsioni in caricamento…</li></ol></div>
         </div>
+        <section class="mose-panel" aria-labelledby="mose-title" data-colore="grigio">
+          <div class="mose-panel-heading"><i class="mose-dot" aria-hidden="true"></i><div><strong id="mose-title">MOSE: caricamento…</strong><p id="mose-event" class="mose-event" hidden></p></div></div>
+          <details id="mose-details" hidden><summary>Stato delle quattro barriere</summary><div id="mose-list" class="mose-list"></div></details>
+          <p class="mose-meta"><span id="mose-updated">Lettura in corso</span> · <a href="https://www.autoritalaguna.it/operativita-m-o-s-e/" target="_blank" rel="noopener noreferrer">Fonte: Autorità per la Laguna</a></p>
+        </section>
         <p id="tide-cursor-value" class="tide-chart-readout" aria-live="polite">Dati del grafico in caricamento.</p>
         <div class="tide-chart-container">
           <svg id="tide-chart-svg" viewBox="0 0 360 250" role="img" tabindex="0" aria-describedby="tide-cursor-value tide-cursor-help" aria-label="Andamento marea osservata e prevista"></svg>
@@ -191,7 +196,8 @@
             </div>
             <div class="field">
               <label for="prof-pass">Nuova Password</label>
-              <input type="password" id="prof-pass" minlength="12" maxlength="128" placeholder="Almeno 12 caratteri">
+              <div class="password-control"><input type="password" id="prof-pass" minlength="8" maxlength="128" autocomplete="new-password" aria-describedby="prof-password-hint" placeholder="Nuova password facoltativa"><button class="password-toggle" type="button" data-password-toggle="prof-pass" aria-label="Mostra password" aria-pressed="false" aria-controls="prof-pass"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-eye"/></svg></button></div>
+              <small id="prof-password-hint" class="field-hint">Da 8 a 128 caratteri, con almeno una lettera maiuscola e un carattere speciale.</small>
             </div>
             <button type="button" id="btn-req-otp-prof" class="btn btn-secondary">Richiedi Codice OTP via Mail</button>
             
@@ -222,5 +228,6 @@
   </div>
 
   <script type="module" src="/js/app.js"></script>
+  <script type="module" src="/js/password-controls.js"></script>
 </body>
 </html>

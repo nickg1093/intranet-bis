@@ -1,4 +1,5 @@
 /** Normalizza e valida i dati prima di creare un OTP di registrazione. */
+import { passwordPolicyError } from './password-policy.js';
 export function validateRegistration(input = {}) {
   const values = {
     matricola: typeof input.matricola === 'string' ? input.matricola.trim().toUpperCase() : '',
@@ -18,8 +19,7 @@ export function validateRegistration(input = {}) {
   if (values.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email)) {
     return { field: 'email', error: 'Inserisci un indirizzo email valido.' };
   }
-  if (values.password.length < 12 || values.password.length > 128) {
-    return { field: 'password', error: 'La password deve contenere da 12 a 128 caratteri.' };
-  }
+  const passwordError = passwordPolicyError(values.password);
+  if (passwordError) return { field: 'password', error: passwordError };
   return { values };
 }

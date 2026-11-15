@@ -17,6 +17,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   loadTide();
+  loadMose();
   loadBoats();
   loadUser();
   loadReportSummary();
@@ -41,11 +42,14 @@ document.addEventListener('DOMContentLoaded', () => {
   // La sessione resta valida durante l'uso: il cookie si rinnova prima delle
   // 12 ore, senza conservare credenziali nel browser o in un dispositivo.
   setInterval(refreshSession, 30 * 60_000);
+  // Il server condivide la cache della fonte MOSE tra tutti gli utenti.
+  setInterval(() => { if (!document.hidden) loadMose(); }, 4 * 60_000);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
     const view = [...document.querySelectorAll('.app-view')].find(panel => !panel.hidden)?.dataset.view || null;
     refreshSession();
     checkTide();
+    loadMose();
     if (Date.now() - boatsLoadedAt > 10 * 60_000) loadBoats();
     loadReportSummary();
     loadHomeShifts();
@@ -147,6 +151,7 @@ let reportSearchTimer = null;
 let allReportsRequest = 0;
 let tideCheckedAt = 0, boatsLoadedAt = 0, reportSummaryLoadedAt = 0, homeShiftsLoadedAt = 0, homeShiftsRequest = 0, sessionRefreshedAt = 0;
 let sessionRefreshAttemptAt = 0, sessionRefreshPromise = null;
+let moseLoadedAt = 0, moseInFlight = null, moseState = null;
 
 const veniceDate = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const nextDate = date => new Date(Date.parse(`${date}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
@@ -194,6 +199,7 @@ function showView(name) {
   document.getElementById('view-title').textContent = active ? active[0].toLocaleUpperCase('it') + active.slice(1) : '';
   document.querySelectorAll('.app-view').forEach(panel => { panel.hidden = panel.dataset.view !== active; });
   if ((!active || active === 'marea' || active === 'flotta') && Date.now() - tideCheckedAt > 60_000) checkTide();
+  if ((!active || active === 'marea') && Date.now() - moseLoadedAt > 4 * 60_000) loadMose();
   if ((!active || active === 'marea' || active === 'flotta') && Date.now() - boatsLoadedAt > 10 * 60_000) loadBoats();
   if ((!active || active === 'flotta') && Date.now() - reportSummaryLoadedAt > 60_000) loadReportSummary();
   if (!active && Date.now() - homeShiftsLoadedAt > 60_000) loadHomeShifts();
@@ -246,6 +252,22 @@ function escapeHtml(value) {
   })[char]);
 }
 
+function renderTideTrend(trend) {
+  const direction = ['up', 'down', 'steady'].includes(trend?.dir) ? trend.dir : 'steady';
+  const rate = Number.isFinite(trend?.rate)
+    ? ` · ${direction === 'down' ? '−' : '+'}${new Intl.NumberFormat('it-IT', { maximumFractionDigits: 1 }).format(Math.abs(trend.rate))} cm/h`
+    : '';
+  const label = !trend ? 'Tendenza non disponibile'
+    : direction === 'up' ? `In crescita${rate}`
+      : direction === 'down' ? `In calo${rate}` : 'Stazionaria';
+  const fullLabel = `${label}${trend?.basis === 'previsione' ? ' · da previsione' : ''}`;
+  for (const [containerId, textId] of [['home-trend', 'home-trend-text'], ['tide-trend', 'tide-trend-text']]) {
+    document.getElementById(textId).textContent = fullLabel;
+    document.getElementById(containerId).querySelector('use')
+      .setAttribute('href', `/icons/sprite.svg#i-trend-${direction}`);
+  }
+}
+
 async function loadTide() {
   tideCheckedAt = Date.now();
   try {
@@ -266,6 +288,7 @@ async function loadTide() {
     const homeTide = document.getElementById('home-tide');
     homeTide.textContent = tide.available ? `${Math.round(tide.livello_attuale)} cm · ${category.label}` : 'Misura non disponibile';
     homeTide.dataset.level = category.css;
+    renderTideTrend(tide.available ? tide.trend : null);
     const nextPeak = tide.estremi?.[0];
     document.getElementById('home-peak').textContent = nextPeak
       ? `Prossima ${nextPeak.tipo === 'min' ? 'minima' : 'massima'} ${Math.round(nextPeak.valore)} cm · ${new Date(nextPeak.time).toLocaleString('it-IT', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}`
@@ -294,6 +317,7 @@ async function loadTide() {
     document.getElementById('tide-category').textContent = 'Non disponibile';
     document.getElementById('tide-category').className = 'tide-val tide-category category-unknown';
     document.getElementById('home-tide').textContent = 'Misura non disponibile';
+    renderTideTrend(null);
     document.getElementById('home-peak').textContent = 'Previsione non disponibile';
     document.getElementById('tide-updated').textContent = 'Centro Maree non raggiungibile';
     document.getElementById('tide-message').textContent = 'Dati marea non disponibili. Gli stati di transito non possono essere valutati.';
@@ -319,6 +343,84 @@ async function checkTide() {
     // consentito se il collegamento è interrotto e la misura è ormai vecchia.
     if (tideData?.available && Date.now() - new Date(tideData.updated_at).getTime() > 15 * 60_000) loadTide();
   }
+}
+
+const MOSE_LABELS = {
+  recesso: 'In recesso', programmato: 'Sollevamento programmato',
+  sollevamento: 'In sollevamento', abbassamento: 'In abbassamento',
+  sollevata: 'Sollevata', sconosciuto: 'Stato non riconosciuto'
+};
+
+function plannedMoseEvent(event) {
+  const date = String(event?.data || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  const time = String(event?.orario || '').match(/^(\d{1,2}):([0-5]\d)$/);
+  if (!date || !time) return '';
+  const day = `${date[3]}-${date[2].padStart(2, '0')}-${date[1].padStart(2, '0')}`;
+  const hour = `${time[1].padStart(2, '0')}:${time[2]}`;
+  const today = veniceDate();
+  const currentHour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+  return day > today || (day === today && hour >= currentHour)
+    ? `Sollevamento previsto ${day === today ? 'oggi' : event.data} alle ${hour}` : '';
+}
+
+function renderMose(state) {
+  const valid = state?.available && !state.stale;
+  const colour = valid && ['verde', 'giallo', 'arancio', 'rosso'].includes(state.colore) ? state.colore : 'grigio';
+  const home = document.getElementById('home-mose');
+  const panel = document.querySelector('.mose-panel');
+  home.dataset.colore = panel.dataset.colore = colour;
+  const title = valid ? state.titolo : state?.available ? 'MOSE: ultimo stato non aggiornato' : 'MOSE: stato non disponibile';
+  document.getElementById('home-mose-text').textContent = title;
+  document.getElementById('mose-title').textContent = title;
+  const event = document.getElementById('mose-event');
+  event.textContent = valid ? plannedMoseEvent(state.evento) : '';
+  event.hidden = !event.textContent;
+  const updated = document.getElementById('mose-updated');
+  updated.textContent = state?.letto
+    ? `${state.stale ? 'Ultima lettura, non recente' : 'Letto'} alle ${new Date(state.letto).toLocaleString('it-IT', { timeZone: 'Europe/Rome', dateStyle: 'short', timeStyle: 'short' })}`
+    : 'Lettura della fonte non disponibile';
+
+  const details = document.getElementById('mose-details');
+  details.hidden = !Array.isArray(state?.barriere) || !state.barriere.length;
+  if (details.hidden) return;
+  const groups = new Map();
+  for (const barrier of state.barriere) {
+    const group = groups.get(barrier.bocca) || [];
+    group.push(barrier);
+    groups.set(barrier.bocca, group);
+  }
+  const cards = [];
+  for (const [bocca, barriers] of groups) {
+    const card = document.createElement('div'); card.className = 'mose-group';
+    const heading = document.createElement('strong'); heading.textContent = bocca.replace(/^Bocca di /i, '');
+    card.append(heading);
+    for (const barrier of barriers) {
+      const row = document.createElement('div'); row.className = 'mose-barrier';
+      row.dataset.colore = valid ? barrier.colore : 'grigio';
+      const dot = document.createElement('i'); dot.className = 'mose-dot'; dot.setAttribute('aria-hidden', 'true');
+      const content = document.createElement('span');
+      content.textContent = barrier.barriera.replace(/^Barriera di /i, '');
+      const status = document.createElement('small'); status.textContent = MOSE_LABELS[barrier.stato] || barrier.testo || 'Non disponibile';
+      content.append(status); row.append(dot, content); card.append(row);
+    }
+    cards.push(card);
+  }
+  document.getElementById('mose-list').replaceChildren(...cards);
+}
+
+async function loadMose() {
+  if (moseInFlight || Date.now() - moseLoadedAt < 4 * 60_000) return moseInFlight;
+  moseLoadedAt = Date.now();
+  moseInFlight = fetch('/api/mose', { cache: 'no-store' })
+    .then(async response => {
+      if (!response.ok) throw new Error(`MOSE HTTP ${response.status}`);
+      moseState = await response.json();
+      renderMose(moseState);
+    }).catch(() => {
+      moseLoadedAt = 0;
+      renderMose(moseState ? { ...moseState, stale: true } : { available: false });
+    }).finally(() => { moseInFlight = null; });
+  return moseInFlight;
 }
 
 function renderTideExtrema(extrema) {

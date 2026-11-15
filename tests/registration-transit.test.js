@@ -1,15 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validateRegistration } from '../src/services/registration-validation.js';
+import { passwordPolicyError } from '../src/services/password-policy.js';
 import { evaluateTransit } from '../public/js/transit.js';
 
-test('la registrazione accetta una password di 12 caratteri e la matricola mostrata nel modulo', () => {
+test('registrazione: otto caratteri, maiuscola e simbolo; matricola normalizzata', () => {
   const result = validateRegistration({ matricola: ' M-10492 ', nome: 'Mario', cognome: 'Rossi',
-    email: ' MARIO@example.it ', password: 'abcdefgh1234' });
+    email: ' MARIO@example.it ', password: 'Abcdef!8' });
   assert.deepEqual(result.values, { matricola: 'M-10492', nome: 'Mario', cognome: 'Rossi',
-    email: 'mario@example.it', password: 'abcdefgh1234' });
+    email: 'mario@example.it', password: 'Abcdef!8' });
   assert.equal(validateRegistration({ ...result.values, matricola: '??' }).field, 'matricola');
   assert.equal(validateRegistration({ ...result.values, password: 'short' }).field, 'password');
+  assert.ok(passwordPolicyError('abcdefgh!'));
+  assert.ok(passwordPolicyError('Abcdefg8'));
+  assert.ok(passwordPolicyError('Abc!123'));
+  assert.equal(passwordPolicyError('Àbcdef!8'), null);
 });
 
 test('il transito individua superamento passato e rientro futuro senza inventare misure mancanti', () => {
