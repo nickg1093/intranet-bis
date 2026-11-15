@@ -54,7 +54,7 @@ Il Blueprint `render.yaml` configura il piano Free, senza PostgreSQL né disco p
 - `GMAIL_BRIDGE_URL`: URL della Web App Apps Script descritta sotto;
 - `GMAIL_BRIDGE_SECRET`: chiave casuale generata e conservata nelle proprietà dello script.
 
-Il JWT di produzione deriva dalla chiave dati. Render Free può sospendere il servizio dopo 15 minuti senza traffico, riavviarlo in qualsiasi momento e cancellare i file locali ai riavvii o deploy. Il workflow GitHub `keepalive.yml` riduce le sospensioni per inattività ma non garantisce disponibilità continua. Il servizio ha una sola istanza e il piano non supporta scalabilità orizzontale. Controllare i limiti di Render e il consumo GitHub Actions; prezzi e quote possono cambiare.
+Il JWT di produzione deriva dalla chiave dati. Render Free può sospendere il servizio dopo 15 minuti senza traffico, riavviarlo in qualsiasi momento e cancellare i file locali ai riavvii o deploy. Il workflow GitHub `keepalive.yml` riduce le sospensioni per inattività ma non garantisce disponibilità continua. Render assegna 750 ore mensili di istanza Free **all'intero workspace**: con altri servizi Free tenuti accesi nello stesso workspace la quota può esaurirsi prima del mese. Il servizio ha una sola istanza e il piano non supporta scalabilità orizzontale. Controllare in Render sia ore di istanza sia banda mensile condivisa e il consumo GitHub Actions; prezzi e quote possono cambiare.
 
 ## OTP con Gmail su Render Free
 
