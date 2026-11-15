@@ -12,6 +12,23 @@ export function hhmm(value) {
   return `${String(Math.floor(seconds / 3600)).padStart(2, '0')}:${String(Math.floor(seconds % 3600 / 60)).padStart(2, '0')}`;
 }
 
+// Il turno macchina identifica la corsa; il turno del personale può cambiare
+// in una fermata. L'estremo finale del tratto è escluso, così il subentrante
+// compare esattamente all'ora del cambio riportata nel prospetto.
+export function personnelAt(trip, serviceSeconds = null) {
+  const duties = trip.duties || [];
+  const codes = [...new Set(duties.map(duty => duty.code))];
+  if (duties.some(duty => duty.status === 'cambio_da_verificare'))
+    return { codes, label: `Cambio da verificare: ${codes.join(' / ')}`, uncertain: true };
+  if (serviceSeconds == null)
+    return { codes, label: codes.length ? `Personale ${codes.join(' / ')}` : 'Personale non indicato', uncertain: false };
+  const seconds = value => value ? Number(value.slice(0, 2)) * 3600 + Number(value.slice(3, 5)) * 60 : null;
+  const current = duties.filter(duty => (seconds(duty.from) == null || serviceSeconds >= seconds(duty.from)) &&
+    (seconds(duty.through) == null || serviceSeconds < seconds(duty.through)));
+  const activeCodes = [...new Set(current.map(duty => duty.code))];
+  return { codes: activeCodes, label: activeCodes.length ? `Personale ${activeCodes.join(' / ')}` : 'Personale non indicato per questo tratto', uncertain: false };
+}
+
 export function routeStyle(route) {
   const hex = /^[0-9a-f]{6}$/i.test(route?.color || '') ? `#${route.color}` : '#1763a6';
   const channels = [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16) / 255)

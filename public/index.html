@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Intranet Navigazione - Gestione Imbarcazioni</title>
+  <script src="/js/theme-init.js"></script>
   <link rel="stylesheet" href="/css/app.css">
   <link rel="manifest" href="/manifest.webmanifest">
 </head>
@@ -99,7 +100,9 @@
           <p id="schedule-map-status" class="muted" role="status"></p>
         </div>
         <div id="schedule-list-panel" role="tabpanel" aria-labelledby="schedule-tab-list" hidden>
-          <div class="field schedule-line-filter"><label for="gtfs-line-filter">Linea</label><select id="gtfs-line-filter"><option value="">Tutte le linee</option></select></div>
+          <div class="schedule-list-filters"><div class="field schedule-line-filter"><label for="gtfs-line-filter">Linea</label><select id="gtfs-line-filter"><option value="">Tutte le linee</option></select></div>
+          <div class="field schedule-line-filter"><label for="gtfs-machine-filter">Turno macchina</label><select id="gtfs-machine-filter"><option value="">Tutti i mezzi</option></select></div>
+          <div class="field schedule-line-filter"><label for="gtfs-duty-filter">Turno personale</label><select id="gtfs-duty-filter"><option value="">Tutto il personale</option></select></div></div>
           <div class="field vessel-search schedule-stop-search"><label for="gtfs-stop-filter">Cerca una fermata</label><input id="gtfs-stop-filter" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="gtfs-stop-suggestions" placeholder="Scrivi il nome della fermata"><div id="gtfs-stop-suggestions" class="vessel-suggestions" role="listbox" hidden></div></div>
           <p id="gtfs-list-status" class="muted" role="status"></p>
           <div id="gtfs-list" class="gtfs-trip-list"></div>
@@ -109,9 +112,9 @@
       <section class="card surface app-view" data-view="turni" hidden>
         <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg> Il mio calendario turni</h2></div>
         <p class="muted">Visibile soltanto con il tuo account. Ore ordinarie: 6 ore e 30 minuti al giorno.</p>
-        <div class="shift-toolbar"><button id="shift-prev" class="btn btn-secondary" type="button" aria-label="Periodo precedente">←</button><button id="shift-today" class="btn btn-secondary" type="button">Oggi</button><button id="shift-next" class="btn btn-secondary" type="button" aria-label="Periodo successivo">→</button><strong id="shift-period"></strong><label for="shift-view">Vista</label><select id="shift-view"><option value="month">Mese</option><option value="week">Settimana</option><option value="day">Giorno</option></select></div>
+        <div class="shift-toolbar"><div class="shift-period-buttons"><button id="shift-prev" class="btn btn-secondary" type="button" aria-label="Periodo precedente">←</button><button id="shift-today" class="btn btn-secondary" type="button">Oggi</button><button id="shift-next" class="btn btn-secondary" type="button" aria-label="Periodo successivo">→</button></div><strong id="shift-period"></strong><div class="shift-view-switch" role="group" aria-label="Vista del calendario"><button type="button" data-shift-view="month" aria-pressed="true">Mese</button><button type="button" data-shift-view="week" aria-pressed="false">Settimana</button><button type="button" data-shift-view="day" aria-pressed="false">Giorno</button></div></div>
         <div id="shift-summary" class="shift-summary" aria-live="polite"></div><p id="shift-status" class="muted" role="status"></p><div id="shift-calendar" class="shift-calendar"></div>
-        <details class="shift-editor" id="shift-editor"><summary>Inserisci un turno</summary><form id="shift-form">
+        <details class="shift-editor" id="shift-editor"><summary>Inserisci un turno</summary><section id="shift-detail" class="shift-detail" aria-live="polite" hidden></section><form id="shift-form">
           <input id="shift-id" type="hidden"><div class="shift-form-grid">
             <div class="field"><label for="shift-date">Data</label><input id="shift-date" type="date" required></div>
             <div class="field"><label for="shift-kind">Tipo di giornata</label><select id="shift-kind"><option value="work">Turno di lavoro</option><option value="rest">Riposo</option><option value="comp_rest">Riposo compensativo</option><option value="vacation">Ferie</option><option value="leave">Congedo</option><option value="sickness">Malattia</option><option value="injury">Infortunio</option></select></div>
@@ -121,6 +124,7 @@
             <div class="field"><label for="shift-note">Nota privata</label><input id="shift-note" maxlength="500"></div>
           </div>
           <div class="shift-form-grid"><div class="field" id="shift-repeat-wrap"><label for="shift-interval">Ripeti ogni quanti giorni</label><input id="shift-interval" type="number" min="1" max="366" step="1" inputmode="numeric" placeholder="Lascia vuoto per non ripetere"></div><div class="field" id="shift-until-wrap"><label for="shift-until">Ripeti fino al</label><input id="shift-until" type="date"></div><div class="field" id="shift-scope-wrap" hidden><label for="shift-scope">Applica la modifica</label><select id="shift-scope"><option value="single">Solo questo turno</option><option value="future">Questo e i successivi della serie</option><option value="future_code">Tutti i turni futuri con questo codice</option></select></div></div>
+          <label class="shift-catalog-choice shift-work-field"><input id="shift-follow-catalog" type="checkbox"> <span>Usa il prospetto valido per ogni data. Nelle ripetizioni applica automaticamente eventuali nuovi orari; nelle modifiche riallinea le date selezionate.</span></label>
           <p class="muted shift-work-field">Le ore sono calcolate da inizio e fine. Se il prospetto riporta un totale inferiore, inseriscilo nel campo dedicato.</p><button class="btn btn-primary" type="submit">Salva turno</button><button id="shift-cancel" class="btn btn-secondary" type="button">Annulla</button>
         </form></details>
       </section>

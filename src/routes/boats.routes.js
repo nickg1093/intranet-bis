@@ -51,9 +51,11 @@ function withTransit(boat, tide) {
 }
 
 router.get('/', async (req, res) => {
+  // La lista condivisa contiene solo i dati stabili. La marea arriva una sola
+  // volta al browser e i transiti sono calcolati lì: 73 schede non duplicano
+  // la stessa previsione in ogni risposta e il server evita lavoro inutile.
   const boats = db.prepare('SELECT * FROM boats ORDER BY nome COLLATE NOCASE ASC').all();
-  const tide = await getTideData();
-  res.json(boats.map(boat => withTransit(boat, tide)));
+  res.json(boats);
 });
 
 router.get('/:id', async (req, res) => {

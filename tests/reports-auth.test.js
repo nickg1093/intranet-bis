@@ -24,12 +24,18 @@ test('solo admin chiude; ogni dipendente riapre; il reset invalida il login', as
   const base = `http://127.0.0.1:${server.address().port}`;
   const post = (url, body, cookie) => fetch(base + url, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie || '' }, body: JSON.stringify(body) });
   try {
+    assert.equal((await fetch(base + '/js/theme-init.js')).status, 200);
+    assert.equal((await fetch(base + '/js/app.js')).status, 401);
+    assert.equal((await fetch(base + '/api/tide/version')).status, 401);
     const adminLogin = await post('/api/auth/login', { matricola: 'ADMIN1', password: 'TestPass12345!' });
     const memberLogin = await post('/api/auth/login', { matricola: 'MEMBER1', password: 'TestPass12345!' });
     assert.equal(adminLogin.status, 200);
     assert.equal(memberLogin.status, 200);
     const adminCookie = adminLogin.headers.get('set-cookie').split(';')[0];
     const memberCookie = memberLogin.headers.get('set-cookie').split(';')[0];
+    const boatsResponse = await fetch(base + '/api/boats', { headers: { Cookie: memberCookie } });
+    assert.equal(boatsResponse.status, 200);
+    assert.equal((await boatsResponse.json())[0].previsione_tronchetto, undefined);
     assert.equal((await post('/api/reports/update', { report_id: report, azione: 'MARCA_RISOLTO' }, memberCookie)).status, 403);
     assert.equal((await post('/api/reports/update', { report_id: report, azione: 'MARCA_RISOLTO' }, adminCookie)).status, 200);
     assert.equal(db.prepare('SELECT stato FROM reports WHERE id = ?').get(report).stato, 'RISOL');

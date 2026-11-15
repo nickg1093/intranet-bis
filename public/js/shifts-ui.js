@@ -6,6 +6,7 @@ const iso = date => date.toISOString().slice(0, 10);
 const move = (date, days) => { const result = dateOf(date); result.setUTCDate(result.getUTCDate() + days); return iso(result); };
 const pad = n => String(n).padStart(2, '0');
 const fmt = n => n == null ? 'Da completare' : `${n < 0 ? '−' : ''}${Math.floor(Math.abs(n) / 60)}:${pad(Math.abs(n) % 60)}`;
+const decimalHours = n => n == null ? 'Da completare' : `${new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n / 60)} h`;
 const paid = value => { const match = /^(\d{1,2}):([0-5]\d)$/.exec(value); return match ? Number(match[1]) * 60 + Number(match[2]) : NaN; };
 const span = () => { const start = paid(el('shift-start').value), end = paid(el('shift-end').value); return Number.isFinite(start) && Number.isFinite(end) && start !== end ? (end <= start ? end + 1440 : end) - start : NaN; };
 const summaryGroups = [
@@ -14,7 +15,7 @@ const summaryGroups = [
   { title: 'Domeniche', fields: [['sunday', 'Lavorate di domenica'], ['sunday_night', 'Notturne di domenica'], ['sunday_overtime', 'Oltre 6h30 di domenica']] },
   { title: 'Festività nazionali e territoriali', fields: [['festive', 'Lavorate festive'], ['festive_night', 'Notturne festive'], ['festive_overtime', 'Oltre 6h30 festive']] }
 ];
-let selected = iso(new Date()), view = 'month', items = [], catalog = [], specialDays = {}, initialized = false;
+let selected = iso(new Date()), view = 'month', items = [], catalog = [], specialDays = {}, initialized = false, detailRequest = 0;
 const dateLabel = date => dateOf(date).toLocaleDateString('it-IT', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
 function bounds() {
   if (view === 'day') return [selected, selected];
@@ -37,16 +38,22 @@ async function load() {
     items = data.items;
     specialDays = data.special_days || {};
     el('shift-period').textContent = view === 'month' ? dateOf(from).toLocaleDateString('it-IT', { timeZone: 'UTC', month: 'long', year: 'numeric' }) : `${dateLabel(from)}${from === to ? '' : ` – ${dateLabel(to)}`}`;
-    const summary = [];
+    const summary = [], extra = [], wasOpen = el('shift-summary').querySelector('details')?.open;
     for (const group of summaryGroups) {
-      const heading = document.createElement('h3'); heading.className = 'shift-summary-heading'; heading.textContent = group.title; summary.push(heading);
+      const target = group === summaryGroups[0] ? summary : extra;
+      const heading = document.createElement('h3'); heading.className = 'shift-summary-heading'; heading.textContent = group.title; target.push(heading);
       for (const [key, label] of group.fields) {
         const card = document.createElement('div'); card.className = 'shift-total';
         const title = document.createElement('span'); title.textContent = label;
-        const number = document.createElement('strong'); number.textContent = fmt(data.totals[key]);
-        card.append(title, number); summary.push(card);
+        const number = document.createElement('strong'); number.textContent = decimalHours(data.totals[key]);
+        const clockValue = document.createElement('small'); clockValue.textContent = `${fmt(data.totals[key])} ore:minuti`;
+        card.append(title, number, clockValue); target.push(card);
       }
     }
+    const more = document.createElement('details'); more.className = 'shift-summary-more'; more.open = Boolean(wasOpen);
+    const disclosure = document.createElement('summary'); disclosure.textContent = 'Altri conteggi: straordinari, domeniche e festività';
+    const extraGrid = document.createElement('div'); extraGrid.className = 'shift-summary-extra'; extraGrid.append(...extra);
+    more.append(disclosure, extraGrid); summary.push(more);
     el('shift-summary').replaceChildren(...summary);
     el('shift-status').textContent = `${items.length} ${items.length === 1 ? 'voce' : 'voci'} nel periodo. Il saldo sottrae le ore sotto 6h30 e i riposi compensativi. Le fasce domenicali e festive sono dettagli delle ore lavorate; se coincidono, compaiono in entrambe.`;
     render(from, to);
@@ -66,7 +73,7 @@ function render(from, to) {
   for (let date = from; date <= to; date = move(date, 1)) {
     const day = document.createElement('section'); day.className = 'shift-day';
     const special = specialDays[date];
-    if (special?.holiday) day.classList.add('is-holiday');
+    if (special?.holiday) day.classList.add('is-holiday', `is-${special.holiday.type}`);
     else if (special?.sunday) day.classList.add('is-sunday');
     const head = document.createElement(view === 'month' ? 'button' : 'strong');
     head.textContent = view === 'month' ? String(Number(date.slice(-2))) : dateLabel(date);
@@ -78,14 +85,14 @@ function render(from, to) {
     if (special) {
       const badge = document.createElement('small'); badge.className = 'shift-day-type';
       const description = special.holiday ? `${special.holiday.name}${special.sunday ? '; anche domenica' : ''}` : 'Domenica';
-      badge.textContent = view === 'month' && special.holiday ? `Festa${special.sunday ? ' · Dom' : ''}` : description;
+      badge.textContent = view === 'month' && special.holiday ? `${special.holiday.shortName || 'Festa'}${special.sunday ? ' · Dom' : ''}` : description;
       badge.title = description; badge.setAttribute('aria-label', description);
       day.append(badge);
     }
     for (const item of grouped.get(date) || []) {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'shift-chip';
       button.textContent = view === 'month' || item.kind !== 'work' ? item.code : `${item.code} · ${item.start_time}–${item.end_time} · ${fmt(item.paid_minutes)} h`;
-      button.setAttribute('aria-label', item.kind === 'work' ? `${item.code}, ${dateLabel(item.shift_date)}, ${item.start_time}–${item.end_time}, ${fmt(item.paid_minutes)} ore lavorate. Modifica turno` : `${item.code}, ${dateLabel(item.shift_date)}. Modifica voce`);
+      button.setAttribute('aria-label', item.kind === 'work' ? `${item.code}, ${dateLabel(item.shift_date)}, ${item.start_time}–${item.end_time}, ${fmt(item.paid_minutes)} ore lavorate. Apri dettaglio e modifica turno` : `${item.code}, ${dateLabel(item.shift_date)}. Modifica voce`);
       button.addEventListener('click', () => edit(item)); day.append(button);
     }
     if (view !== 'month') {
@@ -96,11 +103,75 @@ function render(from, to) {
   }
 }
 function reset() {
+  detailRequest++;
+  el('shift-detail').hidden = true; el('shift-detail').replaceChildren();
   el('shift-form').reset(); el('shift-id').value = ''; el('shift-date').value = selected;
   el('shift-editor').querySelector('summary').textContent = 'Inserisci un turno';
   el('shift-repeat-wrap').hidden = false; el('shift-until-wrap').hidden = false; el('shift-scope-wrap').hidden = true;
   el('shift-delete')?.remove(); el('shift-paid').dataset.reduction = '0';
+  el('shift-follow-catalog').checked = false;
   toggleKind(); closeCodeOptions();
+}
+const detailNode = (tag, text, className = '') => {
+  const node = document.createElement(tag); node.textContent = text;
+  if (className) node.className = className;
+  return node;
+};
+async function showShiftDetail(item) {
+  const host = el('shift-detail'), request = ++detailRequest;
+  host.hidden = false; host.replaceChildren(detailNode('p', 'Caricamento attività del turno…', 'muted'));
+  if (item.kind && item.kind !== 'work') {
+    host.replaceChildren(detailNode('p', `${item.code} · ${dateLabel(item.shift_date)}. Nessuna corsa programmata.`, 'muted'));
+    return;
+  }
+  try {
+    const detail = await api(`/detail?code=${encodeURIComponent(item.code)}&date=${encodeURIComponent(item.shift_date)}`);
+    if (request !== detailRequest) return;
+    const template = detail.template, header = document.createElement('div'); header.className = 'shift-detail-head';
+    const title = detailNode('h3', `${template.codice} · ${template.linea}`);
+    const subtitle = detailNode('p', `${item.start_time}–${item.end_time} · ${fmt(item.paid_minutes)} ore dal tuo calendario`, 'muted');
+    header.append(title, subtitle);
+    const metadata = document.createElement('dl'); metadata.className = 'shift-detail-grid';
+    for (const [label, value] of [
+      ['Turno macchina', template.turno_macchina], ['Mezzo nel prospetto', template.mezzo_riferimento],
+      ['Pontile di cambio', template.pontile_cambio], ['Cavana', template.cavana]
+    ]) {
+      if (!value) continue;
+      const box = document.createElement('div'); box.append(detailNode('dt', label), detailNode('dd', value)); metadata.append(box);
+    }
+    const source = detailNode('p', `Fonte: ${detail.source}. Mezzo e cambi possono variare nella giornata effettiva.`, 'shift-detail-source');
+    host.replaceChildren(header, metadata, source);
+    if (detail.activities.length) {
+      host.append(detailNode('h4', 'Attività indicate nel prospetto'));
+      const activities = document.createElement('ul'); activities.className = 'shift-activity-list';
+      for (const action of detail.activities) activities.append(detailNode('li', action));
+      host.append(activities);
+    }
+    host.append(detailNode('h4', `${detail.tripCount} ${detail.tripCount === 1 ? 'corsa' : 'corse'} associate al turno`));
+    if (!detail.trips.length) host.append(detailNode('p', detail.feedMessage || 'Nessuna corsa GTFS associata per questa data.', 'muted'));
+    const runs = document.createElement('div'); runs.className = 'shift-run-list';
+    for (const trip of detail.trips) {
+      const card = document.createElement('details'); card.className = 'shift-run';
+      const summary = document.createElement('summary');
+      summary.append(detailNode('span', trip.routeId, 'shift-run-line'),
+        detailNode('strong', `${trip.start.slice(0, 5)} ${trip.from} → ${trip.end.slice(0, 5)} ${trip.to}`));
+      const state = trip.status === 'cambio_da_verificare' ? 'Cambio da verificare' : trip.status === 'tratto' ? 'Tratto del turno' : 'Corsa intera';
+      summary.append(detailNode('small', state)); card.append(summary);
+      if (trip.note) card.append(detailNode('p', trip.note, 'shift-run-note'));
+      const stops = document.createElement('ol'); stops.className = 'shift-run-stops';
+      trip.stops.forEach((stop, index) => {
+        const item = document.createElement('li');
+        const role = index === 0 && trip.changedAtStart ? 'Subentro' : index === trip.stops.length - 1 && trip.changedAtEnd ? 'Cambio equipaggio'
+          : stop.timeType === 'arrivo' ? 'Arrivo al capolinea' : 'Partenza';
+        item.append(detailNode('time', stop.time.slice(0, 5)), detailNode('span', stop.name), detailNode('small', role)); stops.append(item);
+      });
+      card.append(stops); runs.append(card);
+    }
+    host.append(runs);
+  } catch (error) {
+    if (request === detailRequest) host.replaceChildren(detailNode('p', error.message === 'Dettaglio non presente nel catalogo per questa data.'
+      ? 'Questo codice è personale: non è presente una scheda nel prospetto per la data scelta.' : error.message, 'muted'));
+  }
 }
 function toggleKind() {
   const work = el('shift-kind').value === 'work';
@@ -114,6 +185,8 @@ function edit(item) {
     'shift-note': item.note })) el(id).value = value;
   el('shift-paid').dataset.reduction = String(Math.max(0, span() - item.paid_minutes));
   toggleKind();
+  showShiftDetail(item);
+  el('shift-follow-catalog').checked = false;
   el('shift-repeat-wrap').hidden = true; el('shift-until-wrap').hidden = true;
   el('shift-scope-wrap').hidden = false;
   el('shift-scope').querySelector('[value="future"]').disabled = !item.series_id;
@@ -143,9 +216,10 @@ function showCodeOptions() {
 function applyTemplateFromCatalog() {
   const date = el('shift-date').value;
   const template = catalog.find(item => item.codice.toUpperCase() === el('shift-code').value.trim().toUpperCase() && date >= item.valido_dal && date <= item.valido_al);
-  if (!template) return;
+  if (!template) { el('shift-follow-catalog').checked = false; return; }
   for (const [field, value] of [['shift-start', template.inizio], ['shift-end', template.fine], ['shift-paid', template.ore_retribuite]]) if (value) el(field).value = value;
   el('shift-paid').dataset.reduction = String(Math.max(0, span() - paid(el('shift-paid').value)) || 0);
+  el('shift-follow-catalog').checked = true;
 }
 function init() {
   initialized = true;
@@ -158,14 +232,20 @@ function init() {
   el('shift-kind').addEventListener('change', toggleKind);
   el('shift-code').addEventListener('focus', showCodeOptions);
   el('shift-code').addEventListener('input', () => { showCodeOptions(); applyTemplateFromCatalog(); });
+  el('shift-date').addEventListener('change', applyTemplateFromCatalog);
   el('shift-code').addEventListener('keydown', event => { if (event.key === 'Escape') closeCodeOptions(); });
   document.addEventListener('click', event => { if (!event.target.closest('.shift-code-search')) closeCodeOptions(); });
-  el('shift-paid').addEventListener('input', () => { const amount = paid(el('shift-paid').value); if (Number.isFinite(amount)) el('shift-paid').dataset.reduction = String(Math.max(0, span() - amount)); });
+  el('shift-paid').addEventListener('input', () => { el('shift-follow-catalog').checked = false; const amount = paid(el('shift-paid').value); if (Number.isFinite(amount)) el('shift-paid').dataset.reduction = String(Math.max(0, span() - amount)); });
   for (const id of ['shift-start', 'shift-end']) el(id).addEventListener('change', () => {
+    el('shift-follow-catalog').checked = false;
     const duration = span(), reduction = Number(el('shift-paid').dataset.reduction || 0);
     if (Number.isFinite(duration) && el('shift-paid').value) el('shift-paid').value = fmt(Math.max(0, duration - reduction));
   });
-  el('shift-view').addEventListener('change', () => { view = el('shift-view').value; load(); });
+  document.querySelectorAll('[data-shift-view]').forEach(button => button.addEventListener('click', () => {
+    view = button.dataset.shiftView;
+    document.querySelectorAll('[data-shift-view]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    load();
+  }));
   el('shift-today').addEventListener('click', () => { selected = iso(new Date()); load(); });
   for (const [id, sign] of [['shift-prev', -1], ['shift-next', 1]]) el(id).addEventListener('click', () => {
     if (view === 'month') { const date = dateOf(selected); date.setUTCMonth(date.getUTCMonth() + sign, 1); selected = iso(date); }
@@ -179,7 +259,8 @@ function init() {
     const input = { shift_date: el('shift-date').value, kind: el('shift-kind').value, code: el('shift-code').value.trim().toUpperCase(),
       start_time: el('shift-start').value, end_time: el('shift-end').value, paid_minutes: el('shift-paid').value ? paid(el('shift-paid').value) : null,
       note: el('shift-note').value.trim(), interval_days: el('shift-interval').value,
-      until: el('shift-until').value || el('shift-date').value, scope: el('shift-scope').value };
+      until: el('shift-until').value || el('shift-date').value, scope: el('shift-scope').value,
+      follow_catalog: el('shift-follow-catalog').checked };
     const submit = event.submitter; submit.disabled = true;
     try { await api(id ? `/${id}` : '/', { method: id ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
       selected = input.shift_date; reset(); el('shift-editor').open = false; await load(); }
