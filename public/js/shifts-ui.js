@@ -8,8 +8,13 @@ const pad = n => String(n).padStart(2, '0');
 const fmt = n => n == null ? 'Da completare' : `${n < 0 ? '−' : ''}${Math.floor(Math.abs(n) / 60)}:${pad(Math.abs(n) % 60)}`;
 const paid = value => { const match = /^(\d{1,2}):([0-5]\d)$/.exec(value); return match ? Number(match[1]) * 60 + Number(match[2]) : NaN; };
 const span = () => { const start = paid(el('shift-start').value), end = paid(el('shift-end').value); return Number.isFinite(start) && Number.isFinite(end) && start !== end ? (end <= start ? end + 1440 : end) - start : NaN; };
-const labels = { worked: 'Lavorate', night: 'Notturne da orario', overtime: 'Saldo straordinario', compensatory: 'Riposo compensativo', festive: 'Festive', festive_night: 'Notturne festive', festive_overtime: 'Straordinario festivo' };
-let selected = iso(new Date()), view = 'month', items = [], catalog = [], initialized = false;
+const summaryGroups = [
+  { title: 'Ore e saldo', fields: [['worked', 'Lavorate'], ['night', 'Notturne da orario'], ['overtime', 'Saldo straordinario']] },
+  { title: 'Calcolo del saldo', fields: [['overtime_gross', 'Oltre 6h30'], ['shortfall', 'Sotto 6h30'], ['compensatory', 'Riposi compensativi']] },
+  { title: 'Domeniche', fields: [['sunday', 'Lavorate di domenica'], ['sunday_night', 'Notturne di domenica'], ['sunday_overtime', 'Oltre 6h30 di domenica']] },
+  { title: 'Festività nazionali e territoriali', fields: [['festive', 'Lavorate festive'], ['festive_night', 'Notturne festive'], ['festive_overtime', 'Oltre 6h30 festive']] }
+];
+let selected = iso(new Date()), view = 'month', items = [], catalog = [], specialDays = {}, initialized = false;
 const dateLabel = date => dateOf(date).toLocaleDateString('it-IT', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
 function bounds() {
   if (view === 'day') return [selected, selected];
@@ -30,14 +35,20 @@ async function load() {
   try {
     const data = await api(`?from=${from}&to=${to}`);
     items = data.items;
+    specialDays = data.special_days || {};
     el('shift-period').textContent = view === 'month' ? dateOf(from).toLocaleDateString('it-IT', { timeZone: 'UTC', month: 'long', year: 'numeric' }) : `${dateLabel(from)}${from === to ? '' : ` – ${dateLabel(to)}`}`;
-    el('shift-summary').replaceChildren(...Object.entries(labels).map(([key, label]) => {
-      const card = document.createElement('div'); card.className = 'shift-total';
-      const title = document.createElement('span'); title.textContent = label;
-      const number = document.createElement('strong'); number.textContent = fmt(data.totals[key]);
-      card.append(title, number); return card;
-    }));
-    el('shift-status').textContent = `${items.length} ${items.length === 1 ? 'voce' : 'voci'} nel periodo. Le ore notturne seguono gli orari di inizio e fine, come nel foglio Excel.`;
+    const summary = [];
+    for (const group of summaryGroups) {
+      const heading = document.createElement('h3'); heading.className = 'shift-summary-heading'; heading.textContent = group.title; summary.push(heading);
+      for (const [key, label] of group.fields) {
+        const card = document.createElement('div'); card.className = 'shift-total';
+        const title = document.createElement('span'); title.textContent = label;
+        const number = document.createElement('strong'); number.textContent = fmt(data.totals[key]);
+        card.append(title, number); summary.push(card);
+      }
+    }
+    el('shift-summary').replaceChildren(...summary);
+    el('shift-status').textContent = `${items.length} ${items.length === 1 ? 'voce' : 'voci'} nel periodo. Il saldo sottrae le ore sotto 6h30 e i riposi compensativi. Le fasce domenicali e festive sono dettagli delle ore lavorate; se coincidono, compaiono in entrambe.`;
     render(from, to);
   } catch (error) { el('shift-status').textContent = error.message; }
 }
@@ -54,6 +65,9 @@ function render(from, to) {
   }
   for (let date = from; date <= to; date = move(date, 1)) {
     const day = document.createElement('section'); day.className = 'shift-day';
+    const special = specialDays[date];
+    if (special?.holiday) day.classList.add('is-holiday');
+    else if (special?.sunday) day.classList.add('is-sunday');
     const head = document.createElement(view === 'month' ? 'button' : 'strong');
     head.textContent = view === 'month' ? String(Number(date.slice(-2))) : dateLabel(date);
     if (view === 'month') {
@@ -61,6 +75,13 @@ function render(from, to) {
       head.addEventListener('click', () => { reset(); el('shift-date').value = date; el('shift-editor').open = true; el('shift-code').focus(); });
     }
     day.append(head);
+    if (special) {
+      const badge = document.createElement('small'); badge.className = 'shift-day-type';
+      const description = special.holiday ? `${special.holiday.name}${special.sunday ? '; anche domenica' : ''}` : 'Domenica';
+      badge.textContent = view === 'month' && special.holiday ? `Festa${special.sunday ? ' · Dom' : ''}` : description;
+      badge.title = description; badge.setAttribute('aria-label', description);
+      day.append(badge);
+    }
     for (const item of grouped.get(date) || []) {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'shift-chip';
       button.textContent = view === 'month' || item.kind !== 'work' ? item.code : `${item.code} · ${item.start_time}–${item.end_time} · ${fmt(item.paid_minutes)} h`;
