@@ -54,7 +54,11 @@ const authLimiter = rateLimit({
 
 // Health check indipendente dall'archivio remoto: il ping non deve fallire
 // solo perché GitHub sta rispondendo lentamente durante un riavvio/deploy.
-app.get('/healthz', (req, res) => res.set('Cache-Control', 'no-store').status(200).send('OK'));
+app.get('/healthz', (req, res) => {
+  const revision = process.env.RENDER_GIT_COMMIT;
+  if (/^[a-f0-9]{40}$/i.test(revision || '')) res.set('X-Deploy-Commit', revision.slice(0, 12));
+  res.set('Cache-Control', 'no-store').status(200).send('OK');
+});
 app.use(['/api/auth/login', '/api/auth/register', '/api/auth/verify-otp', '/api/auth/request-update-otp'], authLimiter);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
