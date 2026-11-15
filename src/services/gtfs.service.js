@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { dutyAssignments } from './shift-catalog.service.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const feedPath = path.resolve(here, '../../resources/gtfs/alilaguna.json');
@@ -49,6 +50,8 @@ export function getDepartures(requestedDate = dayInVenice()) {
     let trip = grouped.get(row.tripId);
     if (!trip) {
       const sourceTrip = feed.trips?.[row.tripId] || {};
+      const duties = dutyAssignments(row.tripId, requestedDate);
+      const machines = [...new Set(duties.map(duty => duty.machine).filter(Boolean))];
       trip = {
         id: row.tripId,
         routeId: row.routeId,
@@ -59,6 +62,8 @@ export function getDepartures(requestedDate = dayInVenice()) {
         directionId: sourceTrip.directionId || '',
         shapeId: sourceTrip.shapeId || '',
         terminus: sourceTrip.terminus || null,
+        duties,
+        machineShift: machines.length === 1 ? machines[0] : null,
         stops: []
       };
       grouped.set(row.tripId, trip);

@@ -22,12 +22,17 @@ export function setupShiftPickers() {
       if (opening) {
         const match = /^(\d{2}):(\d{2})$/.exec(input.value);
         if (kind === 'time' && match) { hour = Number(match[1]); minute = Number(match[2]); }
+        if (kind === 'date') shown = dateFor(input.value);
         render();
+        popup.querySelector('[aria-current="date"], .shift-picker-time[aria-pressed="true"], .shift-picker-day')?.focus();
       }
     }, 'shift-picker-trigger');
     trigger.setAttribute('aria-label', kind === 'date' ? 'Apri calendario' : 'Apri scelta orario');
     trigger.setAttribute('aria-expanded', 'false');
+    trigger.setAttribute('aria-controls', `picker-${id}`);
     const popup = document.createElement('div'); popup.className = 'shift-picker-popup'; popup.hidden = true;
+    popup.id = `picker-${id}`; popup.setAttribute('role', 'group');
+    popup.setAttribute('aria-label', kind === 'date' ? 'Scelta data' : 'Scelta ora e minuti');
     popup.addEventListener('click', event => event.stopPropagation());
     wrapper.append(trigger, popup); all.push({ popup, trigger, wrapper });
     let shown = dateFor(input.value), hour = 0, minute = 0;
@@ -35,11 +40,13 @@ export function setupShiftPickers() {
     const render = () => {
       popup.replaceChildren();
       if (kind === 'date') {
-        shown = dateFor(input.value || iso(shown));
         const header = document.createElement('div'); header.className = 'shift-picker-head';
         const title = document.createElement('strong'); title.textContent = shown.toLocaleDateString('it-IT', { timeZone: 'UTC', month: 'long', year: 'numeric' });
-        header.append(button('←', () => { shown.setUTCMonth(shown.getUTCMonth() - 1); input.value = ''; render(); }, 'shift-picker-arrow'), title,
-          button('→', () => { shown.setUTCMonth(shown.getUTCMonth() + 1); input.value = ''; render(); }, 'shift-picker-arrow'));
+        const move = delta => { shown.setUTCDate(1); shown.setUTCMonth(shown.getUTCMonth() + delta); render(); };
+        const previous = button('←', () => move(-1), 'shift-picker-arrow');
+        const next = button('→', () => move(1), 'shift-picker-arrow');
+        previous.setAttribute('aria-label', 'Mese precedente'); next.setAttribute('aria-label', 'Mese successivo');
+        header.append(previous, title, next);
         popup.append(header);
         const grid = document.createElement('div'); grid.className = 'shift-picker-calendar';
         for (const name of ['L', 'M', 'M', 'G', 'V', 'S', 'D']) { const label = document.createElement('span'); label.textContent = name; grid.append(label); }
@@ -57,22 +64,39 @@ export function setupShiftPickers() {
         popup.append(grid);
       } else {
         const title = document.createElement('strong'); title.textContent = `Ora ${pad(hour)}:${pad(minute)}`; popup.append(title);
-        for (const [heading, values, selected, set] of [
-          ['Ore', Array.from({ length: 24 }, (_, i) => i), hour, value => { hour = value; render(); }],
-          ['Minuti', Array.from({ length: 12 }, (_, i) => i * 5), minute, value => { minute = value; render(); }]
+        const columns = document.createElement('div'); columns.className = 'shift-picker-time-columns';
+        const commitButton = button(`Imposta ${pad(hour)}:${pad(minute)}`, () => commit(`${pad(hour)}:${pad(minute)}`), 'shift-picker-commit');
+        for (const [heading, values, selected, part] of [
+          ['Ore', Array.from({ length: 24 }, (_, i) => i), hour, 'hour'],
+          ['Minuti', Array.from({ length: 60 }, (_, i) => i), minute, 'minute']
         ]) {
-          const label = document.createElement('div'); label.className = 'shift-picker-label'; label.textContent = heading; popup.append(label);
+          const column = document.createElement('div'); column.className = 'shift-picker-time-column';
+          const label = document.createElement('strong'); label.className = 'shift-picker-label'; label.textContent = heading;
           const grid = document.createElement('div'); grid.className = 'shift-picker-times';
+          grid.setAttribute('role', 'group'); grid.setAttribute('aria-label', heading);
           for (const value of values) {
-            const cell = button(pad(value), () => set(value), 'shift-picker-time');
-            if (value === selected) cell.setAttribute('aria-pressed', 'true'); grid.append(cell);
+            const cell = button(pad(value), () => {
+              if (part === 'hour') hour = value; else minute = value;
+              grid.querySelectorAll('button').forEach(option => option.setAttribute('aria-pressed', String(option === cell)));
+              title.textContent = `Ora ${pad(hour)}:${pad(minute)}`;
+              commitButton.textContent = `Imposta ${pad(hour)}:${pad(minute)}`;
+            }, 'shift-picker-time');
+            cell.setAttribute('aria-pressed', String(value === selected)); grid.append(cell);
           }
-          popup.append(grid);
+          column.append(label, grid); columns.append(column);
+          requestAnimationFrame(() => {
+            const chosen = grid.querySelector('[aria-pressed="true"]');
+            if (chosen) grid.scrollTop = Math.max(0, chosen.offsetTop - grid.offsetTop - grid.clientHeight / 2);
+          });
         }
-        popup.append(button(`Imposta ${pad(hour)}:${pad(minute)}`, () => commit(`${pad(hour)}:${pad(minute)}`), 'shift-picker-commit'));
+        popup.append(columns, commitButton);
       }
     };
   }
   document.addEventListener('click', event => { if (!all.some(item => item.wrapper.contains(event.target))) closeAll(); });
-  document.addEventListener('keydown', event => { if (event.key === 'Escape') closeAll(); });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    const opened = all.find(item => !item.popup.hidden);
+    if (opened) { closeAll(); opened.trigger.focus(); }
+  });
 }

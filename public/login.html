@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Login - Intranet Aziendale Navigazione</title>
+  <script src="/js/theme-init.js"></script>
   <link rel="stylesheet" href="/css/app.css">
   <link rel="manifest" href="/manifest.webmanifest">
 </head>
@@ -49,7 +50,7 @@
       </div>
       <div class="field">
         <label for="reg-password">Password</label>
-        <input type="password" id="reg-password" required minlength="12" maxlength="128" placeholder="Minimo 12 caratteri">
+        <input type="password" id="reg-password" required minlength="12" maxlength="128" autocomplete="new-password" placeholder="Minimo 12 caratteri">
       </div>
       <button type="submit" class="btn btn-primary">Richiedi Codice OTP</button>
       <div class="auth-switch">
@@ -61,7 +62,7 @@
       <p class="muted">Inserisci il codice di sicurezza a 6 cifre inviato via mail.</p>
       <div class="field">
         <label for="otp-code">Codice OTP</label>
-        <input type="text" id="otp-code" maxlength="6" required placeholder="123456" style="letter-spacing: 4px; font-size: 1.2rem; text-align: center;">
+        <input type="text" id="otp-code" maxlength="6" required inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" placeholder="123456" class="otp-input">
       </div>
       <button type="submit" class="btn btn-primary">Conferma Registrazione</button>
     </form>

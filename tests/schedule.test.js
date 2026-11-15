@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getDepartures, getMapData } from '../src/services/gtfs.service.js';
-import { groupTripsByDestination, hhmm, makeTrack, positionAt, secondsForService, secondsOf, veniceClock } from '../public/js/schedule-motion.js';
+import { groupTripsByDestination, hhmm, makeTrack, personnelAt, positionAt, secondsForService, secondsOf, veniceClock } from '../public/js/schedule-motion.js';
 
 test('il GTFS mostra partenze ordinarie e solo l’arrivo al capolinea', () => {
   const schedule = getDepartures('2026-11-11');
@@ -48,4 +48,15 @@ test('l’elenco raggruppa per destinazione mantenendo le corse ordinate', () =>
   assert.ok(groups.every(group => group.trips.every(trip => trip.destination === group.destination)));
   assert.ok(groups.every(group => group.trips.every((trip, index) => !index ||
     trip.departureTime >= group.trips[index - 1].departureTime)));
+});
+
+test('la mappa mantiene il turno macchina e cambia personale alla fermata prevista', () => {
+  const trips = getDepartures('2026-11-15').trips;
+  const changed = trips.find(trip => trip.id === 'A_SMAR_AERO_17');
+  assert.equal(changed.machineShift, 'LAD0');
+  assert.deepEqual(personnelAt(changed, 14 * 3600 + 55 * 60).codes, ['LAD1']);
+  assert.deepEqual(personnelAt(changed, 14 * 3600 + 56 * 60).codes, ['LAD2']);
+  assert.equal(personnelAt(changed, 14 * 3600 + 56 * 60).uncertain, false);
+  const ambiguous = trips.find(trip => trip.id === 'B_FERR_AERO_6');
+  assert.equal(personnelAt(ambiguous, 11 * 3600).uncertain, true);
 });

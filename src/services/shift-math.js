@@ -27,23 +27,24 @@ function easter(year) {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 const NATIONAL = new Map([
-  ['01-01', 'Capodanno'], ['01-06', 'Epifania'], ['04-25', 'Liberazione'],
-  ['05-01', 'Festa del lavoro'], ['06-02', 'Festa della Repubblica'],
-  ['08-15', 'Ferragosto'], ['11-01', 'Ognissanti'],
-  ['12-08', 'Immacolata'], ['12-25', 'Natale'], ['12-26', 'Santo Stefano']
+  ['01-01', ['Capodanno', 'Capodanno']], ['01-06', ['Epifania', 'Epifania']],
+  ['04-25', ['Liberazione', 'Liberazione']], ['05-01', ['Festa del lavoro', '1° maggio']],
+  ['06-02', ['Festa della Repubblica', 'Repubblica']], ['08-15', ['Ferragosto', 'Ferragosto']],
+  ['11-01', ['Ognissanti', 'Ognissanti']], ['12-08', ['Immacolata', 'Immacolata']],
+  ['12-25', ['Natale', 'Natale']], ['12-26', ['Santo Stefano', 'S. Stefano']]
 ]);
 // Il 21 novembre figura nell'elenco FESTE del foglio CALCOLI dell'Excel.
 const TERRITORIAL = new Map([['11-21', 'Madonna della Salute (Venezia)']]);
 export function holiday(date) {
   if (!validDate(date)) return null;
   const year = Number(date.slice(0, 4));
-  const name = NATIONAL.get(date.slice(5));
-  if (name) return { type: 'national', name };
+  const fixed = NATIONAL.get(date.slice(5));
+  if (fixed) return { type: 'national', name: fixed[0], shortName: fixed[1] };
   // Legge 151/2025: il 4 ottobre è festa nazionale dal 2026.
-  if (year >= 2026 && date.slice(5) === '10-04') return { type: 'national', name: 'San Francesco d’Assisi' };
-  if (date === addDays(easter(year), 1)) return { type: 'national', name: 'Lunedì dell’Angelo' };
+  if (year >= 2026 && date.slice(5) === '10-04') return { type: 'national', name: 'San Francesco d’Assisi', shortName: 'S. Francesco' };
+  if (date === addDays(easter(year), 1)) return { type: 'national', name: 'Lunedì dell’Angelo', shortName: 'Pasquetta' };
   const local = TERRITORIAL.get(date.slice(5));
-  return local ? { type: 'territorial', name: local } : null;
+  return local ? { type: 'territorial', name: local, shortName: 'Salute' } : null;
 }
 export function isSunday(date) {
   return validDate(date) && new Date(`${date}T12:00:00Z`).getUTCDay() === 0;

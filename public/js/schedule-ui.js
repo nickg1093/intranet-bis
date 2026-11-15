@@ -8,16 +8,35 @@ let stopNames = [];
 
 const routeOf = trip => schedule?.routes.find(route => route.id === trip.routeId) || {};
 const lineValue = () => $('gtfs-line-filter').value;
+const machineValue = () => $('gtfs-machine-filter').value;
+const dutyValue = () => $('gtfs-duty-filter').value;
+const dutyLabel = trip => {
+  const codes = [...new Set((trip.duties || []).map(duty => duty.code))];
+  if (!codes.length) return 'Turno non associato';
+  if (trip.duties.some(duty => duty.status === 'cambio_da_verificare')) return `Cambio da verificare: ${codes.join(' / ')}`;
+  const change = trip.duties.some(duty => duty.status !== 'intera');
+  return `Personale ${codes.join(' / ')}${change ? ' · cambio o tratto' : ''}`;
+};
+const dutySegment = (trip, code) => {
+  const duty = trip.duties?.find(item => item.code === code);
+  const stops = [...trip.stops, ...(trip.terminus ? [trip.terminus] : [])];
+  const first = duty?.from ? stops.find(stop => stop.time.slice(0, 5) === duty.from) : stops[0];
+  const last = duty?.through ? stops.find(stop => stop.time.slice(0, 5) === duty.through) : stops.at(-1);
+  return { time: first?.time || trip.departureTime, from: first?.name || trip.origin, to: last?.name || trip.destination };
+};
 const tripButton = (trip, time = trip.departureTime, description = '') => {
   const route = routeOf(trip);
-  return `<button class="schedule-trip-row" type="button" data-trip="${esc(trip.id)}" aria-label="Apri corsa ${esc(route.shortName || trip.routeId)} ${esc(trip.origin)} verso ${esc(trip.destination)}">
+  return `<button class="schedule-trip-row" type="button" data-trip="${esc(trip.id)}" aria-label="Apri corsa ${esc(route.shortName || trip.routeId)}, macchina ${esc(trip.machineShift || 'non associata')}, ${esc(trip.origin)} verso ${esc(trip.destination)}">
     <span class="gtfs-route-badge" style="${routeStyle(route)}">${esc(route.shortName || trip.routeId)}</span>
-    <span class="schedule-trip-copy"><strong>${esc(description || `${trip.origin} → ${trip.destination}`)}</strong><small>${esc(trip.headsign || `${trip.stops.length} partenze`)} · programmato</small></span>
+    <span class="schedule-machine-badge">${esc(trip.machineShift || '—')}</span>
+    <span class="schedule-trip-copy"><strong>${esc(description || `${trip.origin} → ${trip.destination}`)}</strong><small>${esc(trip.headsign || `${trip.stops.length} partenze`)} · programmato</small><small class="schedule-duty-label">${esc(dutyLabel(trip))}</small></span>
     <time>${esc(hhmm(time))}</time></button>`;
 };
 
 function updateStopNames() {
-  const trips = schedule?.trips.filter(trip => !lineValue() || trip.routeId === lineValue()) || [];
+  const trips = schedule?.trips.filter(trip => (!lineValue() || trip.routeId === lineValue()) &&
+    (!machineValue() || trip.machineShift === machineValue()) &&
+    (!dutyValue() || trip.duties?.some(duty => duty.code === dutyValue()))) || [];
   stopNames = [...new Set(trips.flatMap(trip => [...trip.stops, ...(trip.terminus ? [trip.terminus] : [])].map(stop => stop.name)))].sort((a, b) => a.localeCompare(b, 'it'));
 }
 
@@ -38,10 +57,28 @@ function renderStopSuggestions() {
 
 function renderList() {
   if (!schedule?.available) return;
-  const list = $('gtfs-list'), line = lineValue();
+  const list = $('gtfs-list'), line = lineValue(), machine = machineValue(), duty = dutyValue();
   const query = $('gtfs-stop-filter').value.trim().toLocaleLowerCase('it');
-  const trips = schedule.trips.filter(trip => !line || trip.routeId === line);
+  const trips = schedule.trips.filter(trip => (!line || trip.routeId === line) &&
+    (!machine || trip.machineShift === machine) &&
+    (!duty || trip.duties?.some(assignment => assignment.code === duty)));
   if (!query) {
+    if (duty) {
+      const dutyTrips = trips.map(trip => ({ trip, segment: dutySegment(trip, duty) }))
+        .sort((a, b) => a.segment.time.localeCompare(b.segment.time));
+      $('gtfs-list-status').textContent = `${trips.length} ${trips.length === 1 ? 'corsa associata' : 'corse associate'} al turno ${duty} · sequenza oraria`;
+      list.innerHTML = `<section class="schedule-destination" aria-label="Corse del turno ${esc(duty)}"><div class="schedule-destination-head"><h3>Turno ${esc(duty)}</h3><span>${trips.length} corse</span></div>
+        <div class="schedule-destination-rows">${dutyTrips.slice(0, visibleCount).map(({ trip, segment }) => tripButton(trip, segment.time, `${segment.from} → ${segment.to}`)).join('') || '<p class="muted">Nessuna corsa associata.</p>'}</div></section>`;
+      $('gtfs-more').hidden = trips.length <= visibleCount;
+      return;
+    }
+    if (machine) {
+      $('gtfs-list-status').textContent = `${trips.length} ${trips.length === 1 ? 'corsa' : 'corse'} del turno macchina ${machine}`;
+      list.innerHTML = `<section class="schedule-destination" aria-label="Corse della macchina ${esc(machine)}"><div class="schedule-destination-head"><h3>Macchina ${esc(machine)}</h3><span>${trips.length} corse</span></div>
+        <div class="schedule-destination-rows">${trips.slice(0, visibleCount).map(trip => tripButton(trip)).join('') || '<p class="muted">Nessuna corsa associata.</p>'}</div></section>`;
+      $('gtfs-more').hidden = trips.length <= visibleCount;
+      return;
+    }
     const groups = groupTripsByDestination(trips);
     const perDestination = Math.max(1, Math.ceil(visibleCount / Math.max(1, groups.length)));
     $('gtfs-list-status').textContent = `${trips.length} corse · ${groups.length} destinazioni`;
@@ -94,6 +131,14 @@ async function loadSchedule() {
   $('gtfs-line-filter').innerHTML = '<option value="">Tutte le linee</option>' + data.routes.map(route =>
     `<option value="${esc(route.id)}">${esc(route.shortName)} · ${esc(route.longName)}</option>`).join('');
   if (data.routes.some(route => route.id === line)) $('gtfs-line-filter').value = line;
+  const selectedMachine = machineValue();
+  const machines = [...new Set(data.trips.map(trip => trip.machineShift).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'it'));
+  $('gtfs-machine-filter').innerHTML = '<option value="">Tutte le macchine</option>' + machines.map(code => `<option value="${esc(code)}">${esc(code)}</option>`).join('');
+  if (machines.includes(selectedMachine)) $('gtfs-machine-filter').value = selectedMachine;
+  const selectedDuty = dutyValue();
+  const duties = [...new Set(data.trips.flatMap(trip => (trip.duties || []).map(duty => duty.code)))].sort((a, b) => a.localeCompare(b, 'it'));
+  $('gtfs-duty-filter').innerHTML = '<option value="">Tutto il personale</option>' + duties.map(code => `<option value="${esc(code)}">${esc(code)}</option>`).join('');
+  if (duties.includes(selectedDuty)) $('gtfs-duty-filter').value = selectedDuty;
   updateStopNames();
   $('gtfs-status').textContent = `${data.tripCount} corse · ${data.departureCount} partenze · servizio ${data.serviceDate} · GTFS ${data.feedVersion || 'senza versione'}. Orari programmati, senza dati in tempo reale. Le ore oltre 24:00 indicano il giorno dopo.`;
   $('home-trips').textContent = `${data.tripCount} corse disponibili`;
@@ -128,6 +173,14 @@ export function initSchedule() {
     selectTab(next); $(`schedule-tab-${next}`).focus();
   });
   $('gtfs-line-filter').addEventListener('change', () => {
+    visibleCount = 35; updateStopNames(); renderList();
+    if (!$('gtfs-stop-suggestions').hidden) renderStopSuggestions();
+  });
+  $('gtfs-duty-filter').addEventListener('change', () => {
+    visibleCount = 35; updateStopNames(); renderList();
+    if (!$('gtfs-stop-suggestions').hidden) renderStopSuggestions();
+  });
+  $('gtfs-machine-filter').addEventListener('change', () => {
     visibleCount = 35; updateStopNames(); renderList();
     if (!$('gtfs-stop-suggestions').hidden) renderStopSuggestions();
   });

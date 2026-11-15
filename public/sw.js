@@ -1,8 +1,9 @@
-const CACHE_NAME = 'intranet-nav-v15';
+const CACHE_NAME = 'intranet-nav-v17';
 const STATIC_ASSETS = [
   '/login.html',
   '/css/app.css',
   '/js/login.js',
+  '/js/theme-init.js',
   '/icons/sprite.svg',
   '/icons/app-icon.svg',
   '/manifest.webmanifest'
@@ -32,7 +33,7 @@ self.addEventListener('fetch', event => {
   // Il service worker conserva solo l'interfaccia pubblica del login.
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin ||
-      !(url.pathname === '/login.html' || url.pathname === '/js/login.js' ||
+      !(url.pathname === '/login.html' || url.pathname === '/js/login.js' || url.pathname === '/js/theme-init.js' ||
         url.pathname === '/css/app.css' || url.pathname.startsWith('/icons/') ||
         url.pathname === '/manifest.webmanifest')) return;
   event.respondWith(

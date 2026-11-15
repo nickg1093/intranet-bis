@@ -9,10 +9,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   const btnTheme = document.getElementById('btn-theme');
-  try {
-    const savedTheme = localStorage.getItem('intranet.theme');
-    if (savedTheme === 'light' || savedTheme === 'dark') document.documentElement.setAttribute('data-theme', savedTheme);
-  } catch { /* Memoria browser non disponibile: si usa il tema iniziale. */ }
   btnTheme.addEventListener('click', () => {
     const current = document.documentElement.getAttribute('data-theme');
     const next = current === 'dark' ? 'light' : 'dark';
@@ -29,16 +25,20 @@ document.addEventListener('DOMContentLoaded', () => {
   // background sospendono il polling per contenere il traffico mensile.
   setInterval(() => {
     if (document.hidden) return;
-    loadTide();
-    loadBoats();
-    loadReportSummary();
+    const view = [...document.querySelectorAll('.app-view')].find(panel => !panel.hidden)?.dataset.view || null;
+    if (!view || view === 'marea' || view === 'flotta') checkTide();
+    if ((!view || view === 'marea' || view === 'flotta') && Date.now() - boatsLoadedAt > 10 * 60_000) loadBoats();
+    if (!view || view === 'flotta') loadReportSummary();
     if (!document.getElementById('fleet-reports').hidden && !document.querySelector('[data-view="flotta"]').hidden) loadAllReports();
     if (!document.getElementById('modal-admin').hidden && !document.getElementById('modal-admin').contains(document.activeElement)) loadAdminUsers();
     refreshScheduleIfNeeded();
   }, 60_000);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
-    loadTide(); loadBoats(); loadReportSummary();
+    const view = [...document.querySelectorAll('.app-view')].find(panel => !panel.hidden)?.dataset.view || null;
+    if (!view || view === 'marea' || view === 'flotta') checkTide();
+    if ((!view || view === 'marea' || view === 'flotta') && Date.now() - boatsLoadedAt > 10 * 60_000) loadBoats();
+    if (!view || view === 'flotta') loadReportSummary();
     if (!document.getElementById('fleet-reports').hidden && !document.querySelector('[data-view="flotta"]').hidden) loadAllReports();
   });
 
@@ -132,6 +132,7 @@ let adminUsers = [];
 let allReportsOffset = null;
 let reportSearchTimer = null;
 let allReportsRequest = 0;
+let tideCheckedAt = 0, boatsLoadedAt = 0, reportSummaryLoadedAt = 0;
 
 const views = new Set(['marea', 'flotta', 'orari', 'turni']);
 function showView(name) {
@@ -140,6 +141,9 @@ function showView(name) {
   document.getElementById('view-toolbar').hidden = !active;
   document.getElementById('view-title').textContent = active ? active[0].toLocaleUpperCase('it') + active.slice(1) : '';
   document.querySelectorAll('.app-view').forEach(panel => { panel.hidden = panel.dataset.view !== active; });
+  if ((!active || active === 'marea' || active === 'flotta') && Date.now() - tideCheckedAt > 60_000) checkTide();
+  if ((!active || active === 'marea' || active === 'flotta') && Date.now() - boatsLoadedAt > 10 * 60_000) loadBoats();
+  if ((!active || active === 'flotta') && Date.now() - reportSummaryLoadedAt > 60_000) loadReportSummary();
   if (active === 'orari') activateSchedule();
   else deactivateSchedule();
   if (active === 'marea' && tideData) requestAnimationFrame(() => renderTideSVG(tideData.punti, selectedBoat()));
@@ -190,6 +194,7 @@ function escapeHtml(value) {
 }
 
 async function loadTide() {
+  tideCheckedAt = Date.now();
   try {
     const res = await fetch('/api/tide', { cache: 'no-store' });
     if (!res.ok) throw new Error(`Servizio marea HTTP ${res.status}`);
@@ -227,6 +232,7 @@ async function loadTide() {
     renderBoatSummary();
     renderTideTransitCards();
   } catch (e) {
+    tideCheckedAt = 0;
     tideData = null;
     document.getElementById('tide-curr').textContent = 'Non disponibile';
     document.getElementById('tide-category').textContent = 'Non disponibile';
@@ -241,6 +247,17 @@ async function loadTide() {
     renderTideTransitCards();
     console.error('Errore caricamento marea:', e);
   }
+}
+
+async function checkTide() {
+  tideCheckedAt = Date.now();
+  if (!tideData) return loadTide();
+  try {
+    const response = await fetch('/api/tide/version', { cache: 'no-store' });
+    if (!response.ok) throw new Error(`Servizio marea HTTP ${response.status}`);
+    const { version } = await response.json();
+    if (version !== tideData.version) await loadTide();
+  } catch { tideCheckedAt = 0; /* Ultimo dato visibile fino al prossimo tentativo. */ }
 }
 
 function renderTideExtrema(extrema) {
@@ -264,6 +281,7 @@ function renderTideSVG(_points, boat = null) {
 }
 
 async function loadBoats() {
+  boatsLoadedAt = Date.now();
   try {
     const res = await fetch('/api/boats');
     if (!res.ok) throw new Error(`Imbarcazioni HTTP ${res.status}`);
@@ -283,8 +301,9 @@ async function loadBoats() {
     if (!document.getElementById('vessel-suggestions').hidden) renderVesselSuggestions('vessel');
     if (!document.getElementById('tide-vessel-suggestions').hidden) renderVesselSuggestions('tide-vessel');
     renderTideTransitCards();
-    loadSelectedReports();
+    if (!document.querySelector('[data-view="flotta"]').hidden && !document.getElementById('fleet-vessel').hidden) loadSelectedReports();
   } catch (e) {
+    boatsLoadedAt = 0;
     console.error('Errore imbarcazioni:', e);
     document.getElementById('boat-summary').textContent = 'Non è stato possibile caricare le imbarcazioni.';
   }
@@ -393,9 +412,9 @@ function loadSelectedReports() {
 }
 
 function twoHourDescription(status) {
-  if (!status || status.consentito === null) return 'Non determinabile';
-  if (status.consentito) return 'Transito consentito nelle prossime 2 ore';
-  return `Soglia superata${status.primo_superamento ? ` dalle ${new Date(status.primo_superamento.time).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` : ''}`;
+  if (!status) return 'Non determinabile';
+  if (status.change) return `${status.changeKind === 'superamento' ? 'Soglia superata' : 'Transito di nuovo consentito'} alle ${timeIT(status.change)}`;
+  return status.covered ? 'Nessun cambio previsto nelle prossime 2 ore' : 'Previsione delle 2 ore incompleta';
 }
 
 function renderBoatSummary() {
@@ -408,11 +427,11 @@ function renderBoatSummary() {
   const isFavorite = favoriteBoatIds.has(Number(boat.id));
   const thresholdCards = BRIDGES.map(([key, label]) => {
     const threshold = boat[`soglia_${key}`];
-    const current = boat.transito_attuale?.[key];
-    const future = boat.prossime_due_ore?.[key];
+    const state = threshold == null ? null : evaluateTransit(tideData, Number(threshold));
+    const current = state?.allowed ?? null;
     return `<article class="boat-bridge"><h4>${label}</h4><p>Soglia <strong>${threshold == null ? 'Non indicata' : `${escapeHtml(threshold)} cm`}</strong></p>
       <p class="${current == null ? 'status-unknown' : current ? 'status-ok' : 'status-warn'}">Ora <strong>${current == null ? 'Non determinabile' : current ? 'Consentito' : 'Soglia superata'}</strong></p>
-      <p>Prossime 2 ore <strong>${escapeHtml(twoHourDescription(future))}</strong></p></article>`;
+      <p>Prossime 2 ore <strong>${escapeHtml(twoHourDescription(state))}</strong></p></article>`;
   }).join('');
   container.innerHTML = `
     <div class="boat-summary-head"><div><h3>${escapeHtml(boat.nome)}</h3><p class="muted">${boat.targa ? `Targa ${escapeHtml(boat.targa)} · ` : ''}Portata ${escapeHtml(boat.portata_passeggeri)} passeggeri · Equipaggio ${boat.equipaggio == null ? 'non indicato' : escapeHtml(boat.equipaggio)}</p></div>
@@ -478,12 +497,13 @@ function renderReportCards(reports, container, append = false) {
 }
 
 async function loadReportSummary() {
+  reportSummaryLoadedAt = Date.now();
   try {
     const response = await fetch('/api/reports/summary', { cache: 'no-store' });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const summary = await response.json();
     document.getElementById('home-fleet-future').textContent = `${summary.total} ${summary.total === 1 ? 'segnalazione' : 'segnalazioni'} · ultima: ${summary.latest ? `${summary.latest.boat_name} · ${dateTimeIT(summary.latest.created_at)}` : 'nessuna'}`;
-  } catch { document.getElementById('home-fleet-future').textContent = 'Segnalazioni temporaneamente non disponibili'; }
+  } catch { reportSummaryLoadedAt = 0; document.getElementById('home-fleet-future').textContent = 'Segnalazioni temporaneamente non disponibili'; }
 }
 
 async function loadAllReports(more = false) {

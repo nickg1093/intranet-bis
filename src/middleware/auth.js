@@ -4,6 +4,8 @@ import db from '../config/database.js';
 
 export function requireAuth(req, res, next) {
   const token = req.cookies?.auth_token;
+  const pageNavigation = (req.path === '/' || req.path.endsWith('.html'))
+    && req.get('Accept')?.includes('text/html');
 
   const publicPaths = [
     '/login.html',
@@ -19,13 +21,13 @@ export function requireAuth(req, res, next) {
     publicPaths.includes(req.path) || 
     req.path.startsWith('/css/') || 
     req.path.startsWith('/icons/') ||
-    req.path.startsWith('/js/login.js')
+    req.path === '/js/login.js' || req.path === '/js/theme-init.js'
   ) {
     return next();
   }
 
   if (!token) {
-    if (!req.path.startsWith('/api/') && req.accepts('html')) return res.redirect('/login.html');
+    if (pageNavigation) return res.redirect('/login.html');
     return res.status(401).json({ error: 'Accesso negato. Autenticazione richiesta.' });
   }
 
@@ -38,7 +40,7 @@ export function requireAuth(req, res, next) {
     next();
   } catch (err) {
     res.clearCookie('auth_token');
-    if (!req.path.startsWith('/api/') && req.accepts('html')) return res.redirect('/login.html');
+    if (pageNavigation) return res.redirect('/login.html');
     return res.status(401).json({ error: 'Sessione scaduta o non valida.' });
   }
 }

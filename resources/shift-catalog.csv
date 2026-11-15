@@ -1,33 +1,34 @@
-linea;codice;inizio;fine;ore_retribuite;pausa_inizio;pausa_fine;valido_dal;valido_al;fonte
-Arancio;LAA1;06:00;12:30;06:30;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAA2;10:15;18:10;07:25;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAA3;18:00;00:20;06:20;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAB1;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAC1;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAC2;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAD1;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAD2;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAE1;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAE2;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAF1;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAF2;15:50;23:30;07:40;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAG1;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAG2;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBA1;03:15;10:40;06:55;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBA2;06:45;14:10;06:55;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBA3;11:35;18:55;06:50;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBA4;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBB1;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBB2;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBC1;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBC2;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBD1;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBD2;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBE1;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBE2;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBF1;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBF2;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBG1;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBG2;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBH1;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBH2;;;;;;2026-10-28;2027-04-30;prospetto 15-11-2026
+linea;codice;inizio;fine;ore_retribuite;mezzo_riferimento;turno_macchina;pontile_cambio;cavana;attivita;valido_dal;valido_al;fonte
+Arancio;LAA1;06:00;12:30;06:30;SAN MARCO 10;LAA0;Salute;San Marco;Apre, rifornimento, pulizia, cambio equipaggio;2026-10-28;2027-04-30;prospetto 15-11-2026
+Arancio;LAA2;10:15;18:10;07:25;SAN MARCO 10;LAA0;Salute / Orto;;Caronti 10:21-11:21, pausa, cambio equipaggio;2026-10-28;2027-04-30;prospetto 15-11-2026
+Arancio;LAA3;18:00;00:20;06:20;SAN MARCO 10;LAA0;Orto;San Marco;Cambio a Orto 18:05, chiude;2026-10-28;2027-04-30;prospetto 15-11-2026
+Arancio;LAB1;06:20;13:40;07:20;RAZZA;LAB0;;Giudecca;Apre, L. Rosa, rifornimento;2026-10-28;2027-04-30;prospetto 15-11-2026
+Arancio;LAC1;07:00;13:30;06:30;FEDE;LAC0;Salute;San Marco;Apre, rifornimento, cambio equipaggio;2026-10-28;2027-04-30;prospetto 15-11-2026
+Arancio;LAC2;13:30;20:00;06:00;FEDE;LAC0;Salute;San Marco;Pausa, chiude, cambio equipaggio;2026-10-28;2027-04-30;prospetto 15-11-2026
+Arancio;LAD1;07:25;15:00;07:35;FIDUCIA;LAD0;Orto;Salute;Apre, rifornimento, cambio a Orto 14:56;2026-10-28;2027-04-30;prospetto 15-11-2026
+Arancio;LAD2;14:50;22:45;07:55;FIDUCIA;LAD0;Orto;Salute;Cambio a Orto 14:56, chiude;2026-10-28;2027-04-30;prospetto 15-11-2026
+Arancio;LAE1;07:50;14:30;06:40;CORAGGIO;LAE0;Salute;Giudecca;Apre, rifornimento, cambio equipaggio;2026-10-28;2027-04-30;prospetto 15-11-2026
+Arancio;LAE2;13:00;20:40;07:10;CORAGGIO;LAE0;Salute;Giudecca;JWM 13:00-14:00, pausa, chiude;2026-10-28;2027-04-30;prospetto 15-11-2026
+Arancio;LAF1;08:25;16:00;07:35;AFRICA;LAF0;Orto;Salute;Apre, rifornimento, cambio a Orto 15:56;2026-10-28;2027-04-30;prospetto 15-11-2026
+Arancio;LAF2;15:50;23:30;07:40;AFRICA;LAF0;Orto;Salute;Cambio a Orto 15:56, chiude;2026-10-28;2027-04-30;prospetto 15-11-2026
+Arancio;LAG1;08:50;15:30;06:40;MURENA;LAG0;Salute;Giudecca;Apre, rifornimento, cambio equipaggio;2026-10-28;2027-04-30;prospetto 15-11-2026
+Arancio;LAG2;15:30;21:40;06:10;MURENA;LAG0;Salute;Giudecca;Cambio equipaggio, chiude;2026-10-28;2027-04-30;prospetto 15-11-2026
+Blu;LBA1;03:15;10:40;06:55;TESSERA;LBA0;Zattere;Zattere;Apre, pausa, Caronti, rifornimento, cambio a Zattere 06:51;2026-10-28;2027-04-30;prospetto 15-11-2026
+Blu;LBA2;06:45;14:10;06:55;TESSERA;LBA0;Zattere;;Cambio a Zattere 06:51, rifornimento, pausa, Caronti;2026-10-28;2027-04-30;prospetto 15-11-2026
+Blu;LBA3;11:35;18:55;06:50;TESSERA;LBA0;Zattere;;Cambio a Zattere 11:38, pausa, cambio a Zattere 18:51;2026-10-28;2027-04-30;prospetto 15-11-2026
+Blu;LBA4;18:45;02:05;06:50;TESSERA;LBA0;Zattere;Zattere;Cambio a Zattere 18:51, pausa, chiude;2026-10-28;2027-04-30;prospetto 15-11-2026
+Blu;LBB1;04:15;11:55;07:10;PACE;LBB0;Zattere;Salute;Apre, pausa, cambio equipaggio;2026-10-28;2027-04-30;prospetto 15-11-2026
+Blu;LBB2;12:35;20:40;07:35;PACE;LBB0;Zattere;Salute;Cambio a Zattere 12:38, pausa, chiude;2026-10-28;2027-04-30;prospetto 15-11-2026
+Blu;LBC1;05:15;12:55;07:10;SIT 2;LBC0;Zattere;Salute;Apre, pausa, cambio equipaggio;2026-10-28;2027-04-30;prospetto 15-11-2026
+Blu;LBC2;13:35;21:05;07:00;SIT 2;LBC0;Zattere;Salute;Cambio a Zattere 13:38, pausa, chiude;2026-10-28;2027-04-30;prospetto 15-11-2026
+Blu;LBD1;05:55;13:55;07:30;BELLA GIOIA;LBD0;Zattere;Salute;Apre, rifornimento, pausa, cambio equipaggio;2026-10-28;2027-04-30;prospetto 15-11-2026
+Blu;LBD2;14:35;22:05;07:00;BELLA GIOIA;LBD0;Zattere;Salute;Cambio a Zattere 14:38, pausa, chiude;2026-10-28;2027-04-30;prospetto 15-11-2026
+Blu;LBE1;07:15;15:25;07:40;ALILAGUNA 5;LBE0;Zattere;Salute;Apre, rifornimento, pausa, cambio equipaggio;2026-10-28;2027-04-30;prospetto 15-11-2026
+Blu;LBE2;16:05;00:05;08:00;ALILAGUNA 5;LBE0;Zattere;Salute;Cambio a Zattere 16:08, pausa, chiude;2026-10-28;2027-04-30;prospetto 15-11-2026
+Blu;LBF1;07:55;16:25;08:00;SIOR ELIO;LBF0;Zattere;Salute;Apre, rifornimento, pausa, cambio equipaggio;2026-10-28;2027-04-30;prospetto 15-11-2026
+Blu;LBF2;17:05;01:05;08:00;SIOR ELIO;LBF0;Zattere;Salute;Cambio a Zattere 17:08, pausa, chiude;2026-10-28;2027-04-30;prospetto 15-11-2026
+Blu;LBG1;08:55;17:25;08:00;SIT 1;LBG0;Zattere;Salute;Apre, rifornimento, pausa, cambio equipaggio;2026-10-28;2027-04-30;prospetto 15-11-2026
+Blu;LBG2;14:15;21:35;07:20;SIT 1;LBG0;Zattere;Salute;Caronti, cambio equipaggio, chiude;2026-10-28;2027-04-30;prospetto 15-11-2026
+Blu;LBH1;06:45;14:25;07:10;MEGGHI;LBH0;Zattere;Salute;Apre, pausa, cambio equipaggio;2026-10-28;2027-04-30;prospetto 15-11-2026
+Blu;LBH2;15:05;22:35;07:00;MEGGHI;LBH0;Zattere;Salute;Cambio a Zattere 15:08, rifornimento, pausa, chiude;2026-10-28;2027-04-30;prospetto 15-11-2026
+Supporto;DAI1;03:30;10:30;07:00;CANALETTO;;;Monumento;Disponibile;2026-10-28;2027-04-30;prospetto 15-11-2026

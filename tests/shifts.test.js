@@ -22,13 +22,16 @@ test('conteggia in minuti secondo le formule del foglio e il totale del prospett
 test('distingue domeniche, feste nazionali e territoriali come il foglio CALCOLI', () => {
   assert.equal(isSunday('2026-11-15'), true);
   assert.equal(isFestive('2026-11-15'), false);
-  assert.deepEqual(holiday('2026-11-21'), { type: 'territorial', name: 'Madonna della Salute (Venezia)' });
+  assert.deepEqual(holiday('2026-11-21'), { type: 'territorial', name: 'Madonna della Salute (Venezia)', shortName: 'Salute' });
   assert.equal(isFestive('2026-11-21'), true);
   assert.equal(isFestive('2025-10-04'), false);
   assert.equal(holiday('2026-10-04')?.type, 'national');
   assert.equal(isSunday('2026-10-04'), true);
   assert.equal(isFestive('2026-04-05'), false); // Pasqua: domenica, non voce separata nell'elenco Excel.
   assert.equal(isFestive('2026-04-06'), true);  // Lunedì dell'Angelo.
+  assert.equal(isFestive('2027-03-28'), false); // Pasqua dell'anno successivo.
+  assert.equal(holiday('2027-03-29')?.shortName, 'Pasquetta');
+  assert.equal(holiday('2031-11-21')?.type, 'territorial');
   const festive = shiftTotals({ shift_date: '2026-11-21', code: 'F1', start_time: '20:00', end_time: '02:00', paid_minutes: 360, note: '' });
   assert.equal(festive.festive, 240);
   assert.equal(festive.festive_night, 120);
@@ -72,10 +75,15 @@ test('turni personali isolati, serie futura e catalogo protetto', async () => {
   const request = (url, method = 'GET', body, cookie = '') => fetch(base + url, { method, headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: body && JSON.stringify(body) });
   try {
     assert.equal((await request('/api/shifts/catalog')).status, 401);
+    assert.equal((await request('/api/shifts/detail?code=LAD1&date=2026-11-15')).status, 401);
     const cookies = [];
     for (const n of [1, 2]) cookies.push((await request('/api/auth/login', 'POST', { matricola: `SHIFT${n}`, password: 'TestPass12345!' })).headers.get('set-cookie').split(';')[0]);
     const catalog = await (await request('/api/shifts/catalog', 'GET', null, cookies[0])).json();
     assert.ok(catalog.items.find(item => item.codice === 'LAA1'));
+    assert.equal(catalog.items.find(item => item.codice === 'LBA4').turno_macchina, 'LBA0');
+    const detail = await (await request('/api/shifts/detail?code=LAD1&date=2026-11-15', 'GET', null, cookies[0])).json();
+    assert.equal(detail.trips.find(trip => trip.id === 'A_SMAR_AERO_17').end.slice(0, 5), '14:56');
+    assert.equal((await request('/api/shifts/detail?code=LAD1&date=2028-11-15', 'GET', null, cookies[0])).status, 404);
     const body = { shift_date: '2026-11-16', code: 'LAA1', start_time: '06:00', end_time: '12:30', paid_minutes: 390, note: '', interval_days: 4, until: '2026-11-28' };
     assert.equal((await request('/api/shifts/', 'POST', body, cookies[0])).status, 201);
     const url = '/api/shifts/?from=2026-11-01&to=2026-11-30';
@@ -90,6 +98,22 @@ test('turni personali isolati, serie futura e catalogo protetto', async () => {
     const automatic = await request('/api/shifts/', 'POST', { shift_date: '2026-11-17', code: 'LIBERO', start_time: '09:00', end_time: '16:00', note: '' }, cookies[1]);
     assert.equal(automatic.status, 201);
     assert.equal((await (await request(url, 'GET', null, cookies[1])).json()).totals.worked, 420);
+    const catalogSeries = await request('/api/shifts/', 'POST', { shift_date: '2026-11-19', code: 'LAA1',
+      start_time: '06:00', end_time: '12:30', paid_minutes: 390, interval_days: 2,
+      until: '2026-11-23', follow_catalog: true }, cookies[1]);
+    assert.equal(catalogSeries.status, 201);
+    const afterCatalog = (await (await request(url, 'GET', null, cookies[1])).json()).items.filter(item => item.code === 'LAA1');
+    assert.equal(afterCatalog.length, 3);
+    assert.ok(afterCatalog.every(item => item.start_time === '06:00' && item.end_time === '12:30' && item.paid_minutes === 390));
+    const catalogUpdate = await request(`/api/shifts/${afterCatalog[0].id}`, 'PUT', {
+      shift_date: '2026-11-19', code: 'LAA1', start_time: '09:00', end_time: '16:00',
+      scope: 'future', follow_catalog: true }, cookies[1]);
+    assert.equal(catalogUpdate.status, 200);
+    assert.equal((await catalogUpdate.json()).updated, 3);
+    const outOfPeriod = await request('/api/shifts/', 'POST', { shift_date: '2027-05-01', code: 'LAA1',
+      start_time: '06:00', end_time: '12:30', interval_days: 1,
+      until: '2027-05-03', follow_catalog: true }, cookies[1]);
+    assert.equal(outOfPeriod.status, 400);
     const id = mine.items[1].id;
     assert.equal((await request(`/api/shifts/${id}`, 'PUT', { ...body, shift_date: '2026-11-20', code: 'EDIT', scope: 'future' }, cookies[1])).status, 404);
     assert.equal((await request(`/api/shifts/${id}`, 'PUT', { ...body, shift_date: '2026-11-20', code: 'EDIT', scope: 'future_code' }, cookies[0])).status, 200);
