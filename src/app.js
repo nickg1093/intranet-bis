@@ -37,6 +37,9 @@ if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 600,
+  // Più colleghi possono condividere lo stesso IP aziendale: il limite
+  // delle API riservate si applica al singolo account verificato.
+  keyGenerator: req => `user:${req.user.id}`,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { error: 'Troppe richieste inviate. Riprova più tardi.' }
@@ -52,7 +55,6 @@ const authLimiter = rateLimit({
 // Health check indipendente dall'archivio remoto: il ping non deve fallire
 // solo perché GitHub sta rispondendo lentamente durante un riavvio/deploy.
 app.get('/healthz', (req, res) => res.set('Cache-Control', 'no-store').status(200).send('OK'));
-app.use('/api', apiLimiter);
 app.use(['/api/auth/login', '/api/auth/register', '/api/auth/verify-otp', '/api/auth/request-update-otp'], authLimiter);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -83,6 +85,7 @@ app.use((req, res, next) => {
 app.use('/api/auth', authRoutes);
 
 app.use(requireAuth);
+app.use('/api', apiLimiter);
 
 app.use(express.static(path.join(__dirname, '../public')));
 
