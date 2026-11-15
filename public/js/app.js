@@ -1,6 +1,7 @@
 import { renderTideChart } from './tide-chart.js';
 import { evaluateTransit } from './transit.js';
 import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded } from './schedule-ui.js';
+import { activateShifts } from './shifts-ui.js';
 
 document.addEventListener('DOMContentLoaded', () => {
   if ('serviceWorker' in navigator) {
@@ -74,6 +75,11 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btn-profile').addEventListener('click', () => {
     modalProfile.hidden = false;
   });
+  document.getElementById('profile-open-shifts').addEventListener('click', () => {
+    modalProfile.hidden = true;
+    openView('turni');
+    document.getElementById('shift-editor').open = true;
+  });
 
   document.querySelectorAll('[data-open-view]').forEach(button => button.addEventListener('click', () => openView(button.dataset.openView)));
   document.getElementById('btn-back').addEventListener('click', () => {
@@ -138,6 +144,7 @@ function showView(name) {
   else deactivateSchedule();
   if (active === 'marea' && tideData) requestAnimationFrame(() => renderTideSVG(tideData.punti, selectedBoat()));
   if (active === 'flotta' && !document.getElementById('fleet-reports').hidden) loadAllReports();
+  if (active === 'turni') activateShifts();
   window.scrollTo(0, 0);
 }
 function openView(name) {

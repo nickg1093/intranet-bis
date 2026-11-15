@@ -28,7 +28,7 @@
         <button class="home-panel surface" type="button" data-open-view="marea"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-tide"/></svg> Centro Maree</span><strong>Marea</strong><span id="home-tide" class="home-panel-data">Caricamento livello…</span><span id="home-peak" class="home-panel-foot">Previsione in caricamento</span></button>
         <button class="home-panel surface" type="button" data-open-view="flotta"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-boat"/></svg> Segnalazioni imbarcazioni</span><strong>Flotta</strong><span id="home-fleet" class="home-panel-data">Caricamento imbarcazioni…</span><span id="home-fleet-future" class="home-panel-foot">Segnalazioni in caricamento</span></button>
         <button class="home-panel surface" type="button" data-open-view="orari"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-clock"/></svg> Linee e fermate</span><strong>Orari</strong><span id="home-trips" class="home-panel-data">Corse GTFS</span><span class="home-panel-foot">Mappa e partenze programmate</span></button>
-        <button class="home-panel surface" type="button" data-open-view="turni"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg> Organizzazione</span><strong>Turni</strong><span class="home-panel-data">In preparazione</span><span class="home-panel-foot">Sezione non ancora alimentata</span></button>
+        <button class="home-panel surface" type="button" data-open-view="turni"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg> Organizzazione</span><strong>Turni</strong><span class="home-panel-data">Calendario personale</span><span class="home-panel-foot">Giorno, settimana e mese</span></button>
       </div>
       <div id="view-toolbar" class="view-toolbar" hidden><button id="btn-back" class="btn btn-secondary" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-back"/></svg> Indietro</button><h1 id="view-title"></h1></div>
       <section class="card surface tide-card app-view" data-view="marea" hidden>
@@ -106,7 +106,17 @@
           <button id="gtfs-more" class="btn btn-secondary" type="button" hidden>Mostra altre corse</button>
         </div>
       </section>
-      <section class="card surface app-view" data-view="turni" hidden><div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg> Turni</h2></div><p>Il calendario dei turni non è ancora stato configurato.</p></section>
+      <section class="card surface app-view" data-view="turni" hidden>
+        <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg> Il mio calendario turni</h2></div>
+        <p class="muted">Visibile soltanto con il tuo account. Ore ordinarie: 6 ore e 30 minuti al giorno.</p>
+        <div class="shift-toolbar"><button id="shift-prev" class="btn btn-secondary" type="button" aria-label="Periodo precedente">←</button><button id="shift-today" class="btn btn-secondary" type="button">Oggi</button><button id="shift-next" class="btn btn-secondary" type="button" aria-label="Periodo successivo">→</button><strong id="shift-period"></strong><label for="shift-view">Vista</label><select id="shift-view"><option value="month">Mese</option><option value="week">Settimana</option><option value="day">Giorno</option></select></div>
+        <div id="shift-summary" class="shift-summary" aria-live="polite"></div><p id="shift-status" class="muted" role="status"></p><div id="shift-calendar" class="shift-calendar"></div>
+        <details class="shift-editor" id="shift-editor"><summary>Inserisci un turno</summary><form id="shift-form">
+          <input id="shift-id" type="hidden"><div class="shift-form-grid"><div class="field"><label for="shift-date">Data</label><input id="shift-date" type="date" required></div><div class="field"><label for="shift-code">Codice turno</label><input id="shift-code" list="shift-codes" maxlength="32" required><datalist id="shift-codes"></datalist></div><div class="field"><label for="shift-start">Dalle</label><input id="shift-start" type="time" required></div><div class="field"><label for="shift-end">Alle</label><input id="shift-end" type="time" required></div><div class="field"><label for="shift-paid">Ore retribuite dal prospetto (HH:MM)</label><input id="shift-paid" type="text" inputmode="numeric" pattern="[0-9]{1,2}:[0-5][0-9]" placeholder="06:30" required></div><div class="field"><label for="shift-break-start">Pausa non retribuita dalle (se nota)</label><input id="shift-break-start" type="time"></div><div class="field"><label for="shift-break-end">Pausa non retribuita alle (se nota)</label><input id="shift-break-end" type="time"></div><div class="field"><label for="shift-note">Nota privata</label><input id="shift-note" maxlength="500"></div></div>
+          <div class="shift-form-grid"><div class="field" id="shift-repeat-wrap"><label for="shift-repeat">Ripetizione</label><select id="shift-repeat"><option value="none">Nessuna</option><option value="daily">Ogni giorno</option><option value="weekly">Ogni settimana</option></select></div><div class="field" id="shift-until-wrap"><label for="shift-until">Ripeti fino al</label><input id="shift-until" type="date"></div><div class="field" id="shift-scope-wrap" hidden><label for="shift-scope">Applica la modifica</label><select id="shift-scope"><option value="single">Solo questo turno</option><option value="future">Questo e i successivi della serie</option><option value="future_code">Tutti i turni futuri con questo codice</option></select></div></div>
+          <p class="muted">Se le ore retribuite sono inferiori alla presenza, indica l'orario della pausa per distinguere con precisione notturno e festivo.</p><button class="btn btn-primary" type="submit">Salva turno</button><button id="shift-cancel" class="btn btn-secondary" type="button">Annulla</button>
+        </form></details>
+      </section>
     </main>
 
     <div id="modal-new-report" class="modal-overlay" hidden>
@@ -161,6 +171,7 @@
 
           <hr class="divider">
 
+          <button id="profile-open-shifts" class="btn btn-secondary" type="button">Apri e modifica il mio calendario turni</button><hr class="divider">
           <h3>Modifica Password / Email</h3>
           <form id="form-update-profile">
             <div class="field">
