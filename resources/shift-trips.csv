@@ -1,126 +1,161 @@
 linea;codice;trip_id;da_ora;a_ora;stato;nota;valido_dal;valido_al;fonte
-Arancio;LAA1;A_SMAR_AERO_1;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAB1;A_SMAR_AERO_2;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAC1;A_SMAR_AERO_3;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAD1;A_SMAR_AERO_4;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAE1;A_SMAR_AERO_5;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAF1;A_SMAR_AERO_6;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAG1;A_SMAR_AERO_7;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAA1;A_SMAR_AERO_8;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAC1;A_SMAR_AERO_9;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAB1;A_SMAR_AERO_10;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAD1;A_SMAR_AERO_11;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAE1;A_SMAR_AERO_12;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAF1;A_SMAR_AERO_13;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAG1;A_SMAR_AERO_14;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAA2;A_SMAR_AERO_15;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAC2;A_SMAR_AERO_16;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAD1;A_SMAR_AERO_17;;14:56;tratto;Cambio equipaggio alla fermata delle 14:56.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAD2;A_SMAR_AERO_17;14:56;;tratto;Cambio equipaggio alla fermata delle 14:56.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAE2;A_SMAR_AERO_18;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAF1;A_SMAR_AERO_19;;15:56;tratto;Cambio equipaggio alla fermata delle 15:56.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAF2;A_SMAR_AERO_19;15:56;;tratto;Cambio equipaggio alla fermata delle 15:56.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAG2;A_SMAR_AERO_20;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAA2;A_SMAR_AERO_21;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAC2;A_SMAR_AERO_22;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAD2;A_SMAR_AERO_23;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAE2;A_SMAR_AERO_24;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAF2;A_SMAR_AERO_25;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAG2;A_SMAR_AERO_26;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAA3;A_SMAR_AERO_27;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAC1;A_AERO_SMAR_1;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAD1;A_AERO_SMAR_2;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAE1;A_AERO_SMAR_3;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAF1;A_AERO_SMAR_4;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAG1;A_AERO_SMAR_5;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAA1;A_AERO_SMAR_6;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAC1;A_AERO_SMAR_7;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAB1;A_AERO_SMAR_8;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAD1;A_AERO_SMAR_9;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAE1;A_AERO_SMAR_10;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAF1;A_AERO_SMAR_11;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAG1;A_AERO_SMAR_12;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAA2;A_AERO_SMAR_13;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAC2;A_AERO_SMAR_14;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAD2;A_AERO_SMAR_15;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAE2;A_AERO_SMAR_16;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAF2;A_AERO_SMAR_17;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAG2;A_AERO_SMAR_18;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAA2;A_AERO_SMAR_19;;18:05;tratto;Cambio equipaggio alla fermata delle 18:05.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAA3;A_AERO_SMAR_19;18:05;;tratto;Cambio equipaggio alla fermata delle 18:05.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAC2;A_AERO_SMAR_20;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAD2;A_AERO_SMAR_21;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAE2;A_AERO_SMAR_22;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAF2;A_AERO_SMAR_23;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAG2;A_AERO_SMAR_24;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAA3;A_AERO_SMAR_25;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAD2;A_AERO_SMAR_26;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAF2;A_AERO_SMAR_27;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Arancio;LAA3;A_AERO_SMAR_28;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBA1;B_FERR_AERO_1;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBB1;B_FERR_AERO_2;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBC1;B_FERR_AERO_3;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBD1;B_FERR_AERO_4;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBH1;B_FERR_AERO_5;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBA1;B_FERR_AERO_6;;;cambio_da_verificare;Il prospetto indica A1/A2 senza fermata di cambio: attribuzione da verificare.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBA2;B_FERR_AERO_6;;;cambio_da_verificare;Il prospetto indica A1/A2 senza fermata di cambio: attribuzione da verificare.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBE1;B_FERR_AERO_7;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBB1;B_FERR_AERO_8;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBF1;B_FERR_AERO_9;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBC1;B_FERR_AERO_10;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBG1;B_FERR_AERO_11;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBD1;B_FERR_AERO_12;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBH1;B_FERR_AERO_13;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBA3;B_FERR_AERO_14;11:38;;tratto;Il turno subentra alla fermata delle 11:38.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBE1;B_FERR_AERO_15;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBB2;B_FERR_AERO_16;12:38;;tratto;Il turno subentra alla fermata delle 12:38.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBF1;B_FERR_AERO_17;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBC2;B_FERR_AERO_18;13:38;;tratto;Il turno subentra alla fermata delle 13:38.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBG1;B_FERR_AERO_19;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBD2;B_FERR_AERO_20;14:38;;tratto;Il turno subentra alla fermata delle 14:38.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBH2;B_FERR_AERO_21;15:08;;tratto;Il turno subentra alla fermata delle 15:08.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBA3;B_FERR_AERO_22;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBE2;B_FERR_AERO_23;16:08;;tratto;Il turno subentra alla fermata delle 16:08.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBB2;B_FERR_AERO_24;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBF2;B_FERR_AERO_25;17:08;;tratto;Il turno subentra alla fermata delle 17:08.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBC2;B_FERR_AERO_26;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBG2;B_FERR_AERO_27;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBD2;B_FERR_AERO_28;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBA4;B_FERR_AERO_29;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBE2;B_FERR_AERO_30;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBF2;B_FERR_AERO_31;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBA1;B_AERO_FERR_1;;06:51;tratto;Cambio equipaggio alla fermata delle 06:51.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBA2;B_AERO_FERR_1;06:51;;tratto;Cambio equipaggio alla fermata delle 06:51.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBB1;B_AERO_FERR_2;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBC1;B_AERO_FERR_3;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBD1;B_AERO_FERR_4;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBH1;B_AERO_FERR_5;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBA2;B_AERO_FERR_6;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBE1;B_AERO_FERR_7;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBB1;B_AERO_FERR_8;;11:51;tratto;Il turno termina alla fermata delle 11:51.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBF1;B_AERO_FERR_9;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBC1;B_AERO_FERR_10;;12:51;tratto;Il turno termina alla fermata delle 12:51.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBG1;B_AERO_FERR_11;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBD1;B_AERO_FERR_12;;13:51;tratto;Il turno termina alla fermata delle 13:51.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBH1;B_AERO_FERR_13;;14:21;tratto;Il turno termina alla fermata delle 14:21.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBA3;B_AERO_FERR_14;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBE1;B_AERO_FERR_15;;15:21;tratto;Il turno termina alla fermata delle 15:21.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBB2;B_AERO_FERR_16;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBF1;B_AERO_FERR_17;;16:21;tratto;Il turno termina alla fermata delle 16:21.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBC2;B_AERO_FERR_18;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBG1;B_AERO_FERR_19;;17:21;tratto;Il turno termina alla fermata delle 17:21.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBD2;B_AERO_FERR_20;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBH2;B_AERO_FERR_21;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBA3;B_AERO_FERR_22;;18:51;tratto;Cambio equipaggio alla fermata delle 18:51.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBA4;B_AERO_FERR_22;18:51;;tratto;Cambio equipaggio alla fermata delle 18:51.;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBE2;B_AERO_FERR_23;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBB2;B_AERO_FERR_24;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBF2;B_AERO_FERR_25;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBC2;B_AERO_FERR_26;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBG2;B_AERO_FERR_27;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBD2;B_AERO_FERR_28;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBH2;B_AERO_FERR_29;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBA4;B_AERO_FERR_30;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBE2;B_AERO_FERR_31;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBF2;B_AERO_FERR_32;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
-Blu;LBA4;B_AERO_FERR_33;;;intera;;2026-10-28;2027-04-30;prospetto 15-11-2026
+Arancio;LAA1;A_SMAR_AERO_1;;;intera;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Arancio;LAB1;A_SMAR_AERO_2;;;intera;;16/11/2026;01/05/2027;prospetto 16-11-2026
+Arancio;LAC1;A_SMAR_AERO_3;;;intera;;16/11/2026;02/05/2027;prospetto 16-11-2026
+Arancio;LAD1;A_SMAR_AERO_4;;;intera;;16/11/2026;03/05/2027;prospetto 16-11-2026
+Arancio;LAE1;A_SMAR_AERO_5;;;intera;;16/11/2026;04/05/2027;prospetto 16-11-2026
+Arancio;LAF1;A_SMAR_AERO_6;;;intera;;16/11/2026;05/05/2027;prospetto 16-11-2026
+Arancio;LAG1;A_SMAR_AERO_7;;;intera;;16/11/2026;06/05/2027;prospetto 16-11-2026
+Arancio;LAA1;A_SMAR_AERO_8;;;intera;;16/11/2026;07/05/2027;prospetto 16-11-2026
+Arancio;LAC1;A_SMAR_AERO_9;;;intera;;16/11/2026;08/05/2027;prospetto 16-11-2026
+Arancio;LAB1;A_SMAR_AERO_10;;;intera;;16/11/2026;09/05/2027;prospetto 16-11-2026
+Arancio;LAD1;A_SMAR_AERO_11;;;intera;;16/11/2026;10/05/2027;prospetto 16-11-2026
+Arancio;LAE1;A_SMAR_AERO_12;;;intera;;16/11/2026;11/05/2027;prospetto 16-11-2026
+Arancio;LAF1;A_SMAR_AERO_13;;;intera;;16/11/2026;12/05/2027;prospetto 16-11-2026
+Arancio;LAG1;A_SMAR_AERO_14;;;intera;;16/11/2026;13/05/2027;prospetto 16-11-2026
+Arancio;LAA2;A_SMAR_AERO_15;;;intera;;16/11/2026;14/05/2027;prospetto 16-11-2026
+Arancio;LAC2;A_SMAR_AERO_16;;;intera;;16/11/2026;15/05/2027;prospetto 16-11-2026
+Arancio;LAD1;A_SMAR_AERO_17;;14:56;tratto;;16/11/2026;16/05/2027;prospetto 16-11-2026
+Arancio;LAD2;A_SMAR_AERO_17;14:56;;tratto;;16/11/2026;17/05/2027;prospetto 16-11-2026
+Arancio;LAE2;A_SMAR_AERO_18;;;intera;;16/11/2026;18/05/2027;prospetto 16-11-2026
+Arancio;LAF1;A_SMAR_AERO_19;;15:56;tratto;;16/11/2026;19/05/2027;prospetto 16-11-2026
+Arancio;LAF2;A_SMAR_AERO_19;15:56;;tratto;;16/11/2026;20/05/2027;prospetto 16-11-2026
+Arancio;LAG2;A_SMAR_AERO_20;;;intera;;16/11/2026;21/05/2027;prospetto 16-11-2026
+Arancio;LAA2;A_SMAR_AERO_21;;;intera;;16/11/2026;22/05/2027;prospetto 16-11-2026
+Arancio;LAC2;A_SMAR_AERO_22;;;intera;;16/11/2026;23/05/2027;prospetto 16-11-2026
+Arancio;LAD2;A_SMAR_AERO_23;;;intera;;16/11/2026;24/05/2027;prospetto 16-11-2026
+Arancio;LAE2;A_SMAR_AERO_24;;;intera;;16/11/2026;25/05/2027;prospetto 16-11-2026
+Arancio;LAF2;A_SMAR_AERO_25;;;intera;;16/11/2026;26/05/2027;prospetto 16-11-2026
+Arancio;LAG2;A_SMAR_AERO_26;;;intera;;16/11/2026;27/05/2027;prospetto 16-11-2026
+Arancio;LAA3;A_SMAR_AERO_27;;;intera;;16/11/2026;28/05/2027;prospetto 16-11-2026
+Arancio;LAC1;A_AERO_SMAR_1;;;intera;;16/11/2026;29/05/2027;prospetto 16-11-2026
+Arancio;LAD1;A_AERO_SMAR_2;;;intera;;16/11/2026;30/05/2027;prospetto 16-11-2026
+Arancio;LAE1;A_AERO_SMAR_3;;;intera;;16/11/2026;31/05/2027;prospetto 16-11-2026
+Arancio;LAF1;A_AERO_SMAR_4;;;intera;;16/11/2026;01/06/2027;prospetto 16-11-2026
+Arancio;LAG1;A_AERO_SMAR_5;;;intera;;16/11/2026;02/06/2027;prospetto 16-11-2026
+Arancio;LAA1;A_AERO_SMAR_6;;;intera;;16/11/2026;03/06/2027;prospetto 16-11-2026
+Arancio;LAC1;A_AERO_SMAR_7;;;intera;;16/11/2026;04/06/2027;prospetto 16-11-2026
+Arancio;LAB1;A_AERO_SMAR_8;;;intera;;16/11/2026;05/06/2027;prospetto 16-11-2026
+Arancio;LAD1;A_AERO_SMAR_9;;;intera;;16/11/2026;06/06/2027;prospetto 16-11-2026
+Arancio;LAE1;A_AERO_SMAR_10;;;intera;;16/11/2026;07/06/2027;prospetto 16-11-2026
+Arancio;LAF1;A_AERO_SMAR_11;;;intera;;16/11/2026;08/06/2027;prospetto 16-11-2026
+Arancio;LAG1;A_AERO_SMAR_12;;;intera;;16/11/2026;09/06/2027;prospetto 16-11-2026
+Arancio;LAA2;A_AERO_SMAR_13;;;intera;;16/11/2026;10/06/2027;prospetto 16-11-2026
+Arancio;LAC2;A_AERO_SMAR_14;;;intera;;16/11/2026;11/06/2027;prospetto 16-11-2026
+Arancio;LAD2;A_AERO_SMAR_15;;;intera;;16/11/2026;12/06/2027;prospetto 16-11-2026
+Arancio;LAE2;A_AERO_SMAR_16;;;intera;;16/11/2026;13/06/2027;prospetto 16-11-2026
+Arancio;LAF2;A_AERO_SMAR_17;;;intera;;16/11/2026;14/06/2027;prospetto 16-11-2026
+Arancio;LAG2;A_AERO_SMAR_18;;;intera;;16/11/2026;15/06/2027;prospetto 16-11-2026
+Arancio;LAA2;A_AERO_SMAR_19;;18:05;tratto;;16/11/2026;16/06/2027;prospetto 16-11-2026
+Arancio;LAA3;A_AERO_SMAR_19;18:05;;tratto;;16/11/2026;17/06/2027;prospetto 16-11-2026
+Arancio;LAC2;A_AERO_SMAR_20;;;intera;;16/11/2026;18/06/2027;prospetto 16-11-2026
+Arancio;LAD2;A_AERO_SMAR_21;;;intera;;16/11/2026;19/06/2027;prospetto 16-11-2026
+Arancio;LAE2;A_AERO_SMAR_22;;;intera;;16/11/2026;20/06/2027;prospetto 16-11-2026
+Arancio;LAF2;A_AERO_SMAR_23;;;intera;;16/11/2026;21/06/2027;prospetto 16-11-2026
+Arancio;LAG2;A_AERO_SMAR_24;;;intera;;16/11/2026;22/06/2027;prospetto 16-11-2026
+Arancio;LAA3;A_AERO_SMAR_25;;;intera;;16/11/2026;23/06/2027;prospetto 16-11-2026
+Arancio;LAD2;A_AERO_SMAR_26;;;intera;;16/11/2026;24/06/2027;prospetto 16-11-2026
+Arancio;LAF2;A_AERO_SMAR_27;;;intera;;16/11/2026;25/06/2027;prospetto 16-11-2026
+Arancio;LAA3;A_AERO_SMAR_28;;;intera;;16/11/2026;26/06/2027;prospetto 16-11-2026
+Blu;LBA1;B_FERR_AERO_1;;;intera;;16/11/2026;27/06/2027;prospetto 16-11-2026
+Blu;LBB1;B_FERR_AERO_2;;;intera;;16/11/2026;28/06/2027;prospetto 16-11-2026
+Blu;LBC1;B_FERR_AERO_3;;;intera;;16/11/2026;29/06/2027;prospetto 16-11-2026
+Blu;LBD1;B_FERR_AERO_4;;;intera;;16/11/2026;30/06/2027;prospetto 16-11-2026
+Blu;LBH1;B_FERR_AERO_5;;;intera;;16/11/2026;01/07/2027;prospetto 16-11-2026
+Blu;LBA2;B_FERR_AERO_6;;;intera;;16/11/2026;02/07/2027;prospetto 16-11-2026
+Blu;LBE1;B_FERR_AERO_7;;;intera;;16/11/2026;03/07/2027;prospetto 16-11-2026
+Blu;LBA1;B_FERR_AERO_8;;08:38;tratto;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Blu;LBB1;B_FERR_AERO_8;08:38;;tratto;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Blu;LBF1;B_FERR_AERO_9;;;intera;;16/11/2026;01/05/2027;prospetto 16-11-2026
+Blu;LBA1;B_FERR_AERO_10;;09:38;tratto;;16/11/2026;02/05/2027;prospetto 16-11-2026
+Blu;LBC1;B_FERR_AERO_10;09:38;;tratto;;16/11/2026;03/05/2027;prospetto 16-11-2026
+Blu;LBG1;B_FERR_AERO_11;;;intera;;16/11/2026;04/05/2027;prospetto 16-11-2026
+Blu;LBA1;B_FERR_AERO_12;;10:38;tratto;;16/11/2026;05/05/2027;prospetto 16-11-2026
+Blu;LBD1;B_FERR_AERO_12;10:38;;tratto;;16/11/2026;06/05/2027;prospetto 16-11-2026
+Blu;LAA2;B_FERR_AERO_13;;11:08;tratto;;16/11/2026;07/05/2027;prospetto 16-11-2026
+Blu;LBH1;B_FERR_AERO_13;11:08;;tratto;;16/11/2026;08/05/2027;prospetto 16-11-2026
+Blu;LBA2;B_FERR_AERO_14;;11:38;tratto;;16/11/2026;09/05/2027;prospetto 16-11-2026
+Blu;LBA3;B_FERR_AERO_14;11:38;;tratto;;16/11/2026;10/05/2027;prospetto 16-11-2026
+Blu;LAA2;B_FERR_AERO_14;;12:08;tratto;;16/11/2026;11/05/2027;prospetto 16-11-2026
+Blu;LBE1;B_FERR_AERO_15;12:08;;tratto;;16/11/2026;12/05/2027;prospetto 16-11-2026
+Blu;CAR;B_FERR_AERO_16;;12:38;tratto;;16/11/2026;13/05/2027;prospetto 16-11-2026
+Blu;LBB2;B_FERR_AERO_16;12:38;;tratto;;16/11/2026;14/05/2027;prospetto 16-11-2026
+Blu;LBA2;B_FERR_AERO_17;;13:08;tratto;;16/11/2026;15/05/2027;prospetto 16-11-2026
+Blu;LBF1;B_FERR_AERO_17;13:08;;tratto;;16/11/2026;16/05/2027;prospetto 16-11-2026
+Blu;CAR;B_FERR_AERO_18;;13:38;tratto;;16/11/2026;17/05/2027;prospetto 16-11-2026
+Blu;LBC2;B_FERR_AERO_18;13:38;;tratto;;16/11/2026;18/05/2027;prospetto 16-11-2026
+Blu;LBA2;B_FERR_AERO_19;;14:08;tratto;;16/11/2026;19/05/2027;prospetto 16-11-2026
+Blu;LBG1;B_FERR_AERO_19;14:08;;tratto;;16/11/2026;20/05/2027;prospetto 16-11-2026
+Blu;CAR;B_FERR_AERO_20;;14:38;tratto;;16/11/2026;21/05/2027;prospetto 16-11-2026
+Blu;LBD2;B_FERR_AERO_20;14:38;;tratto;;16/11/2026;22/05/2027;prospetto 16-11-2026
+Blu;LBG2;B_FERR_AERO_21;;15:08;tratto;;16/11/2026;23/05/2027;prospetto 16-11-2026
+Blu;LBH2;B_FERR_AERO_21;15:08;;tratto;;16/11/2026;24/05/2027;prospetto 16-11-2026
+Blu;CAR;B_FERR_AERO_22;;15:38;tratto;;16/11/2026;25/05/2027;prospetto 16-11-2026
+Blu;LBA3;B_FERR_AERO_22;15:38;;tratto;;16/11/2026;26/05/2027;prospetto 16-11-2026
+Blu;LBG2;B_FERR_AERO_23;;16:08;tratto;;16/11/2026;27/05/2027;prospetto 16-11-2026
+Blu;LBE2;B_FERR_AERO_23;16:08;;tratto;;16/11/2026;28/05/2027;prospetto 16-11-2026
+Blu;CAR;B_FERR_AERO_24;;16:38;tratto;;16/11/2026;29/05/2027;prospetto 16-11-2026
+Blu;LBB2;B_FERR_AERO_24;16:38;;tratto;;16/11/2026;30/05/2027;prospetto 16-11-2026
+Blu;LBG2;B_FERR_AERO_25;;17:08;tratto;;16/11/2026;31/05/2027;prospetto 16-11-2026
+Blu;LBF2;B_FERR_AERO_25;17:08;;tratto;;16/11/2026;01/06/2027;prospetto 16-11-2026
+Blu;CAR;B_FERR_AERO_26;;17:38;tratto;;16/11/2026;02/06/2027;prospetto 16-11-2026
+Blu;LBC2;B_FERR_AERO_26;17:38;;tratto;;16/11/2026;03/06/2027;prospetto 16-11-2026
+Blu;LBG2;B_FERR_AERO_27;;;intera;;16/11/2026;04/06/2027;prospetto 16-11-2026
+Blu;CAR;B_FERR_AERO_28;;18:38;tratto;;16/11/2026;05/06/2027;prospetto 16-11-2026
+Blu;LBD2;B_FERR_AERO_28;18:38;;tratto;;16/11/2026;06/06/2027;prospetto 16-11-2026
+Blu;LBA4;B_FERR_AERO_29;;;intera;;16/11/2026;07/06/2027;prospetto 16-11-2026
+Blu;LBE2;B_FERR_AERO_30;;;intera;;16/11/2026;08/06/2027;prospetto 16-11-2026
+Blu;LBF2;B_FERR_AERO_31;;;intera;;16/11/2026;09/06/2027;prospetto 16-11-2026
+Blu;LBA1;B_AERO_FERR_1;;06:51;tratto;;16/11/2026;10/06/2027;prospetto 16-11-2026
+Blu;LBA2;B_AERO_FERR_1;06:51;;tratto;;16/11/2026;11/06/2027;prospetto 16-11-2026
+Blu;LBB1;B_AERO_FERR_2;;07:51;tratto;;16/11/2026;12/06/2027;prospetto 16-11-2026
+Blu;LBA1;B_AERO_FERR_2;07:51;;tratto;;16/11/2026;13/06/2027;prospetto 16-11-2026
+Blu;LBC1;B_AERO_FERR_3;;08:51;tratto;;16/11/2026;14/06/2027;prospetto 16-11-2026
+Blu;LBA1;B_AERO_FERR_3;08:51;;tratto;;16/11/2026;15/06/2027;prospetto 16-11-2026
+Blu;LBD1;B_AERO_FERR_4;;09:51;tratto;;16/11/2026;16/06/2027;prospetto 16-11-2026
+Blu;LBA1;B_AERO_FERR_4;09:51;;tratto;;16/11/2026;17/06/2027;prospetto 16-11-2026
+Blu;LBH1;B_AERO_FERR_5;;10:12;tratto;;16/11/2026;18/06/2027;prospetto 16-11-2026
+Blu;LAA2;B_AERO_FERR_5;10:21;;tratto;;16/11/2026;19/06/2027;prospetto 16-11-2026
+Blu;LBA2;B_AERO_FERR_6;;;intera;;16/11/2026;20/06/2027;prospetto 16-11-2026
+Blu;LBE1;B_AERO_FERR_7;;11:21;tratto;;16/11/2026;21/06/2027;prospetto 16-11-2026
+Blu;LAA2;B_AERO_FERR_7;11:21;;tratto;;16/11/2026;22/06/2027;prospetto 16-11-2026
+Blu;LBB1;B_AERO_FERR_8;;11:51;tratto;;16/11/2026;23/06/2027;prospetto 16-11-2026
+Blu;CAR;B_AERO_FERR_8;11:51;;tratto;;16/11/2026;24/06/2027;prospetto 16-11-2026
+Blu;LBF1;B_AERO_FERR_9;;12:21;tratto;;16/11/2026;25/06/2027;prospetto 16-11-2026
+Blu;LAA2;B_AERO_FERR_9;12:21;;tratto;;16/11/2026;26/06/2027;prospetto 16-11-2026
+Blu;LBC1;B_AERO_FERR_10;;12:51;tratto;;16/11/2026;27/06/2027;prospetto 16-11-2026
+Blu;CAR;B_AERO_FERR_10;12:51;;tratto;;16/11/2026;28/06/2027;prospetto 16-11-2026
+Blu;LBG1;B_AERO_FERR_11;;13:21;tratto;;16/11/2026;29/06/2027;prospetto 16-11-2026
+Blu;LAA2;B_AERO_FERR_11;13:21;;tratto;;16/11/2026;30/06/2027;prospetto 16-11-2026
+Blu;LBD1;B_AERO_FERR_12;;13:51;tratto;;16/11/2026;01/07/2027;prospetto 16-11-2026
+Blu;LAA2;B_AERO_FERR_12;13:51;;tratto;;16/11/2026;02/07/2027;prospetto 16-11-2026
+Blu;LBH1;B_AERO_FERR_13;;14:21;tratto;;16/11/2026;03/07/2027;prospetto 16-11-2026
+Blu;LBG2;B_AERO_FERR_13;14:21;;tratto;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Blu;LBA3;B_AERO_FERR_14;;14:51;tratto;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Blu;CAR;B_AERO_FERR_14;14:51;;tratto;;16/11/2026;01/05/2027;prospetto 16-11-2026
+Blu;LBE1;B_AERO_FERR_15;;15:21;tratto;;16/11/2026;02/05/2027;prospetto 16-11-2026
+Blu;LBG2;B_AERO_FERR_15;15:21;;tratto;;16/11/2026;03/05/2027;prospetto 16-11-2026
+Blu;LBB2;B_AERO_FERR_16;;15:51;tratto;;16/11/2026;04/05/2027;prospetto 16-11-2026
+Blu;CAR;B_AERO_FERR_16;15:51;;tratto;;16/11/2026;05/05/2027;prospetto 16-11-2026
+Blu;LBF1;B_AERO_FERR_17;;16:21;tratto;;16/11/2026;06/05/2027;prospetto 16-11-2026
+Blu;LBG2;B_AERO_FERR_17;16:21;;tratto;;16/11/2026;07/05/2027;prospetto 16-11-2026
+Blu;LBC2;B_AERO_FERR_18;;16:51;tratto;;16/11/2026;08/05/2027;prospetto 16-11-2026
+Blu;CAR;B_AERO_FERR_18;16:51;;tratto;;16/11/2026;09/05/2027;prospetto 16-11-2026
+Blu;LBG1;B_AERO_FERR_19;;17:21;tratto;;16/11/2026;10/05/2027;prospetto 16-11-2026
+Blu;LBG2;B_AERO_FERR_19;17:21;;tratto;;16/11/2026;11/05/2027;prospetto 16-11-2026
+Blu;LBD2;B_AERO_FERR_20;;17:51;tratto;;16/11/2026;12/05/2027;prospetto 16-11-2026
+Blu;CAR;B_AERO_FERR_20;17:51;;tratto;;16/11/2026;13/05/2027;prospetto 16-11-2026
+Blu;LBH2;B_AERO_FERR_21;;;intera;;16/11/2026;14/05/2027;prospetto 16-11-2026
+Blu;LBA3;B_AERO_FERR_22;;18:51;tratto;;16/11/2026;15/05/2027;prospetto 16-11-2026
+Blu;LBA4;B_AERO_FERR_22;18:51;;tratto;;16/11/2026;16/05/2027;prospetto 16-11-2026
+Blu;LBE2;B_AERO_FERR_23;;;intera;;16/11/2026;17/05/2027;prospetto 16-11-2026
+Blu;LBB2;B_AERO_FERR_24;;;intera;;16/11/2026;18/05/2027;prospetto 16-11-2026
+Blu;LBF2;B_AERO_FERR_25;;;intera;;16/11/2026;19/05/2027;prospetto 16-11-2026
+Blu;LBC2;B_AERO_FERR_26;;;intera;;16/11/2026;20/05/2027;prospetto 16-11-2026
+Blu;LBG2;B_AERO_FERR_27;;;intera;;16/11/2026;21/05/2027;prospetto 16-11-2026
+Blu;LBD2;B_AERO_FERR_28;;;intera;;16/11/2026;22/05/2027;prospetto 16-11-2026
+Blu;LBH2;B_AERO_FERR_29;;;intera;;16/11/2026;23/05/2027;prospetto 16-11-2026
+Blu;LBA4;B_AERO_FERR_30;;;intera;;16/11/2026;24/05/2027;prospetto 16-11-2026
+Blu;LBE2;B_AERO_FERR_31;;;intera;;16/11/2026;25/05/2027;prospetto 16-11-2026
+Blu;LBF2;B_AERO_FERR_32;;;intera;;16/11/2026;26/05/2027;prospetto 16-11-2026
+Blu;LBA4;B_AERO_FERR_33;;;intera;;16/11/2026;27/05/2027;prospetto 16-11-2026
