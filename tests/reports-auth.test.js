@@ -79,6 +79,12 @@ test('solo admin chiude; ogni dipendente riapre; il reset invalida il login', as
     const saved = db.prepare('SELECT ambitos, descrizione_std FROM reports WHERE id = ?').get((await created.json()).report_id);
     assert.equal(saved.ambitos, chosen.ambito);
     assert.equal(saved.descrizione_std, 'Bow thruster — Non si attiva');
+    db.prepare('INSERT INTO otps (email,code,type,expires_at) VALUES (?,?,?,?)').run(
+      'member@example.invalid', '654321', 'UPDATE_SECURITY', new Date(Date.now() + 60_000).toISOString());
+    assert.equal((await post('/api/auth/update-profile', { otp: '654321', newPassword: 'abcdefgh' }, memberCookie)).status, 400);
+    assert.equal((await post('/api/auth/update-profile', { otp: '654321', newPassword: 'Newpass!8' }, memberCookie)).status, 200);
+    assert.equal((await post('/api/auth/login', { matricola: 'MEMBER1', password: 'TestPass12345!' })).status, 401);
+    assert.equal((await post('/api/auth/login', { matricola: 'MEMBER1', password: 'Newpass!8' })).status, 200);
   } finally {
     await new Promise(resolve => server.close(resolve));
     db.close();

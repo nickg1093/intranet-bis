@@ -11,7 +11,7 @@ process.env.DB_PATH = path.join(testDirectory, 'test.sqlite');
 process.env.GITHUB_TOKEN = '';
 process.env.GITHUB_DATA_REPO = '';
 process.env.DATA_ENCRYPTION_KEY = '';
-const [{ tideInternals, getTideData }, { getDepartures }, { default: db }, { nextTwoHours }] = await Promise.all([
+const [{ tideInternals, getTideData, trendOf }, { getDepartures }, { default: db }, { nextTwoHours }] = await Promise.all([
   import('../src/services/tide.service.js'),
   import('../src/services/gtfs.service.js'),
   import('../src/config/database.js'),
@@ -56,6 +56,15 @@ test('la curva interpolata passa per ogni estremo senza la spezzata lineare', ()
   assert.equal(tideInternals.interpolate(anchors, Date.parse('2026-11-09T00:00:00Z')), 0);
   assert.equal(tideInternals.interpolate(anchors, Date.parse('2026-11-09T04:00:00Z')), 80);
   assert.ok(tideInternals.interpolate(anchors, Date.parse('2026-11-09T01:00:00Z')) < 20);
+});
+
+test('la tendenza in cm/h deriva da almeno tre misure in quindici minuti', () => {
+  const base = Date.parse('2026-11-15T12:00:00Z');
+  const readings = [0, 10, 20, 30].map((minute, index) =>
+    ({ time: new Date(base + minute * 60_000), valore: 50 + index * 2 }));
+  assert.deepEqual(trendOf(readings), { dir: 'up', rate: 12, basis: 'osservato' });
+  assert.equal(trendOf(readings.slice(-2)), null);
+  assert.equal(trendOf(readings.map(point => ({ ...point, valore: 50 }))).dir, 'steady');
 });
 
 test('ricostruisce le misure delle ultime 24 ore dalla tabella ufficiale', () => {

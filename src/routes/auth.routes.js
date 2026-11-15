@@ -8,6 +8,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { getJwtSecret } from '../config/security.js';
 import { persistPendingWrites } from '../config/database.js';
 import { validateRegistration } from '../services/registration-validation.js';
+import { passwordPolicyError } from '../services/password-policy.js';
 
 const router = Router();
 
@@ -171,8 +172,9 @@ router.post('/update-profile', requireAuth, async (req, res) => {
   if (newEmail && (typeof newEmail !== 'string' || newEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail))) {
     return res.status(400).json({ error: 'Indirizzo email non valido.' });
   }
-  if (newPassword && (typeof newPassword !== 'string' || newPassword.length < 12 || newPassword.length > 128)) {
-    return res.status(400).json({ error: 'La password deve contenere da 12 a 128 caratteri.' });
+  if (newPassword) {
+    const passwordError = passwordPolicyError(newPassword);
+    if (passwordError) return res.status(400).json({ error: passwordError });
   }
   if (newEmail && newEmail.toLowerCase() !== user.email.toLowerCase() && db.prepare('SELECT id FROM users WHERE email = ? COLLATE NOCASE').get(newEmail)) {
     return res.status(409).json({ error: 'Indirizzo email già utilizzato.' });
