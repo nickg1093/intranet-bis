@@ -140,6 +140,9 @@ async function refreshRecentHistory(now) {
       saveHistory(rows);
       lastHistoryAt = now;
       tideCache.timestamp = 0;
+      // Il recupero avviene in background: conferma anche queste misure
+      // nell'archivio cifrato, senza aspettare il successivo ciclo di raccolta.
+      await persistPendingWrites().catch(error => console.warn('Persistenza cronologia marea:', error.message));
       return;
     } catch (error) {
       failure = error.message;
@@ -159,6 +162,7 @@ async function refreshRecentHistory(now) {
       saveHistory(rows);
       lastHistoryAt = now;
       tideCache.timestamp = 0;
+      await persistPendingWrites().catch(error => console.warn('Persistenza cronologia marea:', error.message));
       return;
     } catch (error) {
       failure = `${failure}; archivio CSV: ${error.message}`;
