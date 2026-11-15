@@ -85,7 +85,7 @@ app.use((req, res, next) => {
 app.use('/api/auth', authRoutes);
 
 app.use(requireAuth);
-app.use('/api', apiLimiter);
+app.use('/api', (req, res, next) => req.user ? apiLimiter(req, res, next) : next());
 
 app.use(express.static(path.join(__dirname, '../public')));
 

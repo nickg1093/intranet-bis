@@ -27,6 +27,7 @@ test('solo admin chiude; ogni dipendente riapre; il reset invalida il login', as
     assert.equal((await fetch(base + '/js/theme-init.js')).status, 200);
     assert.equal((await fetch(base + '/js/app.js')).status, 401);
     assert.equal((await fetch(base + '/api/tide/version')).status, 401);
+    assert.equal((await fetch(base + '/api/auth/login')).status, 404);
     const adminLogin = await post('/api/auth/login', { matricola: 'ADMIN1', password: 'TestPass12345!' });
     const memberLogin = await post('/api/auth/login', { matricola: 'MEMBER1', password: 'TestPass12345!' });
     assert.equal(adminLogin.status, 200);
