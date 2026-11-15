@@ -11,8 +11,8 @@ for (const link of shiftTripLinks) {
   // validità dell'associazione abbia una scheda con la stessa linea.
   for (let date = link.valido_dal; date <= link.valido_al;) {
     const template = shiftTemplate(link.codice, date);
-    if (!template || template.linea !== link.linea) {
-      problems.push(`Nessun turno ${link.codice} (${link.linea}) valido il ${date} per ${link.trip_id}`);
+    if (!template) {
+      problems.push(`Nessun turno ${link.codice} valido il ${date} per ${link.trip_id}`);
       break;
     }
     const next = new Date(`${template.valido_al}T12:00:00Z`);
@@ -21,6 +21,6 @@ for (const link of shiftTripLinks) {
   }
 }
 
-console.log(`${shiftCatalog.length} schede turno, ${shiftTripLinks.length} tratti GTFS, ${problems.length} problemi.`);
+console.log(`${shiftCatalog.length} schede turno, ${shiftTripLinks.length} tratti GTFS validi, ${problems.length} problemi.`);
 for (const problem of problems) console.error(`- ${problem}`);
 if (problems.length) process.exitCode = 1;

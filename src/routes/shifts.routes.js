@@ -8,7 +8,7 @@ import { getDepartures } from '../services/gtfs.service.js';
 const router = Router();
 // Il catalogo e versionato nel codice; nessun nominativo del prospetto viene importato.
 router.get('/catalog', (req, res) => res.json({ items: shiftCatalog,
-  validity: 'Schema ricavato dal 15/11/2026. Mezzi e cambi sono riferimenti di quel giorno; verificare il periodo nel CSV.',
+  validity: 'Prospetti dal 28/10 al 15/11/2026 e dal 16/11/2026 al 30/04/2027. Orari, mezzi e cambi si riferiscono ai rispettivi prospetti: verificare le date nei CSV.',
   unmatchedTrips: shiftCatalogWarnings.length }));
 router.get('/detail', (req, res) => {
   const code = String(req.query.code || ''), date = String(req.query.date || '');
