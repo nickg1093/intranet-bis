@@ -121,6 +121,7 @@ nativeDb.exec(`
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     shift_date TEXT NOT NULL,
     code TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'work',
     start_time TEXT NOT NULL,
     end_time TEXT NOT NULL,
     paid_minutes INTEGER NOT NULL,
@@ -206,8 +207,11 @@ for (const [name, type] of [['equipaggio', 'INTEGER'], ['soglia_guglie', 'REAL']
   }
 }
 
+const shiftColumns = new Set(nativeDb.prepare('PRAGMA table_info(personal_shifts)').all().map(column => column.name));
+const shiftKindAdded = !shiftColumns.has('kind');
+if (shiftKindAdded) nativeDb.exec("ALTER TABLE personal_shifts ADD COLUMN kind TEXT NOT NULL DEFAULT 'work'");
 let dirtyVersion = schemaNeedsMigration || boatSchemaNeedsMigration || boatFieldsAdded || userSchemaNeedsMigration || adminBootstrapped ||
-  !existingSchemaObjects.has('personal_shifts') ? 1 : 0;
+  !existingSchemaObjects.has('personal_shifts') || shiftKindAdded ? 1 : 0;
 let persistedVersion = 0;
 const persistedRef = { current: persistedVersion };
 const trackedDb = new Proxy(nativeDb, {

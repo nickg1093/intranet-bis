@@ -1,8 +1,10 @@
 // Conteggio delle durate in minuti interi: evita errori dei numeri decimali.
-// Le categorie si sovrappongono (ad esempio un minuto può essere festivo e notturno).
+// Come nel foglio Excel: ore notturne dall'intervallo, straordinario dalle ore retribuite.
+// Le categorie si sovrappongono (un minuto può essere festivo e notturno).
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 export const minutes = value => TIME.test(value) ? Number(value.slice(0, 2)) * 60 + Number(value.slice(3)) : null;
+export const ABSENCE_KINDS = Object.freeze({ rest: 'Riposo', comp_rest: 'Riposo compensativo', vacation: 'Ferie', leave: 'Congedo', sickness: 'Malattia', injury: 'Infortunio' });
 export function validDate(value) {
   if (!DATE.test(value)) return false;
   const day = new Date(`${value}T12:00:00Z`);
@@ -30,59 +32,51 @@ export function isFestive(date) {
     date === easter(year) || date === addDays(easter(year), 1);
 }
 export function validateShift(input) {
+  if (input.kind && input.kind !== 'work') return Object.hasOwn(ABSENCE_KINDS, input.kind) && validDate(input.shift_date) &&
+    input.code === ABSENCE_KINDS[input.kind] && input.paid_minutes === 0 &&
+    typeof input.note === 'string' && input.note.length <= 500;
   const start = minutes(input.start_time), end = minutes(input.end_time);
-  const pauseStart = input.break_start ? minutes(input.break_start) : null;
-  const pauseEnd = input.break_end ? minutes(input.break_end) : null;
   if (!validDate(input.shift_date) || start == null || end == null || start === end ||
       !/^[\p{L}\p{N} ._/-]{1,32}$/u.test(input.code || '') ||
-      typeof input.note !== 'string' || input.note.length > 500 ||
-      (pauseStart == null) !== (pauseEnd == null)) return false;
+      typeof input.note !== 'string' || input.note.length > 500) return false;
   const finish = end <= start ? end + 1440 : end;
   if (!Number.isSafeInteger(input.paid_minutes) || input.paid_minutes < 0 || input.paid_minutes > finish - start) return false;
-  if (pauseStart != null) {
-    const from = pauseStart < start ? pauseStart + 1440 : pauseStart;
-    const to = pauseEnd <= pauseStart || pauseEnd < start ? pauseEnd + 1440 : pauseEnd;
-    if (from < start || to > finish || from >= to || input.paid_minutes !== finish - start - (to - from)) return false;
-  }
   return true;
 }
 export function shiftTotals(shift, regularMinutes = 390) {
   if (!validateShift(shift)) throw new Error('Turno non valido');
+  if (shift.kind && shift.kind !== 'work') return { worked: 0, night: 0,
+    overtime: shift.kind === 'comp_rest' ? -regularMinutes : 0, compensatory: shift.kind === 'comp_rest' ? regularMinutes : 0,
+    festive: 0, festive_night: 0, festive_overtime: 0 };
   const start = minutes(shift.start_time), end = minutes(shift.end_time);
   const finish = end <= start ? end + 1440 : end;
-  let pauseStart = null, pauseEnd = null;
-  if (shift.break_start) {
-    pauseStart = minutes(shift.break_start);
-    if (pauseStart < start) pauseStart += 1440;
-    pauseEnd = minutes(shift.break_end);
-    if (pauseEnd <= minutes(shift.break_start) || pauseEnd < start) pauseEnd += 1440;
-  }
-  const allocationKnown = pauseStart != null || shift.paid_minutes === finish - start;
-  const total = { worked: shift.paid_minutes, night: allocationKnown ? 0 : null,
-    overtime: Math.max(0, shift.paid_minutes - regularMinutes), festive: allocationKnown ? 0 : null,
-    festive_night: allocationKnown ? 0 : null, festive_overtime: allocationKnown ? 0 : null };
-  let workedSoFar = 0;
+  const total = { worked: shift.paid_minutes, night: 0, compensatory: 0,
+    overtime: Math.max(0, shift.paid_minutes - regularMinutes), festive: 0,
+    festive_night: 0, festive_overtime: 0 };
+  let rawFestiveOvertime = 0;
   for (let point = start; point < finish; point++) {
-    if (pauseStart != null && point >= pauseStart && point < pauseEnd) continue;
-    if (!allocationKnown) continue;
     const day = point >= 1440 ? addDays(shift.shift_date, 1) : shift.shift_date;
     const clock = point % 1440;
     const night = clock < 300 || clock >= 1320;
     const festive = isFestive(day);
-    const overtime = workedSoFar >= regularMinutes;
-    workedSoFar++;
+    const overtime = point - start >= regularMinutes;
     if (night) total.night++;
-    if (overtime) total.overtime++;
     if (festive) total.festive++;
     if (night && festive) total.festive_night++;
-    if (overtime && festive) total.festive_overtime++;
+    if (overtime && festive) rawFestiveOvertime++;
   }
+  // Le ore pagate possono essere inferiori alla presenza: non attribuiamo più
+  // minuti retribuiti di quanti risultino dal prospetto.
+  total.night = Math.min(total.night, total.worked);
+  total.festive = Math.min(total.festive, total.worked);
+  total.festive_night = Math.min(total.festive_night, total.night, total.festive);
+  total.festive_overtime = Math.min(rawFestiveOvertime, total.overtime, total.festive);
   return total;
 }
 export function sumTotals(shifts, regularMinutes = 390) {
-  const result = { worked: 0, night: 0, overtime: 0, festive: 0, festive_night: 0, festive_overtime: 0 };
+  const result = { worked: 0, night: 0, overtime: 0, compensatory: 0, festive: 0, festive_night: 0, festive_overtime: 0 };
   for (const shift of shifts) for (const [key, value] of Object.entries(shiftTotals(shift, regularMinutes))) {
-    if (result[key] !== null) result[key] = value === null ? null : result[key] + value;
+    result[key] += value;
   }
   return result;
 }
