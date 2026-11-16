@@ -455,7 +455,9 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 .shift-catalog-choice input { flex:none; width:20px; height:20px; margin:0; accent-color:var(--accent); }
 .shift-code-search,.shift-picker-wrap { position:relative; display:flex; min-width:0; }
 .shift-code-search input,.shift-picker-wrap input { min-width:0; width:100%; }
-.shift-picker-trigger { border:1px solid var(--line-strong); background:var(--accent-soft); color:var(--fg); border-radius:var(--r-sm); padding:0 10px; min-height:44px; font:inherit; cursor:pointer; }
+.shift-picker-trigger { flex:none; display:grid; place-items:center; width:44px; min-height:44px; padding:0; border:1px solid var(--line-strong); border-radius:var(--r-sm); background:var(--accent-soft); color:var(--accent); font:inherit; cursor:pointer; }
+.shift-picker-trigger:hover,.shift-picker-trigger:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.shift-picker-next-icon { transform:rotate(180deg); }
 .shift-code-options,.shift-picker-popup { position:absolute; z-index:30; top:calc(100% + 4px); left:0; min-width:100%; max-width:min(360px,90vw); max-height:340px; overflow:auto; padding:10px; border:1px solid var(--line-strong); border-radius:var(--r-sm); background:var(--surface); color:var(--fg); box-shadow:var(--shadow); }
 .shift-code-option { display:block; width:100%; min-height:42px; text-align:left; border:0; background:transparent; color:var(--fg); border-radius:8px; padding:8px; font:inherit; cursor:pointer; }
 .shift-code-option:hover,.shift-code-option:focus-visible,.shift-picker-popup button:hover,.shift-picker-popup button:focus-visible { background:var(--accent-soft); outline:2px solid var(--accent); }
