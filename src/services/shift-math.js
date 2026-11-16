@@ -66,57 +66,45 @@ export function validateShift(input) {
 }
 export function shiftTotals(shift, regularMinutes = 390) {
   if (!validateShift(shift)) throw new Error('Turno non valido');
-  if (shift.kind && shift.kind !== 'work') return { worked: 0, night: 0,
+  if (shift.kind && shift.kind !== 'work') return { worked: 0, night: 0, night_ferial: 0,
     overtime: shift.kind === 'comp_rest' ? -regularMinutes : 0, compensatory: shift.kind === 'comp_rest' ? regularMinutes : 0,
-    overtime_gross: 0, shortfall: 0, sunday: 0, sunday_night: 0, sunday_overtime: 0,
-    festive: 0, festive_night: 0, festive_overtime: 0 };
+    overtime_gross: 0, overtime_ferial: shift.kind === 'comp_rest' ? -regularMinutes : 0,
+    overtime_festive: 0, shortfall: 0,
+    festive_night: 0 };
   const start = minutes(shift.start_time), end = minutes(shift.end_time);
   const finish = end <= start ? end + 1440 : end;
   // Excel: F=max(ore-6,5;0), Q=max(6,5-ore;0) per le giornate lavorate.
   // La sua Q non addebita una giornata di durata zero.
   const overtimeGross = Math.max(0, shift.paid_minutes - regularMinutes);
   const shortfall = shift.paid_minutes > 0 ? Math.max(0, regularMinutes - shift.paid_minutes) : 0;
-  const total = { worked: shift.paid_minutes, night: 0, compensatory: 0,
-    overtime: overtimeGross - shortfall, overtime_gross: overtimeGross, shortfall,
-    sunday: 0, sunday_night: 0, sunday_overtime: 0,
-    festive: 0, festive_night: 0, festive_overtime: 0 };
-  let rawFestiveOvertime = 0, rawSundayOvertime = 0;
+  // Tutto il turno, anche dopo mezzanotte, appartiene al giorno di servizio.
+  const festive = isFestive(shift.shift_date);
+  const total = { worked: shift.paid_minutes, night: 0, night_ferial: 0, compensatory: 0,
+    overtime: overtimeGross - shortfall, overtime_gross: overtimeGross,
+    overtime_ferial: (festive ? 0 : overtimeGross) - shortfall,
+    overtime_festive: festive ? overtimeGross : 0, shortfall, festive_night: 0 };
   for (let point = start; point < finish; point++) {
-    const day = point >= 1440 ? addDays(shift.shift_date, 1) : shift.shift_date;
     const clock = point % 1440;
     const night = clock < 300 || clock >= 1320;
-    const festive = isFestive(day);
-    const sunday = isSunday(day);
-    const overtime = point - start >= regularMinutes;
     if (night) total.night++;
-    if (sunday) total.sunday++;
-    if (night && sunday) total.sunday_night++;
-    if (overtime && sunday) rawSundayOvertime++;
-    if (festive) total.festive++;
     if (night && festive) total.festive_night++;
-    if (overtime && festive) rawFestiveOvertime++;
   }
   // Le ore pagate possono essere inferiori alla presenza: non attribuiamo più
   // minuti retribuiti di quanti risultino dal prospetto.
   // Excel G conteggia il notturno dall'intervallo orario; non sottrae una
   // pausa priva di collocazione, neppure quando il prospetto riduce il totale.
-  total.sunday = Math.min(total.sunday, total.worked);
-  total.festive = Math.min(total.festive, total.worked);
-  total.sunday_night = Math.min(total.sunday_night, total.night, total.sunday);
-  total.sunday_overtime = Math.min(rawSundayOvertime, total.overtime_gross, total.sunday);
-  total.festive_night = Math.min(total.festive_night, total.night, total.festive);
-  total.festive_overtime = Math.min(rawFestiveOvertime, total.overtime_gross, total.festive);
+  total.festive_night = Math.min(total.festive_night, total.night);
+  total.night_ferial = total.night - total.festive_night;
   return total;
 }
 export function sumTotals(shifts, regularMinutes = 390) {
-  const result = { worked: 0, night: 0, overtime: 0, overtime_gross: 0, shortfall: 0,
-    compensatory: 0, sunday: 0, sunday_night: 0, sunday_overtime: 0,
-    festive: 0, festive_night: 0, festive_overtime: 0 };
+  const result = { worked: 0, night: 0, night_ferial: 0, overtime: 0, overtime_gross: 0, shortfall: 0,
+    compensatory: 0, overtime_ferial: 0, overtime_festive: 0, festive_night: 0 };
   const daily = new Map();
   for (const shift of shifts) {
     const row = shiftTotals(shift, regularMinutes);
     for (const [key, value] of Object.entries(row)) {
-      if (!['overtime', 'overtime_gross', 'shortfall', 'sunday_overtime', 'festive_overtime'].includes(key)) result[key] += value;
+      if (!['overtime', 'overtime_gross', 'shortfall', 'overtime_ferial', 'overtime_festive'].includes(key)) result[key] += value;
     }
     if (!shift.kind || shift.kind === 'work') {
       const items = daily.get(shift.shift_date) || [];
@@ -126,26 +114,17 @@ export function sumTotals(shifts, regularMinutes = 390) {
   }
   // L'Excel ha una riga per data: più intervalli salvati nello stesso giorno
   // condividono un'unica soglia ordinaria, mai una soglia per ciascun turno.
-  for (const dayShifts of daily.values()) {
+  for (const [serviceDate, dayShifts] of daily) {
     const paid = dayShifts.reduce((sum, shift) => sum + shift.paid_minutes, 0);
-    result.overtime_gross += Math.max(0, paid - regularMinutes);
+    const extra = Math.max(0, paid - regularMinutes);
+    result.overtime_gross += extra;
+    result[isFestive(serviceDate) ? 'overtime_festive' : 'overtime_ferial'] += extra;
     if (paid > 0) result.shortfall += Math.max(0, regularMinutes - paid);
-    let credited = 0;
-    for (const shift of dayShifts.sort((a, b) => minutes(a.start_time) - minutes(b.start_time))) {
-      const start = minutes(shift.start_time);
-      // Senza l'ora della pausa, i minuti retribuiti vengono attribuiti
-      // dall'inizio del turno. Il totale giornaliero resta quello del CSV.
-      for (let offset = 0; offset < shift.paid_minutes; offset++) {
-        if (credited++ < regularMinutes) continue;
-        const day = start + offset >= 1440 ? addDays(shift.shift_date, 1) : shift.shift_date;
-        if (isSunday(day)) result.sunday_overtime++;
-        if (isFestive(day)) result.festive_overtime++;
-      }
-    }
   }
   // Nel foglio E45 divide lo straordinario festivo dal feriale e T14 lo
   // riaggiunge: il saldo complessivo è SUM(F)-SUM(Q). Il riposo compensativo
   // sottrae 6h30 come richiesto dall'utente.
-  result.overtime = result.overtime_gross - result.shortfall - result.compensatory;
+  result.overtime_ferial -= result.shortfall + result.compensatory;
+  result.overtime = result.overtime_ferial + result.overtime_festive;
   return result;
 }

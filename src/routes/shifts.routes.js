@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import db from '../config/database.js';
-import { ABSENCE_KINDS, addDays, holiday, isSunday, minutes, sumTotals, validDate, validateShift } from '../services/shift-math.js';
+import { ABSENCE_KINDS, addDays, holiday, minutes, sumTotals, validDate, validateShift } from '../services/shift-math.js';
 import { shiftCatalog, shiftCatalogWarnings, shiftDetail, shiftTemplate } from '../services/shift-catalog.service.js';
 import { getDepartures } from '../services/gtfs.service.js';
 
@@ -43,12 +43,12 @@ router.get('/', (req, res) => {
   const items = list.all(req.user.id, from, to);
   const special_days = {};
   for (let date = from; date <= to; date = addDays(date, 1)) {
-    const feast = holiday(date), sunday = isSunday(date);
-    if (feast || sunday) special_days[date] = { sunday, holiday: feast };
+    const feast = holiday(date);
+    if (feast) special_days[date] = { holiday: feast };
   }
   res.json({ items, totals: sumTotals(items), regular_minutes: 390,
     special_days,
-    basis: 'Durata da inizio/fine; se inferiore, prevalgono le ore retribuite del prospetto. Notturno 22–05 dall’intervallo. Saldo straordinario = ore oltre 6h30 meno ore mancanti a 6h30 e riposi compensativi; domeniche e festività distinte.' });
+    basis: 'Durata da inizio/fine; se inferiore, prevalgono le ore retribuite del prospetto. Il turno oltre mezzanotte appartiene al giorno di servizio iniziale. Notturno 22–05 dall’intervallo. Saldo straordinario = ore oltre 6h30 meno ore mancanti a 6h30 e riposi compensativi; straordinario feriale e festivo distinti.' });
 });
 
 router.post('/', (req, res) => {

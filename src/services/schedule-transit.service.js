@@ -1,5 +1,5 @@
-// Passaggi sotto il ponte al Tronchetto: corse GTFS e trasferimenti a vuoto.
-// Gli orari a vuoto sono finestre stimate, mai presentati come corse ufficiali.
+// Passaggi soggetti a soglia: corse GTFS e trasferimenti a vuoto stimati.
+// Il servizio macchina, non la singola corsa, decide se serve un trasferimento.
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const ZONE = 'Europe/Rome';
@@ -21,31 +21,97 @@ export function serviceInstant(date, time) {
 }
 const ferrovia = name => /ferrovia compartimentale/i.test(name || '');
 const tronchetto = name => /tronchetto/i.test(name || '');
+const guglie = name => /guglie/i.test(name || '');
+const guglieSide = name => /aeroporto|madonna dell.orto/i.test(name || '') ? 'nord'
+  : /san marco|maria del giglio|rialto|san stae/i.test(name || '') ? 'sud' : null;
 const stopName = stop => stop?.name || '';
-export function passageWindows(trip, serviceDate, emptyMinutes = 9) {
-  const stops = [...trip.stops, ...(trip.terminus ? [trip.terminus] : [])];
+const allStops = trip => [...(trip.stops || []), ...(trip.terminus ? [trip.terminus] : [])];
+const personnel = trip => [...new Set((trip.duties || []).map(duty => duty.code).filter(Boolean))].join(' / ');
+const makeWindow = (trip, serviceDate, from, to, kind, direction, location) =>
+  Number.isFinite(from) && Number.isFinite(to) && to > from
+    ? { serviceDate, tripId: trip.id, machine: trip.machineShift, personnel: personnel(trip),
+      from, to, kind, direction, location } : null;
+
+// Solo i tratti che attraversano il punto di controllo. Per Guglie la finestra
+// termina o comincia alla fermata omonima; la previsione copre l'avvicinamento.
+export function passageWindows(trip, serviceDate) {
+  const stops = allStops(trip);
   if (stops.length < 2) return [];
   const windows = [];
-  const add = (from, to, kind, direction) => {
-    if (Number.isFinite(from) && Number.isFinite(to) && to > from)
-      windows.push({ serviceDate, tripId: trip.id, machine: trip.machineShift, from, to, kind, direction });
-  };
   for (let index = 1; index < stops.length; index++) {
     const left = stops[index - 1], right = stops[index];
+    const from = serviceInstant(serviceDate, left.time), to = serviceInstant(serviceDate, right.time);
     if ((ferrovia(stopName(left)) && tronchetto(stopName(right))) ||
         (tronchetto(stopName(left)) && ferrovia(stopName(right)))) {
-      add(serviceInstant(serviceDate, left.time), serviceInstant(serviceDate, right.time), 'corsa',
-        ferrovia(stopName(left)) ? 'Ferrovia → Tronchetto' : 'Tronchetto → Ferrovia');
+      windows.push(makeWindow(trip, serviceDate, from, to, 'corsa',
+        ferrovia(stopName(left)) ? 'Ferrovia → Tronchetto' : 'Tronchetto → Ferrovia', 'Tronchetto'));
+    }
+    if ((/san stae/i.test(stopName(left)) && guglie(stopName(right))) ||
+        (guglie(stopName(left)) && /san stae/i.test(stopName(right)))) {
+      windows.push(makeWindow(trip, serviceDate, from, to, 'corsa',
+        guglie(stopName(left)) ? 'Guglie → San Stae' : 'San Stae → Guglie', 'Guglie'));
     }
   }
-  const first = stops[0], last = stops.at(-1), empty = emptyMinutes * MINUTE;
-  if (ferrovia(stopName(first))) {
-    const at = serviceInstant(serviceDate, first.time);
-    add(at - empty - 5 * MINUTE, at, 'vuoto_stimato', 'Tronchetto → Ferrovia');
+  return windows.filter(Boolean);
+}
+
+// Un trasferimento è necessario solo se la corsa precedente/successiva dello
+// stesso turno macchina non arriva/parte dal capolinea controllato.
+export function machinePassageWindows(trips, serviceDate, emptyMinutes = 9) {
+  const grouped = new Map(), windows = [];
+  for (const trip of trips) {
+    windows.push(...passageWindows(trip, serviceDate));
+    if (!trip.machineShift) continue;
+    const stops = allStops(trip);
+    if (stops.length < 2) continue;
+    const first = serviceInstant(serviceDate, stops[0].time);
+    const last = serviceInstant(serviceDate, stops.at(-1).time);
+    if (!Number.isFinite(first) || !Number.isFinite(last)) continue;
+    const group = grouped.get(trip.machineShift) || [];
+    group.push({ trip, stops, first, last }); grouped.set(trip.machineShift, group);
   }
-  if (ferrovia(stopName(last))) {
-    const at = serviceInstant(serviceDate, last.time);
-    add(at, at + empty + 5 * MINUTE, 'vuoto_stimato', 'Ferrovia → Tronchetto');
+  const checkpoints = [
+    { at: ferrovia, location: 'Tronchetto', inbound: 'Tronchetto → Ferrovia', outbound: 'Ferrovia → Tronchetto' },
+    { at: guglie, location: 'Guglie', inbound: 'San Stae → Guglie', outbound: 'Guglie → San Stae' }
+  ];
+  for (const group of grouped.values()) {
+    group.sort((a, b) => a.first - b.first || a.last - b.last);
+    // Se due corse hanno lo stesso codice macchina nello stesso istante, il
+    // catalogo non prova quale sia la barca: niente trasferimenti inventati.
+    if (group.some((entry, index) => group.slice(index + 1).some(next => next.first < entry.last))) continue;
+    for (const entry of group) {
+      const previous = group.filter(other => other !== entry && other.last <= entry.first)
+        .sort((a, b) => b.last - a.last)[0];
+      const next = group.find(other => other !== entry && other.first >= entry.last);
+      // Due corse Arancio sullo stesso mezzo terminano e ripartono su lati
+      // opposti delle Guglie: il passaggio intermedio non è nel GTFS.
+      if (previous?.trip.routeId === 'A' && entry.trip.routeId === 'A') {
+        const before = guglieSide(stopName(previous.stops.at(-1)));
+        const after = guglieSide(stopName(entry.stops[0]));
+        if (before && after && before !== after) {
+          const direction = before === 'nord' ? 'Guglie → San Stae' : 'San Stae → Guglie';
+          const window = makeWindow(entry.trip, serviceDate, previous.last, entry.first,
+            'vuoto_stimato', direction, 'Guglie');
+          if (window) windows.push({ ...window,
+            personnel: [...new Set([...(previous.trip.duties || []), ...(entry.trip.duties || [])]
+              .map(duty => duty.code).filter(Boolean))].join(' / ') });
+        }
+      }
+      for (const point of checkpoints) {
+        const firstName = stopName(entry.stops[0]), lastName = stopName(entry.stops.at(-1));
+        const empty = emptyMinutes * MINUTE, margin = 5 * MINUTE;
+        if (point.at(firstName) && !point.at(stopName(previous?.stops.at(-1)))) {
+          const window = makeWindow(entry.trip, serviceDate, entry.first - empty - margin, entry.first,
+            'vuoto_stimato', point.inbound, point.location);
+          if (window) windows.push(window);
+        }
+        if (point.at(lastName) && !point.at(stopName(next?.stops[0]))) {
+          const window = makeWindow(entry.trip, serviceDate, entry.last, entry.last + empty + margin,
+            'vuoto_stimato', point.outbound, point.location);
+          if (window) windows.push(window);
+        }
+      }
+    }
   }
   return windows;
 }
@@ -80,23 +146,27 @@ export function evaluatePassage(window, tide, threshold, now = Date.now()) {
 export function transitAlerts(schedules, assignments, tide, now = Date.now()) {
   const horizon = now + 18 * HOUR;
   const unassigned = new Set(), items = [];
-  for (const schedule of schedules) for (const trip of schedule.trips || []) {
-    const windows = passageWindows(trip, schedule.serviceDate)
+  for (const schedule of schedules) {
+    const windows = machinePassageWindows(schedule.trips || [], schedule.serviceDate)
       .filter(window => window.to > now && window.from <= horizon);
-    if (!windows.length) continue;
-    const machine = trip.machineShift;
-    const boat = assignments.get(`${schedule.serviceDate}:${machine}`);
-    if (!boat) { if (machine) unassigned.add(`${schedule.serviceDate}:${machine}`); continue; }
     for (const window of windows) {
-      const status = evaluatePassage(window, tide, boat.soglia_tronchetto, now);
+      const boat = assignments.get(`${schedule.serviceDate}:${window.machine}`);
+      if (!boat) { if (window.machine) unassigned.add(`${schedule.serviceDate}:${window.machine}`); continue; }
+      const rawThreshold = boat[window.location === 'Guglie' ? 'soglia_guglie' : 'soglia_tronchetto'];
+      const threshold = rawThreshold == null ? NaN : Number(rawThreshold);
+      const status = evaluatePassage(window, tide, threshold, now);
       if (status === 'allowed' || status === 'past') continue;
       items.push({ ...window, status, boat: boat.nome, boatId: boat.id,
-        threshold: boat.soglia_tronchetto });
+        threshold: Number.isFinite(threshold) ? threshold : null });
     }
   }
   items.sort((a, b) => Number(a.status !== 'blocked') - Number(b.status !== 'blocked') ||
     a.from - b.from || a.machine.localeCompare(b.machine));
+  const byLocation = Object.fromEntries(['Tronchetto', 'Guglie'].map(location => [location, {
+    blocked: items.filter(item => item.location === location && item.status === 'blocked').length,
+    unknown: items.filter(item => item.location === location && item.status === 'unknown').length
+  }]));
   return { blocked: items.filter(item => item.status === 'blocked').length,
     unknown: items.filter(item => item.status === 'unknown').length,
-    unassigned: unassigned.size, items: items.slice(0, 60) };
+    unassigned: unassigned.size, byLocation, items: items.slice(0, 60) };
 }
