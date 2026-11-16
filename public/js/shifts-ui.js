@@ -13,11 +13,11 @@ const decimalHours = n => n == null ? 'Da completare' : `${new Intl.NumberFormat
 const paid = value => { const match = /^(\d{1,2}):([0-5]\d)$/.exec(value); return match ? Number(match[1]) * 60 + Number(match[2]) : NaN; };
 const span = () => { const start = paid(el('shift-start').value), end = paid(el('shift-end').value); return Number.isFinite(start) && Number.isFinite(end) && start !== end ? (end <= start ? end + 1440 : end) - start : NaN; };
 const summaryGroups = [
-  { title: 'Riepilogo del periodo', fields: [['worked', 'Lavorate'], ['overtime', 'Saldo straordinario']] },
+  { title: 'Totali', type: 'primary', fields: [['worked', 'Ore lavorate'], ['overtime', 'Saldo straordinario']] },
   { title: 'Straordinario', fields: [['overtime_ferial', 'Feriale'], ['overtime_festive', 'Festivo']] },
-  { title: 'Notturno', fields: [['night_ferial', 'Notturno feriale'], ['festive_night', 'Notturno festivo']] },
-  { title: 'Indennità e buoni pasto · quantità', count: true, fields: [['agent10', 'Agente unico 10 €'], ['agent15', 'Agente unico 15 €'], ['cash', 'Indennità cassa'], ['meal', 'Buoni pasto']] },
-  { title: 'Dettaglio del saldo', fields: [['shortfall', 'Ore sotto 6h30'], ['compensatory', 'Riposi compensativi']] }
+  { title: 'Notturno', fields: [['night_ferial', 'Feriale'], ['festive_night', 'Festivo']] },
+  { title: 'Indennità e buoni pasto', type: 'counts', fields: [['agent10', 'Agente unico 10 €'], ['agent15', 'Agente unico 15 €'], ['cash', 'Indennità cassa'], ['meal', 'Buoni pasto']] },
+  { title: 'Dettaglio del saldo', fields: [['shortfall', 'Sotto 6h30'], ['compensatory', 'Riposi compensativi']] }
 ];
 let selected = todayInVenice(), view = 'month', items = [], catalog = [], specialDays = {}, initialized = false, detailRequest = 0;
 let loadRequest = 0, lastSnapshot = '';
@@ -58,23 +58,26 @@ async function load({ silent = false } = {}) {
     specialDays = data.special_days || {};
     el('shift-period').textContent = view === 'month' ? dateOf(from).toLocaleDateString('it-IT', { timeZone: 'UTC', month: 'long', year: 'numeric' }) : `${dateLabel(from)}${from === to ? '' : ` – ${dateLabel(to)}`}`;
     el('shift-summary-period').textContent = dateOf(monthFrom).toLocaleDateString('it-IT', { timeZone: 'UTC', month: 'long', year: 'numeric' });
-    const summary = [], extra = [], wasOpen = el('shift-summary').querySelector('details')?.open;
-    for (const group of summaryGroups) {
-      const target = group === summaryGroups.at(-1) ? extra : summary;
-      const heading = document.createElement('h3'); heading.className = 'shift-summary-heading'; heading.textContent = group.title; target.push(heading);
+    const wasOpen = el('shift-summary').querySelector('details')?.open;
+    const makeGroup = group => {
+      const section = document.createElement('section'); section.className = `shift-summary-block ${group.type || 'breakdown'}`;
+      const heading = document.createElement('h4'); heading.textContent = group.title;
+      const grid = document.createElement('div'); grid.className = 'shift-summary-values';
       for (const [key, label] of group.fields) {
-        const card = document.createElement('div'); card.className = 'shift-total';
+        const row = document.createElement('div'); row.className = 'shift-total';
         const title = document.createElement('span'); title.textContent = label;
-        const number = document.createElement('strong'); number.textContent = group.count ? String(monthly.totals[key] || 0) : decimalHours(monthly.totals[key]);
-        card.append(title, number);
-        if (!group.count) { const clockValue = document.createElement('small'); clockValue.textContent = `${fmt(monthly.totals[key])} ore:minuti`; card.append(clockValue); }
-        target.push(card);
+        const number = document.createElement('strong'); number.textContent = group.type === 'counts' ? String(monthly.totals[key] || 0) : decimalHours(monthly.totals[key]);
+        row.append(title, number);
+        if (group.type !== 'counts') { const clockValue = document.createElement('small'); clockValue.textContent = fmt(monthly.totals[key]); row.append(clockValue); }
+        grid.append(row);
       }
-    }
+      section.append(heading, grid);
+      return section;
+    };
+    const summary = summaryGroups.slice(0, -1).map(makeGroup);
     const more = document.createElement('details'); more.className = 'shift-summary-more'; more.open = Boolean(wasOpen);
-    const disclosure = document.createElement('summary'); disclosure.textContent = 'Come si forma il saldo';
-    const extraGrid = document.createElement('div'); extraGrid.className = 'shift-summary-extra'; extraGrid.append(...extra);
-    more.append(disclosure, extraGrid); summary.push(more);
+    const disclosure = document.createElement('summary'); disclosure.textContent = 'Dettaglio del saldo';
+    more.append(disclosure, makeGroup(summaryGroups.at(-1))); summary.push(more);
     el('shift-summary').replaceChildren(...summary);
     const summaryActive = !el('shift-pane-summary').hidden;
     const count = summaryActive ? monthly.items.length : items.length;
@@ -229,7 +232,7 @@ function edit(item) {
     'shift-start': item.start_time, 'shift-end': item.end_time, 'shift-paid': item.kind === 'work' ? fmt(item.paid_minutes) : '',
     'shift-note': item.note })) el(id).value = value;
   setDate('shift-date', item.shift_date);
-  for (const [key, id] of [['agent10', 'shift-agent10'], ['agent15', 'shift-agent15'], ['cash', 'shift-cash'], ['meal', 'shift-meal']]) el(id).value = String(item.extras?.[key] || 0);
+  for (const [key, id] of [['agent10', 'shift-agent10'], ['agent15', 'shift-agent15'], ['cash', 'shift-cash'], ['meal', 'shift-meal']]) el(id).checked = Boolean(item.extras?.[key]);
   el('shift-paid').dataset.reduction = String(Math.max(0, span() - item.paid_minutes));
   toggleKind();
   el('shift-follow-catalog').checked = false;
@@ -321,7 +324,7 @@ function init() {
     const id = el('shift-id').value;
     const input = { shift_date: dateValue('shift-date'), kind: el('shift-kind').value, code: el('shift-code').value.trim().toUpperCase(),
       start_time: el('shift-start').value, end_time: el('shift-end').value, paid_minutes: el('shift-paid').value ? paid(el('shift-paid').value) : null,
-      extras: { agent10: Number(el('shift-agent10').value || 0), agent15: Number(el('shift-agent15').value || 0), cash: Number(el('shift-cash').value || 0), meal: Number(el('shift-meal').value || 0) },
+      extras: { agent10: Number(el('shift-agent10').checked), agent15: Number(el('shift-agent15').checked), cash: Number(el('shift-cash').checked), meal: Number(el('shift-meal').checked) },
       note: el('shift-note').value.trim(), interval_days: el('shift-interval').value,
       until: dateValue('shift-until') || dateValue('shift-date'), scope: el('shift-scope').value,
       follow_catalog: el('shift-follow-catalog').checked };

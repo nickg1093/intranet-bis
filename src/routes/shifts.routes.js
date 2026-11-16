@@ -24,7 +24,7 @@ const insert = db.prepare(`INSERT INTO personal_shifts (user_id, ${columns}, ser
 const extraKeys = ['agent10', 'agent15', 'cash', 'meal'];
 function extrasOf(body) {
   const extras = Object.fromEntries(extraKeys.map(key => [key, Number(body.extras?.[key] ?? 0)]));
-  return Object.values(extras).every(value => Number.isSafeInteger(value) && value >= 0 && value <= 20) ? extras : null;
+  return Object.values(extras).every(value => Number.isSafeInteger(value) && (value === 0 || value === 1)) ? extras : null;
 }
 function buildShift(body) {
   const kind = body.kind || 'work';
