@@ -103,6 +103,7 @@ function updateRail(item, position, nowSeconds, align = false) {
   if (rail.hidden || selectedKey !== keyOf(item)) return;
   $('schedule-rail-state').textContent = statusFor(item, nowSeconds);
   $('schedule-rail-crew').textContent = personnelAt(item.trip, position ? nowSeconds : null).label;
+  $('schedule-rail-boat').textContent = item.trip.boatName ? `Barca ${item.trip.boatName}` : 'Barca non assegnata';
   const vehicle = $('schedule-rail-vehicle');
   const travel = $('schedule-rail-travel');
   const line = $('schedule-rail-line');
@@ -165,18 +166,18 @@ function tick() {
     const route = routeOf(item.trip);
     const label = item.trip.machineShift || route.shortName || item.trip.routeId;
     const personnel = personnelAt(item.trip, nowSeconds);
-    const title = `Turno macchina ${label}, linea ${route.shortName || item.trip.routeId}, verso ${item.trip.destination}. ${personnel.label}. Posizione simulata`;
+    const title = `Turno macchina ${label}, ${item.trip.boatName ? `barca ${item.trip.boatName}, ` : ''}linea ${route.shortName || item.trip.routeId}, verso ${item.trip.destination}. ${personnel.label}. Posizione simulata`;
     let marker = markers.get(key);
     if (!marker) {
       const icon = window.L.divIcon({ className: 'schedule-marker-wrap', iconSize: [76, 44], iconAnchor: [38, 22],
-        html: `<span class="schedule-marker${key === selectedKey ? ' is-selected' : ''}" style="${routeStyle(route)}"><strong>${esc(label)}</strong><small class="schedule-marker-personnel">${esc(personnel.codes.join('/') || '—')}${personnel.uncertain ? ' ?' : ''}</small></span>` });
+        html: `<span class="schedule-marker${key === selectedKey ? ' is-selected' : ''}" style="${routeStyle(route)}"><strong>${esc(label)}</strong><small class="schedule-marker-personnel"></small></span>` });
       marker = window.L.marker([position.lat, position.lon], { icon, title, keyboard: true,
         zIndexOffset: key === selectedKey ? 1000 : 0 }).addTo(markerLayer);
       marker.on('click', () => openTrip(item.trip.id, item.date));
       markers.set(key, marker);
     } else marker.setLatLng([position.lat, position.lon]);
     const crew = marker.getElement()?.querySelector('.schedule-marker-personnel');
-    if (crew) crew.textContent = `${personnel.codes.join('/') || '—'}${personnel.uncertain ? ' ?' : ''}`;
+    if (crew) crew.textContent = item.trip.boatName || `${personnel.codes.join('/') || '—'}${personnel.uncertain ? ' ?' : ''}`;
     marker.getElement()?.setAttribute('aria-label', title);
     marker.getElement()?.setAttribute('title', title);
   }
@@ -205,7 +206,7 @@ export function openTrip(tripId, date = schedule?.serviceDate) {
     ]).filter(Boolean).join(' · ');
   };
   const rail = $('schedule-rail');
-  rail.innerHTML = `<div class="schedule-rail-head"><div class="schedule-rail-head-main"><div class="schedule-rail-tags"><span class="schedule-route-label" style="${routeStyle(route)}">${esc(route.shortName || trip.routeId)}</span><span class="schedule-rail-machine">Macchina ${esc(trip.machineShift || 'non associata')}</span></div><strong class="schedule-rail-destination">${esc(trip.origin)} → ${esc(trip.destination)}</strong><small id="schedule-rail-crew">${esc(personnelAt(trip).label)}</small><small id="schedule-rail-state">Orario programmato</small>${codes.length > 1 ? `<small class="schedule-rail-duty">${esc(dutyText)}</small>` : ''}</div><button id="schedule-rail-close" class="ibtn" type="button" aria-label="Chiudi dettaglio corsa">×</button></div>
+  rail.innerHTML = `<div class="schedule-rail-head"><div class="schedule-rail-head-main"><div class="schedule-rail-tags"><span class="schedule-route-label" style="${routeStyle(route)}">${esc(route.shortName || trip.routeId)}</span><span class="schedule-rail-machine">Macchina ${esc(trip.machineShift || 'non associata')}</span></div><strong class="schedule-rail-destination">${esc(trip.origin)} → ${esc(trip.destination)}</strong><small id="schedule-rail-boat">${esc(trip.boatName ? `Barca ${trip.boatName}` : 'Barca non assegnata')}</small><small id="schedule-rail-crew">${esc(personnelAt(trip).label)}</small><small id="schedule-rail-state">Orario programmato</small>${codes.length > 1 ? `<small class="schedule-rail-duty">${esc(dutyText)}</small>` : ''}</div><button id="schedule-rail-close" class="ibtn" type="button" aria-label="Chiudi dettaglio corsa">×</button></div>
     <div id="schedule-rail-timeline" class="schedule-rail-timeline" style="${routeStyle(route)}"><div id="schedule-rail-line" class="schedule-rail-line" aria-hidden="true"></div><div id="schedule-rail-travel" class="schedule-rail-travel" hidden></div><div id="schedule-rail-vehicle" class="schedule-rail-vehicle" aria-hidden="true" hidden>${esc(trip.machineShift || route.shortName || trip.routeId)}</div>${stops.map(stop => `<div class="schedule-rail-stop"><span class="schedule-rail-dot" aria-hidden="true"></span><div class="schedule-rail-stop-main"><div class="schedule-rail-stop-name"><strong>${esc(stop.name)}</strong></div>${handoverAt(stop) ? `<small class="schedule-handover">${esc(handoverAt(stop))}</small>` : ''}</div><time>${esc(hhmm(stop.time))}</time></div>`).join('')}</div>`;
   rail.hidden = false;
   railAutoFollow = true;

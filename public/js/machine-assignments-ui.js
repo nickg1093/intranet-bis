@@ -1,0 +1,126 @@
+import { setupShiftPickers } from './shift-pickers.js';
+import { veniceClock } from './schedule-motion.js';
+
+const $ = id => document.getElementById(id);
+const esc = value => String(value ?? '').replace(/[&<>"']/g, char =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+const when = value => new Date(value).toLocaleString('it-IT', {
+  timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+});
+const clock = value => new Date(value).toLocaleTimeString('it-IT', {
+  timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit'
+});
+let current = null, onUpdate = () => {}, role = 'member', loadedAt = 0, alertRequest = 0;
+
+function renderAssignments(data) {
+  current = data; loadedAt = Date.now();
+  const byMachine = new Map(data.assignments.map(item => [item.machine_code, item]));
+  $('machine-assignments-status').textContent = `${data.assignments.length} ${data.assignments.length === 1 ? 'barca assegnata' : 'barche assegnate'} per il servizio ${data.serviceDate}.`;
+  $('machine-assignments-list').innerHTML = data.machines.map(code => {
+    const item = byMachine.get(code);
+    return `<div class="machine-assignment-row"><strong>${esc(code)}</strong><span>${item ? esc(item.nome) : 'Barca non assegnata'}</span>${item ? `<small>Inserita da ${esc(item.editor_nome)} ${esc(item.editor_cognome)}</small>` : ''}</div>`;
+  }).join('') || '<p class="muted">Nessun turno macchina previsto per questa data.</p>';
+  $('machine-code').innerHTML = '<option value="">Scegli il turno</option>' + data.machines.map(code => `<option value="${esc(code)}">${esc(code)}</option>`).join('');
+  $('machine-boat').innerHTML = '<option value="">Scegli la barca</option>' + data.boats.map(boat => `<option value="${boat.id}">${esc(boat.nome)}</option>`).join('');
+  $('machine-clear').disabled = true;
+  onUpdate(data);
+}
+export async function loadMachineAssignments(date = $('machine-service-date').value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+  const response = await fetch(`/api/machine-boats?date=${encodeURIComponent(date)}`, { cache: 'no-store' });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || 'Assegnazioni non disponibili.');
+  if ($('machine-service-date').value === date) renderAssignments(data);
+  return data;
+}
+
+export async function refreshTransitAlerts(detailed = false) {
+  const request = ++alertRequest;
+  try {
+    const response = await fetch(`/api/machine-boats/alerts${detailed ? '?detail=1' : ''}`, { cache: 'no-store' });
+    const data = await response.json();
+    if (request !== alertRequest) return;
+    if (!response.ok) throw new Error(data.error || 'Controllo transiti non disponibile');
+    const home = $('home-transit-alert'), detail = $('home-transit-detail'), panel = $('schedule-transit-alerts');
+    const level = data.blocked ? 'blocked' : data.unknown || data.unassigned || !data.forecast_available ? 'unknown' : 'clear';
+    home.dataset.alert = level;
+    home.textContent = data.blocked ? `${data.blocked} ${data.blocked === 1 ? 'transito oltre soglia' : 'transiti oltre soglia'}`
+      : data.unassigned ? `${data.unassigned} ${data.unassigned === 1 ? 'turno senza barca' : 'turni senza barca'}`
+        : data.unknown ? `${data.unknown} ${data.unknown === 1 ? 'transito da verificare' : 'transiti da verificare'}`
+          : !data.forecast_available ? 'Previsione da verificare'
+          : 'Nessun superamento previsto';
+    const first = data.items.find(item => item.status === 'blocked') || data.items[0];
+    detail.textContent = first ? `${first.boat} · ${first.direction} · ${when(first.from)}`
+      : data.unassigned ? 'Assegna le barche per completare il controllo'
+        : 'Transiti valutati con i dati disponibili';
+    const notes = [];
+    if (data.unassigned) notes.push(`<p class="schedule-alert-note">${data.unassigned} turni macchina senza barca: il loro transito non è valutabile.</p>`);
+    if (!data.forecast_available) notes.push('<p class="schedule-alert-note">Previsione marea non disponibile: gli orari futuri richiedono una verifica diretta.</p>');
+    panel.innerHTML = notes.join('') + (data.items.length ? `<div class="schedule-alert-list">${data.items.map(item =>
+      `<div class="schedule-alert-item" data-alert="${item.status}"><strong>${esc(item.boat)} · ${esc(item.machine)}</strong><span>${esc(item.direction)} · ${when(item.from)}–${clock(item.to)}${item.kind === 'vuoto_stimato' ? ' · finestra per trasferimento a vuoto stimata' : ' · corsa programmata'}</span><small>${item.status === 'blocked' ? `Soglia ${item.threshold} cm superata` : 'Marea o soglia non disponibile'}</small></div>`).join('')}</div>`
+      : '<p class="muted">Nessun transito critico nelle prossime 18 ore per le barche assegnate.</p>');
+    if (detailed && data.blocked + data.unknown > data.items.length)
+      panel.insertAdjacentHTML('beforeend', `<p class="muted">Altri ${data.blocked + data.unknown - data.items.length} passaggi da verificare nel periodo.</p>`);
+  } catch {
+    if (request !== alertRequest) return;
+    $('home-transit-alert').textContent = 'Controllo transiti non disponibile';
+    $('home-transit-alert').dataset.alert = 'unknown';
+    $('home-transit-detail').textContent = 'Riprova più tardi';
+    $('schedule-transit-alerts').textContent = 'Dati non disponibili. Controlla manualmente la marea.';
+  }
+}
+
+export function setAssignmentRole(nextRole) {
+  role = nextRole;
+  $('machine-assignments-form').hidden = role !== 'admin';
+}
+
+export function initMachineAssignments(callback) {
+  onUpdate = callback;
+  setupShiftPickers([['machine-service-date', 'date']]);
+  $('machine-service-date').value = veniceClock().date;
+  $('machine-service-date').addEventListener('change', () => loadMachineAssignments().catch(error => {
+    $('machine-assignments-status').textContent = error.message;
+    $('machine-assignments-list').replaceChildren();
+  }));
+  $('machine-code').addEventListener('change', () => {
+    const item = current?.assignments.find(row => row.machine_code === $('machine-code').value);
+    $('machine-boat').value = item ? String(item.boat_id) : '';
+    $('machine-clear').disabled = !item;
+  });
+  $('machine-assignments-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (role !== 'admin') return;
+    const button = event.submitter, date = $('machine-service-date').value, code = $('machine-code').value;
+    button.disabled = true;
+    try {
+      const response = await fetch(`/api/machine-boats/${encodeURIComponent(code)}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ service_date: date, boat_id: Number($('machine-boat').value) })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Salvataggio non riuscito.');
+      await loadMachineAssignments(date); await refreshTransitAlerts();
+      $('machine-code').value = code; $('machine-code').dispatchEvent(new Event('change'));
+    } catch (error) { $('machine-assignments-status').textContent = error.message; }
+    finally { button.disabled = false; }
+  });
+  $('machine-clear').addEventListener('click', async () => {
+    if (role !== 'admin') return;
+    const date = $('machine-service-date').value, code = $('machine-code').value;
+    $('machine-clear').disabled = true;
+    try {
+      const response = await fetch(`/api/machine-boats/${encodeURIComponent(code)}?date=${encodeURIComponent(date)}`, { method: 'DELETE' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Rimozione non riuscita.');
+      await loadMachineAssignments(date); await refreshTransitAlerts();
+      $('machine-code').value = code; $('machine-code').dispatchEvent(new Event('change'));
+    } catch (error) { $('machine-assignments-status').textContent = error.message; }
+  });
+  loadMachineAssignments().catch(error => { $('machine-assignments-status').textContent = error.message; });
+  refreshTransitAlerts();
+}
+
+export function refreshAssignmentsIfNeeded() {
+  if (Date.now() - loadedAt > 180_000) loadMachineAssignments().catch(() => {});
+}

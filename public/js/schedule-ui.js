@@ -1,8 +1,9 @@
 import { groupTripsByDestination, hhmm, routeStyle, veniceClock } from './schedule-motion.js';
+import { initMachineAssignments, refreshAssignmentsIfNeeded, refreshTransitAlerts } from './machine-assignments-ui.js';
 
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
-let schedule = null, loadedAt = 0, active = false, tab = 'map', visibleCount = 35;
+let schedule = null, loadedAt = 0, assignmentsLoadedAt = 0, active = false, tab = 'map', visibleCount = 35;
 let mapModule = null, mapLoading = null;
 let stopNames = [];
 
@@ -20,8 +21,8 @@ const dutyLabel = trip => {
 const dutySegment = (trip, code) => {
   const duty = trip.duties?.find(item => item.code === code);
   const stops = [...trip.stops, ...(trip.terminus ? [trip.terminus] : [])];
-  const first = duty?.from ? stops.find(stop => stop.time.slice(0, 5) === duty.from) : stops[0];
-  const last = duty?.through ? stops.find(stop => stop.time.slice(0, 5) === duty.through) : stops.at(-1);
+  const first = duty?.from ? stops.find(stop => stop.time.slice(0, 5) >= duty.from) : stops[0];
+  const last = duty?.through ? stops.findLast(stop => stop.time.slice(0, 5) <= duty.through) : stops.at(-1);
   return { time: first?.time || trip.departureTime, from: first?.name || trip.origin, to: last?.name || trip.destination };
 };
 const tripButton = (trip, time = trip.departureTime, description = '') => {
@@ -29,7 +30,7 @@ const tripButton = (trip, time = trip.departureTime, description = '') => {
   return `<button class="schedule-trip-row" type="button" data-trip="${esc(trip.id)}" aria-label="Apri corsa ${esc(route.shortName || trip.routeId)}, macchina ${esc(trip.machineShift || 'non associata')}, ${esc(trip.origin)} verso ${esc(trip.destination)}">
     <span class="gtfs-route-badge" style="${routeStyle(route)}">${esc(route.shortName || trip.routeId)}</span>
     <span class="schedule-machine-badge">${esc(trip.machineShift || '—')}</span>
-    <span class="schedule-trip-copy"><strong>${esc(description || `${trip.origin} → ${trip.destination}`)}</strong><small>${esc(trip.headsign || `${trip.stops.length} partenze`)} · programmato</small><small class="schedule-duty-label">${esc(dutyLabel(trip))}</small></span>
+    <span class="schedule-trip-copy"><strong>${esc(description || `${trip.origin} → ${trip.destination}`)}</strong><small>${esc(trip.boatName || 'Barca da assegnare')} · programmato</small><small class="schedule-duty-label">${esc(dutyLabel(trip))}</small></span>
     <time>${esc(hhmm(time))}</time></button>`;
 };
 
@@ -38,6 +39,36 @@ function updateStopNames() {
     (!machineValue() || trip.machineShift === machineValue()) &&
     (!dutyValue() || trip.duties?.some(duty => duty.code === dutyValue()))) || [];
   stopNames = [...new Set(trips.flatMap(trip => [...trip.stops, ...(trip.terminus ? [trip.terminus] : [])].map(stop => stop.name)))].sort((a, b) => a.localeCompare(b, 'it'));
+}
+
+function refreshLineFilters() {
+  if (!schedule?.available) return;
+  const scoped = schedule.trips.filter(trip => !lineValue() || trip.routeId === lineValue());
+  for (const [id, values, label] of [
+    ['gtfs-machine-filter', scoped.map(trip => trip.machineShift), 'Tutte le macchine'],
+    ['gtfs-duty-filter', scoped.flatMap(trip => (trip.duties || []).map(duty => duty.code)), 'Tutto il personale']
+  ]) {
+    const select = $(id), previous = select.value;
+    const codes = [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'it'));
+    select.innerHTML = `<option value="">${label}</option>` + codes.map(code => `<option value="${esc(code)}">${esc(code)}</option>`).join('');
+    if (codes.includes(previous)) select.value = previous;
+  }
+}
+
+function applyAssignments(data) {
+  if (!schedule?.available || data.serviceDate !== schedule.serviceDate) return;
+  const names = new Map(data.assignments.map(item => [item.machine_code, item.nome]));
+  for (const trip of schedule.trips) trip.boatName = names.get(trip.machineShift) || null;
+  renderList();
+}
+async function refreshCurrentAssignments() {
+  if (!schedule?.available) return;
+  const response = await fetch(`/api/machine-boats?date=${encodeURIComponent(schedule.serviceDate)}&compact=1`, { cache: 'no-store' });
+  if (!response.ok) return;
+  const data = await response.json();
+  if (data.serviceDate !== schedule.serviceDate) return;
+  applyAssignments(data);
+  assignmentsLoadedAt = Date.now();
 }
 
 function closeStopSuggestions() {
@@ -131,18 +162,11 @@ async function loadSchedule() {
   $('gtfs-line-filter').innerHTML = '<option value="">Tutte le linee</option>' + data.routes.map(route =>
     `<option value="${esc(route.id)}">${esc(route.shortName)} · ${esc(route.longName)}</option>`).join('');
   if (data.routes.some(route => route.id === line)) $('gtfs-line-filter').value = line;
-  const selectedMachine = machineValue();
-  const machines = [...new Set(data.trips.map(trip => trip.machineShift).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'it'));
-  $('gtfs-machine-filter').innerHTML = '<option value="">Tutte le macchine</option>' + machines.map(code => `<option value="${esc(code)}">${esc(code)}</option>`).join('');
-  if (machines.includes(selectedMachine)) $('gtfs-machine-filter').value = selectedMachine;
-  const selectedDuty = dutyValue();
-  const duties = [...new Set(data.trips.flatMap(trip => (trip.duties || []).map(duty => duty.code)))].sort((a, b) => a.localeCompare(b, 'it'));
-  $('gtfs-duty-filter').innerHTML = '<option value="">Tutto il personale</option>' + duties.map(code => `<option value="${esc(code)}">${esc(code)}</option>`).join('');
-  if (duties.includes(selectedDuty)) $('gtfs-duty-filter').value = selectedDuty;
+  refreshLineFilters();
   updateStopNames();
   $('gtfs-status').textContent = `${data.tripCount} corse · ${data.departureCount} partenze · servizio ${data.serviceDate} · GTFS ${data.feedVersion || 'senza versione'}. Orari programmati, senza dati in tempo reale. Le ore oltre 24:00 indicano il giorno dopo.`;
-  $('home-trips').textContent = `${data.tripCount} corse disponibili`;
   renderList();
+  await refreshCurrentAssignments();
 }
 
 async function selectTab(next) {
@@ -165,6 +189,7 @@ async function selectTab(next) {
 }
 
 export function initSchedule() {
+  initMachineAssignments(applyAssignments);
   for (const key of ['map', 'list']) $(`schedule-tab-${key}`).addEventListener('click', () => selectTab(key));
   document.querySelector('.schedule-tabs').addEventListener('keydown', event => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -173,7 +198,7 @@ export function initSchedule() {
     selectTab(next); $(`schedule-tab-${next}`).focus();
   });
   $('gtfs-line-filter').addEventListener('change', () => {
-    visibleCount = 35; updateStopNames(); renderList();
+    visibleCount = 35; refreshLineFilters(); updateStopNames(); renderList();
     if (!$('gtfs-stop-suggestions').hidden) renderStopSuggestions();
   });
   $('gtfs-duty-filter').addEventListener('change', () => {
@@ -220,6 +245,7 @@ export function initSchedule() {
 
 export async function activateSchedule() {
   active = true;
+  refreshTransitAlerts(true);
   try {
     if (!schedule || Date.now() - loadedAt > 60 * 60 * 1000 || schedule.serviceDate !== veniceClock().date) await loadSchedule();
     if (tab === 'map' && schedule?.available) await selectTab('map');
@@ -232,4 +258,6 @@ export async function activateSchedule() {
 export function deactivateSchedule() { active = false; mapModule?.setMapActive(false); }
 export function refreshScheduleIfNeeded() {
   if (active && (!schedule || schedule.serviceDate !== veniceClock().date || Date.now() - loadedAt > 60 * 60 * 1000)) activateSchedule();
+  else if (active && Date.now() - assignmentsLoadedAt > 120_000) refreshCurrentAssignments().catch(() => {});
+  if (active) refreshAssignmentsIfNeeded();
 }

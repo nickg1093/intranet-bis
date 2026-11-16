@@ -30,6 +30,7 @@ nativeDb.pragma('journal_mode = WAL');
 nativeDb.pragma('foreign_keys = ON');
 const requiredSchemaObjects = new Set([
   'users', 'otps', 'boats', 'reports', 'report_updates', 'boat_favorites', 'user_notifications', 'tide_observations', 'app_settings',
+  'machine_boats',
   'idx_reports_boat_created', 'idx_updates_report_created', 'idx_notifications_user_created'
 ]);
 const existingSchemaObjects = new Set(
@@ -132,6 +133,15 @@ nativeDb.exec(`
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CHECK ((break_start IS NULL) = (break_end IS NULL))
   );
+  CREATE TABLE IF NOT EXISTS machine_boats (
+    service_date TEXT NOT NULL,
+    machine_code TEXT NOT NULL,
+    boat_id INTEGER NOT NULL REFERENCES boats(id) ON DELETE RESTRICT,
+    updated_by INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY(service_date, machine_code)
+  );
+  CREATE INDEX IF NOT EXISTS idx_machine_boats_date ON machine_boats(service_date);
   CREATE INDEX IF NOT EXISTS idx_personal_shifts_user_date ON personal_shifts(user_id, shift_date, id);
   CREATE INDEX IF NOT EXISTS idx_tide_observations_time ON tide_observations(observed_at);
   CREATE INDEX IF NOT EXISTS idx_reports_boat_created ON reports(boat_id, created_at DESC);

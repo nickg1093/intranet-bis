@@ -6,10 +6,10 @@ function button(label, action, className = '') {
   const element = document.createElement('button'); element.type = 'button'; element.textContent = label;
   element.className = className; element.addEventListener('click', action); return element;
 }
-export function setupShiftPickers() {
+export function setupShiftPickers(fields = [['shift-date', 'date'], ['shift-until', 'date'], ['shift-start', 'time'], ['shift-end', 'time']]) {
   const all = [];
   const closeAll = () => { for (const item of all) { item.popup.hidden = true; item.trigger.setAttribute('aria-expanded', 'false'); } };
-  for (const [id, kind] of [['shift-date', 'date'], ['shift-until', 'date'], ['shift-start', 'time'], ['shift-end', 'time']]) {
+  for (const [id, kind] of fields) {
     const input = document.getElementById(id);
     input.type = 'text'; input.autocomplete = 'off'; input.inputMode = 'numeric';
     input.pattern = kind === 'date' ? '\\d{4}-\\d{2}-\\d{2}' : '(?:[01]\\d|2[0-3]):[0-5]\\d';
