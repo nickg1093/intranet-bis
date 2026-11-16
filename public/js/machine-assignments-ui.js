@@ -1,5 +1,6 @@
 import { formatDate, setupShiftPickers, toIsoDate } from './shift-pickers.js';
 import { veniceClock } from './schedule-motion.js';
+import { askConfirm, showNotice } from './ui-feedback.js';
 
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char =>
@@ -10,6 +11,8 @@ const when = value => new Date(value).toLocaleString('it-IT', {
 const clock = value => new Date(value).toLocaleTimeString('it-IT', {
   timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit'
 });
+const dateLabel = date => date.split('-').reverse().join('/');
+const lineLabel = line => line === 'A' ? 'Arancio' : line === 'B' ? 'Blu' : line || 'Linea da verificare';
 let current = null, onUpdate = () => {}, role = 'member', loadedAt = 0, alertRequest = 0;
 
 function renderAssignments(data) {
@@ -45,25 +48,29 @@ export async function refreshTransitAlerts(detailed = false) {
     const level = data.blocked ? 'blocked' : data.unknown || data.unassigned || data.unresolved || !data.forecast_available ? 'unknown' : 'clear';
     home.dataset.alert = level;
     home.textContent = data.blocked ? `${data.blocked} ${data.blocked === 1 ? 'transito oltre soglia' : 'transiti oltre soglia'}`
-      : data.unassigned ? `${data.unassigned} ${data.unassigned === 1 ? 'turno senza barca' : 'turni senza barca'}`
+      : data.unknown ? `${data.unknown} ${data.unknown === 1 ? 'transito da verificare' : 'transiti da verificare'}`
+        : data.unassigned ? `${data.unassigned} ${data.unassigned === 1 ? 'macchina senza barca' : 'macchine senza barca'}`
         : data.unresolved ? `${data.unresolved} ${data.unresolved === 1 ? 'corsa con macchina da verificare' : 'corse con macchina da verificare'}`
-        : data.unknown ? `${data.unknown} ${data.unknown === 1 ? 'transito da verificare' : 'transiti da verificare'}`
           : !data.forecast_available ? 'Previsione da verificare'
           : 'Nessun superamento previsto';
     $('home-transit-places').textContent = Object.entries(data.byLocation || {}).map(([location, counts]) =>
-      `${location}: ${counts.blocked ? `${counts.blocked} oltre soglia` : counts.unknown ? `${counts.unknown} da verificare` : counts.assessed ? 'nessun superamento previsto' : 'nessun transito valutato'}`).join(' · ');
-    const first = data.items.find(item => item.status === 'blocked') || data.items[0];
+      `${location}: ${counts.blocked ? `${counts.blocked} oltre soglia` : counts.unknown ? `${counts.unknown} da verificare` : counts.assessed ? 'regolari' : 'nessun passaggio'}`).join(' · ')
+      + (data.unassigned ? ` · Senza barca: ${data.unassignedMachines?.join(', ') || data.unassigned}` : '');
+    const first = data.items[0];
     detail.textContent = first ? `${first.boat} · ${first.machine}${first.personnel ? ` / ${first.personnel}` : ''} · ${first.location} · ${when(first.from)}`
       : data.unassigned ? 'Assegna le barche per completare il controllo'
         : data.unresolved ? 'Controlla le associazioni dei turni nel prospetto'
         : 'Transiti valutati con i dati disponibili';
     const notes = [];
-    if (data.unassigned) notes.push(`<p class="schedule-alert-note">${data.unassigned} turni macchina senza barca: il loro transito non è valutabile.</p>`);
+    if (data.unassigned) notes.push(`<p class="schedule-alert-note">Barca non assegnata: ${esc(data.unassignedMachines?.join(', ') || data.unassigned)}. Il transito non è valutabile.</p>`);
     if (data.unresolved) notes.push(`<p class="schedule-alert-note">${data.unresolved} corse hanno una macchina non determinabile dagli orari e dai turni: verifica il prospetto prima di valutare i transiti.</p>`);
     if (!data.forecast_available) notes.push('<p class="schedule-alert-note">Previsione marea non disponibile: gli orari futuri richiedono una verifica diretta.</p>');
-    panel.innerHTML = notes.join('') + (data.items.length ? `<div class="schedule-alert-list">${data.items.map(item =>
-      `<article class="schedule-alert-item" data-alert="${item.status}" data-kind="${item.kind}"><div class="schedule-alert-head"><span class="schedule-alert-place">${esc(item.location)}</span><span class="schedule-alert-state">${item.status === 'blocked' ? 'Oltre soglia' : 'Da verificare'}</span></div><strong>${esc(item.boat)}</strong><span>Macchina ${esc(item.machine)}${item.personnel ? ` · Personale ${esc(item.personnel)}` : ''}</span><span>${esc(item.direction)} · ${when(item.from)}–${clock(item.to)}</span><div class="schedule-alert-meta"><span class="schedule-alert-kind">${item.kind === 'vuoto_stimato' ? 'Vuoto stimato' : 'Corsa GTFS'}</span><small>${item.threshold != null ? `Soglia ${item.threshold} cm` : 'Soglia non impostata'}</small></div>${item.reason ? `<small>${esc(item.reason)}</small>` : ''}</article>`).join('')}</div>`
-      : '<p class="muted">Nessun superamento previsto nelle prossime 18 ore per i turni con barca assegnata.</p>');
+    const byDate = new Map();
+    for (const item of data.items) byDate.set(item.serviceDate, [...(byDate.get(item.serviceDate) || []), item]);
+    panel.innerHTML = notes.join('') + (data.items.length ? [...byDate].map(([date, items]) =>
+      `<section class="schedule-alert-day"><h4>${esc(dateLabel(date))}</h4><div class="schedule-alert-list">${items.map(item =>
+        `<article class="schedule-alert-item" data-alert="${item.status}" data-kind="${item.kind}"><div class="schedule-alert-head"><strong>${clock(item.from)}–${clock(item.to)} · ${esc(item.location)}</strong><span class="schedule-alert-state">${item.status === 'blocked' ? 'Oltre soglia' : item.threshold == null ? 'Soglia assente' : 'Da verificare'}</span></div><span>${esc(item.boat)} · ${esc(lineLabel(item.line))}</span><small>${esc(item.machine)}${item.personnel ? ` · Personale ${esc(item.personnel)}` : ''}</small><div class="schedule-alert-meta"><span class="schedule-alert-kind">${item.kind === 'vuoto_stimato' ? 'A vuoto' : 'Corsa'}</span><span>${esc(item.direction)}</span><small>${item.threshold != null ? `Soglia ${item.threshold} cm` : 'Soglia da inserire nel CSV'}</small></div></article>`).join('')}</div></section>`).join('')
+      : '<p class="muted">Nessun transito critico o incerto nelle prossime 3 ore per le barche assegnate.</p>');
     if (detailed && data.blocked + data.unknown > data.items.length)
       panel.insertAdjacentHTML('beforeend', `<p class="muted">Altri ${data.blocked + data.unknown - data.items.length} passaggi da verificare nel periodo.</p>`);
   } catch {
@@ -108,12 +115,14 @@ export function initMachineAssignments(callback) {
       if (!response.ok) throw new Error(result.error || 'Salvataggio non riuscito.');
       await loadMachineAssignments(date); await refreshTransitAlerts();
       $('machine-code').value = code; $('machine-code').dispatchEvent(new Event('change'));
-    } catch (error) { $('machine-assignments-status').textContent = error.message; }
+      showNotice('Imbarcazione assegnata al turno macchina.');
+    } catch (error) { $('machine-assignments-status').textContent = error.message; showNotice(error.message, 'error'); }
     finally { button.disabled = false; }
   });
   $('machine-clear').addEventListener('click', async () => {
     if (role !== 'admin') return;
     const date = toIsoDate($('machine-service-date').value), code = $('machine-code').value;
+    if (!code || !await askConfirm(`Rimuovere l’imbarcazione dal turno ${code} del ${dateLabel(date)}?`, 'Rimuovi assegnazione')) return;
     $('machine-clear').disabled = true;
     try {
       const response = await fetch(`/api/machine-boats/${encodeURIComponent(code)}?date=${encodeURIComponent(date)}`, { method: 'DELETE' });
@@ -121,7 +130,8 @@ export function initMachineAssignments(callback) {
       if (!response.ok) throw new Error(result.error || 'Rimozione non riuscita.');
       await loadMachineAssignments(date); await refreshTransitAlerts();
       $('machine-code').value = code; $('machine-code').dispatchEvent(new Event('change'));
-    } catch (error) { $('machine-assignments-status').textContent = error.message; }
+      showNotice('Assegnazione rimossa.');
+    } catch (error) { $('machine-assignments-status').textContent = error.message; showNotice(error.message, 'error'); }
   });
   loadMachineAssignments().catch(error => { $('machine-assignments-status').textContent = error.message; });
   refreshTransitAlerts();

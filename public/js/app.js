@@ -3,6 +3,7 @@ import { evaluateTransit } from './transit.js';
 import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded } from './schedule-ui.js';
 import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-ui.js';
 import { activateShifts, refreshActiveShifts } from './shifts-ui.js';
+import { askConfirm, showNotice } from './ui-feedback.js';
 
 document.addEventListener('DOMContentLoaded', () => {
   if ('serviceWorker' in navigator) {
@@ -705,7 +706,7 @@ document.getElementById('btn-new-report').addEventListener('click', async () => 
     const res = await fetch('/api/reports/standard-options');
     if (!res.ok) throw new Error();
     options = await res.json();
-  } catch { alert('Categorie non disponibili. Riprova più tardi.'); return; }
+  } catch { showNotice('Categorie non disponibili. Riprova più tardi.', 'error'); return; }
 
   const selAmbito = document.getElementById('rep-ambito');
   const selComponente = document.getElementById('rep-componente');
@@ -766,10 +767,10 @@ document.getElementById('form-create-report').addEventListener('submit', async (
     if (!response.ok) throw new Error(result.error || 'Impossibile registrare la segnalazione. Riprova.');
     document.getElementById('modal-new-report').hidden = true;
     document.getElementById('form-create-report').reset();
-    alert(`Segnalazione registrata con codice ${result.code}.`);
+    showNotice(`Segnalazione registrata con codice ${result.code}.`);
     await loadReports(boat_id).catch(() => { document.getElementById('reports-list').textContent = 'Segnalazione salvata. Il registro sarà ricaricato al prossimo aggiornamento.'; });
     await Promise.all([loadReportSummary(), loadAllReports()]);
-  } catch (error) { alert(error.message || 'Connessione non disponibile. Riprova.'); }
+  } catch (error) { showNotice(error.message || 'Connessione non disponibile. Riprova.', 'error'); }
   finally { button.disabled = false; }
 });
 
@@ -811,7 +812,8 @@ async function submitReportAction() {
     pendingReportAction = null;
     if (currentBoatId) await loadReports(currentBoatId).catch(() => { document.getElementById('reports-list').textContent = 'Aggiornamento salvato. Il registro sarà ricaricato tra poco.'; });
     await Promise.all([loadReportSummary(), loadAllReports()]);
-  } catch (error) { alert(error.message || 'Connessione non disponibile. Riprova.'); }
+    showNotice('Segnalazione aggiornata.');
+  } catch (error) { showNotice(error.message || 'Connessione non disponibile. Riprova.', 'error'); }
   finally { button.disabled = false; }
 }
 
@@ -856,27 +858,30 @@ function renderAdminUsers() {
   list.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', async () => {
     const id = button.dataset.id;
     const action = button.dataset.action;
-    if (action !== 'save' && !confirm(action === 'reset' ? 'Disattivare questo account? Potrà registrarsi di nuovo con la stessa matricola ed email.' : 'Eliminare questo account solo se privo di cronologia?')) return;
+    if (action !== 'save' && !await askConfirm(action === 'reset' ? 'Disattivare questo account? Potrà registrarsi di nuovo con la stessa matricola ed email.' : 'Eliminare questo account solo se privo di cronologia?', action === 'reset' ? 'Disattiva account' : 'Elimina account')) return;
     const role = list.querySelector(`[data-field="role"][data-id="${id}"]`).value;
     const professional_role = list.querySelector(`[data-field="professional_role"][data-id="${id}"]`).value;
     const group_name = list.querySelector(`[data-field="group"][data-id="${id}"]`).value.trim();
-    const result = await fetch(`/api/admin/users/${id}${action === 'reset' ? '/reset' : ''}`, {
-      method: action === 'save' ? 'PATCH' : action === 'reset' ? 'POST' : 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: action === 'save' ? JSON.stringify({ role, professional_role, group_name }) : undefined
-    });
-    const data = await result.json().catch(() => ({}));
-    status.textContent = result.ok ? 'Modifica salvata.' : data.error || 'Operazione non riuscita.';
-    if (result.ok) await loadAdminUsers();
+    try {
+      const result = await fetch(`/api/admin/users/${id}${action === 'reset' ? '/reset' : ''}`, {
+        method: action === 'save' ? 'PATCH' : action === 'reset' ? 'POST' : 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: action === 'save' ? JSON.stringify({ role, professional_role, group_name }) : undefined
+      });
+      const data = await result.json().catch(() => ({}));
+      status.textContent = result.ok ? 'Modifica salvata.' : data.error || 'Operazione non riuscita.';
+      showNotice(status.textContent, result.ok ? 'success' : 'error');
+      if (result.ok) await loadAdminUsers();
+    } catch { status.textContent = 'Connessione non disponibile.'; showNotice(status.textContent, 'error'); }
   }));
 }
 
 document.getElementById('btn-req-otp-prof').addEventListener('click', async () => {
   const response = await fetch('/api/auth/request-update-otp', { method: 'POST' });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) { alert(result.error || 'Invio del codice non riuscito.'); return; }
+  if (!response.ok) { showNotice(result.error || 'Invio del codice non riuscito.', 'error'); return; }
   document.getElementById('otp-sec-wrap').hidden = false;
-  alert('Codice OTP di sicurezza inviato via mail.');
+  showNotice('Codice OTP di sicurezza inviato via mail.');
 });
 
 document.getElementById('form-update-profile').addEventListener('submit', async (e) => {
@@ -892,10 +897,10 @@ document.getElementById('form-update-profile').addEventListener('submit', async 
   });
 
   if (res.ok) {
-    alert('Profilo aggiornato con successo.');
+    showNotice('Profilo aggiornato con successo.');
     document.getElementById('modal-profile').hidden = true;
   } else {
     const result = await res.json().catch(() => ({}));
-    alert(result.error || 'Errore aggiornamento profilo. Verificare OTP.');
+    showNotice(result.error || 'Errore aggiornamento profilo. Verificare OTP.', 'error');
   }
 });

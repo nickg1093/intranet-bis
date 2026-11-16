@@ -1,5 +1,6 @@
 // Calendario personale: tutte le richieste sono limitate all'utente della sessione sul server.
 import { formatDate, setupShiftPickers, toIsoDate } from './shift-pickers.js';
+import { showNotice } from './ui-feedback.js';
 const el = id => document.getElementById(id);
 const dateValue = id => toIsoDate(el(id).value);
 const setDate = (id, value) => { el(id).value = formatDate(value); };
@@ -133,10 +134,12 @@ function reset() {
   detailRequest++;
   el('shift-detail').hidden = true; el('shift-detail').replaceChildren();
   el('shift-form').reset(); el('shift-id').value = ''; setDate('shift-date', selected);
+  el('shift-form-options').open = false;
   el('shift-editor').querySelector('summary').textContent = 'Inserisci un turno';
   el('shift-repeat-wrap').hidden = false; el('shift-until-wrap').hidden = false; el('shift-scope-wrap').hidden = true;
   el('shift-delete')?.remove(); el('shift-delete-confirm')?.remove(); el('shift-paid').dataset.reduction = '0';
   el('shift-follow-catalog').checked = false;
+  el('shift-form-options').open = true;
   toggleKind(); closeCodeOptions();
 }
 const detailNode = (tag, text, className = '') => {
@@ -150,6 +153,15 @@ async function showShiftDetail(item) {
   if (item.kind && item.kind !== 'work') {
     host.replaceChildren(detailNode('h3', `${item.code} · ${dateLabel(item.shift_date)}`),
       detailNode('p', item.note || 'Nessuna corsa programmata.', 'muted'));
+    return;
+  }
+  if (item.code === 'Turno libero') {
+    const title = detailNode('h3', `Turno libero · ${dateLabel(item.shift_date)}`);
+    const hours = detailNode('p', `${item.start_time}–${item.end_time} · ${fmt(item.paid_minutes)} ore retribuite`);
+    const flags = [['agent10', 'Agente unico 10 €'], ['agent15', 'Agente unico 15 €'], ['cash', 'Indennità cassa'], ['meal', 'Buono pasto']]
+      .filter(([key]) => item.extras?.[key]).map(([, label]) => label).join(' · ');
+    host.replaceChildren(title, hours, detailNode('p', item.note || 'Orario inserito manualmente.', 'muted'));
+    if (flags) host.append(detailNode('p', flags, 'shift-detail-source'));
     return;
   }
   try {
@@ -194,7 +206,7 @@ async function showShiftDetail(item) {
       const stops = document.createElement('ol'); stops.className = 'shift-run-stops';
       trip.stops.forEach((stop, index) => {
         const item = document.createElement('li');
-        const role = index === 0 && trip.changedAtStart ? 'Subentro' : index === trip.stops.length - 1 && trip.changedAtEnd ? 'Cambio equipaggio'
+        const role = index === 0 && trip.changedAtStart ? 'Monta' : index === trip.stops.length - 1 && trip.changedAtEnd ? 'Smonta'
           : stop.timeType === 'arrivo' ? 'Arrivo al capolinea' : 'Partenza';
         item.append(detailNode('time', stop.time.slice(0, 5)), detailNode('span', stop.name), detailNode('small', role)); stops.append(item);
       });
@@ -224,11 +236,11 @@ async function preview(item) {
 function toggleKind() {
   const work = el('shift-kind').value === 'work';
   document.querySelectorAll('.shift-work-field').forEach(field => { field.hidden = !work; });
-  for (const id of ['shift-code', 'shift-start', 'shift-end']) el(id).required = work;
+  for (const id of ['shift-start', 'shift-end']) el(id).required = work;
 }
 function edit(item) {
   reset(); setPane('editor'); el('shift-editor').open = true; el('shift-editor').querySelector('summary').textContent = `Modifica ${item.code} · ${dateLabel(item.shift_date)}`;
-  for (const [id, value] of Object.entries({ 'shift-id': item.id, 'shift-date': item.shift_date, 'shift-kind': item.kind || 'work', 'shift-code': item.kind === 'work' ? item.code : '',
+  for (const [id, value] of Object.entries({ 'shift-id': item.id, 'shift-date': item.shift_date, 'shift-kind': item.kind || 'work', 'shift-code': item.kind === 'work' && item.code !== 'Turno libero' ? item.code : '',
     'shift-start': item.start_time, 'shift-end': item.end_time, 'shift-paid': item.kind === 'work' ? fmt(item.paid_minutes) : '',
     'shift-note': item.note })) el(id).value = value;
   setDate('shift-date', item.shift_date);
@@ -253,7 +265,7 @@ function edit(item) {
   });
   approve.addEventListener('click', async () => {
     approve.disabled = true;
-    try { await api(`/${item.id}?scope=${deleteScope}`, { method: 'DELETE' }); reset(); el('shift-editor').open = false; setPane('calendar'); await load(); document.dispatchEvent(new Event('personalshiftschange')); }
+    try { await api(`/${item.id}?scope=${deleteScope}`, { method: 'DELETE' }); reset(); el('shift-editor').open = false; setPane('calendar'); await load(); el('shift-status').textContent = 'Turno eliminato dal calendario.'; showNotice('Turno eliminato dal calendario.'); document.dispatchEvent(new Event('personalshiftschange')); }
     catch (error) { el('shift-status').textContent = error.message; approve.disabled = false; }
   });
   confirmation.append(message, approve, cancelDelete);
@@ -330,7 +342,7 @@ function init() {
       follow_catalog: el('shift-follow-catalog').checked };
     const submit = event.submitter; submit.disabled = true;
     try { await api(id ? `/${id}` : '/', { method: id ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
-      selected = input.shift_date; reset(); el('shift-editor').open = false; setPane('calendar'); await load(); document.dispatchEvent(new Event('personalshiftschange')); }
+      selected = input.shift_date; reset(); el('shift-editor').open = false; setPane('calendar'); await load(); el('shift-status').textContent = 'Turno salvato nel calendario.'; showNotice('Turno salvato nel calendario.'); document.dispatchEvent(new Event('personalshiftschange')); }
     catch (error) { el('shift-status').textContent = error.message; }
     finally { submit.disabled = false; }
   });

@@ -3,7 +3,8 @@ import { initMachineAssignments, refreshAssignmentsIfNeeded, refreshTransitAlert
 
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
-let schedule = null, loadedAt = 0, assignmentsLoadedAt = 0, active = false, tab = 'map', visibleCount = 35;
+const tabs = ['transit', 'map', 'list', 'assignments'];
+let schedule = null, loadedAt = 0, assignmentsLoadedAt = 0, active = false, tab = 'transit', visibleCount = 35;
 let mapModule = null, mapLoading = null;
 let stopNames = [];
 
@@ -15,8 +16,7 @@ const dutyLabel = trip => {
   const codes = [...new Set((trip.duties || []).map(duty => duty.code))];
   if (!codes.length) return 'Turno non associato';
   if (trip.duties.some(duty => duty.status === 'cambio_da_verificare')) return `Cambio da verificare: ${codes.join(' / ')}`;
-  const change = trip.duties.some(duty => duty.status !== 'intera');
-  return `Personale ${codes.join(' / ')}${change ? ' · cambio o tratto' : ''}`;
+  return `Personale ${codes.join(' / ')}`;
 };
 const dutySegment = (trip, code) => {
   const duty = trip.duties?.find(item => item.code === code);
@@ -193,7 +193,7 @@ async function loadSchedule() {
 
 async function selectTab(next) {
   tab = next;
-  for (const key of ['map', 'list']) {
+  for (const key of tabs) {
     const selected = key === next, button = $(`schedule-tab-${key}`);
     button.setAttribute('aria-selected', String(selected));
     button.tabIndex = selected ? 0 : -1;
@@ -212,11 +212,13 @@ async function selectTab(next) {
 
 export function initSchedule() {
   initMachineAssignments(applyAssignments);
-  for (const key of ['map', 'list']) $(`schedule-tab-${key}`).addEventListener('click', () => selectTab(key));
+  for (const key of tabs) $(`schedule-tab-${key}`).addEventListener('click', () => selectTab(key));
   document.querySelector('.schedule-tabs').addEventListener('keydown', event => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
-    const next = event.key === 'Home' ? 'map' : event.key === 'End' ? 'list' : tab === 'map' ? 'list' : 'map';
+    const index = tabs.indexOf(tab);
+    const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs.at(-1)
+      : tabs[(index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
     selectTab(next); $(`schedule-tab-${next}`).focus();
   });
   $('gtfs-line-filter').addEventListener('change', () => {

@@ -2,6 +2,7 @@
 // Il servizio macchina, non la singola corsa, decide se serve un trasferimento.
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
+export const ALERT_HORIZON_HOURS = 3;
 const ZONE = 'Europe/Rome';
 const offsetFormat = new Intl.DateTimeFormat('en-US', { timeZone: ZONE, timeZoneName: 'shortOffset' });
 function offsetAt(instant) {
@@ -29,7 +30,7 @@ const allStops = trip => [...(trip.stops || []), ...(trip.terminus ? [trip.termi
 const personnel = trip => [...new Set((trip.duties || []).map(duty => duty.code).filter(Boolean))].join(' / ');
 const makeWindow = (trip, serviceDate, from, to, kind, direction, location, reason = null) =>
   Number.isFinite(from) && Number.isFinite(to) && to > from
-    ? { serviceDate, tripId: trip.id, machine: trip.machineShift, machineAmbiguous: Boolean(trip.machineAmbiguous), personnel: personnel(trip),
+    ? { serviceDate, tripId: trip.id, line: trip.routeId, machine: trip.machineShift, machineAmbiguous: Boolean(trip.machineAmbiguous), personnel: personnel(trip),
       from, to, kind, direction, location, reason } : null;
 
 // Solo i tratti che attraversano il punto di controllo. Per Guglie la finestra
@@ -144,7 +145,7 @@ export function evaluatePassage(window, tide, threshold, now = Date.now()) {
 }
 
 export function transitAlerts(schedules, assignments, tide, now = Date.now()) {
-  const horizon = now + 18 * HOUR;
+  const horizon = now + ALERT_HORIZON_HOURS * HOUR;
   const unassigned = new Set(), unresolved = new Set(), items = [];
   const assessed = { Tronchetto: 0, Guglie: 0 };
   for (const schedule of schedules) {
@@ -163,8 +164,7 @@ export function transitAlerts(schedules, assignments, tide, now = Date.now()) {
         threshold: Number.isFinite(threshold) ? threshold : null });
     }
   }
-  items.sort((a, b) => Number(a.status !== 'blocked') - Number(b.status !== 'blocked') ||
-    a.from - b.from || a.machine.localeCompare(b.machine));
+  items.sort((a, b) => a.from - b.from || a.machine.localeCompare(b.machine));
   const byLocation = Object.fromEntries(['Tronchetto', 'Guglie'].map(location => [location, {
     assessed: assessed[location],
     blocked: items.filter(item => item.location === location && item.status === 'blocked').length,
@@ -172,5 +172,6 @@ export function transitAlerts(schedules, assignments, tide, now = Date.now()) {
   }]));
   return { blocked: items.filter(item => item.status === 'blocked').length,
     unknown: items.filter(item => item.status === 'unknown').length,
-    unassigned: unassigned.size, unresolved: unresolved.size, byLocation, items: items.slice(0, 60) };
+    unassigned: unassigned.size, unassignedMachines: [...unassigned].map(key => key.split(':').at(-1)).sort(),
+    unresolved: unresolved.size, byLocation, items: items.slice(0, 60) };
 }

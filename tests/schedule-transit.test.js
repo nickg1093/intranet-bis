@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getDepartures } from '../src/services/gtfs.service.js';
-import { evaluatePassage, machinePassageWindows, passageWindows, serviceInstant, transitAlerts } from '../src/services/schedule-transit.service.js';
+import { ALERT_HORIZON_HOURS, evaluatePassage, machinePassageWindows, passageWindows, serviceInstant, transitAlerts } from '../src/services/schedule-transit.service.js';
 
 test('la sequenza macchina evita vuoti duplicati e comprende Guglie in entrambi i sensi', () => {
   const schedule = getDepartures('2026-11-16');
@@ -62,4 +62,16 @@ test('la soglia delle Guglie è indipendente da quella del Tronchetto', () => {
   assigned.get('2026-11-16:LAA0').soglia_guglie = 80;
   const blocked = transitAlerts([{ ...schedule, trips: [trip] }], assigned, tide, now);
   assert.ok(blocked.byLocation.Guglie.blocked > 0);
+});
+
+test('gli avvisi iniziano soltanto tre ore prima del passaggio', () => {
+  const schedule = getDepartures('2026-11-16');
+  const trip = schedule.trips.find(item => item.id === 'B_FERR_AERO_12');
+  const crossing = machinePassageWindows([trip], schedule.serviceDate).sort((a, b) => a.from - b.from)[0];
+  const assignments = new Map([['2026-11-16:LBD0', { id: 1, nome: 'Prova', soglia_tronchetto: null }]]);
+  const tide = { available: true, livello_attuale: 80, forecast_available: false, punti: [] };
+  const early = crossing.from - (ALERT_HORIZON_HOURS * 60 + 1) * 60_000;
+  assert.equal(transitAlerts([{ ...schedule, trips: [trip] }], assignments, tide, early).items.length, 0);
+  const near = crossing.from - (ALERT_HORIZON_HOURS * 60 - 1) * 60_000;
+  assert.ok(transitAlerts([{ ...schedule, trips: [trip] }], assignments, tide, near).items.length > 0);
 });
