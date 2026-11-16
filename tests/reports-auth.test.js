@@ -41,6 +41,18 @@ test('solo admin chiude; ogni dipendente riapre; il reset invalida il login', as
     const adminCookie = adminLogin.headers.get('set-cookie').split(';')[0];
     const memberCookie = memberLogin.headers.get('set-cookie').split(';')[0];
     const sailorCookie = sailorLogin.headers.get('set-cookie').split(';')[0];
+    const foreignOrigin = await fetch(base + '/api/auth/refresh', {
+      method: 'POST', headers: { Origin: 'https://example.invalid', Cookie: memberCookie }
+    });
+    assert.equal(foreignOrigin.status, 403);
+    const foreignFetchSite = await fetch(base + '/api/auth/refresh', {
+      method: 'POST', headers: { Origin: base, 'Sec-Fetch-Site': 'cross-site', Cookie: memberCookie }
+    });
+    assert.equal(foreignFetchSite.status, 403);
+    assert.equal((await fetch(base + '/api/admin/usage', { headers: { Cookie: memberCookie } })).status, 403);
+    const usage = await fetch(base + '/api/admin/usage', { headers: { Cookie: adminCookie } });
+    assert.equal(usage.status, 200);
+    assert.ok((await usage.json()).requests > 0);
     const renewed = await post('/api/auth/refresh', {}, memberCookie);
     assert.equal(renewed.status, 200);
     assert.match(renewed.headers.get('set-cookie'), /^auth_token=/);

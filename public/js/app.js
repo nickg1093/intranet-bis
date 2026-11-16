@@ -4,8 +4,10 @@ import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNe
 import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-ui.js';
 import { activateShifts, refreshActiveShifts } from './shifts-ui.js';
 import { askConfirm, showNotice } from './ui-feedback.js';
+import { initOnboarding } from './onboarding.js';
 
 document.addEventListener('DOMContentLoaded', () => {
+  initOnboarding();
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
@@ -33,8 +35,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const view = [...document.querySelectorAll('.app-view')].find(panel => !panel.hidden)?.dataset.view || null;
     checkTide();
     if (Date.now() - boatsLoadedAt > 10 * 60_000) loadBoats();
-    loadReportSummary();
-    loadHomeShifts();
+    if ((!view || view === 'flotta') && Date.now() - reportSummaryLoadedAt > 2 * 60_000) loadReportSummary();
+    if (!view && Date.now() - homeShiftsLoadedAt > 2 * 60_000) loadHomeShifts();
     refreshSession();
     if (!document.getElementById('fleet-reports').hidden && !document.querySelector('[data-view="flotta"]').hidden) loadAllReports();
     if (!document.getElementById('modal-admin').hidden && !document.getElementById('modal-admin').contains(document.activeElement)) loadAdminUsers();
@@ -115,7 +117,19 @@ document.addEventListener('DOMContentLoaded', () => {
     if (tideData && !document.querySelector('[data-view="marea"]').hidden) renderTideSVG(tideData.punti, selectedBoat());
   });
   showView(new URL(location.href).searchParams.get('view'));
-  document.getElementById('btn-admin').addEventListener('click', () => { modalAdmin.hidden = false; loadAdminUsers(); });
+  document.getElementById('btn-admin').addEventListener('click', () => { modalAdmin.hidden = false; loadAdminUsers(); loadAdminUsage(); });
+  document.getElementById('admin-download-backup').addEventListener('click', async event => {
+    const button = event.currentTarget; button.disabled = true;
+    try {
+      const response = await fetch('/api/admin/backup', { cache: 'no-store' });
+      if (!response.ok) throw new Error((await response.json()).error || 'Backup non disponibile.');
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a'); link.href = url; link.download = `intranet-bis-${new Date().toISOString().slice(0, 10)}.enc`;
+      link.click(); setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      showNotice('Backup cifrato scaricato. Conserva separatamente la chiave di cifratura.');
+    } catch (error) { showNotice(error.message, 'error'); }
+    finally { button.disabled = false; }
+  });
   document.getElementById('admin-search').addEventListener('input', renderAdminUsers);
   document.getElementById('admin-show-inactive').addEventListener('change', renderAdminUsers);
   document.getElementById('fleet-tab-vessel').addEventListener('click', () => showFleetTab('vessel'));
@@ -301,6 +315,10 @@ async function loadTide() {
     document.getElementById('home-peak').textContent = nextPeak
       ? `Prossima ${nextPeak.tipo === 'min' ? 'minima' : 'massima'} ${Math.round(nextPeak.valore)} cm · ${new Date(nextPeak.time).toLocaleString('it-IT', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}`
       : 'Prossimo picco non disponibile';
+    document.getElementById('tide-source-state').dataset.state = tide.available ? tide.forecast_available ? 'current' : 'partial' : 'unavailable';
+    document.getElementById('tide-source-state').textContent = tide.available
+      ? tide.forecast_available ? 'Misura attuale e previsione disponibili' : 'Misura attuale disponibile · previsione non disponibile'
+      : 'Misura attuale non disponibile';
     document.getElementById('tide-updated').textContent = tide.updated_at
       ? `Misura ${new Date(tide.updated_at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} · ${tide.source || 'Centro Maree'}`
       : 'Centro Maree non raggiungibile';
@@ -328,6 +346,8 @@ async function loadTide() {
     renderTideTrend(null);
     document.getElementById('home-peak').textContent = 'Previsione non disponibile';
     document.getElementById('tide-updated').textContent = 'Centro Maree non raggiungibile';
+    document.getElementById('tide-source-state').dataset.state = 'unavailable';
+    document.getElementById('tide-source-state').textContent = 'Fonte marea non raggiungibile';
     document.getElementById('tide-message').textContent = 'Dati marea non disponibili. Gli stati di transito non possono essere valutati.';
     document.getElementById('tide-chart-svg').replaceChildren();
     renderTideExtrema([]);
@@ -387,6 +407,8 @@ function renderMose(state) {
   updated.textContent = state?.letto
     ? `${state.stale ? 'Ultima lettura, non recente' : 'Letto'} alle ${new Date(state.letto).toLocaleString('it-IT', { timeZone: 'Europe/Rome', dateStyle: 'short', timeStyle: 'short' })}`
     : 'Lettura della fonte non disponibile';
+  document.getElementById('mose-source-state').dataset.state = valid ? 'current' : state?.available ? 'partial' : 'unavailable';
+  document.getElementById('mose-source-state').textContent = valid ? 'Stato MOSE aggiornato' : state?.available ? 'Stato MOSE non recente' : 'Stato MOSE non disponibile';
 
   const details = document.getElementById('mose-details');
   details.hidden = !Array.isArray(state?.barriere) || !state.barriere.length;
@@ -839,6 +861,16 @@ async function loadAdminUsers() {
   if (!response.ok) { status.textContent = 'Elenco utenti non disponibile.'; return; }
   adminUsers = await response.json();
   renderAdminUsers();
+}
+
+async function loadAdminUsage() {
+  const host = document.getElementById('admin-usage');
+  try {
+    const response = await fetch('/api/admin/usage', { cache: 'no-store' });
+    if (!response.ok) throw new Error('Misura non disponibile');
+    const data = await response.json();
+    host.textContent = `${new Intl.NumberFormat('it-IT', { maximumFractionDigits: 2 }).format(data.responseBytes / 1048576)} MB in ${data.requests} risposte, dal ${new Date(data.startedAt).toLocaleString('it-IT')}. Misura parziale: confronta il consumo mensile in Render.`;
+  } catch { host.textContent = 'Traffico non disponibile.'; }
 }
 
 function renderAdminUsers() {

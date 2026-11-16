@@ -24,6 +24,7 @@ let lastArchiveAt = 0;
 let lastHistoryAt = 0;
 let lastHistoryAttemptAt = 0;
 let lastArchiveAttemptAt = 0;
+let historyUnavailableUntil = 0;
 let inFlight = null;
 
 function parseSourceDate(value) {
@@ -121,15 +122,13 @@ function saveHistory(rows) {
 async function refreshRecentHistory(now) {
   if (now - lastHistoryAt < 15 * 60 * 1000 || now - lastHistoryAttemptAt < 15 * 60 * 1000) return;
   lastHistoryAttemptAt = now;
-  const variants = [
-    HISTORY_URL,
-    `${HISTORY_URL}?v=${Math.floor(now / (15 * 60 * 1000))}`,
-    HISTORY_URL.replace('www.comune.', 'comune.')
-  ];
   let failure = 'fonte non disponibile';
-  for (const url of variants) {
+  // Render riceve talvolta una pagina di blocco (212/850 byte) invece della
+  // tabella: una sola richiesta e un intervallo di recupero evitano traffico
+  // e avvisi ogni quarto d'ora senza influire sulla misura JSON corrente.
+  if (now >= historyUnavailableUntil) {
     try {
-      const response = await fetch(url, {
+      const response = await fetch(HISTORY_URL, {
         headers: { Accept: 'text/html', 'User-Agent': 'Mozilla/5.0 (compatible; Intranet-BIS/1.0)' },
         signal: AbortSignal.timeout(12_000)
       });
@@ -146,6 +145,7 @@ async function refreshRecentHistory(now) {
       return;
     } catch (error) {
       failure = error.message;
+      historyUnavailableUntil = now + 6 * 60 * 60 * 1000;
     }
   }
   if (now - lastArchiveAttemptAt >= 6 * 60 * 60 * 1000) {
@@ -168,7 +168,10 @@ async function refreshRecentHistory(now) {
       failure = `${failure}; archivio CSV: ${error.message}`;
     }
   }
-  throw new Error(`Cronologia Centro Maree non disponibile: ${failure}`);
+  // I punti già archiviati restano visibili; non si tratta di un errore della
+  // misura attuale. Un solo avviso al cambio di stato è sufficiente.
+  if (now < historyUnavailableUntil && now - (historyUnavailableUntil - 6 * 60 * 60 * 1000) < 60_000)
+    console.warn('Cronologia Centro Maree non disponibile; misure archiviate conservate:', failure);
 }
 
 function valueInCentimetres(value, multiplier = 1) {
@@ -344,7 +347,7 @@ async function refreshTideData() {
   try {
     // La cronologia completa non trattiene le richieste della dashboard.
     const historyTask = refreshRecentHistory(now).catch(error =>
-      console.warn('Cronologia Centro Maree:', error.message));
+      console.warn('Recupero cronologia Centro Maree:', error.message));
     const forecastTask = officialForecast(now);
     let reading;
     try {

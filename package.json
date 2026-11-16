@@ -9,6 +9,7 @@
     "dev": "node --watch src/server.js",
     "gtfs:update": "node scripts/update-gtfs.mjs",
     "shifts:check": "node scripts/validate-shifts.mjs",
+    "backup:verify": "node scripts/verify-backup.mjs",
     "test": "node --test"
   },
   "dependencies": {

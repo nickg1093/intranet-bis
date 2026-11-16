@@ -16,6 +16,8 @@
         <span>Intranet Navigazione</span>
       </div>
       <div class="nav-actions">
+        <button id="btn-guide" class="ibtn" type="button" title="Guida rapida" aria-label="Apri la guida rapida"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-help"/></svg></button>
+        <button id="btn-install" class="ibtn" type="button" title="Installa l’app" aria-label="Installa l’app" hidden><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-install"/></svg></button>
         <button id="btn-favorites" class="ibtn" type="button" title="Imbarcazioni preferite" aria-label="Imbarcazioni preferite"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-star"/></svg></button>
         <button id="btn-admin" class="ibtn" type="button" title="Gestione utenti" aria-label="Gestione utenti" hidden><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-users"/></svg></button>
         <button id="btn-theme" class="ibtn" title="Cambia Tema"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-moon"/></svg></button>
@@ -37,6 +39,7 @@
           <h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-tide"/></svg> Marea Venezia (Centro Maree)</h2>
           <span id="tide-updated" class="muted">Aggiornamento...</span>
         </div>
+        <p id="tide-source-state" class="source-state" data-state="loading" role="status">Verifica fonte marea…</p>
         <section class="tide-transit" aria-labelledby="tide-transit-title"><div class="card-h"><h3 id="tide-transit-title">Transito imbarcazione</h3><span class="muted">Misura attuale e prossime 2 ore</span></div>
           <div class="field vessel-search"><label for="tide-vessel-query">Cerca un’imbarcazione</label><input id="tide-vessel-query" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="tide-vessel-suggestions" placeholder="Nome o preferita"><div id="tide-vessel-suggestions" class="vessel-suggestions" role="listbox" hidden></div></div>
           <div id="tide-transit-cards" class="fleet-transit-summary" aria-live="polite">Seleziona un’imbarcazione per vedere i transiti.</div>
@@ -51,6 +54,7 @@
           <div class="mose-panel-heading"><i class="mose-dot" aria-hidden="true"></i><div><strong id="mose-title">MOSE: caricamento…</strong><p id="mose-event" class="mose-event" hidden></p></div></div>
           <div id="mose-details" class="mose-details" hidden><h4>Stato delle quattro barriere</h4><div id="mose-list" class="mose-list"></div></div>
           <p class="mose-meta"><span id="mose-updated">Lettura in corso</span> · <a href="https://www.autoritalaguna.it/operativita-m-o-s-e/" target="_blank" rel="noopener noreferrer">Fonte: Autorità per la Laguna</a></p>
+          <p id="mose-source-state" class="source-state" data-state="loading">Verifica fonte MOSE…</p>
           </section>
         </div>
         <p id="tide-cursor-value" class="tide-chart-readout" aria-live="polite">Dati del grafico in caricamento.</p>
@@ -96,6 +100,7 @@
             <button id="schedule-tab-assignments" class="schedule-tab" role="tab" type="button" aria-selected="false" aria-controls="schedule-assignments-panel" tabindex="-1">Barche</button>
           </div>
         </div>
+        <p id="gtfs-source-state" class="source-state" data-state="loading" role="status">Verifica validità GTFS…</p>
         <section id="schedule-transit-panel" class="schedule-transit-panel" role="tabpanel" aria-labelledby="schedule-tab-transit"><h3 id="schedule-transit-title">Transiti da verificare</h3><p class="muted">Avvisi nelle prossime 3 ore. Tronchetto e Guglie, in entrambi i sensi; gli orari dei passaggi a vuoto sono stimati.</p><div id="schedule-transit-alerts" class="schedule-transit-alerts" aria-live="polite">Verifica in corso…</div></section>
         <section id="schedule-assignments-panel" role="tabpanel" aria-labelledby="schedule-tab-assignments" hidden><div class="schedule-assignments"><h3>Barche assegnate ai turni macchina</h3><div class="field"><label for="machine-service-date">Data di servizio</label><input id="machine-service-date" type="date" required></div><p id="machine-assignments-status" class="muted" role="status"></p><div id="machine-assignments-list" class="machine-assignments-list"></div><form id="machine-assignments-form" class="machine-assignments-form" hidden><div class="field"><label for="machine-code">Turno macchina</label><select id="machine-code" required></select></div><div class="field"><label for="machine-boat">Imbarcazione</label><select id="machine-boat" required></select></div><button class="btn btn-primary" type="submit">Salva assegnazione</button><button id="machine-clear" class="btn btn-secondary" type="button">Rimuovi</button></form><p class="muted">La data copre il servizio fino all’ultima corsa, anche oltre mezzanotte. Solo gli amministratori modificano le assegnazioni.</p></div></section>
         <div id="schedule-map-panel" role="tabpanel" aria-labelledby="schedule-tab-map" hidden>
@@ -247,7 +252,7 @@
     </div>
     <div id="modal-favorites" class="modal-overlay" hidden><section class="modal-body surface" role="dialog" aria-modal="true" aria-labelledby="favorites-title"><div class="modal-header"><h2 id="favorites-title">Imbarcazioni preferite</h2><button class="ibtn modal-close-favorites" type="button" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div><div id="favorites-list" class="favorites-list"></div></section></div>
 
-    <div id="modal-admin" class="modal-overlay" hidden><section class="modal-body surface admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-title"><div class="modal-header"><h2 id="admin-title">Gestione utenti</h2><button class="ibtn modal-close-admin" type="button" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div><p class="muted">Assegna qualifica, livello di accesso e gruppo. Il reset disattiva l’account e conserva la cronologia attribuita all’autore.</p><label for="admin-search">Cerca per nome, matricola o gruppo</label><input id="admin-search" type="search" autocomplete="off" placeholder="Cerca tra gli utenti"><label class="admin-filter"><input id="admin-show-inactive" type="checkbox"> Mostra anche gli account disattivati</label><p id="admin-count" class="muted"></p><p id="admin-status" role="status"></p><div id="admin-users" class="admin-users"></div></section></div>
+    <div id="modal-admin" class="modal-overlay" hidden><section class="modal-body surface admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-title"><div class="modal-header"><h2 id="admin-title">Gestione utenti</h2><button class="ibtn modal-close-admin" type="button" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div><p class="muted">Assegna qualifica, livello di accesso e gruppo. Il reset disattiva l’account e conserva la cronologia attribuita all’autore.</p><div class="admin-operations"><button id="admin-download-backup" class="btn btn-secondary" type="button">Scarica backup cifrato</button><div><strong>Traffico dal riavvio</strong><p id="admin-usage" class="muted">Lettura in corso…</p></div></div><label for="admin-search">Cerca per nome, matricola o gruppo</label><input id="admin-search" type="search" autocomplete="off" placeholder="Cerca tra gli utenti"><label class="admin-filter"><input id="admin-show-inactive" type="checkbox"> Mostra anche gli account disattivati</label><p id="admin-count" class="muted"></p><p id="admin-status" role="status"></p><div id="admin-users" class="admin-users"></div></section></div>
 
   </div>
 

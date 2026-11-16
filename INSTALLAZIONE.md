@@ -31,6 +31,16 @@ Il controllo transiti ricostruisce prima la sequenza delle corse di ogni turno m
 
 Eseguire i controlli automatici con `npm test`.
 
+## Controlli operativi
+
+Nell'area amministratore, **Scarica backup cifrato** salva una copia dell'archivio attuale. Conservarla separatamente dalla chiave `DATA_ENCRYPTION_KEY`: senza la chiave il file non può essere ripristinato. Per provare il ripristino senza toccare il database attivo, eseguire `npm run backup:verify` con `GITHUB_DATA_REPO=nickg1093/intranet-bis` configurato, oppure `npm run backup:verify -- percorso-del-file.enc`. Il comando decifra in una cartella temporanea, controlla integrità e tabelle SQLite e cancella la copia temporanea. Non stampa account o segnalazioni.
+
+Lo stesso pannello mostra le risposte e i byte trasferiti **dal riavvio**. È una misura parziale: per il limite mensile usare i contatori di Render, che includono gli altri servizi del proprio account. I riepiloghi della dashboard si aggiornano soltanto quando sono visibili, limitando le richieste. I dati marea continuano a essere verificati ogni minuto. Marea, MOSE e GTFS mostrano uno stato di disponibilità e validità; un dato non recente non è indicato come attuale.
+
+Il pulsante con il punto interrogativo apre una guida rapida delle sezioni. Il pulsante di installazione appare se l'app non è già installata; quando il browser non offre l'installazione diretta, mostra le istruzioni per il dispositivo. Il workflow `quality.yml` esegue test applicativi e convalida dei prospetti su GitHub. Lo script locale di pubblicazione interrompe il push se uno di questi controlli fallisce.
+
+I log Render con `Deploying`, avvio della nuova istanza e successivo `SIGTERM` della precedente descrivono un normale cambio di versione. La fonte HTML della cronologia Centro Maree talvolta restituisce una pagina senza tabella ai server Render: dopo una risposta non valida l'app attende sei ore prima di riprovarla, conserva le misure già archiviate e continua a leggere il JSON ufficiale per il livello attuale. Il CSV storico viene ritentato separatamente ogni sei ore.
+
 ## Persistenza cifrata su GitHub
 
 In produzione il database SQLite viene ripristinato dal branch privato `intranet-encrypted-data`, cifrato con AES-256-GCM, compresso e caricato come `state/database.enc`. Il server attende il commit prima di confermare una scrittura all'utente; se GitHub non è raggiungibile risponde 503. Il file ha un limite di 25 MiB.

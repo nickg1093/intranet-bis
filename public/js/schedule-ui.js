@@ -2,6 +2,7 @@ import { groupTripsByDestination, hhmm, routeStyle, veniceClock } from './schedu
 import { initMachineAssignments, refreshAssignmentsIfNeeded, refreshTransitAlerts } from './machine-assignments-ui.js';
 
 const $ = id => document.getElementById(id);
+const formatFeedDate = value => /^\d{8}$/.test(value || '') ? `${value.slice(6, 8)}/${value.slice(4, 6)}/${value.slice(0, 4)}` : '—';
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const tabs = ['transit', 'map', 'list', 'assignments'];
 let schedule = null, loadedAt = 0, assignmentsLoadedAt = 0, active = false, tab = 'transit', visibleCount = 35;
@@ -174,6 +175,11 @@ async function loadSchedule() {
   if (!response.ok) throw new Error(`GTFS HTTP ${response.status}`);
   const data = await response.json();
   schedule = data; loadedAt = Date.now();
+  const sourceState = $('gtfs-source-state');
+  sourceState.dataset.state = data.available ? 'current' : 'unavailable';
+  sourceState.textContent = data.available
+    ? `GTFS ${data.feedVersion || 'senza versione'} · valido ${formatFeedDate(data.validFrom)}–${formatFeedDate(data.validThrough)}`
+    : `GTFS non valido per il servizio selezionato${data.validFrom ? ` · validità ${formatFeedDate(data.validFrom)}–${formatFeedDate(data.validThrough)}` : ''}`;
   if (!data.available) {
     $('gtfs-status').textContent = data.message || 'Orari non disponibili.';
     $('gtfs-list').textContent = data.validFrom ? `Feed valido dal ${data.validFrom} al ${data.validThrough}.` : '';
@@ -275,6 +281,8 @@ export async function activateSchedule() {
     if (tab === 'map' && schedule?.available) await selectTab('map');
   } catch (error) {
     $('gtfs-status').textContent = 'Orari GTFS non disponibili. Riprova più tardi.';
+    $('gtfs-source-state').dataset.state = 'unavailable';
+    $('gtfs-source-state').textContent = 'Fonte GTFS non disponibile';
     console.error('Caricamento orari:', error);
   }
 }

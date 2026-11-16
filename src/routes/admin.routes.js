@@ -1,11 +1,25 @@
 import { Router } from 'express';
 import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
-import db from '../config/database.js';
+import db, { downloadEncryptedBackup } from '../config/database.js';
 import { requireAdmin } from '../middleware/auth.js';
+import { usageSnapshot } from '../services/usage.js';
 
 const router = Router();
 router.use(requireAdmin);
+router.get('/usage', (req, res) => res.set('Cache-Control', 'no-store, private').json(usageSnapshot()));
+
+router.get('/backup', async (req, res) => {
+  try {
+    const archive = await downloadEncryptedBackup();
+    res.set('Cache-Control', 'no-store, private');
+    res.set('Content-Type', 'application/octet-stream');
+    res.set('Content-Disposition', `attachment; filename="intranet-bis-${new Date().toISOString().slice(0, 10)}.enc"`);
+    res.send(archive);
+  } catch (error) {
+    res.status(503).json({ error: `Backup non disponibile: ${error.message}` });
+  }
+});
 
 router.get('/users', (req, res) => {
   res.json(db.prepare('SELECT id, matricola, nome, cognome, email, role, professional_role, group_name, active, created_at FROM users ORDER BY cognome, nome').all());
