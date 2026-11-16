@@ -6,6 +6,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import rateLimit from 'express-rate-limit';
 import { persistPendingWrites } from './config/database.js';
+import { trackUsage } from './services/usage.js';
 
 import { requireAuth } from './middleware/auth.js';
 import authRoutes from './routes/auth.routes.js';
@@ -23,6 +24,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+app.use(trackUsage);
 app.disable('x-powered-by');
 app.use((req, res, next) => {
   res.set('X-Content-Type-Options', 'nosniff');
@@ -65,6 +67,20 @@ app.use(['/api/auth/login', '/api/auth/register', '/api/auth/verify-otp', '/api/
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
+// Le richieste che modificano dati devono provenire dalla stessa origine.
+// SameSite protegge il cookie, ma non sostituisce questa verifica lato server.
+app.use((req, res, next) => {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || !req.path.startsWith('/api/')) return next();
+  const site = req.get('Sec-Fetch-Site');
+  const origin = req.get('Origin');
+  const expected = `${req.protocol}://${req.get('host')}`;
+  res.vary('Origin').vary('Sec-Fetch-Site');
+  if (site && site !== 'same-origin') return res.status(403).json({ error: 'Origine della richiesta non consentita.' });
+  if (origin && origin !== expected) return res.status(403).json({ error: 'Origine della richiesta non consentita.' });
+  if (process.env.NODE_ENV === 'production' && !origin && site !== 'same-origin')
+    return res.status(403).json({ error: 'Origine della richiesta non verificabile.' });
+  next();
+});
 // Prima di inviare una risposta, rendi durevoli le scritture SQLite.
 // Se GitHub non conferma il commit cifrato, la modifica resta in coda e il
 // client riceve 503: non mostriamo una conferma che potrebbe andare persa.

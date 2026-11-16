@@ -179,7 +179,7 @@ export function createGitHubStore() {
     return operation;
   }
 
-  return { restore, persistDatabase };
+  return { restore, persistDatabase, getEncryptedArchive: getCurrentFile };
 }
 
 

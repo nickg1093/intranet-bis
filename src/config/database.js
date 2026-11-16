@@ -285,6 +285,14 @@ export async function persistInitialDatabase() {
   if (store) await persistPendingWrites();
 }
 
+export async function downloadEncryptedBackup() {
+  if (!store) throw new Error('Archivio GitHub non configurato.');
+  await persistPendingWrites();
+  const archive = await store.getEncryptedArchive();
+  if (!archive) throw new Error('Archivio GitHub non presente.');
+  return archive;
+}
+
 export default trackedDb;
 
 
