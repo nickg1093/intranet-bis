@@ -55,7 +55,7 @@ export async function refreshTransitAlerts(detailed = false) {
           : 'Nessun superamento previsto';
     $('home-transit-places').textContent = Object.entries(data.byLocation || {}).map(([location, counts]) =>
       `${location}: ${counts.blocked ? `${counts.blocked} oltre soglia` : counts.unknown ? `${counts.unknown} da verificare` : counts.assessed ? 'regolari' : 'nessun passaggio'}`).join(' · ')
-      + (data.unassigned ? ` · Senza barca: ${data.unassignedMachines?.join(', ') || data.unassigned}` : '');
+      + (data.unassigned ? ` · ${data.unassigned} senza barca` : '');
     const first = data.items[0];
     detail.textContent = first ? `${first.boat} · ${first.machine}${first.personnel ? ` / ${first.personnel}` : ''} · ${first.location} · ${when(first.from)}`
       : data.unassigned ? 'Assegna le barche per completare il controllo'
