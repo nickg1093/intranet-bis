@@ -22,6 +22,48 @@ const summaryGroups = [
 ];
 let selected = todayInVenice(), view = 'month', items = [], catalog = [], specialDays = {}, initialized = false, detailRequest = 0, professionalRole = 'sailor';
 let loadRequest = 0, lastSnapshot = '';
+let activeSummaryDetail = null, summaryReturnFocus = null;
+function closeSummaryDetail() {
+  const key = activeSummaryDetail?.key;
+  el('shift-summary-modal').hidden = true;
+  activeSummaryDetail = null;
+  const currentRow = key && [...el('shift-summary').querySelectorAll('[data-summary-key]')].find(row => row.dataset.summaryKey === key);
+  (summaryReturnFocus?.isConnected ? summaryReturnFocus : currentRow)?.focus?.();
+}
+function showSummaryDetail(key, label, type, daily, totals) {
+  activeSummaryDetail = { key, label, type };
+  const modal = el('shift-summary-modal');
+  if (modal.hidden) summaryReturnFocus = document.activeElement;
+  el('shift-summary-dialog-title').textContent = label;
+  const total = totals[key] || 0;
+  el('shift-summary-dialog-total').textContent = `Totale: ${type === 'counts' ? total : decimalHours(total)}`;
+  const breakdown = el('shift-summary-dialog-breakdown'); breakdown.replaceChildren();
+  breakdown.hidden = key !== 'non_worked_days';
+  if (!breakdown.hidden) for (const [field, name] of summaryGroups.at(-1).fields) {
+    const row = document.createElement('div');
+    const labelNode = document.createElement('span'); labelNode.textContent = name;
+    const amount = document.createElement('strong'); amount.textContent = String(totals[field] || 0);
+    row.append(labelNode, amount); breakdown.append(row);
+  }
+  const list = el('shift-summary-dialog-list'); list.replaceChildren();
+  for (const day of daily || []) {
+    const value = day.totals[key] || 0;
+    if (value === 0) continue;
+    const row = document.createElement('div'); row.className = 'shift-summary-dialog-row';
+    const context = document.createElement('div'); context.className = 'shift-summary-dialog-context';
+    const date = document.createElement('strong'); date.textContent = formatDate(day.date);
+    const causals = document.createElement('small'); causals.textContent = day.causals.join(' · ');
+    context.append(date, causals);
+    const amount = document.createElement('div'); amount.className = 'shift-summary-dialog-amount';
+    const number = document.createElement('strong'); number.textContent = type === 'counts' ? String(value) : decimalHours(value);
+    amount.append(number);
+    if (type !== 'counts') { const duration = document.createElement('small'); duration.textContent = durationLabel(value); amount.append(duration); }
+    row.append(context, amount); list.append(row);
+  }
+  if (!list.childElementCount) { const empty = document.createElement('p'); empty.className = 'muted'; empty.textContent = 'Nessuna giornata con una quota diversa da zero.'; list.append(empty); }
+  modal.hidden = false;
+  el('shift-summary-dialog-close').focus();
+}
 function setPane(name) {
   for (const button of document.querySelectorAll('[data-shift-pane]'))
     button.setAttribute('aria-pressed', String(button.dataset.shiftPane === name));
@@ -48,24 +90,27 @@ async function load({ silent = false } = {}) {
   const request = ++loadRequest;
   if (!silent) el('shift-status').textContent = 'Caricamento turni…';
   try {
-    const [data, monthData] = await Promise.all([api(`?from=${from}&to=${to}`),
-      from === monthFrom && to === monthTo || el('shift-pane-summary').hidden ? Promise.resolve(null) : api(`?from=${monthFrom}&to=${monthTo}`)]);
+    const summaryVisible = !el('shift-pane-summary').hidden;
+    const [data, monthData] = await Promise.all([api(`?from=${from}&to=${to}${summaryVisible && from === monthFrom && to === monthTo ? '&detail=1' : ''}`),
+      from === monthFrom && to === monthTo || !summaryVisible ? Promise.resolve(null) : api(`?from=${monthFrom}&to=${monthTo}&detail=1`)]);
     if (request !== loadRequest) return;
     const monthly = monthData || data;
-    const snapshot = JSON.stringify([from, to, view, data.items, monthly.totals, data.special_days]);
+    const snapshot = JSON.stringify([from, to, view, data.items, monthly.totals, monthly.daily_totals, data.special_days]);
     if (silent && snapshot === lastSnapshot) return;
     lastSnapshot = snapshot;
     items = data.items;
     specialDays = data.special_days || {};
     el('shift-period').textContent = view === 'month' ? dateOf(from).toLocaleDateString('it-IT', { timeZone: 'UTC', month: 'long', year: 'numeric' }) : `${dateLabel(from)}${from === to ? '' : ` – ${dateLabel(to)}`}`;
     el('shift-summary-period').textContent = dateOf(monthFrom).toLocaleDateString('it-IT', { timeZone: 'UTC', month: 'long', year: 'numeric' });
-    const wasOpen = el('shift-summary').querySelector('details')?.open;
     const makeGroup = group => {
       const section = document.createElement('section'); section.className = `shift-summary-block ${group.type || 'breakdown'}`;
       const heading = document.createElement('h4'); heading.textContent = group.title;
       const grid = document.createElement('div'); grid.className = 'shift-summary-values';
       for (const [key, label, daysKey] of group.fields) {
-        const row = document.createElement('div'); row.className = 'shift-total';
+        const row = document.createElement('button'); row.type = 'button'; row.className = 'shift-total';
+        row.dataset.summaryKey = key;
+        row.setAttribute('aria-label', `${label}, ${group.type === 'counts' ? monthly.totals[key] || 0 : durationLabel(monthly.totals[key])}. Apri il dettaglio per giornata`);
+        row.addEventListener('click', () => showSummaryDetail(key, label, group.type, monthly.daily_totals, monthly.totals));
         const labelBox = document.createElement('div'); labelBox.className = 'shift-total-label';
         const title = document.createElement('span'); title.textContent = label; labelBox.append(title);
         if (daysKey) { const days = document.createElement('small'); days.textContent = String(monthly.totals[daysKey] || 0); days.setAttribute('aria-label', `${monthly.totals[daysKey] || 0} giorni`); labelBox.append(days); }
@@ -81,10 +126,11 @@ async function load({ silent = false } = {}) {
       ? [['worked_actual', 'Totale ore']]
       : [['worked_actual', 'Totale ore lavorate'], ['paid_total', 'Totale ore retribuite']];
     const summary = [makeGroup({ title: 'Totali', type: 'primary', fields: totalFields }), ...summaryGroups.slice(0, -1).map(makeGroup)];
-    const more = document.createElement('details'); more.className = 'shift-summary-more'; more.open = Boolean(wasOpen);
-    const disclosure = document.createElement('summary'); disclosure.textContent = 'Dettaglio giorni non lavorati';
-    more.append(disclosure, makeGroup(summaryGroups.at(-1))); summary.push(more);
     el('shift-summary').replaceChildren(...summary);
+    if (activeSummaryDetail) {
+      const { key, label, type } = activeSummaryDetail;
+      showSummaryDetail(key, label, type, monthly.daily_totals, monthly.totals);
+    }
     const summaryActive = !el('shift-pane-summary').hidden;
     const count = summaryActive ? monthly.items.length : items.length;
     el('shift-status').textContent = `${count} ${count === 1 ? 'voce' : 'voci'} ${summaryActive ? 'nel mese' : 'nel periodo'}. Il turno oltre mezzanotte resta nel giorno di servizio in cui inizia.`;
@@ -307,6 +353,13 @@ function applyTemplateFromCatalog() {
 function init() {
   initialized = true;
   setupShiftPickers();
+  const summaryModal = el('shift-summary-modal');
+  el('shift-summary-dialog-close').addEventListener('click', closeSummaryDetail);
+  summaryModal.addEventListener('click', event => { if (event.target === summaryModal) closeSummaryDetail(); });
+  summaryModal.addEventListener('keydown', event => {
+    if (event.key === 'Escape') { event.preventDefault(); closeSummaryDetail(); }
+    if (event.key === 'Tab') { event.preventDefault(); el('shift-summary-dialog-close').focus(); }
+  });
   document.querySelectorAll('[data-shift-pane]').forEach(button => button.addEventListener('click', () => {
     if (button.dataset.shiftPane === 'editor') reset();
     setPane(button.dataset.shiftPane);

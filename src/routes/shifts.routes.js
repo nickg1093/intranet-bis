@@ -63,12 +63,25 @@ router.get('/', (req, res) => {
   for (const item of items) { item.extras = JSON.parse(item.extras_json); delete item.extras_json; }
   const totals = sumTotals(items);
   for (const key of extraKeys) totals[key] = new Set(items.filter(item => item.extras[key]).map(item => item.shift_date)).size;
+  // La scomposizione usa lo stesso calcolo del totale mensile: include i
+  // conguagli negativi e attribuisce l'intero turno al giorno di servizio.
+  let daily_totals;
+  if (req.query.detail === '1') {
+    const byDate = new Map();
+    for (const item of items) byDate.set(item.shift_date, [...(byDate.get(item.shift_date) || []), item]);
+    daily_totals = [...byDate].map(([date, entries]) => {
+      const dayTotals = sumTotals(entries);
+      for (const key of extraKeys) dayTotals[key] = Number(entries.some(item => item.extras[key]));
+      const causals = [...new Set(entries.map(item => item.kind === 'work' ? item.code : ABSENCE_KINDS[item.kind] || item.code))];
+      return { date, totals: dayTotals, causals };
+    });
+  }
   const special_days = {};
   for (let date = from; date <= to; date = addDays(date, 1)) {
     const feast = holiday(date);
     if (feast) special_days[date] = { holiday: feast };
   }
-  res.json({ items, totals, regular_minutes: 390,
+  res.json({ items, totals, daily_totals, regular_minutes: 390,
     special_days,
     basis: 'Durata da inizio/fine; se inferiore, prevalgono le ore retribuite del prospetto. Il turno oltre mezzanotte appartiene al giorno di servizio iniziale. Notturno 22–05 dall’intervallo. Saldo straordinario = ore oltre 6h30 meno ore mancanti a 6h30 e riposi compensativi; straordinario feriale e festivo distinti.' });
 });
