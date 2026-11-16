@@ -49,7 +49,7 @@
           </div>
           <section class="mose-panel" aria-labelledby="mose-title" data-colore="grigio">
           <div class="mose-panel-heading"><i class="mose-dot" aria-hidden="true"></i><div><strong id="mose-title">MOSE: caricamento…</strong><p id="mose-event" class="mose-event" hidden></p></div></div>
-          <details id="mose-details" hidden><summary>Stato delle quattro barriere</summary><div id="mose-list" class="mose-list"></div></details>
+          <div id="mose-details" class="mose-details" hidden><h4>Stato delle quattro barriere</h4><div id="mose-list" class="mose-list"></div></div>
           <p class="mose-meta"><span id="mose-updated">Lettura in corso</span> · <a href="https://www.autoritalaguna.it/operativita-m-o-s-e/" target="_blank" rel="noopener noreferrer">Fonte: Autorità per la Laguna</a></p>
           </section>
         </div>
@@ -128,7 +128,7 @@
         </section>
         <section id="shift-pane-summary" class="shift-pane" aria-label="Riepilogo ore" hidden><h3 id="shift-summary-period" class="shift-summary-heading"></h3><div id="shift-summary" class="shift-summary" aria-live="polite"></div></section>
         <section id="shift-pane-editor" class="shift-pane" aria-label="Inserimento e modifica turno" hidden>
-        <details class="shift-editor" id="shift-editor"><summary>Inserisci un turno</summary><form id="shift-form">
+        <div class="shift-editor" id="shift-editor"><form id="shift-form">
           <input id="shift-id" type="hidden">
           <div class="shift-form-grid shift-form-main">
             <div class="field"><label for="shift-date">Data</label><input id="shift-date" type="date" required></div>
@@ -152,7 +152,7 @@
           </div><label class="shift-catalog-choice shift-work-field"><input id="shift-follow-catalog" type="checkbox"> <span>Segui automaticamente gli orari del prospetto valido per ciascuna data.</span></label></details>
           <div class="shift-form-actions"><button class="btn btn-primary" type="submit">Salva turno</button><button id="shift-cancel" class="btn btn-secondary" type="button">Annulla</button></div>
           <p class="shift-form-help muted">Senza codice il turno viene salvato come “Turno libero”, anche per linee senza GTFS. Le ore derivano da inizio e fine; compila “Ore retribuite” solo quando il prospetto indica un totale inferiore. Ogni spunta vale una volta nel riepilogo mensile.</p>
-        </form></details>
+        </form></div>
         </section>
         <p id="shift-status" class="muted" role="status"></p>
       </section>
