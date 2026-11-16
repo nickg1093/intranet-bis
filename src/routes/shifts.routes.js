@@ -30,7 +30,8 @@ function buildShift(body) {
   const kind = body.kind || 'work';
   const start = minutes(body.start_time), end = minutes(body.end_time);
   const duration = start == null || end == null || start === end ? NaN : (end <= start ? end + 1440 : end) - start;
-  return { shift_date: body.shift_date, kind, code: kind === 'work' ? body.code : ABSENCE_KINDS[kind],
+  // Un turno personale può esistere anche senza codice GTFS o catalogo.
+  return { shift_date: body.shift_date, kind, code: kind === 'work' ? (String(body.code || '').trim() || 'Turno libero') : ABSENCE_KINDS[kind],
     start_time: kind === 'work' ? body.start_time : '00:00', end_time: kind === 'work' ? body.end_time : '00:00',
     paid_minutes: kind === 'work' ? body.paid_minutes === '' || body.paid_minutes == null ? duration : Number(body.paid_minutes) : 0,
     break_start: null, break_end: null, note: body.note || '',

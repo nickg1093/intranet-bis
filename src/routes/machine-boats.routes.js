@@ -15,8 +15,7 @@ const allForDay = db.prepare(`SELECT mb.service_date, mb.machine_code, b.id, b.n
   FROM machine_boats mb JOIN boats b ON b.id = mb.boat_id WHERE mb.service_date = ?`);
 let alertCache = null;
 const dateOrError = req => String(req.query.date || req.body?.service_date || '');
-const compactAlerts = data => ({ ...data,
-  items: [data.items.find(item => item.status === 'blocked') || data.items[0]].filter(Boolean) });
+const compactAlerts = data => ({ ...data, items: data.items.slice(0, 1) });
 const detailedAlerts = data => ({ ...data, items: data.items.slice(0, 8) });
 
 router.get('/alerts', async (req, res) => {

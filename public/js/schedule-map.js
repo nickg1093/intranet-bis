@@ -42,13 +42,17 @@ function createMap() {
   if (!coordinates.length) throw new Error('Coordinate delle fermate non presenti nel GTFS');
   const bounds = L.latLngBounds(coordinates).pad(0.14);
   map = L.map('schedule-map', { preferCanvas: true, zoomControl: true, maxBounds: bounds,
-    maxBoundsViscosity: 1, maxZoom: 16, scrollWheelZoom: false });
+    maxBoundsViscosity: 1, maxZoom: 16, scrollWheelZoom: true });
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>',
     maxZoom: 16, keepBuffer: 1, updateWhenZooming: false
   }).addTo(map);
   highlightLayer = L.layerGroup().addTo(map);
   markerLayer = L.layerGroup().addTo(map);
+  map.on('zoomend', () => {
+    $('schedule-map').classList.toggle('is-overview', map.getZoom() <= 12);
+    tick();
+  });
   const sizeMap = () => {
     if (!map || !$('schedule-map-panel') || $('schedule-map-panel').hidden) return;
     map.invalidateSize({ animate: false });
@@ -57,6 +61,7 @@ function createMap() {
   };
   new ResizeObserver(sizeMap).observe($('schedule-map'));
   map.fitBounds(bounds, { animate: false, maxZoom: 12 });
+  $('schedule-map').classList.toggle('is-overview', map.getZoom() <= 12);
   sizeMap();
 }
 
@@ -80,17 +85,44 @@ function keepSelectedMarkerVisible() {
   if (marker) map.panInside(marker.getLatLng(), { ...railPadding(), animate: false });
 }
 
-function statusFor(item, nowSeconds) {
-  const times = trackOf(item)?.timed;
-  if (!times?.length || nowSeconds == null) return 'Orario programmato';
-  if (nowSeconds < times[0].seconds) return 'Corsa non ancora iniziata';
-  if (nowSeconds > times.at(-1).seconds) return 'Corsa conclusa';
-  return 'Posizione simulata da orario';
+function centerSelectedMarker(position) {
+  if (!position || !map) return;
+  const location = Array.isArray(position) ? position : [position.lat, position.lon];
+  const zoom = Math.max(map.getZoom(), 13);
+  const mapRect = $('schedule-map').getBoundingClientRect();
+  const railRect = $('schedule-rail').getBoundingClientRect();
+  const roomRight = railRect.left > mapRect.left + mapRect.width * .45
+    ? Math.max(130, railRect.left - mapRect.left) : mapRect.width;
+  const desiredX = roomRight / 2;
+  const centerShift = mapRect.width / 2 - desiredX;
+  const point = map.project(location, zoom).add([centerShift, 0]);
+  map.setView(map.unproject(point, zoom), zoom, { animate: false });
+  keepSelectedMarkerVisible();
+}
+
+// Scosta solo la grafica dei marcatori vicini: le coordinate GTFS restano intatte.
+function separateOverlappingMarkers() {
+  if (!map) return;
+  const nearby = [];
+  const compact = map.getZoom() <= 12;
+  for (const [key, marker] of markers) {
+    const point = map.latLngToContainerPoint(marker.getLatLng());
+    const close = nearby.filter(item => item.point.distanceTo(point) < (compact ? 40 : 76));
+    const index = close.length;
+    nearby.push({ point });
+    const badge = marker.getElement()?.querySelector('.schedule-marker');
+    if (!badge) continue;
+    const angle = index * 2.4;
+    const radius = index ? (compact ? 27 : 43) * Math.ceil(index / 6) : 0;
+    badge.style.setProperty('--offset-x', `${Math.round(Math.cos(angle) * radius)}px`);
+    badge.style.setProperty('--offset-y', `${Math.round(Math.sin(angle) * radius)}px`);
+    badge.classList.toggle('is-overview', compact && key !== selectedKey);
+  }
 }
 
 function updateScrollingStopNames() {
-  for (const frame of $('schedule-rail').querySelectorAll('.schedule-rail-stop-name')) {
-    const name = frame.querySelector('strong');
+  for (const frame of $('schedule-rail').querySelectorAll('.schedule-rail-stop-name, .schedule-handover-frame')) {
+    const name = frame.firstElementChild;
     const overflow = Math.max(0, Math.ceil(name.scrollWidth - frame.clientWidth));
     frame.classList.toggle('is-overflowing', overflow > 2);
     frame.style.setProperty('--scroll-shift', `${-overflow}px`);
@@ -101,7 +133,6 @@ function updateScrollingStopNames() {
 function updateRail(item, position, nowSeconds, align = false) {
   const rail = $('schedule-rail');
   if (rail.hidden || selectedKey !== keyOf(item)) return;
-  $('schedule-rail-state').textContent = statusFor(item, nowSeconds);
   $('schedule-rail-crew').textContent = personnelAt(item.trip, position ? nowSeconds : null).label;
   $('schedule-rail-boat').textContent = item.trip.boatName ? `Barca ${item.trip.boatName}` : 'Barca non assegnata';
   const vehicle = $('schedule-rail-vehicle');
@@ -169,7 +200,7 @@ function tick() {
     const title = `Turno macchina ${label}, ${item.trip.boatName ? `barca ${item.trip.boatName}, ` : ''}linea ${route.shortName || item.trip.routeId}, verso ${item.trip.destination}. ${personnel.label}. Posizione simulata`;
     let marker = markers.get(key);
     if (!marker) {
-      const icon = window.L.divIcon({ className: 'schedule-marker-wrap', iconSize: [108, 52], iconAnchor: [54, 26],
+      const icon = window.L.divIcon({ className: 'schedule-marker-wrap', iconSize: [44, 44], iconAnchor: [22, 22],
         html: `<span class="schedule-marker${key === selectedKey ? ' is-selected' : ''}" style="${routeStyle(route)}"><strong>${esc(label)}</strong><small class="schedule-marker-personnel"></small></span>` });
       marker = window.L.marker([position.lat, position.lon], { icon, title, keyboard: true,
         zIndexOffset: key === selectedKey ? 1000 : 0 }).addTo(markerLayer);
@@ -178,13 +209,14 @@ function tick() {
     } else marker.setLatLng([position.lat, position.lon]);
     const markerBody = marker.getElement();
     const boat = markerBody?.querySelector('strong');
-    if (boat) boat.textContent = item.trip.boatName || label;
+    if (boat) boat.textContent = map.getZoom() <= 12 && key !== selectedKey ? route.shortName || item.trip.routeId : item.trip.boatName || label;
     const crew = markerBody?.querySelector('.schedule-marker-personnel');
     if (crew) crew.textContent = `Turno ${personnel.codes.join('/') || '—'}${personnel.uncertain ? ' ?' : ''}`;
     marker.getElement()?.setAttribute('aria-label', title);
     marker.getElement()?.setAttribute('title', title);
   }
   for (const key of markers.keys()) if (!keep.has(key)) removeMarker(key);
+  separateOverlappingMarkers();
   keepSelectedMarkerVisible();
   $('schedule-map-status').textContent = `${count} ${count === 1 ? 'corsa programmata in svolgimento' : 'corse programmate in svolgimento'} · posizione simulata, aggiornata ogni 10 secondi.`;
 }
@@ -196,21 +228,16 @@ export function openTrip(tripId, date = schedule?.serviceDate) {
   const trip = item.trip, route = routeOf(trip), track = trackOf(item);
   const stops = [...trip.stops, ...(trip.terminus ? [trip.terminus] : [])];
   const duties = trip.duties || [];
-  const codes = [...new Set(duties.map(duty => duty.code))];
-  const dutyText = duties.some(duty => duty.status === 'cambio_da_verificare')
-    ? `Cambio da verificare: ${codes.join(' / ')}`
-    : codes.length ? `Personale ${codes.join(' → ')}${duties.some(duty => duty.status === 'tratto') ? ' · cambio equipaggio lungo la corsa' : ''}`
-      : 'Personale non associato al prospetto';
   const handoverAt = stop => {
     const time = stop.time?.slice(0, 5);
     return duties.flatMap(duty => [
-      duty.through === time ? `Termina ${duty.code}` : null,
-      duty.from === time ? `Subentra ${duty.code}` : null
+      duty.through === time ? `Smonta ${duty.code}` : null,
+      duty.from === time ? `Monta ${duty.code}` : null
     ]).filter(Boolean).join(' · ');
   };
   const rail = $('schedule-rail');
-  rail.innerHTML = `<div class="schedule-rail-head"><div class="schedule-rail-head-main"><div class="schedule-rail-tags"><span class="schedule-route-label" style="${routeStyle(route)}">${esc(route.shortName || trip.routeId)}</span><span class="schedule-rail-machine">Macchina ${esc(trip.machineShift || 'non associata')}</span></div><strong class="schedule-rail-destination">${esc(trip.origin)} → ${esc(trip.destination)}</strong><small id="schedule-rail-boat">${esc(trip.boatName ? `Barca ${trip.boatName}` : 'Barca non assegnata')}</small><small id="schedule-rail-crew">${esc(personnelAt(trip).label)}</small><small id="schedule-rail-state">Orario programmato</small>${codes.length > 1 ? `<small class="schedule-rail-duty">${esc(dutyText)}</small>` : ''}</div><button id="schedule-rail-close" class="ibtn" type="button" aria-label="Chiudi dettaglio corsa">×</button></div>
-    <div id="schedule-rail-timeline" class="schedule-rail-timeline" style="${routeStyle(route)}"><div id="schedule-rail-line" class="schedule-rail-line" aria-hidden="true"></div><div id="schedule-rail-travel" class="schedule-rail-travel" hidden></div><div id="schedule-rail-vehicle" class="schedule-rail-vehicle" aria-hidden="true" hidden>${esc(trip.machineShift || route.shortName || trip.routeId)}</div>${stops.map(stop => `<div class="schedule-rail-stop"><span class="schedule-rail-dot" aria-hidden="true"></span><div class="schedule-rail-stop-main"><div class="schedule-rail-stop-name"><strong>${esc(stop.name)}</strong></div>${handoverAt(stop) ? `<small class="schedule-handover">${esc(handoverAt(stop))}</small>` : ''}</div><time>${esc(hhmm(stop.time))}</time></div>`).join('')}</div>`;
+  rail.innerHTML = `<div class="schedule-rail-head"><div class="schedule-rail-head-main"><div class="schedule-rail-tags"><span class="schedule-route-label" style="${routeStyle(route)}">${esc(route.shortName || trip.routeId)}</span><span class="schedule-rail-machine">Macchina ${esc(trip.machineShift || 'non associata')}</span></div><strong class="schedule-rail-destination">${esc(trip.origin)} → ${esc(trip.destination)}</strong><small id="schedule-rail-boat">${esc(trip.boatName ? `Barca ${trip.boatName}` : 'Barca non assegnata')}</small><small id="schedule-rail-crew">${esc(personnelAt(trip).label)}</small></div><button id="schedule-rail-close" class="ibtn" type="button" aria-label="Chiudi dettaglio corsa"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div>
+    <div id="schedule-rail-timeline" class="schedule-rail-timeline" style="${routeStyle(route)}"><div id="schedule-rail-line" class="schedule-rail-line" aria-hidden="true"></div><div id="schedule-rail-travel" class="schedule-rail-travel" hidden></div><div id="schedule-rail-vehicle" class="schedule-rail-vehicle" aria-hidden="true" hidden>${esc(trip.machineShift || route.shortName || trip.routeId)}</div>${stops.map(stop => `<div class="schedule-rail-stop"><span class="schedule-rail-dot" aria-hidden="true"></span><div class="schedule-rail-stop-main"><div class="schedule-rail-stop-name"><strong>${esc(stop.name)}</strong></div>${handoverAt(stop) ? `<span class="schedule-handover-frame"><small class="schedule-handover">${esc(handoverAt(stop))}</small></span>` : ''}</div><time>${esc(hhmm(stop.time))}</time></div>`).join('')}</div>`;
   rail.hidden = false;
   railAutoFollow = true;
   $('schedule-map').parentElement.classList.add('has-rail');
@@ -224,15 +251,17 @@ export function openTrip(tripId, date = schedule?.serviceDate) {
   if (track?.points?.length) {
     window.L.polyline(track.points, { color: '#fff', weight: 10, opacity: .86, interactive: false }).addTo(highlightLayer);
     window.L.polyline(track.points, { color: validColor(route.color), weight: 6, opacity: 1, interactive: false }).addTo(highlightLayer);
-    map.fitBounds(window.L.latLngBounds(track.points), { maxZoom: 14, ...railPadding(), animate: false });
   }
   for (const [key, marker] of markers) {
     marker.setZIndexOffset(key === selectedKey ? 1000 : 0);
     marker.getElement()?.querySelector('.schedule-marker')?.classList.toggle('is-selected', key === selectedKey);
   }
-  keepSelectedMarkerVisible();
   const nowSeconds = secondsForService(item.date, veniceClock());
-  updateRail(item, nowSeconds == null ? null : positionAt(track, nowSeconds), nowSeconds, true);
+  const currentPosition = nowSeconds == null ? null : positionAt(track, nowSeconds);
+  const target = currentPosition || track?.points?.[0];
+  requestAnimationFrame(() => centerSelectedMarker(target));
+  separateOverlappingMarkers();
+  updateRail(item, currentPosition, nowSeconds, true);
 }
 
 export function closeRail() {

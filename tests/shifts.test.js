@@ -136,6 +136,12 @@ test('turni personali isolati, serie futura e catalogo protetto', async () => {
     assert.equal((await (await request(url, 'GET', null, cookies[0])).json()).items.filter(item => item.code === 'EDIT').length, 3);
     assert.equal((await request(`/api/shifts/${id}?scope=future_code`, 'DELETE', null, cookies[0])).status, 200);
     assert.equal((await (await request(url, 'GET', null, cookies[0])).json()).items.length, 2);
+    const withoutCode = await request('/api/shifts/', 'POST', { shift_date: '2026-11-18',
+      start_time: '08:00', end_time: '15:00', extras: { meal: 1, cash: 1 } }, cookies[1]);
+    assert.equal(withoutCode.status, 201);
+    const personal = await (await request(url, 'GET', null, cookies[1])).json();
+    assert.ok(personal.items.some(item => item.code === 'Turno libero' && item.paid_minutes === 420));
+    assert.equal(personal.totals.meal, 1);
   } finally {
     await new Promise(resolve => server.close(resolve)); db.close(); await rm(directory, { recursive: true, force: true });
   }

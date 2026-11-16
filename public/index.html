@@ -42,26 +42,25 @@
           <div id="tide-transit-cards" class="fleet-transit-summary" aria-live="polite">Seleziona un’imbarcazione per vedere i transiti.</div>
         </section>
         <div class="tide-summary">
-          <div class="tide-box">
-            <span class="muted">Livello Attuale</span>
-            <div class="tide-val" id="tide-curr">-- cm</div><div class="tide-val tide-category" id="tide-category">--</div><div id="tide-trend" class="tide-trend"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-trend-steady"/></svg><span id="tide-trend-text">Tendenza in caricamento…</span></div>
+          <div class="tide-box tide-main-box">
+            <span class="muted">Livello attuale</span>
+            <div class="tide-now"><div class="tide-val" id="tide-curr">-- cm</div><div class="tide-val tide-category" id="tide-category">--</div></div><div id="tide-trend" class="tide-trend"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-trend-steady"/></svg><span id="tide-trend-text">Tendenza in caricamento…</span></div>
+            <div class="tide-extrema-box"><strong>Prossimi estremi</strong><ol id="tide-extrema" class="tide-extrema" aria-live="polite"><li class="muted">Previsioni in caricamento…</li></ol></div>
           </div>
-          <div class="tide-box tide-extrema-box"><strong>Prossimi quattro estremi</strong><ol id="tide-extrema" class="tide-extrema" aria-live="polite"><li class="muted">Previsioni in caricamento…</li></ol></div>
-        </div>
-        <section class="mose-panel" aria-labelledby="mose-title" data-colore="grigio">
+          <section class="mose-panel" aria-labelledby="mose-title" data-colore="grigio">
           <div class="mose-panel-heading"><i class="mose-dot" aria-hidden="true"></i><div><strong id="mose-title">MOSE: caricamento…</strong><p id="mose-event" class="mose-event" hidden></p></div></div>
           <details id="mose-details" hidden><summary>Stato delle quattro barriere</summary><div id="mose-list" class="mose-list"></div></details>
           <p class="mose-meta"><span id="mose-updated">Lettura in corso</span> · <a href="https://www.autoritalaguna.it/operativita-m-o-s-e/" target="_blank" rel="noopener noreferrer">Fonte: Autorità per la Laguna</a></p>
-        </section>
+          </section>
+        </div>
         <p id="tide-cursor-value" class="tide-chart-readout" aria-live="polite">Dati del grafico in caricamento.</p>
         <div class="tide-chart-container">
           <svg id="tide-chart-svg" viewBox="0 0 360 250" role="img" tabindex="0" aria-describedby="tide-cursor-value tide-cursor-help" aria-label="Andamento marea osservata e prevista"></svg>
         </div>
         <div class="tide-chart-legend" aria-label="Legenda del grafico"><span><i class="legend-observed" aria-hidden="true"></i> osservato</span><span><i class="legend-forecast" aria-hidden="true"></i> previsto</span></div>
-        <p id="tide-history-note" class="muted"></p>
         <p id="tide-cursor-help" class="muted">Tocca o trascina sul grafico per leggere il livello. Da tastiera usa frecce, Home ed End.</p>
         <p id="tide-message" class="tide-message muted" role="status" aria-live="polite"></p>
-        <p class="muted">La curva futura interpola gli estremali pubblicati. Le misure automatiche del Centro Maree possono non essere validate.</p>
+        <details class="tide-data-notes"><summary>Informazioni sui dati</summary><p id="tide-history-note" class="muted"></p><p class="muted">La curva futura interpola gli estremali pubblicati. Le misure automatiche del Centro Maree possono non essere validate.</p></details>
       </section>
 
       <section class="card surface app-view" data-view="flotta" hidden>
@@ -89,16 +88,18 @@
         <div class="card-h">
           <h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-clock"/></svg> Orari Alilaguna</h2>
         </div>
-        <section class="schedule-transit-panel" aria-labelledby="schedule-transit-title"><h3 id="schedule-transit-title">Transiti da verificare</h3><p class="muted">Tronchetto e Guglie, in entrambi i sensi. Le corse sono programmate; gli orari dei trasferimenti a vuoto sono stime.</p><div id="schedule-transit-alerts" class="schedule-transit-alerts" aria-live="polite">Verifica in corso…</div></section>
-        <details class="schedule-assignments"><summary>Barche assegnate ai turni macchina</summary><div class="field"><label for="machine-service-date">Data di servizio</label><input id="machine-service-date" type="date" required></div><p id="machine-assignments-status" class="muted" role="status"></p><div id="machine-assignments-list" class="machine-assignments-list"></div><form id="machine-assignments-form" class="machine-assignments-form" hidden><div class="field"><label for="machine-code">Turno macchina</label><select id="machine-code" required></select></div><div class="field"><label for="machine-boat">Imbarcazione</label><select id="machine-boat" required></select></div><button class="btn btn-primary" type="submit">Salva assegnazione</button><button id="machine-clear" class="btn btn-secondary" type="button">Rimuovi</button></form><p class="muted">La data resta associata al servizio fino alla sua ultima corsa, anche oltre mezzanotte. La modifica è riservata agli amministratori.</p></details>
         <div class="schedule-toolbar">
           <div class="schedule-tabs" role="tablist" aria-label="Visualizzazione orari">
-            <button id="schedule-tab-map" class="schedule-tab" role="tab" type="button" aria-selected="true" aria-controls="schedule-map-panel">Mappa</button>
+            <button id="schedule-tab-transit" class="schedule-tab" role="tab" type="button" aria-selected="true" aria-controls="schedule-transit-panel">Transiti</button>
+            <button id="schedule-tab-map" class="schedule-tab" role="tab" type="button" aria-selected="false" aria-controls="schedule-map-panel" tabindex="-1">Mappa</button>
             <button id="schedule-tab-list" class="schedule-tab" role="tab" type="button" aria-selected="false" aria-controls="schedule-list-panel" tabindex="-1">Elenco</button>
+            <button id="schedule-tab-assignments" class="schedule-tab" role="tab" type="button" aria-selected="false" aria-controls="schedule-assignments-panel" tabindex="-1">Barche</button>
           </div>
         </div>
-        <p id="gtfs-status" class="muted" aria-live="polite"></p>
-        <div id="schedule-map-panel" role="tabpanel" aria-labelledby="schedule-tab-map">
+        <section id="schedule-transit-panel" class="schedule-transit-panel" role="tabpanel" aria-labelledby="schedule-tab-transit"><h3 id="schedule-transit-title">Transiti da verificare</h3><p class="muted">Avvisi nelle prossime 3 ore. Tronchetto e Guglie, in entrambi i sensi; gli orari dei passaggi a vuoto sono stimati.</p><div id="schedule-transit-alerts" class="schedule-transit-alerts" aria-live="polite">Verifica in corso…</div></section>
+        <section id="schedule-assignments-panel" role="tabpanel" aria-labelledby="schedule-tab-assignments" hidden><div class="schedule-assignments"><h3>Barche assegnate ai turni macchina</h3><div class="field"><label for="machine-service-date">Data di servizio</label><input id="machine-service-date" type="date" required></div><p id="machine-assignments-status" class="muted" role="status"></p><div id="machine-assignments-list" class="machine-assignments-list"></div><form id="machine-assignments-form" class="machine-assignments-form" hidden><div class="field"><label for="machine-code">Turno macchina</label><select id="machine-code" required></select></div><div class="field"><label for="machine-boat">Imbarcazione</label><select id="machine-boat" required></select></div><button class="btn btn-primary" type="submit">Salva assegnazione</button><button id="machine-clear" class="btn btn-secondary" type="button">Rimuovi</button></form><p class="muted">La data copre il servizio fino all’ultima corsa, anche oltre mezzanotte. Solo gli amministratori modificano le assegnazioni.</p></div></section>
+        <div id="schedule-map-panel" role="tabpanel" aria-labelledby="schedule-tab-map" hidden>
+          <p id="gtfs-status" class="muted" aria-live="polite"></p>
           <p class="schedule-disclaimer">Posizioni simulate dagli orari GTFS: non rappresentano la posizione reale delle imbarcazioni.</p>
           <div class="schedule-map-shell">
             <div id="schedule-map" role="application" aria-label="Mappa delle corse programmate"></div>
@@ -128,21 +129,29 @@
         <section id="shift-pane-summary" class="shift-pane" aria-label="Riepilogo ore" hidden><h3 id="shift-summary-period" class="shift-summary-heading"></h3><div id="shift-summary" class="shift-summary" aria-live="polite"></div></section>
         <section id="shift-pane-editor" class="shift-pane" aria-label="Inserimento e modifica turno" hidden>
         <details class="shift-editor" id="shift-editor"><summary>Inserisci un turno</summary><form id="shift-form">
-          <input id="shift-id" type="hidden"><div class="shift-form-grid">
+          <input id="shift-id" type="hidden">
+          <div class="shift-form-grid shift-form-main">
             <div class="field"><label for="shift-date">Data</label><input id="shift-date" type="date" required></div>
-            <div class="field"><label for="shift-kind">Tipo di giornata</label><select id="shift-kind"><option value="work">Turno di lavoro</option><option value="rest">Riposo</option><option value="comp_rest">Riposo compensativo</option><option value="vacation">Ferie</option><option value="leave">Congedo</option><option value="sickness">Malattia</option><option value="injury">Infortunio</option></select></div>
-            <div class="field shift-work-field"><label for="shift-code">Codice turno</label><div class="shift-code-search"><input id="shift-code" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="shift-code-options" autocomplete="off" maxlength="32" required placeholder="Cerca il codice"><div id="shift-code-options" class="shift-code-options" role="listbox" hidden></div></div></div>
-            <div class="field shift-work-field"><label for="shift-start">Dalle</label><input id="shift-start" type="time" required></div><div class="field shift-work-field"><label for="shift-end">Alle</label><input id="shift-end" type="time" required></div>
-            <div class="field shift-work-field"><label for="shift-paid">Ore dal prospetto, se diverse (HH:MM)</label><input id="shift-paid" type="text" inputmode="numeric" pattern="[0-9]{1,2}:[0-5][0-9]" placeholder="Calcolate dall’orario"></div>
-            <div class="field"><label for="shift-note">Nota privata</label><input id="shift-note" maxlength="500"></div>
-            <label class="shift-extra-flag shift-work-field"><input id="shift-agent10" type="checkbox"><span>Agente unico 10 €</span></label>
-            <label class="shift-extra-flag shift-work-field"><input id="shift-agent15" type="checkbox"><span>Agente unico 15 €</span></label>
-            <label class="shift-extra-flag shift-work-field"><input id="shift-cash" type="checkbox"><span>Indennità cassa</span></label>
-            <label class="shift-extra-flag shift-work-field"><input id="shift-meal" type="checkbox"><span>Buono pasto</span></label>
+            <div class="field"><label for="shift-kind">Giornata</label><select id="shift-kind"><option value="work">Lavoro</option><option value="rest">Riposo</option><option value="comp_rest">Riposo compensativo</option><option value="vacation">Ferie</option><option value="leave">Congedo</option><option value="sickness">Malattia</option><option value="injury">Infortunio</option></select></div>
+            <div class="field shift-work-field shift-code-field"><label for="shift-code">Codice turno <span class="muted">facoltativo</span></label><div class="shift-code-search"><input id="shift-code" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="shift-code-options" autocomplete="off" maxlength="32" placeholder="Scegli un turno o lascia vuoto"><div id="shift-code-options" class="shift-code-options" role="listbox" hidden></div></div></div>
+            <div class="field shift-work-field"><label for="shift-start">Inizio</label><input id="shift-start" type="time" required></div>
+            <div class="field shift-work-field"><label for="shift-end">Fine</label><input id="shift-end" type="time" required></div>
+            <div class="field shift-work-field"><label for="shift-paid">Ore retribuite <span class="muted">solo se inferiori alla durata</span></label><input id="shift-paid" type="text" inputmode="numeric" pattern="[0-9]{1,2}:[0-5][0-9]" placeholder="Automatiche"></div>
           </div>
-          <div class="shift-form-grid"><div class="field" id="shift-repeat-wrap"><label for="shift-interval">Ripeti ogni quanti giorni</label><input id="shift-interval" type="number" min="1" max="366" step="1" inputmode="numeric" placeholder="Lascia vuoto per non ripetere"></div><div class="field" id="shift-until-wrap"><label for="shift-until">Ripeti fino al</label><input id="shift-until" type="date"></div><div class="field" id="shift-scope-wrap" hidden><label for="shift-scope">Applica la modifica</label><select id="shift-scope"><option value="single">Solo questo turno</option><option value="future">Questo e i successivi della serie</option><option value="future_code">Tutti i turni futuri con questo codice</option></select></div></div>
-          <label class="shift-catalog-choice shift-work-field"><input id="shift-follow-catalog" type="checkbox"> <span>Usa il prospetto valido per ogni data. Nelle ripetizioni applica automaticamente eventuali nuovi orari; nelle modifiche riallinea le date selezionate.</span></label>
-          <p class="muted shift-work-field">Le ore sono calcolate da inizio e fine. Se il prospetto riporta un totale inferiore, inseriscilo nel campo dedicato.</p><button class="btn btn-primary" type="submit">Salva turno</button><button id="shift-cancel" class="btn btn-secondary" type="button">Annulla</button>
+          <fieldset class="shift-flags shift-work-field"><legend>Spunta le voci del giorno</legend><div class="shift-flags-grid">
+            <label class="shift-extra-flag"><input id="shift-agent10" type="checkbox"><span>Agente unico 10 €</span></label>
+            <label class="shift-extra-flag"><input id="shift-agent15" type="checkbox"><span>Agente unico 15 €</span></label>
+            <label class="shift-extra-flag"><input id="shift-cash" type="checkbox"><span>Indennità cassa</span></label>
+            <label class="shift-extra-flag"><input id="shift-meal" type="checkbox"><span>Buono pasto</span></label>
+          </div></fieldset>
+          <details class="shift-form-options"><summary>Ripetizione e altri dettagli</summary><div class="shift-form-grid">
+            <div class="field" id="shift-repeat-wrap"><label for="shift-interval">Ripeti ogni quanti giorni</label><input id="shift-interval" type="number" min="1" max="366" step="1" inputmode="numeric" placeholder="Una sola volta"></div>
+            <div class="field" id="shift-until-wrap"><label for="shift-until">Ripeti fino al</label><input id="shift-until" type="date"></div>
+            <div class="field" id="shift-scope-wrap" hidden><label for="shift-scope">Applica la modifica</label><select id="shift-scope"><option value="single">Solo questo turno</option><option value="future">Questo e i successivi della serie</option><option value="future_code">Tutti i turni futuri con questo codice</option></select></div>
+            <div class="field"><label for="shift-note">Nota privata</label><input id="shift-note" maxlength="500"></div>
+          </div><label class="shift-catalog-choice shift-work-field"><input id="shift-follow-catalog" type="checkbox"> <span>Segui automaticamente gli orari del prospetto valido per ciascuna data.</span></label></details>
+          <div class="shift-form-actions"><button class="btn btn-primary" type="submit">Salva turno</button><button id="shift-cancel" class="btn btn-secondary" type="button">Annulla</button></div>
+          <p class="shift-form-help muted">Senza codice il turno viene salvato come “Turno libero”, anche per linee senza GTFS. Le ore derivano da inizio e fine; compila “Ore retribuite” solo quando il prospetto indica un totale inferiore. Ogni spunta vale una volta nel riepilogo mensile.</p>
         </form></details>
         </section>
         <p id="shift-status" class="muted" role="status"></p>
