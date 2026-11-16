@@ -133,6 +133,7 @@ test('turni personali isolati, serie futura e catalogo protetto', async () => {
     assert.equal((await request('/api/shifts/', 'POST', body, cookies[0])).status, 201);
     const url = '/api/shifts/?from=2026-11-01&to=2026-11-30';
     const mine = await (await request(url, 'GET', null, cookies[0])).json();
+    assert.equal(mine.daily_totals, undefined); // Il calendario normale non scarica il dettaglio.
     assert.equal(mine.items.length, 4);
     assert.equal(mine.totals.worked, 1560);
     assert.equal(mine.totals.agent10, 4);
@@ -154,7 +155,11 @@ test('turni personali isolati, serie futura e catalogo protetto', async () => {
     assert.equal(mine.special_days['2026-11-15'], undefined);
     assert.equal(mine.special_days['2026-11-21'].holiday.type, 'territorial');
     assert.equal((await request('/api/shifts/', 'POST', { shift_date: '2026-11-18', kind: 'comp_rest', note: '' }, cookies[0])).status, 201);
-    assert.equal((await (await request(url, 'GET', null, cookies[0])).json()).totals.overtime, -390);
+    const withRest = await (await request(url + '&detail=1', 'GET', null, cookies[0])).json();
+    assert.equal(withRest.totals.overtime, -390);
+    assert.equal(withRest.daily_totals.find(day => day.date === '2026-11-18').totals.overtime_ferial, -390);
+    for (const key of ['overtime_ferial', 'overtime_festive', 'worked_actual', 'paid_total', 'comp_rests', 'agent10', 'non_worked_days'])
+      assert.equal(withRest.daily_totals.reduce((sum, day) => sum + day.totals[key], 0), withRest.totals[key]);
     assert.equal((await (await request(url, 'GET', null, cookies[1])).json()).items.length, 0);
     const automatic = await request('/api/shifts/', 'POST', { shift_date: '2026-11-17', code: 'LIBERO', start_time: '09:00', end_time: '16:00', note: '' }, cookies[1]);
     assert.equal(automatic.status, 201);
