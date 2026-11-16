@@ -1,6 +1,13 @@
-// Selettori accessibili disegnati dall'app; il valore resta un ISO date/HH:mm.
+// Mostra le date italiane; l'API continua a ricevere ISO AAAA-MM-GG.
 const pad = number => String(number).padStart(2, '0');
-const dateFor = value => { const candidate = new Date(`${value}T12:00:00Z`); return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(candidate.valueOf()) && candidate.toISOString().slice(0, 10) === value ? candidate : new Date(); };
+export const toIsoDate = value => {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value || '');
+  const isoValue = match ? `${match[3]}-${match[2]}-${match[1]}` : value;
+  const candidate = new Date(`${isoValue}T12:00:00Z`);
+  return /^\d{4}-\d{2}-\d{2}$/.test(isoValue || '') && !Number.isNaN(candidate.valueOf()) && candidate.toISOString().slice(0, 10) === isoValue ? isoValue : '';
+};
+export const formatDate = value => { const isoValue = toIsoDate(value); return isoValue ? `${isoValue.slice(8, 10)}/${isoValue.slice(5, 7)}/${isoValue.slice(0, 4)}` : ''; };
+const dateFor = value => { const normalized = toIsoDate(value); return normalized ? new Date(`${normalized}T12:00:00Z`) : new Date(); };
 const iso = date => date.toISOString().slice(0, 10);
 function button(label, action, className = '') {
   const element = document.createElement('button'); element.type = 'button'; element.textContent = label;
@@ -12,8 +19,9 @@ export function setupShiftPickers(fields = [['shift-date', 'date'], ['shift-unti
   for (const [id, kind] of fields) {
     const input = document.getElementById(id);
     input.type = 'text'; input.autocomplete = 'off'; input.inputMode = 'numeric';
-    input.pattern = kind === 'date' ? '\\d{4}-\\d{2}-\\d{2}' : '(?:[01]\\d|2[0-3]):[0-5]\\d';
-    input.placeholder = kind === 'date' ? 'AAAA-MM-GG' : 'HH:MM';
+    input.pattern = kind === 'date' ? '(?:0[1-9]|[12][0-9]|3[01])/(?:0[1-9]|1[0-2])/\\d{4}' : '(?:[01]\\d|2[0-3]):[0-5]\\d';
+    input.placeholder = kind === 'date' ? 'GG/MM/AAAA' : 'HH:MM';
+    if (kind === 'date' && input.value) input.value = formatDate(input.value);
     const wrapper = document.createElement('div'); wrapper.className = 'shift-picker-wrap';
     input.parentNode.insertBefore(wrapper, input); wrapper.append(input);
     const trigger = button(kind === 'date' ? 'Calendario' : 'Orario', () => {
@@ -36,7 +44,7 @@ export function setupShiftPickers(fields = [['shift-date', 'date'], ['shift-unti
     popup.addEventListener('click', event => event.stopPropagation());
     wrapper.append(trigger, popup); all.push({ popup, trigger, wrapper });
     let shown = dateFor(input.value), hour = 0, minute = 0;
-    const commit = value => { input.value = value; input.dispatchEvent(new Event('change', { bubbles: true })); closeAll(); input.focus(); };
+    const commit = value => { input.value = kind === 'date' ? formatDate(value) : value; input.dispatchEvent(new Event('change', { bubbles: true })); closeAll(); input.focus(); };
     const render = () => {
       popup.replaceChildren();
       if (kind === 'date') {
@@ -58,7 +66,7 @@ export function setupShiftPickers(fields = [['shift-date', 'date'], ['shift-unti
           const value = `${shown.getUTCFullYear()}-${pad(shown.getUTCMonth() + 1)}-${pad(day)}`;
           const cell = button(String(day), () => commit(value), 'shift-picker-day');
           cell.setAttribute('aria-label', new Date(`${value}T12:00:00Z`).toLocaleDateString('it-IT', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }));
-          if (input.value === value) cell.setAttribute('aria-current', 'date');
+          if (toIsoDate(input.value) === value) cell.setAttribute('aria-current', 'date');
           grid.append(cell);
         }
         popup.append(grid);

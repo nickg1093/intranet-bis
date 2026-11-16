@@ -116,6 +116,7 @@ document.addEventListener('DOMContentLoaded', () => {
   showView(new URL(location.href).searchParams.get('view'));
   document.getElementById('btn-admin').addEventListener('click', () => { modalAdmin.hidden = false; loadAdminUsers(); });
   document.getElementById('admin-search').addEventListener('input', renderAdminUsers);
+  document.getElementById('admin-show-inactive').addEventListener('change', renderAdminUsers);
   document.getElementById('fleet-tab-vessel').addEventListener('click', () => showFleetTab('vessel'));
   document.getElementById('fleet-tab-reports').addEventListener('click', () => showFleetTab('reports'));
   document.querySelector('.fleet-tabs').addEventListener('keydown', event => {
@@ -126,7 +127,9 @@ document.addEventListener('DOMContentLoaded', () => {
     showFleetTab(next);
     document.getElementById(`fleet-tab-${next}`).focus();
   });
-  document.getElementById('btn-global-new-report').addEventListener('click', () => showFleetTab('vessel', true));
+  document.getElementById('btn-global-new-report').addEventListener('click', () => {
+    if (!reportsReadOnly()) showFleetTab('vessel', true);
+  });
   document.getElementById('all-reports-status').addEventListener('change', () => loadAllReports());
   document.getElementById('all-reports-query').addEventListener('input', () => {
     clearTimeout(reportSearchTimer);
@@ -148,6 +151,7 @@ let selectedBoatId = null;
 let tideData = null;
 let pendingReportAction = null;
 let currentUser = null;
+const reportsReadOnly = () => currentUser?.professional_role === 'sailor' && currentUser?.role !== 'admin';
 let adminUsers = [];
 let allReportsOffset = null;
 let reportSearchTimer = null;
@@ -569,7 +573,7 @@ function loadSelectedReports() {
   const boat = selectedBoat();
   currentBoatId = boat?.id ?? null;
   document.getElementById('reports-boat-name').textContent = boat ? boat.nome : 'Scegli un’imbarcazione';
-  document.getElementById('btn-new-report').disabled = !boat;
+  document.getElementById('btn-new-report').disabled = !boat || reportsReadOnly();
   if (!boat) { document.getElementById('reports-list').textContent = 'Scegli un’imbarcazione per consultare il registro.'; return; }
   if (boat) loadReports(boat.id).catch(error => {
     document.getElementById('reports-list').textContent = 'Segnalazioni non disponibili.';
@@ -651,11 +655,11 @@ function renderReportCards(reports, container, append = false) {
         `).join('')}
       </div>
 
-      <div class="report-actions">
+      ${reportsReadOnly() ? '' : `<div class="report-actions">
         <button class="btn btn-secondary btn-sm" data-report-action="CONFERMA_PRESENTE" type="button">Problema ancora presente</button>
         ${currentUser?.role === 'admin' && r.stato === 'APERT' ? '<button class="btn btn-primary btn-sm" data-report-action="MARCA_RISOLTO" type="button">Chiudi come risolto</button>' : ''}
         <button class="btn btn-secondary btn-sm" data-report-action="COMMENTO" type="button">Commenta</button>
-      </div>
+      </div>`}
     `;
     item.querySelectorAll('[data-report-action]').forEach(button => button.addEventListener('click', () => openReportAction(r.id, button.dataset.reportAction)));
     container.appendChild(item);
@@ -695,6 +699,7 @@ async function loadAllReports(more = false) {
 }
 
 document.getElementById('btn-new-report').addEventListener('click', async () => {
+  if (reportsReadOnly()) return;
   let options;
   try {
     const res = await fetch('/api/reports/standard-options');
@@ -769,6 +774,7 @@ document.getElementById('form-create-report').addEventListener('submit', async (
 });
 
 function openReportAction(report_id, azione) {
+  if (reportsReadOnly()) return;
   pendingReportAction = { report_id, azione };
   const title = azione === 'MARCA_RISOLTO' ? 'Conferma problema risolto'
     : azione === 'CONFERMA_PRESENTE' ? 'Conferma problema ancora presente'
@@ -784,6 +790,7 @@ function openReportAction(report_id, azione) {
 }
 
 async function submitReportAction() {
+  if (reportsReadOnly()) return;
   if (!pendingReportAction) return;
   const button = document.getElementById('btn-confirm-report-action');
   if (button.disabled) return;
@@ -815,6 +822,8 @@ async function loadUser() {
   currentUser = u;
   setAssignmentRole(u.role);
   document.getElementById('btn-admin').hidden = u.role !== 'admin';
+  document.getElementById('btn-new-report').hidden = reportsReadOnly();
+  document.getElementById('btn-global-new-report').hidden = reportsReadOnly();
   if (currentBoatId) loadSelectedReports();
   if (!document.getElementById('fleet-reports').hidden) loadAllReports();
   document.getElementById('prof-mat').textContent = u.matricola;
@@ -832,14 +841,16 @@ async function loadAdminUsers() {
 
 function renderAdminUsers() {
   const query = document.getElementById('admin-search').value.trim().toLocaleLowerCase('it');
-  const users = adminUsers.filter(user => [user.nome, user.cognome, user.matricola, user.email, user.group_name]
+  const showInactive = document.getElementById('admin-show-inactive').checked;
+  const users = adminUsers.filter(user => (showInactive || user.active) && [user.nome, user.cognome, user.matricola, user.email, user.group_name]
     .some(value => String(value || '').toLocaleLowerCase('it').includes(query)));
-  document.getElementById('admin-count').textContent = `${users.length} di ${adminUsers.length} utenti`;
+  document.getElementById('admin-count').textContent = `${users.length} utenti visualizzati`;
   const list = document.getElementById('admin-users');
   list.innerHTML = users.map(user => `<article class="admin-user">
     <div><strong>${escapeHtml(user.nome)} ${escapeHtml(user.cognome)}</strong><small>Matricola ${escapeHtml(user.matricola)} · ${escapeHtml(user.email)} · ${user.active ? 'Attivo' : 'Disattivato'}</small></div>
     <label>Gruppo<input data-field="group" data-id="${user.id}" value="${escapeHtml(user.group_name)}" maxlength="50"></label>
-    <label>Ruolo<select data-field="role" data-id="${user.id}"><option value="member" ${user.role === 'member' ? 'selected' : ''}>Dipendente</option><option value="admin" ${user.role === 'admin' ? 'selected' : ''}>Amministratore</option></select></label>
+    <label>Qualifica<select data-field="professional_role" data-id="${user.id}"><option value="sailor" ${user.professional_role === 'sailor' ? 'selected' : ''}>Marinaio</option><option value="captain" ${user.professional_role === 'captain' ? 'selected' : ''}>Comandante</option><option value="inspector" ${user.professional_role === 'inspector' ? 'selected' : ''}>Ispettore</option></select></label>
+    <label>Accesso<select data-field="role" data-id="${user.id}"><option value="member" ${user.role === 'member' ? 'selected' : ''}>Utente</option><option value="admin" ${user.role === 'admin' ? 'selected' : ''}>Amministratore</option></select></label>
     <div class="admin-user-actions"><button class="btn btn-primary btn-sm" data-action="save" data-id="${user.id}" type="button">Salva</button>${user.id !== currentUser?.id ? `<button class="btn btn-secondary btn-sm" data-action="reset" data-id="${user.id}" type="button">Reset account</button><button class="btn btn-secondary btn-sm" data-action="delete" data-id="${user.id}" type="button">Elimina se senza cronologia</button>` : ''}</div>
   </article>`).join('');
   list.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', async () => {
@@ -847,11 +858,12 @@ function renderAdminUsers() {
     const action = button.dataset.action;
     if (action !== 'save' && !confirm(action === 'reset' ? 'Disattivare questo account? Potrà registrarsi di nuovo con la stessa matricola ed email.' : 'Eliminare questo account solo se privo di cronologia?')) return;
     const role = list.querySelector(`[data-field="role"][data-id="${id}"]`).value;
+    const professional_role = list.querySelector(`[data-field="professional_role"][data-id="${id}"]`).value;
     const group_name = list.querySelector(`[data-field="group"][data-id="${id}"]`).value.trim();
     const result = await fetch(`/api/admin/users/${id}${action === 'reset' ? '/reset' : ''}`, {
       method: action === 'save' ? 'PATCH' : action === 'reset' ? 'POST' : 'DELETE',
       headers: { 'Content-Type': 'application/json' },
-      body: action === 'save' ? JSON.stringify({ role, group_name }) : undefined
+      body: action === 'save' ? JSON.stringify({ role, professional_role, group_name }) : undefined
     });
     const data = await result.json().catch(() => ({}));
     status.textContent = result.ok ? 'Modifica salvata.' : data.error || 'Operazione non riuscita.';

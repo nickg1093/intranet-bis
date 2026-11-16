@@ -135,7 +135,7 @@ router.post('/logout', requireAuth, (req, res) => {
 });
 
 router.get('/me', requireAuth, (req, res) => {
-  const user = db.prepare('SELECT id, matricola, nome, cognome, email, role, group_name FROM users WHERE id = ?').get(req.user.id);
+  const user = db.prepare('SELECT id, matricola, nome, cognome, email, role, professional_role, group_name FROM users WHERE id = ?').get(req.user.id);
   res.json(user);
 });
 

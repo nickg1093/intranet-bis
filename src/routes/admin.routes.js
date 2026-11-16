@@ -8,20 +8,21 @@ const router = Router();
 router.use(requireAdmin);
 
 router.get('/users', (req, res) => {
-  res.json(db.prepare('SELECT id, matricola, nome, cognome, email, role, group_name, active, created_at FROM users ORDER BY cognome, nome').all());
+  res.json(db.prepare('SELECT id, matricola, nome, cognome, email, role, professional_role, group_name, active, created_at FROM users ORDER BY cognome, nome').all());
 });
 
 router.patch('/users/:id', (req, res) => {
   const id = Number(req.params.id);
-  const user = db.prepare('SELECT id, role FROM users WHERE id = ?').get(id);
+  const user = db.prepare('SELECT id, role, professional_role FROM users WHERE id = ?').get(id);
   if (!user) return res.status(404).json({ error: 'Account non trovato.' });
   const role = req.body.role ?? user.role;
+  const professionalRole = req.body.professional_role ?? user.professional_role;
   const group = req.body.group_name;
-  if (!['admin', 'member'].includes(role) || (group != null && (typeof group !== 'string' || group.trim().length < 2 || group.trim().length > 50))) {
+  if (!['admin', 'member'].includes(role) || !['captain', 'sailor', 'inspector'].includes(professionalRole) || (group != null && (typeof group !== 'string' || group.trim().length < 2 || group.trim().length > 50))) {
     return res.status(400).json({ error: 'Ruolo o gruppo non valido.' });
   }
   if (id === req.user.id && role !== 'admin') return res.status(400).json({ error: 'Non puoi revocare il tuo ruolo amministratore.' });
-  db.prepare('UPDATE users SET role = ?, group_name = COALESCE(?, group_name) WHERE id = ?').run(role, group?.trim() ?? null, id);
+  db.prepare('UPDATE users SET role = ?, professional_role = ?, group_name = COALESCE(?, group_name) WHERE id = ?').run(role, professionalRole, group?.trim() ?? null, id);
   res.json({ success: true });
 });
 

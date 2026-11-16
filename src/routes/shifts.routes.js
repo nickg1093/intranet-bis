@@ -17,10 +17,15 @@ router.get('/detail', (req, res) => {
   if (!detail) return res.status(404).json({ error: 'Dettaglio non presente nel catalogo per questa data.' });
   res.set('Cache-Control', 'private, max-age=300').json(detail);
 });
-const columns = 'shift_date, code, kind, start_time, end_time, paid_minutes, break_start, break_end, note';
+const columns = 'shift_date, code, kind, start_time, end_time, paid_minutes, break_start, break_end, note, extras_json';
 const list = db.prepare('SELECT * FROM personal_shifts WHERE user_id = ? AND shift_date BETWEEN ? AND ? ORDER BY shift_date, start_time, id');
 const own = db.prepare('SELECT * FROM personal_shifts WHERE id = ? AND user_id = ?');
-const insert = db.prepare(`INSERT INTO personal_shifts (user_id, ${columns}, series_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+const insert = db.prepare(`INSERT INTO personal_shifts (user_id, ${columns}, series_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+const extraKeys = ['agent10', 'agent15', 'cash', 'meal'];
+function extrasOf(body) {
+  const extras = Object.fromEntries(extraKeys.map(key => [key, Number(body.extras?.[key] ?? 0)]));
+  return Object.values(extras).every(value => Number.isSafeInteger(value) && value >= 0 && value <= 20) ? extras : null;
+}
 function buildShift(body) {
   const kind = body.kind || 'work';
   const start = minutes(body.start_time), end = minutes(body.end_time);
@@ -28,7 +33,8 @@ function buildShift(body) {
   return { shift_date: body.shift_date, kind, code: kind === 'work' ? body.code : ABSENCE_KINDS[kind],
     start_time: kind === 'work' ? body.start_time : '00:00', end_time: kind === 'work' ? body.end_time : '00:00',
     paid_minutes: kind === 'work' ? body.paid_minutes === '' || body.paid_minutes == null ? duration : Number(body.paid_minutes) : 0,
-    break_start: null, break_end: null, note: body.note || '' };
+    break_start: null, break_end: null, note: body.note || '',
+    extras_json: JSON.stringify(kind === 'work' ? extrasOf(body) : extrasOf({})) };
 }
 function fromCatalog(shift, date) {
   const template = shiftTemplate(shift.code, date);
@@ -41,17 +47,21 @@ router.get('/', (req, res) => {
   const from = String(req.query.from || ''), to = String(req.query.to || '');
   if (!validDate(from) || !validDate(to) || from > to || to > addDays(from, 93)) return res.status(400).json({ error: 'Intervallo non valido (massimo 93 giorni).' });
   const items = list.all(req.user.id, from, to);
+  for (const item of items) { item.extras = JSON.parse(item.extras_json); delete item.extras_json; }
+  const totals = sumTotals(items);
+  for (const key of extraKeys) totals[key] = items.reduce((sum, item) => sum + (item.extras[key] || 0), 0);
   const special_days = {};
   for (let date = from; date <= to; date = addDays(date, 1)) {
     const feast = holiday(date);
     if (feast) special_days[date] = { holiday: feast };
   }
-  res.json({ items, totals: sumTotals(items), regular_minutes: 390,
+  res.json({ items, totals, regular_minutes: 390,
     special_days,
     basis: 'Durata da inizio/fine; se inferiore, prevalgono le ore retribuite del prospetto. Il turno oltre mezzanotte appartiene al giorno di servizio iniziale. Notturno 22–05 dall’intervallo. Saldo straordinario = ore oltre 6h30 meno ore mancanti a 6h30 e riposi compensativi; straordinario feriale e festivo distinti.' });
 });
 
 router.post('/', (req, res) => {
+  if (!extrasOf(req.body)) return res.status(400).json({ error: 'Contatori del turno non validi.' });
   const shift = buildShift(req.body);
   if (!validateShift(shift)) return res.status(400).json({ error: 'Controlla data, orari, ore retribuite e codice del turno.' });
   const step = req.body.interval_days == null || req.body.interval_days === '' ? 0 : Number(req.body.interval_days);
@@ -71,12 +81,13 @@ router.post('/', (req, res) => {
   const series = dates.length > 1 ? randomUUID() : null;
   db.transaction(() => {
     for (const entry of entries) insert.run(req.user.id, entry.shift_date, entry.code, entry.kind, entry.start_time, entry.end_time, entry.paid_minutes,
-      entry.break_start, entry.break_end, entry.note, series);
+      entry.break_start, entry.break_end, entry.note, entry.extras_json, series);
   })();
   res.status(201).json({ created: dates.length });
 });
 
 router.put('/:id', (req, res) => {
+  if (!extrasOf(req.body)) return res.status(400).json({ error: 'Contatori del turno non validi.' });
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Turno non valido.' });
   const previous = own.get(id, req.user.id);
@@ -94,16 +105,16 @@ router.put('/:id', (req, res) => {
     const entries = targets.map(target => ({ id: target.id, shift: fromCatalog(shift, scope === 'single' ? shift.shift_date : target.shift_date) }));
     const missing = entries.find(entry => !entry.shift || !validateShift(entry.shift));
     if (missing) return res.status(400).json({ error: `Nessun prospetto valido per ${scope === 'single' ? shift.shift_date : targets.find(target => target.id === missing.id)?.shift_date}. Nessun turno è stato modificato.` });
-    const update = db.prepare('UPDATE personal_shifts SET shift_date = ?, code = ?, kind = ?, start_time = ?, end_time = ?, paid_minutes = ?, note = ? WHERE id = ? AND user_id = ?');
+    const update = db.prepare('UPDATE personal_shifts SET shift_date = ?, code = ?, kind = ?, start_time = ?, end_time = ?, paid_minutes = ?, note = ?, extras_json = ? WHERE id = ? AND user_id = ?');
     db.transaction(() => {
       for (const entry of entries) update.run(entry.shift.shift_date, entry.shift.code, entry.shift.kind,
-        entry.shift.start_time, entry.shift.end_time, entry.shift.paid_minutes, entry.shift.note, entry.id, req.user.id);
+        entry.shift.start_time, entry.shift.end_time, entry.shift.paid_minutes, entry.shift.note, entry.shift.extras_json, entry.id, req.user.id);
     })();
     return res.json({ updated: entries.length });
   }
-  const result = db.prepare(`UPDATE personal_shifts SET code = ?, kind = ?, start_time = ?, end_time = ?, paid_minutes = ?, break_start = ?, break_end = ?, note = ?,
+  const result = db.prepare(`UPDATE personal_shifts SET code = ?, kind = ?, start_time = ?, end_time = ?, paid_minutes = ?, break_start = ?, break_end = ?, note = ?, extras_json = ?,
     shift_date = CASE WHEN ? = 'single' THEN ? ELSE shift_date END WHERE user_id = ? AND ${condition}`)
-    .run(shift.code, shift.kind, shift.start_time, shift.end_time, shift.paid_minutes, shift.break_start, shift.break_end, shift.note,
+    .run(shift.code, shift.kind, shift.start_time, shift.end_time, shift.paid_minutes, shift.break_start, shift.break_end, shift.note, shift.extras_json,
       scope, shift.shift_date, req.user.id, ...params);
   res.json({ updated: result.changes });
 });

@@ -48,6 +48,7 @@ nativeDb.exec(`
     verified INTEGER DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     role TEXT NOT NULL DEFAULT 'member',
+    professional_role TEXT NOT NULL DEFAULT 'sailor',
     group_name TEXT NOT NULL DEFAULT 'Generale',
     active INTEGER NOT NULL DEFAULT 1
   );
@@ -129,6 +130,7 @@ nativeDb.exec(`
     break_start TEXT,
     break_end TEXT,
     note TEXT NOT NULL DEFAULT '',
+    extras_json TEXT NOT NULL DEFAULT '{}',
     series_id TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CHECK ((break_start IS NULL) = (break_end IS NULL))
@@ -154,6 +156,7 @@ let userSchemaNeedsMigration = false;
 for (const [name, definition] of [
   ['verified', 'INTEGER NOT NULL DEFAULT 0'],
   ['role', "TEXT NOT NULL DEFAULT 'member'"],
+  ['professional_role', "TEXT NOT NULL DEFAULT 'captain'"],
   ['group_name', "TEXT NOT NULL DEFAULT 'Generale'"],
   ['active', 'INTEGER NOT NULL DEFAULT 1']
 ]) {
@@ -161,6 +164,13 @@ for (const [name, definition] of [
     nativeDb.exec(`ALTER TABLE users ADD COLUMN ${name} ${definition}`);
     userSchemaNeedsMigration = true;
   }
+}
+
+// I vecchi account avevano un unico campo ruolo. Conserva i permessi degli
+// utenti già registrati e normalizza eventuali ruoli Marinaio precedenti.
+if (nativeDb.prepare("SELECT 1 FROM users WHERE role = 'sailor' LIMIT 1").get()) {
+  nativeDb.prepare("UPDATE users SET role = 'member', professional_role = 'sailor' WHERE role = 'sailor'").run();
+  userSchemaNeedsMigration = true;
 }
 
 // Promozione iniziale: solo per un account già verificato. Il marcatore
@@ -220,8 +230,10 @@ for (const [name, type] of [['equipaggio', 'INTEGER'], ['soglia_guglie', 'REAL']
 const shiftColumns = new Set(nativeDb.prepare('PRAGMA table_info(personal_shifts)').all().map(column => column.name));
 const shiftKindAdded = !shiftColumns.has('kind');
 if (shiftKindAdded) nativeDb.exec("ALTER TABLE personal_shifts ADD COLUMN kind TEXT NOT NULL DEFAULT 'work'");
+const shiftExtrasAdded = !shiftColumns.has('extras_json');
+if (shiftExtrasAdded) nativeDb.exec("ALTER TABLE personal_shifts ADD COLUMN extras_json TEXT NOT NULL DEFAULT '{}'");
 let dirtyVersion = schemaNeedsMigration || boatSchemaNeedsMigration || boatFieldsAdded || userSchemaNeedsMigration || adminBootstrapped ||
-  !existingSchemaObjects.has('personal_shifts') || shiftKindAdded ? 1 : 0;
+  !existingSchemaObjects.has('personal_shifts') || shiftKindAdded || shiftExtrasAdded ? 1 : 0;
 let persistedVersion = 0;
 const persistedRef = { current: persistedVersion };
 const trackedDb = new Proxy(nativeDb, {

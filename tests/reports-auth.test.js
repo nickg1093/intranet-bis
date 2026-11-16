@@ -16,7 +16,8 @@ test('solo admin chiude; ogni dipendente riapre; il reset invalida il login', as
   const { default: app } = await import('../src/app.js');
   const hash = bcrypt.hashSync('TestPass12345!', 10);
   const admin = db.prepare("INSERT INTO users (matricola,nome,cognome,email,password_hash,verified,role) VALUES ('ADMIN1','Admin','Prova','admin@example.invalid',?,1,'admin')").run(hash).lastInsertRowid;
-  const member = db.prepare("INSERT INTO users (matricola,nome,cognome,email,password_hash,verified,role) VALUES ('MEMBER1','Membro','Prova','member@example.invalid',?,1,'member')").run(hash).lastInsertRowid;
+  const member = db.prepare("INSERT INTO users (matricola,nome,cognome,email,password_hash,verified,role,professional_role) VALUES ('MEMBER1','Membro','Prova','member@example.invalid',?,1,'member','captain')").run(hash).lastInsertRowid;
+  db.prepare("INSERT INTO users (matricola,nome,cognome,email,password_hash,verified,role,professional_role) VALUES ('SAILOR1','Marinaio','Prova','sailor@example.invalid',?,1,'member','sailor')").run(hash);
   const boat = db.prepare("INSERT INTO boats (nome,portata_passeggeri) VALUES ('Prova',20)").run().lastInsertRowid;
   const report = db.prepare("INSERT INTO reports (code,boat_id,user_id,ambitos,descrizione_std,stato) VALUES ('SEG-TEST-1',?,?,'Motore','Prova','APERT')").run(boat, member).lastInsertRowid;
   const server = createServer(app);
@@ -33,10 +34,13 @@ test('solo admin chiude; ogni dipendente riapre; il reset invalida il login', as
     assert.equal((await fetch(base + '/api/auth/login')).status, 404);
     const adminLogin = await post('/api/auth/login', { matricola: 'ADMIN1', password: 'TestPass12345!' });
     const memberLogin = await post('/api/auth/login', { matricola: 'MEMBER1', password: 'TestPass12345!' });
+    const sailorLogin = await post('/api/auth/login', { matricola: 'SAILOR1', password: 'TestPass12345!' });
     assert.equal(adminLogin.status, 200);
     assert.equal(memberLogin.status, 200);
+    assert.equal(sailorLogin.status, 200);
     const adminCookie = adminLogin.headers.get('set-cookie').split(';')[0];
     const memberCookie = memberLogin.headers.get('set-cookie').split(';')[0];
+    const sailorCookie = sailorLogin.headers.get('set-cookie').split(';')[0];
     const renewed = await post('/api/auth/refresh', {}, memberCookie);
     assert.equal(renewed.status, 200);
     assert.match(renewed.headers.get('set-cookie'), /^auth_token=/);
@@ -45,6 +49,17 @@ test('solo admin chiude; ogni dipendente riapre; il reset invalida il login', as
     assert.equal(boatsResponse.status, 200);
     assert.equal((await boatsResponse.json())[0].previsione_tronchetto, undefined);
     assert.equal((await post('/api/reports/update', { report_id: report, azione: 'MARCA_RISOLTO' }, memberCookie)).status, 403);
+    assert.equal((await fetch(base + '/api/reports/all', { headers: { Cookie: sailorCookie } })).status, 200);
+    assert.equal((await post('/api/reports/update', { report_id: report, azione: 'COMMENTO', commento: 'Prova' }, sailorCookie)).status, 403);
+    assert.equal((await post('/api/reports/update', { report_id: report, azione: 'CONFERMA_PRESENTE' }, sailorCookie)).status, 403);
+    assert.equal((await post('/api/reports/create', { boat_id: boat, ambito: 'Motore' }, sailorCookie)).status, 403);
+    const inspector = await fetch(base + '/api/admin/users/' + db.prepare("SELECT id FROM users WHERE matricola = 'SAILOR1'").get().id, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({ role: 'member', professional_role: 'inspector' })
+    });
+    assert.equal(inspector.status, 200);
+    assert.equal(db.prepare("SELECT professional_role FROM users WHERE matricola = 'SAILOR1'").get().professional_role, 'inspector');
+    assert.notEqual((await post('/api/reports/create', { boat_id: boat, ambito: 'Motore' }, sailorCookie)).status, 403);
     assert.equal((await post('/api/reports/update', { report_id: report, azione: 'MARCA_RISOLTO' }, adminCookie)).status, 200);
     assert.equal(db.prepare('SELECT stato FROM reports WHERE id = ?').get(report).stato, 'RISOL');
     assert.equal((await post('/api/reports/update', { report_id: report, azione: 'CONFERMA_PRESENTE' }, memberCookie)).status, 200);
