@@ -105,6 +105,7 @@ test('turni personali isolati, serie futura e catalogo protetto', async () => {
     assert.equal(mine.totals.cash, 4);
     assert.equal(mine.totals.meal, 4);
     assert.equal((await request('/api/shifts/', 'POST', { ...body, extras: { agent10: -1 } }, cookies[0])).status, 400);
+    assert.equal((await request('/api/shifts/', 'POST', { ...body, extras: { agent10: 2 } }, cookies[0])).status, 400);
     assert.equal(mine.special_days['2026-11-15'], undefined);
     assert.equal(mine.special_days['2026-11-21'].holiday.type, 'territorial');
     assert.equal((await request('/api/shifts/', 'POST', { shift_date: '2026-11-18', kind: 'comp_rest', note: '' }, cookies[0])).status, 201);
