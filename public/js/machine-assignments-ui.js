@@ -42,10 +42,11 @@ export async function refreshTransitAlerts(detailed = false) {
     if (request !== alertRequest) return;
     if (!response.ok) throw new Error(data.error || 'Controllo transiti non disponibile');
     const home = $('home-transit-alert'), detail = $('home-transit-detail'), panel = $('schedule-transit-alerts');
-    const level = data.blocked ? 'blocked' : data.unknown || data.unassigned || !data.forecast_available ? 'unknown' : 'clear';
+    const level = data.blocked ? 'blocked' : data.unknown || data.unassigned || data.unresolved || !data.forecast_available ? 'unknown' : 'clear';
     home.dataset.alert = level;
     home.textContent = data.blocked ? `${data.blocked} ${data.blocked === 1 ? 'transito oltre soglia' : 'transiti oltre soglia'}`
       : data.unassigned ? `${data.unassigned} ${data.unassigned === 1 ? 'turno senza barca' : 'turni senza barca'}`
+        : data.unresolved ? `${data.unresolved} ${data.unresolved === 1 ? 'corsa con macchina da verificare' : 'corse con macchina da verificare'}`
         : data.unknown ? `${data.unknown} ${data.unknown === 1 ? 'transito da verificare' : 'transiti da verificare'}`
           : !data.forecast_available ? 'Previsione da verificare'
           : 'Nessun superamento previsto';
@@ -54,12 +55,14 @@ export async function refreshTransitAlerts(detailed = false) {
     const first = data.items.find(item => item.status === 'blocked') || data.items[0];
     detail.textContent = first ? `${first.boat} · ${first.machine}${first.personnel ? ` / ${first.personnel}` : ''} · ${first.location} · ${when(first.from)}`
       : data.unassigned ? 'Assegna le barche per completare il controllo'
+        : data.unresolved ? 'Controlla le associazioni dei turni nel prospetto'
         : 'Transiti valutati con i dati disponibili';
     const notes = [];
     if (data.unassigned) notes.push(`<p class="schedule-alert-note">${data.unassigned} turni macchina senza barca: il loro transito non è valutabile.</p>`);
+    if (data.unresolved) notes.push(`<p class="schedule-alert-note">${data.unresolved} corse hanno una macchina non determinabile dagli orari e dai turni: verifica il prospetto prima di valutare i transiti.</p>`);
     if (!data.forecast_available) notes.push('<p class="schedule-alert-note">Previsione marea non disponibile: gli orari futuri richiedono una verifica diretta.</p>');
     panel.innerHTML = notes.join('') + (data.items.length ? `<div class="schedule-alert-list">${data.items.map(item =>
-      `<article class="schedule-alert-item" data-alert="${item.status}"><div class="schedule-alert-head"><span class="schedule-alert-place">${esc(item.location)}</span><span class="schedule-alert-state">${item.status === 'blocked' ? 'Oltre soglia' : 'Da verificare'}</span></div><strong>${esc(item.boat)}</strong><span>Macchina ${esc(item.machine)}${item.personnel ? ` · Personale ${esc(item.personnel)}` : ''}</span><span>${esc(item.direction)} · ${when(item.from)}–${clock(item.to)}</span><small>${item.kind === 'vuoto_stimato' ? 'Trasferimento a vuoto: finestra stimata' : 'Corsa programmata'}${item.threshold != null ? ` · Soglia ${item.threshold} cm` : ' · Soglia non impostata'}</small></article>`).join('')}</div>`
+      `<article class="schedule-alert-item" data-alert="${item.status}" data-kind="${item.kind}"><div class="schedule-alert-head"><span class="schedule-alert-place">${esc(item.location)}</span><span class="schedule-alert-state">${item.status === 'blocked' ? 'Oltre soglia' : 'Da verificare'}</span></div><strong>${esc(item.boat)}</strong><span>Macchina ${esc(item.machine)}${item.personnel ? ` · Personale ${esc(item.personnel)}` : ''}</span><span>${esc(item.direction)} · ${when(item.from)}–${clock(item.to)}</span><div class="schedule-alert-meta"><span class="schedule-alert-kind">${item.kind === 'vuoto_stimato' ? 'Vuoto stimato' : 'Corsa GTFS'}</span><small>${item.threshold != null ? `Soglia ${item.threshold} cm` : 'Soglia non impostata'}</small></div>${item.reason ? `<small>${esc(item.reason)}</small>` : ''}</article>`).join('')}</div>`
       : '<p class="muted">Nessun superamento previsto nelle prossime 18 ore per i turni con barca assegnata.</p>');
     if (detailed && data.blocked + data.unknown > data.items.length)
       panel.insertAdjacentHTML('beforeend', `<p class="muted">Altri ${data.blocked + data.unknown - data.items.length} passaggi da verificare nel periodo.</p>`);

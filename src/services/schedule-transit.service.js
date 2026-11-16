@@ -27,10 +27,10 @@ const guglieSide = name => /aeroporto|madonna dell.orto/i.test(name || '') ? 'no
 const stopName = stop => stop?.name || '';
 const allStops = trip => [...(trip.stops || []), ...(trip.terminus ? [trip.terminus] : [])];
 const personnel = trip => [...new Set((trip.duties || []).map(duty => duty.code).filter(Boolean))].join(' / ');
-const makeWindow = (trip, serviceDate, from, to, kind, direction, location) =>
+const makeWindow = (trip, serviceDate, from, to, kind, direction, location, reason = null) =>
   Number.isFinite(from) && Number.isFinite(to) && to > from
-    ? { serviceDate, tripId: trip.id, machine: trip.machineShift, personnel: personnel(trip),
-      from, to, kind, direction, location } : null;
+    ? { serviceDate, tripId: trip.id, machine: trip.machineShift, machineAmbiguous: Boolean(trip.machineAmbiguous), personnel: personnel(trip),
+      from, to, kind, direction, location, reason } : null;
 
 // Solo i tratti che attraversano il punto di controllo. Per Guglie la finestra
 // termina o comincia alla fermata omonima; la previsione copre l'avvicinamento.
@@ -91,7 +91,7 @@ export function machinePassageWindows(trips, serviceDate, emptyMinutes = 9) {
         if (before && after && before !== after) {
           const direction = before === 'nord' ? 'Guglie → San Stae' : 'San Stae → Guglie';
           const window = makeWindow(entry.trip, serviceDate, previous.last, entry.first,
-            'vuoto_stimato', direction, 'Guglie');
+            'vuoto_stimato', direction, 'Guglie', 'Corse successive su lati opposti; passaggio a vuoto non presente nel GTFS.');
           if (window) windows.push({ ...window,
             personnel: [...new Set([...(previous.trip.duties || []), ...(entry.trip.duties || [])]
               .map(duty => duty.code).filter(Boolean))].join(' / ') });
@@ -102,12 +102,12 @@ export function machinePassageWindows(trips, serviceDate, emptyMinutes = 9) {
         const empty = emptyMinutes * MINUTE, margin = 5 * MINUTE;
         if (point.at(firstName) && !point.at(stopName(previous?.stops.at(-1)))) {
           const window = makeWindow(entry.trip, serviceDate, entry.first - empty - margin, entry.first,
-            'vuoto_stimato', point.inbound, point.location);
+            'vuoto_stimato', point.inbound, point.location, `Nessuna corsa precedente dello stesso turno arriva a ${point.location === 'Tronchetto' ? 'Ferrovia' : 'Guglie'}.`);
           if (window) windows.push(window);
         }
         if (point.at(lastName) && !point.at(stopName(next?.stops[0]))) {
           const window = makeWindow(entry.trip, serviceDate, entry.last, entry.last + empty + margin,
-            'vuoto_stimato', point.outbound, point.location);
+            'vuoto_stimato', point.outbound, point.location, `Nessuna corsa successiva dello stesso turno parte da ${point.location === 'Tronchetto' ? 'Ferrovia' : 'Guglie'}.`);
           if (window) windows.push(window);
         }
       }
@@ -145,12 +145,13 @@ export function evaluatePassage(window, tide, threshold, now = Date.now()) {
 
 export function transitAlerts(schedules, assignments, tide, now = Date.now()) {
   const horizon = now + 18 * HOUR;
-  const unassigned = new Set(), items = [];
+  const unassigned = new Set(), unresolved = new Set(), items = [];
   const assessed = { Tronchetto: 0, Guglie: 0 };
   for (const schedule of schedules) {
     const windows = machinePassageWindows(schedule.trips || [], schedule.serviceDate)
       .filter(window => window.to > now && window.from <= horizon);
     for (const window of windows) {
+      if (!window.machine) { unresolved.add(`${schedule.serviceDate}:${window.tripId}`); continue; }
       const boat = assignments.get(`${schedule.serviceDate}:${window.machine}`);
       if (!boat) { if (window.machine) unassigned.add(`${schedule.serviceDate}:${window.machine}`); continue; }
       const rawThreshold = boat[window.location === 'Guglie' ? 'soglia_guglie' : 'soglia_tronchetto'];
@@ -171,5 +172,5 @@ export function transitAlerts(schedules, assignments, tide, now = Date.now()) {
   }]));
   return { blocked: items.filter(item => item.status === 'blocked').length,
     unknown: items.filter(item => item.status === 'unknown').length,
-    unassigned: unassigned.size, byLocation, items: items.slice(0, 60) };
+    unassigned: unassigned.size, unresolved: unresolved.size, byLocation, items: items.slice(0, 60) };
 }

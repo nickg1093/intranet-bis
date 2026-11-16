@@ -25,6 +25,25 @@ const dutySegment = (trip, code) => {
   const last = duty?.through ? stops.findLast(stop => stop.time.slice(0, 5) <= duty.through) : stops.at(-1);
   return { time: first?.time || trip.departureTime, from: first?.name || trip.origin, to: last?.name || trip.destination };
 };
+const terminalKey = stop => /ferrovia/i.test(stop?.name || '') ? 'ferrovia'
+  : /aeroporto/i.test(stop?.name || '') ? 'aeroporto' : stop?.stopId || stop?.name || '';
+function machineHistory(trips) {
+  const ordered = [...trips].sort((a, b) => a.departureTime.localeCompare(b.departureTime));
+  const rows = [], gaps = [];
+  for (const trip of ordered) {
+    const previous = rows.at(-1)?.trip;
+    if (previous) {
+      const end = previous.terminus || previous.stops.at(-1), start = trip.stops[0];
+      if (terminalKey(end) !== terminalKey(start)) {
+        const gap = { from: end, to: start };
+        gaps.push(gap);
+        rows.push({ gap });
+      }
+    }
+    rows.push({ trip });
+  }
+  return { rows, gaps };
+}
 const tripButton = (trip, time = trip.departureTime, description = '') => {
   const route = routeOf(trip);
   return `<button class="schedule-trip-row" type="button" data-trip="${esc(trip.id)}" aria-label="Apri corsa ${esc(route.shortName || trip.routeId)}, macchina ${esc(trip.machineShift || 'non associata')}, ${esc(trip.origin)} verso ${esc(trip.destination)}">
@@ -104,9 +123,12 @@ function renderList() {
       return;
     }
     if (machine) {
-      $('gtfs-list-status').textContent = `${trips.length} ${trips.length === 1 ? 'corsa' : 'corse'} del turno macchina ${machine}`;
+      const history = machineHistory(trips), lastShown = history.rows.filter(row => row.trip)[Math.min(trips.length, visibleCount) - 1]?.trip;
+      const lastIndex = history.rows.findIndex(row => row.trip === lastShown);
+      $('gtfs-list-status').textContent = `${trips.length} ${trips.length === 1 ? 'corsa' : 'corse'} in ordine di servizio · ${history.gaps.length} ${history.gaps.length === 1 ? 'collegamento senza corsa dichiarata' : 'collegamenti senza corsa dichiarata'}`;
       list.innerHTML = `<section class="schedule-destination" aria-label="Corse della macchina ${esc(machine)}"><div class="schedule-destination-head"><h3>Macchina ${esc(machine)}</h3><span>${trips.length} corse</span></div>
-        <div class="schedule-destination-rows">${trips.slice(0, visibleCount).map(trip => tripButton(trip)).join('') || '<p class="muted">Nessuna corsa associata.</p>'}</div></section>`;
+        <p class="muted">Le righe con la linea sono corse GTFS. Un intervallo fra capolinea diversi indica uno spostamento non descritto dal GTFS: percorso e ora effettiva sono da verificare.</p>
+        <div class="schedule-destination-rows schedule-machine-history">${history.rows.slice(0, lastIndex + 1).map(row => row.trip ? tripButton(row.trip) : `<div class="schedule-transfer-gap"><strong>Collegamento non dichiarato</strong><span>${esc(row.gap.from.name)} ${esc(hhmm(row.gap.from.time))} → ${esc(row.gap.to.name)} ${esc(hhmm(row.gap.to.time))}</span><small>Intervallo possibile, non una corsa programmata</small></div>`).join('') || '<p class="muted">Nessuna corsa associata.</p>'}</div></section>`;
       $('gtfs-more').hidden = trips.length <= visibleCount;
       return;
     }
