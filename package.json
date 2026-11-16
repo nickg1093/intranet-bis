@@ -8,6 +8,8 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "gtfs:update": "node scripts/update-gtfs.mjs",
+    "gtfs:prepare": "node scripts/prepare-gtfs.mjs",
+    "gtfs:apply": "node scripts/prepare-gtfs.mjs --apply",
     "shifts:check": "node scripts/validate-shifts.mjs",
     "backup:verify": "node scripts/verify-backup.mjs",
     "test": "node --test"

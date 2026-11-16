@@ -1,5 +1,18 @@
 # Intranet imbarcazioni: installazione e persistenza
 
+## Aggiornare rapidamente GTFS e turni
+
+Quando Alilaguna comunica un nuovo archivio, dalla cartella `main` esegui `npm run gtfs:prepare -- "C:\percorso\nuovo-gtfs.zip"`. Senza percorso, `npm run gtfs:prepare` scarica lo ZIP corrente. Il comando lascia invariati i dati in uso e crea `.gtfs-review` con:
+
+- `rapporto.md`: validità, numero corse, ID cambiati e associazioni da rivedere;
+- `corse.csv`: corse con linea, fermate, orari, turno personale e turno macchina;
+- `shift-trips.csv`: proposta modificabile delle associazioni;
+- `alilaguna.json`: nuovo feed normalizzato.
+
+Se cambiano orari o turni, aggiorna i periodi in `resources/shift-catalog.csv` e correggi `.gtfs-review/shift-trips.csv`. Una riga di quest'ultimo collega turno personale, corsa, tratto e date; la colonna `turno_macchina` nel catalogo collega la barca alle corse. Solo gli ID con stessa linea, sequenza fermate e orari vengono proposti automaticamente. Per le altre righe serve revisione umana.
+
+Dopo la verifica, `npm run gtfs:apply` attiva feed e associazioni insieme, esegue convalida e test, e ripristina i file precedenti se un controllo fallisce. Se il rapporto indicava righe dubbie e le hai corrette manualmente, usa `npm run gtfs:apply -- --accept-reviewed`. Controlla in locale mappa, elenco e avvisi di transito prima di pubblicare su GitHub. `.gtfs-review` non viene pubblicata. L'aggiornamento settimanale esistente segnala un nuovo feed ma non lo attiva automaticamente: serve la revisione delle associazioni.
+
 ## Avvio locale
 
 Requisiti: Node.js 26 e npm 12. Dalla cartella del progetto:
