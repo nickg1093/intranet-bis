@@ -68,8 +68,8 @@ async function load({ silent = false } = {}) {
         const row = document.createElement('div'); row.className = 'shift-total';
         const labelBox = document.createElement('div'); labelBox.className = 'shift-total-label';
         const title = document.createElement('span'); title.textContent = label; labelBox.append(title);
-        if (daysKey) { const days = document.createElement('small'); days.textContent = `${monthly.totals[daysKey] || 0} giorni`; labelBox.append(days); }
-        const number = document.createElement('strong'); number.textContent = group.type === 'counts' ? `${monthly.totals[key] || 0} ${key === 'meal' ? 'buoni' : 'giorni'}` : decimalHours(monthly.totals[key]);
+        if (daysKey) { const days = document.createElement('small'); days.textContent = String(monthly.totals[daysKey] || 0); days.setAttribute('aria-label', `${monthly.totals[daysKey] || 0} giorni`); labelBox.append(days); }
+        const number = document.createElement('strong'); number.textContent = group.type === 'counts' ? String(monthly.totals[key] || 0) : decimalHours(monthly.totals[key]);
         row.append(labelBox, number);
         if (group.type !== 'counts') { const clockValue = document.createElement('small'); clockValue.className = 'shift-total-duration'; clockValue.textContent = durationLabel(monthly.totals[key]); row.append(clockValue); }
         grid.append(row);
