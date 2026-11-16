@@ -11,7 +11,7 @@ const list = db.prepare(`SELECT mb.service_date, mb.machine_code, mb.boat_id, mb
   b.nome, b.soglia_tronchetto, u.nome AS editor_nome, u.cognome AS editor_cognome
   FROM machine_boats mb JOIN boats b ON b.id = mb.boat_id
   JOIN users u ON u.id = mb.updated_by WHERE mb.service_date = ? ORDER BY mb.machine_code`);
-const allForDay = db.prepare(`SELECT mb.service_date, mb.machine_code, b.id, b.nome, b.soglia_tronchetto
+const allForDay = db.prepare(`SELECT mb.service_date, mb.machine_code, b.id, b.nome, b.soglia_tronchetto, b.soglia_guglie
   FROM machine_boats mb JOIN boats b ON b.id = mb.boat_id WHERE mb.service_date = ?`);
 let alertCache = null;
 const dateOrError = req => String(req.query.date || req.body?.service_date || '');

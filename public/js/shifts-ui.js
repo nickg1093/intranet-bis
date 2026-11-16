@@ -11,13 +11,18 @@ const decimalHours = n => n == null ? 'Da completare' : `${new Intl.NumberFormat
 const paid = value => { const match = /^(\d{1,2}):([0-5]\d)$/.exec(value); return match ? Number(match[1]) * 60 + Number(match[2]) : NaN; };
 const span = () => { const start = paid(el('shift-start').value), end = paid(el('shift-end').value); return Number.isFinite(start) && Number.isFinite(end) && start !== end ? (end <= start ? end + 1440 : end) - start : NaN; };
 const summaryGroups = [
-  { title: 'Ore e saldo', fields: [['worked', 'Lavorate'], ['night', 'Notturne da orario'], ['overtime', 'Saldo straordinario']] },
-  { title: 'Calcolo del saldo', fields: [['overtime_gross', 'Oltre 6h30'], ['shortfall', 'Sotto 6h30'], ['compensatory', 'Riposi compensativi']] },
-  { title: 'Domeniche', fields: [['sunday', 'Lavorate di domenica'], ['sunday_night', 'Notturne di domenica'], ['sunday_overtime', 'Oltre 6h30 di domenica']] },
-  { title: 'Festività nazionali e territoriali', fields: [['festive', 'Lavorate festive'], ['festive_night', 'Notturne festive'], ['festive_overtime', 'Oltre 6h30 festive']] }
+  { title: 'Riepilogo del periodo', fields: [['worked', 'Lavorate'], ['overtime', 'Saldo straordinario']] },
+  { title: 'Straordinario', fields: [['overtime_ferial', 'Feriale'], ['overtime_festive', 'Festivo']] },
+  { title: 'Notturno', fields: [['night_ferial', 'Notturno feriale'], ['festive_night', 'Notturno festivo']] },
+  { title: 'Dettaglio del saldo', fields: [['shortfall', 'Ore sotto 6h30'], ['compensatory', 'Riposi compensativi']] }
 ];
 let selected = todayInVenice(), view = 'month', items = [], catalog = [], specialDays = {}, initialized = false, detailRequest = 0;
 let loadRequest = 0, lastSnapshot = '';
+function setPane(name) {
+  for (const button of document.querySelectorAll('[data-shift-pane]'))
+    button.setAttribute('aria-pressed', String(button.dataset.shiftPane === name));
+  for (const pane of ['calendar', 'summary', 'editor']) el(`shift-pane-${pane}`).hidden = pane !== name;
+}
 const dateLabel = date => dateOf(date).toLocaleDateString('it-IT', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
 function bounds() {
   if (view === 'day') return [selected, selected];
@@ -47,7 +52,7 @@ async function load({ silent = false } = {}) {
     el('shift-period').textContent = view === 'month' ? dateOf(from).toLocaleDateString('it-IT', { timeZone: 'UTC', month: 'long', year: 'numeric' }) : `${dateLabel(from)}${from === to ? '' : ` – ${dateLabel(to)}`}`;
     const summary = [], extra = [], wasOpen = el('shift-summary').querySelector('details')?.open;
     for (const group of summaryGroups) {
-      const target = group === summaryGroups[0] ? summary : extra;
+      const target = group === summaryGroups.at(-1) ? extra : summary;
       const heading = document.createElement('h3'); heading.className = 'shift-summary-heading'; heading.textContent = group.title; target.push(heading);
       for (const [key, label] of group.fields) {
         const card = document.createElement('div'); card.className = 'shift-total';
@@ -58,11 +63,11 @@ async function load({ silent = false } = {}) {
       }
     }
     const more = document.createElement('details'); more.className = 'shift-summary-more'; more.open = Boolean(wasOpen);
-    const disclosure = document.createElement('summary'); disclosure.textContent = 'Altri conteggi: straordinari, domeniche e festività';
+    const disclosure = document.createElement('summary'); disclosure.textContent = 'Come si forma il saldo';
     const extraGrid = document.createElement('div'); extraGrid.className = 'shift-summary-extra'; extraGrid.append(...extra);
     more.append(disclosure, extraGrid); summary.push(more);
     el('shift-summary').replaceChildren(...summary);
-    el('shift-status').textContent = `${items.length} ${items.length === 1 ? 'voce' : 'voci'} nel periodo. Il saldo sottrae le ore sotto 6h30 e i riposi compensativi. Le fasce domenicali e festive sono dettagli delle ore lavorate; se coincidono, compaiono in entrambe.`;
+    el('shift-status').textContent = `${items.length} ${items.length === 1 ? 'voce' : 'voci'} nel periodo. Il turno oltre mezzanotte resta nel giorno di servizio in cui inizia. Il saldo sottrae le ore sotto 6h30 e i riposi compensativi.`;
     render(from, to);
   } catch (error) { if (!silent && request === loadRequest) el('shift-status').textContent = error.message; }
 }
@@ -81,30 +86,29 @@ function render(from, to) {
     const day = document.createElement('section'); day.className = 'shift-day';
     const special = specialDays[date];
     if (special?.holiday) day.classList.add('is-holiday', `is-${special.holiday.type}`);
-    else if (special?.sunday) day.classList.add('is-sunday');
     const head = document.createElement(view === 'month' ? 'button' : 'strong');
     head.textContent = view === 'month' ? String(Number(date.slice(-2))) : dateLabel(date);
     if (view === 'month') {
       head.type = 'button'; head.className = 'shift-day-number'; head.setAttribute('aria-label', `Aggiungi turno il ${dateLabel(date)}`);
-      head.addEventListener('click', () => { reset(); el('shift-date').value = date; el('shift-editor').open = true; el('shift-code').focus(); });
+      head.addEventListener('click', () => { reset(); el('shift-date').value = date; setPane('editor'); el('shift-editor').open = true; el('shift-code').focus(); });
     }
     day.append(head);
-    if (special) {
+    if (special?.holiday) {
       const badge = document.createElement('small'); badge.className = 'shift-day-type';
-      const description = special.holiday ? `${special.holiday.name}${special.sunday ? '; anche domenica' : ''}` : 'Domenica';
-      badge.textContent = view === 'month' && special.holiday ? `${special.holiday.shortName || 'Festa'}${special.sunday ? ' · Dom' : ''}` : description;
+      const description = special.holiday.name;
+      badge.textContent = view === 'month' ? special.holiday.shortName || 'Festa' : description;
       badge.title = description; badge.setAttribute('aria-label', description);
       day.append(badge);
     }
     for (const item of grouped.get(date) || []) {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'shift-chip';
       button.textContent = view === 'month' || item.kind !== 'work' ? item.code : `${item.code} · ${item.start_time}–${item.end_time} · ${fmt(item.paid_minutes)} h`;
-      button.setAttribute('aria-label', item.kind === 'work' ? `${item.code}, ${dateLabel(item.shift_date)}, ${item.start_time}–${item.end_time}, ${fmt(item.paid_minutes)} ore lavorate. Apri dettaglio e modifica turno` : `${item.code}, ${dateLabel(item.shift_date)}. Modifica voce`);
-      button.addEventListener('click', () => edit(item)); day.append(button);
+      button.setAttribute('aria-label', item.kind === 'work' ? `${item.code}, ${dateLabel(item.shift_date)}, ${item.start_time}–${item.end_time}, ${fmt(item.paid_minutes)} ore lavorate. Apri anteprima` : `${item.code}, ${dateLabel(item.shift_date)}. Apri anteprima`);
+      button.addEventListener('click', () => preview(item)); day.append(button);
     }
     if (view !== 'month') {
       const add = document.createElement('button'); add.className = 'shift-add-day'; add.type = 'button'; add.textContent = '+ Aggiungi turno';
-      add.addEventListener('click', () => { reset(); el('shift-date').value = date; el('shift-editor').open = true; el('shift-code').focus(); }); day.append(add);
+      add.addEventListener('click', () => { reset(); el('shift-date').value = date; setPane('editor'); el('shift-editor').open = true; el('shift-code').focus(); }); day.append(add);
     }
     host.append(day);
   }
@@ -115,7 +119,7 @@ function reset() {
   el('shift-form').reset(); el('shift-id').value = ''; el('shift-date').value = selected;
   el('shift-editor').querySelector('summary').textContent = 'Inserisci un turno';
   el('shift-repeat-wrap').hidden = false; el('shift-until-wrap').hidden = false; el('shift-scope-wrap').hidden = true;
-  el('shift-delete')?.remove(); el('shift-paid').dataset.reduction = '0';
+  el('shift-delete')?.remove(); el('shift-delete-confirm')?.remove(); el('shift-paid').dataset.reduction = '0';
   el('shift-follow-catalog').checked = false;
   toggleKind(); closeCodeOptions();
 }
@@ -128,7 +132,8 @@ async function showShiftDetail(item) {
   const host = el('shift-detail'), request = ++detailRequest;
   host.hidden = false; host.replaceChildren(detailNode('p', 'Caricamento attività del turno…', 'muted'));
   if (item.kind && item.kind !== 'work') {
-    host.replaceChildren(detailNode('p', `${item.code} · ${dateLabel(item.shift_date)}. Nessuna corsa programmata.`, 'muted'));
+    host.replaceChildren(detailNode('h3', `${item.code} · ${dateLabel(item.shift_date)}`),
+      detailNode('p', item.note || 'Nessuna corsa programmata.', 'muted'));
     return;
   }
   try {
@@ -136,7 +141,7 @@ async function showShiftDetail(item) {
     if (request !== detailRequest) return;
     const template = detail.template, header = document.createElement('div'); header.className = 'shift-detail-head';
     const title = detailNode('h3', `${template.codice} · ${template.linea}`);
-    const subtitle = detailNode('p', `${item.start_time}–${item.end_time} · ${fmt(item.paid_minutes)} ore dal tuo calendario`, 'muted');
+    const subtitle = detailNode('p', `${dateLabel(item.shift_date)} · ${item.start_time}–${item.end_time} · ${fmt(item.paid_minutes)} ore dal tuo calendario`, 'muted');
     header.append(title, subtitle);
     const metadata = document.createElement('dl'); metadata.className = 'shift-detail-grid';
     for (const [label, value] of [
@@ -148,6 +153,7 @@ async function showShiftDetail(item) {
     }
     const source = detailNode('p', `Fonte: ${detail.source}. Mezzo e cambi possono variare nella giornata effettiva.`, 'shift-detail-source');
     host.replaceChildren(header, metadata, source);
+    if (item.note) host.append(detailNode('p', item.note, 'shift-detail-source'));
     if (detail.activities.length) {
       host.append(detailNode('h4', 'Attività indicate nel prospetto'));
       const activities = document.createElement('ul'); activities.className = 'shift-activity-list';
@@ -180,31 +186,56 @@ async function showShiftDetail(item) {
       ? 'Questo codice è personale: non è presente una scheda nel prospetto per la data scelta.' : error.message, 'muted'));
   }
 }
+async function preview(item) {
+  reset(); setPane('calendar'); el('shift-editor').open = false;
+  const task = showShiftDetail(item), request = detailRequest;
+  await task;
+  if (request !== detailRequest) return;
+  const actions = document.createElement('div'); actions.className = 'shift-preview-actions';
+  const change = detailNode('button', 'Modifica turno', 'btn btn-primary'); change.type = 'button';
+  change.addEventListener('click', () => edit(item));
+  const remove = detailNode('button', 'Elimina…', 'btn btn-secondary'); remove.type = 'button';
+  remove.addEventListener('click', () => { edit(item); el('shift-delete').click(); });
+  const close = detailNode('button', 'Chiudi anteprima', 'btn btn-secondary'); close.type = 'button';
+  close.addEventListener('click', () => { detailRequest++; el('shift-detail').hidden = true; });
+  actions.append(change, remove, close); el('shift-detail').append(actions);
+  el('shift-detail').scrollIntoView({ block: 'nearest' });
+}
 function toggleKind() {
   const work = el('shift-kind').value === 'work';
   document.querySelectorAll('.shift-work-field').forEach(field => { field.hidden = !work; });
   for (const id of ['shift-code', 'shift-start', 'shift-end']) el(id).required = work;
 }
 function edit(item) {
-  reset(); el('shift-editor').open = true; el('shift-editor').querySelector('summary').textContent = `Modifica ${item.code} · ${dateLabel(item.shift_date)}`;
+  reset(); setPane('editor'); el('shift-editor').open = true; el('shift-editor').querySelector('summary').textContent = `Modifica ${item.code} · ${dateLabel(item.shift_date)}`;
   for (const [id, value] of Object.entries({ 'shift-id': item.id, 'shift-date': item.shift_date, 'shift-kind': item.kind || 'work', 'shift-code': item.kind === 'work' ? item.code : '',
     'shift-start': item.start_time, 'shift-end': item.end_time, 'shift-paid': item.kind === 'work' ? fmt(item.paid_minutes) : '',
     'shift-note': item.note })) el(id).value = value;
   el('shift-paid').dataset.reduction = String(Math.max(0, span() - item.paid_minutes));
   toggleKind();
-  showShiftDetail(item);
   el('shift-follow-catalog').checked = false;
   el('shift-repeat-wrap').hidden = true; el('shift-until-wrap').hidden = true;
   el('shift-scope-wrap').hidden = false;
   el('shift-scope').querySelector('[value="future"]').disabled = !item.series_id;
   const remove = document.createElement('button'); remove.id = 'shift-delete'; remove.type = 'button'; remove.className = 'btn btn-secondary'; remove.textContent = 'Elimina';
-  remove.addEventListener('click', async () => {
-    const scope = el('shift-scope').value;
-    if (!confirm(scope === 'future' ? 'Eliminare questo turno e i successivi della stessa serie?' : scope === 'future_code' ? `Eliminare tutti i turni ${item.code} da questa data in poi?` : 'Eliminare questo turno?')) return;
-    try { await api(`/${item.id}?scope=${scope}`, { method: 'DELETE' }); reset(); el('shift-editor').open = false; await load(); document.dispatchEvent(new Event('personalshiftschange')); }
-    catch (error) { el('shift-status').textContent = error.message; }
+  const confirmation = document.createElement('div'); confirmation.id = 'shift-delete-confirm'; confirmation.className = 'shift-delete-confirm'; confirmation.hidden = true;
+  const message = detailNode('p', '');
+  let deleteScope = 'single';
+  const approve = detailNode('button', 'Conferma eliminazione', 'btn btn-primary'); approve.type = 'button';
+  const cancelDelete = detailNode('button', 'Annulla', 'btn btn-secondary'); cancelDelete.type = 'button';
+  cancelDelete.addEventListener('click', () => { confirmation.hidden = true; remove.focus(); });
+  remove.addEventListener('click', () => {
+    deleteScope = el('shift-scope').value;
+    message.textContent = deleteScope === 'future' ? 'Eliminare questo turno e i successivi della stessa serie?' : deleteScope === 'future_code' ? `Eliminare tutti i turni ${item.code} da questa data in poi?` : 'Eliminare solo questo turno?';
+    confirmation.hidden = false; approve.focus();
   });
-  el('shift-form').append(remove); el('shift-editor').scrollIntoView({ block: 'nearest' });
+  approve.addEventListener('click', async () => {
+    approve.disabled = true;
+    try { await api(`/${item.id}?scope=${deleteScope}`, { method: 'DELETE' }); reset(); el('shift-editor').open = false; setPane('calendar'); await load(); document.dispatchEvent(new Event('personalshiftschange')); }
+    catch (error) { el('shift-status').textContent = error.message; approve.disabled = false; }
+  });
+  confirmation.append(message, approve, cancelDelete);
+  el('shift-form').append(remove, confirmation); el('shift-editor').scrollIntoView({ block: 'nearest' });
 }
 export function activateShifts() { if (!initialized) init(); load(); }
 export function refreshActiveShifts() { if (initialized) load({ silent: true }); }
@@ -232,6 +263,10 @@ function applyTemplateFromCatalog() {
 function init() {
   initialized = true;
   setupShiftPickers();
+  document.querySelectorAll('[data-shift-pane]').forEach(button => button.addEventListener('click', () => {
+    if (button.dataset.shiftPane === 'editor') { reset(); el('shift-editor').open = true; }
+    setPane(button.dataset.shiftPane);
+  }));
   api('/catalog').then(data => {
     catalog = data.items;
     applyTemplateFromCatalog();
@@ -260,7 +295,7 @@ function init() {
     else selected = move(selected, sign * (view === 'week' ? 7 : 1));
     load();
   });
-  el('shift-cancel').addEventListener('click', () => { reset(); el('shift-editor').open = false; });
+  el('shift-cancel').addEventListener('click', () => { reset(); el('shift-editor').open = false; setPane('calendar'); });
   el('shift-form').addEventListener('submit', async event => {
     event.preventDefault();
     const id = el('shift-id').value;
@@ -271,7 +306,7 @@ function init() {
       follow_catalog: el('shift-follow-catalog').checked };
     const submit = event.submitter; submit.disabled = true;
     try { await api(id ? `/${id}` : '/', { method: id ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
-      selected = input.shift_date; reset(); el('shift-editor').open = false; await load(); document.dispatchEvent(new Event('personalshiftschange')); }
+      selected = input.shift_date; reset(); el('shift-editor').open = false; setPane('calendar'); await load(); document.dispatchEvent(new Event('personalshiftschange')); }
     catch (error) { el('shift-status').textContent = error.message; }
     finally { submit.disabled = false; }
   });
