@@ -146,6 +146,7 @@ export function evaluatePassage(window, tide, threshold, now = Date.now()) {
 export function transitAlerts(schedules, assignments, tide, now = Date.now()) {
   const horizon = now + 18 * HOUR;
   const unassigned = new Set(), items = [];
+  const assessed = { Tronchetto: 0, Guglie: 0 };
   for (const schedule of schedules) {
     const windows = machinePassageWindows(schedule.trips || [], schedule.serviceDate)
       .filter(window => window.to > now && window.from <= horizon);
@@ -155,6 +156,7 @@ export function transitAlerts(schedules, assignments, tide, now = Date.now()) {
       const rawThreshold = boat[window.location === 'Guglie' ? 'soglia_guglie' : 'soglia_tronchetto'];
       const threshold = rawThreshold == null ? NaN : Number(rawThreshold);
       const status = evaluatePassage(window, tide, threshold, now);
+      if (status !== 'past') assessed[window.location]++;
       if (status === 'allowed' || status === 'past') continue;
       items.push({ ...window, status, boat: boat.nome, boatId: boat.id,
         threshold: Number.isFinite(threshold) ? threshold : null });
@@ -163,6 +165,7 @@ export function transitAlerts(schedules, assignments, tide, now = Date.now()) {
   items.sort((a, b) => Number(a.status !== 'blocked') - Number(b.status !== 'blocked') ||
     a.from - b.from || a.machine.localeCompare(b.machine));
   const byLocation = Object.fromEntries(['Tronchetto', 'Guglie'].map(location => [location, {
+    assessed: assessed[location],
     blocked: items.filter(item => item.location === location && item.status === 'blocked').length,
     unknown: items.filter(item => item.location === location && item.status === 'unknown').length
   }]));
