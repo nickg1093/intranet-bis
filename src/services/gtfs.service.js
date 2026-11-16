@@ -51,10 +51,15 @@ export function getDepartures(requestedDate = dayInVenice()) {
     if (!trip) {
       const sourceTrip = feed.trips?.[row.tripId] || {};
       const duties = dutyAssignments(row.tripId, requestedDate);
-      // La barca continua la corsa anche se il personale cambia: la macchina
-      // e quella del primo tratto assegnato, non l'intersezione dei turni.
-      const firstMachine = duties.filter(duty => duty.machine)
-        .sort((a, b) => (a.from || '00:00').localeCompare(b.from || '00:00'))[0]?.machine || null;
+      // Il personale può coprire anche un'altra linea (es. LAA2 sul Blu).
+      // La macchina appartiene alla linea della corsa: tra i tratti validi
+      // scegliamo la prima macchina con il relativo prefisso LA/LB.
+      const orderedDuties = duties.filter(duty => duty.machine)
+        .sort((a, b) => (a.from || '00:00').localeCompare(b.from || '00:00'));
+      const prefix = row.routeId === 'A' ? 'LA' : row.routeId === 'B' ? 'LB' : null;
+      const machineShift = prefix
+        ? orderedDuties.find(duty => duty.machine.startsWith(prefix))?.machine || null
+        : orderedDuties[0]?.machine || null;
       trip = {
         id: row.tripId,
         routeId: row.routeId,
@@ -66,7 +71,7 @@ export function getDepartures(requestedDate = dayInVenice()) {
         shapeId: sourceTrip.shapeId || '',
         terminus: sourceTrip.terminus || null,
         duties,
-        machineShift: firstMachine,
+        machineShift,
         stops: []
       };
       grouped.set(row.tripId, trip);

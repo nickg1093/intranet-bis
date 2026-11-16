@@ -66,4 +66,7 @@ test('la macchina resta visibile anche se il personale cambia turno macchina dur
   assert.equal(trips.find(trip => trip.id === 'B_AERO_FERR_3').machineShift, 'LBC0');
   assert.equal(trips.find(trip => trip.id === 'B_AERO_FERR_4').machineShift, 'LBD0');
   assert.equal(trips.find(trip => trip.id === 'B_FERR_AERO_8').machineShift, 'LBA0');
+  assert.equal(trips.find(trip => trip.id === 'B_FERR_AERO_13').machineShift, 'LBH0');
+  assert.equal(trips.find(trip => trip.id === 'B_FERR_AERO_15').machineShift, 'LBE0');
+  assert.ok(trips.find(trip => trip.id === 'B_FERR_AERO_15').duties.some(duty => duty.code === 'LAA2'));
 });
