@@ -92,6 +92,17 @@ test('causali e contatori mensili distinguono giorni, ore festive e mancato ripo
   assert.equal(totals.overtime, 0);
 });
 
+test('totale lavorato dagli orari e totale retribuito restano distinti dopo le pause', () => {
+  const totals = sumTotals([
+    { shift_date: '2026-11-16', code: 'A', start_time: '08:00', end_time: '16:00', paid_minutes: 450, note: '' },
+    { shift_date: '2026-11-17', code: 'B', start_time: '20:00', end_time: '02:00', paid_minutes: 360, note: '' },
+    { shift_date: '2026-11-18', kind: 'rest', code: 'Riposo', start_time: '00:00', end_time: '00:00', paid_minutes: 0, note: '' }
+  ]);
+  assert.equal(totals.worked_actual, 840);
+  assert.equal(totals.paid_total, 810);
+  assert.equal(sumTotals([{ shift_date: '2026-11-16', code: 'C', start_time: '08:00', end_time: '14:30', paid_minutes: 390, note: '' }]).worked_actual, 390);
+});
+
 test('turni personali isolati, serie futura e catalogo protetto', async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'intranet-shifts-'));
   process.env.DB_PATH = path.join(directory, 'test.db');

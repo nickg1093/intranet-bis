@@ -77,7 +77,10 @@ async function load({ silent = false } = {}) {
       section.append(heading, grid);
       return section;
     };
-    const summary = summaryGroups.slice(0, -1).map(makeGroup);
+    const totalFields = monthly.totals.worked_actual === monthly.totals.paid_total
+      ? [['worked_actual', 'Totale ore']]
+      : [['worked_actual', 'Totale ore lavorate'], ['paid_total', 'Totale ore retribuite']];
+    const summary = [makeGroup({ title: 'Totali', type: 'primary', fields: totalFields }), ...summaryGroups.slice(0, -1).map(makeGroup)];
     const more = document.createElement('details'); more.className = 'shift-summary-more'; more.open = Boolean(wasOpen);
     const disclosure = document.createElement('summary'); disclosure.textContent = 'Dettaglio giorni non lavorati';
     more.append(disclosure, makeGroup(summaryGroups.at(-1))); summary.push(more);

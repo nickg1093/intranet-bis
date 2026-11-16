@@ -353,7 +353,7 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 .shift-total > strong { justify-self:end; }
 .shift-total-duration { grid-column:2; text-align:right; color:var(--muted); font-size:var(--fs-xs); font-variant-numeric:tabular-nums; }
 .shift-summary-block.primary { border-color:var(--line-strong); }
-.shift-summary-block.primary .shift-total strong { color:var(--accent); font-size:var(--fs-lg); }
+.shift-summary-block.primary .shift-total > strong { color:var(--accent); }
 .shift-summary-more { border:1px solid var(--line); border-radius:var(--r-sm); background:var(--surface-2); }
 .shift-summary-more>summary { min-height:44px; padding:11px 13px; color:var(--accent); font-size:var(--fs-sm); font-weight:750; cursor:pointer; }
 .shift-summary-more .shift-summary-block { border:0; padding-top:0; }

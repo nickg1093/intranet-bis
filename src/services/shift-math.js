@@ -101,7 +101,7 @@ export function shiftTotals(shift, regularMinutes = 390) {
   return total;
 }
 export function sumTotals(shifts, regularMinutes = 390) {
-  const result = { worked: 0, night: 0, night_ferial: 0, overtime: 0, overtime_gross: 0, shortfall: 0,
+  const result = { worked: 0, worked_actual: 0, paid_total: 0, night: 0, night_ferial: 0, overtime: 0, overtime_gross: 0, shortfall: 0,
     compensatory: 0, overtime_ferial: 0, overtime_festive: 0, festive_night: 0,
     rests: 0, comp_rests: 0, holiday_not_enjoyed: 0, non_worked_days: 0,
     vacation_days: 0, leave_days: 0, sickness_days: 0, injury_days: 0, law104_days: 0,
@@ -110,6 +110,13 @@ export function sumTotals(shifts, regularMinutes = 390) {
   const days = new Map();
   for (const shift of shifts) {
     const row = shiftTotals(shift, regularMinutes);
+    // La durata deriva dagli orari; il totale retribuito usa invece i minuti
+    // del prospetto o la riduzione inserita dall'utente. Include il mancato riposo.
+    if (!shift.kind || ['work', 'missed_rest'].includes(shift.kind)) {
+      const start = minutes(shift.start_time), end = minutes(shift.end_time);
+      result.worked_actual += (end <= start ? end + 1440 : end) - start;
+      result.paid_total += shift.paid_minutes;
+    }
     for (const [key, value] of Object.entries(row)) {
       if (!['overtime', 'overtime_gross', 'shortfall', 'overtime_ferial', 'overtime_festive'].includes(key)) result[key] += value;
     }
