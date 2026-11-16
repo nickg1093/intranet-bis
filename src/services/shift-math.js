@@ -5,7 +5,7 @@
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 export const minutes = value => TIME.test(value) ? Number(value.slice(0, 2)) * 60 + Number(value.slice(3)) : null;
-export const ABSENCE_KINDS = Object.freeze({ rest: 'Riposo', comp_rest: 'Riposo compensativo', vacation: 'Ferie', leave: 'Congedo', sickness: 'Malattia', injury: 'Infortunio' });
+export const ABSENCE_KINDS = Object.freeze({ rest: 'Riposo', comp_rest: 'Riposo compensativo', vacation: 'Ferie', leave: 'Congedo', sickness: 'Malattia', injury: 'Infortunio', law104: 'Permesso L.104' });
 export function validDate(value) {
   if (!DATE.test(value)) return false;
   const day = new Date(`${value}T12:00:00Z`);
@@ -53,7 +53,7 @@ export function isFestive(date) {
   return holiday(date) !== null;
 }
 export function validateShift(input) {
-  if (input.kind && input.kind !== 'work') return Object.hasOwn(ABSENCE_KINDS, input.kind) && validDate(input.shift_date) &&
+  if (input.kind && !['work', 'missed_rest'].includes(input.kind)) return Object.hasOwn(ABSENCE_KINDS, input.kind) && validDate(input.shift_date) &&
     input.code === ABSENCE_KINDS[input.kind] && input.paid_minutes === 0 &&
     typeof input.note === 'string' && input.note.length <= 500;
   const start = minutes(input.start_time), end = minutes(input.end_time);
@@ -66,13 +66,16 @@ export function validateShift(input) {
 }
 export function shiftTotals(shift, regularMinutes = 390) {
   if (!validateShift(shift)) throw new Error('Turno non valido');
-  if (shift.kind && shift.kind !== 'work') return { worked: 0, night: 0, night_ferial: 0,
+  if (shift.kind && !['work', 'missed_rest'].includes(shift.kind)) return { worked: 0, night: 0, night_ferial: 0,
     overtime: shift.kind === 'comp_rest' ? -regularMinutes : 0, compensatory: shift.kind === 'comp_rest' ? regularMinutes : 0,
     overtime_gross: 0, overtime_ferial: shift.kind === 'comp_rest' ? -regularMinutes : 0,
     overtime_festive: 0, shortfall: 0,
     festive_night: 0 };
   const start = minutes(shift.start_time), end = minutes(shift.end_time);
   const finish = end <= start ? end + 1440 : end;
+  if (shift.kind === 'missed_rest') return { worked: shift.paid_minutes, night: 0, night_ferial: 0,
+    overtime: 0, compensatory: 0, overtime_gross: 0, overtime_ferial: 0,
+    overtime_festive: 0, shortfall: 0, festive_night: 0 };
   // Excel: F=max(ore-6,5;0), Q=max(6,5-ore;0) per le giornate lavorate.
   // La sua Q non addebita una giornata di durata zero.
   const overtimeGross = Math.max(0, shift.paid_minutes - regularMinutes);
@@ -99,17 +102,42 @@ export function shiftTotals(shift, regularMinutes = 390) {
 }
 export function sumTotals(shifts, regularMinutes = 390) {
   const result = { worked: 0, night: 0, night_ferial: 0, overtime: 0, overtime_gross: 0, shortfall: 0,
-    compensatory: 0, overtime_ferial: 0, overtime_festive: 0, festive_night: 0 };
+    compensatory: 0, overtime_ferial: 0, overtime_festive: 0, festive_night: 0,
+    rests: 0, comp_rests: 0, holiday_not_enjoyed: 0, non_worked_days: 0,
+    vacation_days: 0, leave_days: 0, sickness_days: 0, injury_days: 0, law104_days: 0,
+    missed_rest: 0, missed_rest_days: 0, festive_work: 0, festive_work_days: 0, sunday_work_days: 0 };
   const daily = new Map();
+  const days = new Map();
   for (const shift of shifts) {
     const row = shiftTotals(shift, regularMinutes);
     for (const [key, value] of Object.entries(row)) {
       if (!['overtime', 'overtime_gross', 'shortfall', 'overtime_ferial', 'overtime_festive'].includes(key)) result[key] += value;
     }
+    const day = days.get(shift.shift_date) || [];
+    day.push(shift);
+    days.set(shift.shift_date, day);
+    if (shift.kind === 'missed_rest') result.missed_rest += shift.paid_minutes;
     if (!shift.kind || shift.kind === 'work') {
       const items = daily.get(shift.shift_date) || [];
       items.push(shift);
       daily.set(shift.shift_date, items);
+    }
+  }
+  for (const [date, entries] of days) {
+    const kinds = new Set(entries.map(entry => entry.kind || 'work'));
+    if (kinds.has('rest')) result.rests++;
+    if (kinds.has('comp_rest')) result.comp_rests++;
+    if (isFestive(date) && entries.some(entry => Object.hasOwn(ABSENCE_KINDS, entry.kind))) result.holiday_not_enjoyed++;
+    const absence = ['vacation', 'leave', 'sickness', 'injury', 'law104'];
+    if (absence.some(kind => kinds.has(kind))) result.non_worked_days++;
+    for (const [kind, key] of [['vacation', 'vacation_days'], ['leave', 'leave_days'], ['sickness', 'sickness_days'], ['injury', 'injury_days'], ['law104', 'law104_days']])
+      if (kinds.has(kind)) result[key]++;
+    if (kinds.has('missed_rest')) result.missed_rest_days++;
+    const work = entries.filter(entry => !entry.kind || entry.kind === 'work');
+    if (work.length && isSunday(date)) result.sunday_work_days++;
+    if (work.length && isFestive(date)) {
+      result.festive_work_days++;
+      result.festive_work += Math.min(regularMinutes, work.reduce((sum, entry) => sum + entry.paid_minutes, 0));
     }
   }
   // L'Excel ha una riga per data: più intervalli salvati nello stesso giorno

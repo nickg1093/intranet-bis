@@ -70,6 +70,28 @@ test('saldo mensile Excel: ore oltre soglia meno carenze e riposi compensativi',
   assert.equal(holidayOvernight.festive_night, 240);
 });
 
+test('causali e contatori mensili distinguono giorni, ore festive e mancato riposo', () => {
+  const base = { start_time: '08:00', end_time: '14:30', paid_minutes: 390, note: '' };
+  const absent = (date, kind, code) => ({ shift_date: date, kind, code, start_time: '00:00', end_time: '00:00', paid_minutes: 0, note: '' });
+  const totals = sumTotals([
+    absent('2026-11-21', 'law104', 'Permesso L.104'),
+    absent('2026-11-23', 'rest', 'Riposo'),
+    { ...base, shift_date: '2026-11-22', kind: 'missed_rest', code: 'Mancato riposo' },
+    { ...base, shift_date: '2026-11-21', code: 'LAA1' },
+    { ...base, shift_date: '2026-11-29', code: 'LAA2' }
+  ]);
+  assert.equal(totals.law104_days, 1);
+  assert.equal(totals.non_worked_days, 1);
+  assert.equal(totals.holiday_not_enjoyed, 1);
+  assert.equal(totals.rests, 1);
+  assert.equal(totals.missed_rest_days, 1);
+  assert.equal(totals.missed_rest, 390);
+  assert.equal(totals.festive_work_days, 1);
+  assert.equal(totals.festive_work, 390);
+  assert.equal(totals.sunday_work_days, 1);
+  assert.equal(totals.overtime, 0);
+});
+
 test('turni personali isolati, serie futura e catalogo protetto', async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'intranet-shifts-'));
   process.env.DB_PATH = path.join(directory, 'test.db');
@@ -90,6 +112,7 @@ test('turni personali isolati, serie futura e catalogo protetto', async () => {
     const cookies = [];
     for (const n of [1, 2]) cookies.push((await request('/api/auth/login', 'POST', { matricola: `SHIFT${n}`, password: 'TestPass12345!' })).headers.get('set-cookie').split(';')[0]);
     const catalog = await (await request('/api/shifts/catalog', 'GET', null, cookies[0])).json();
+    db.prepare("UPDATE users SET professional_role = 'captain' WHERE matricola = 'SHIFT1'").run();
     assert.ok(catalog.items.find(item => item.codice === 'LAA1'));
     assert.equal(catalog.items.find(item => item.codice === 'LBA4').turno_macchina, 'LBA0');
     const detail = await (await request('/api/shifts/detail?code=LAD1&date=2026-11-15', 'GET', null, cookies[0])).json();
@@ -104,6 +127,17 @@ test('turni personali isolati, serie futura e catalogo protetto', async () => {
     assert.equal(mine.totals.agent10, 4);
     assert.equal(mine.totals.cash, 4);
     assert.equal(mine.totals.meal, 4);
+    const automaticOrange = await request('/api/shifts/', 'POST', { shift_date: '2026-12-01', code: 'LAA1', start_time: '06:00', end_time: '12:30' }, cookies[0]);
+    assert.equal(automaticOrange.status, 201);
+    const autoItems = (await (await request('/api/shifts/?from=2026-12-01&to=2026-12-01', 'GET', null, cookies[0])).json()).items;
+    assert.deepEqual(autoItems[0].extras, { agent10: 0, agent15: 1, cash: 1, meal: 1 });
+    assert.equal((await request('/api/shifts/', 'POST', { shift_date: '2026-12-02', kind: 'missed_rest', start_time: '07:00', end_time: '14:00' }, cookies[0])).status, 201);
+    assert.equal((await request('/api/shifts/', 'POST', { shift_date: '2026-12-03', kind: 'law104' }, cookies[0])).status, 201);
+    const newKinds = await (await request('/api/shifts/?from=2026-12-01&to=2026-12-03', 'GET', null, cookies[0])).json();
+    assert.equal(newKinds.totals.missed_rest, 420);
+    assert.equal(newKinds.totals.missed_rest_days, 1);
+    assert.equal(newKinds.totals.law104_days, 1);
+    assert.equal(newKinds.totals.overtime, 0);
     assert.equal((await request('/api/shifts/', 'POST', { ...body, extras: { agent10: -1 } }, cookies[0])).status, 400);
     assert.equal((await request('/api/shifts/', 'POST', { ...body, extras: { agent10: 2 } }, cookies[0])).status, 400);
     assert.equal(mine.special_days['2026-11-15'], undefined);
@@ -141,7 +175,7 @@ test('turni personali isolati, serie futura e catalogo protetto', async () => {
     assert.equal(withoutCode.status, 201);
     const personal = await (await request(url, 'GET', null, cookies[1])).json();
     assert.ok(personal.items.some(item => item.code === 'Turno libero' && item.paid_minutes === 420));
-    assert.equal(personal.totals.meal, 1);
+    assert.equal(personal.totals.meal, 5); // Quattro turni da almeno 6h30 più quello manuale.
   } finally {
     await new Promise(resolve => server.close(resolve)); db.close(); await rm(directory, { recursive: true, force: true });
   }

@@ -31,11 +31,23 @@ function buildShift(body) {
   const start = minutes(body.start_time), end = minutes(body.end_time);
   const duration = start == null || end == null || start === end ? NaN : (end <= start ? end + 1440 : end) - start;
   // Un turno personale può esistere anche senza codice GTFS o catalogo.
-  return { shift_date: body.shift_date, kind, code: kind === 'work' ? (String(body.code || '').trim() || 'Turno libero') : ABSENCE_KINDS[kind],
-    start_time: kind === 'work' ? body.start_time : '00:00', end_time: kind === 'work' ? body.end_time : '00:00',
-    paid_minutes: kind === 'work' ? body.paid_minutes === '' || body.paid_minutes == null ? duration : Number(body.paid_minutes) : 0,
+  const timed = kind === 'work' || kind === 'missed_rest';
+  return { shift_date: body.shift_date, kind, code: timed ? (String(body.code || '').trim() || (kind === 'missed_rest' ? 'Mancato riposo' : 'Turno libero')) : ABSENCE_KINDS[kind],
+    start_time: timed ? body.start_time : '00:00', end_time: timed ? body.end_time : '00:00',
+    paid_minutes: timed ? body.paid_minutes === '' || body.paid_minutes == null ? duration : Number(body.paid_minutes) : 0,
     break_start: null, break_end: null, note: body.note || '',
-    extras_json: JSON.stringify(kind === 'work' ? extrasOf(body) : extrasOf({})) };
+    extras_json: JSON.stringify(timed ? extrasOf(body) : extrasOf({})) };
+}
+function automaticExtras(shift, user, supplied = {}) {
+  if (!shift) return null;
+  if (shift.kind !== 'work') return shift;
+  const template = shiftTemplate(shift.code, shift.shift_date);
+  const orange = template?.linea?.toLowerCase() === 'arancio';
+  const suggested = { agent10: 0, agent15: Number(orange && ['captain', 'inspector'].includes(user.professional_role)),
+    cash: Number(orange), meal: Number(shift.paid_minutes >= 390) };
+  const extras = JSON.parse(shift.extras_json);
+  for (const key of extraKeys) if (supplied?.[key] == null) extras[key] = suggested[key];
+  return { ...shift, extras_json: JSON.stringify(extras) };
 }
 function fromCatalog(shift, date) {
   const template = shiftTemplate(shift.code, date);
@@ -50,7 +62,7 @@ router.get('/', (req, res) => {
   const items = list.all(req.user.id, from, to);
   for (const item of items) { item.extras = JSON.parse(item.extras_json); delete item.extras_json; }
   const totals = sumTotals(items);
-  for (const key of extraKeys) totals[key] = items.reduce((sum, item) => sum + (item.extras[key] || 0), 0);
+  for (const key of extraKeys) totals[key] = new Set(items.filter(item => item.extras[key]).map(item => item.shift_date)).size;
   const special_days = {};
   for (let date = from; date <= to; date = addDays(date, 1)) {
     const feast = holiday(date);
@@ -76,7 +88,10 @@ router.post('/', (req, res) => {
     if (!step) break;
   }
   const followCatalog = req.body.follow_catalog === true && shift.kind === 'work';
-  const entries = dates.map(date => followCatalog ? fromCatalog(shift, date) : { ...shift, shift_date: date });
+  const entries = dates.map(date => {
+    const dated = followCatalog ? fromCatalog(shift, date) : { ...shift, shift_date: date };
+    return dated && automaticExtras(dated, req.user, req.body.extras);
+  });
   const invalidDate = dates[entries.findIndex(entry => !entry || !validateShift(entry))];
   if (invalidDate) return res.status(400).json({ error: `Il catalogo non contiene un orario valido per ${invalidDate}. Correggi le date di validità o disattiva l'adattamento automatico.` });
   const series = dates.length > 1 ? randomUUID() : null;
@@ -103,7 +118,7 @@ router.put('/:id', (req, res) => {
   if (req.body.follow_catalog === true) {
     if (shift.kind !== 'work') return res.status(400).json({ error: 'L’adattamento al catalogo è disponibile solo per turni di lavoro.' });
     const targets = db.prepare(`SELECT id, shift_date FROM personal_shifts WHERE user_id = ? AND ${condition}`).all(req.user.id, ...params);
-    const entries = targets.map(target => ({ id: target.id, shift: fromCatalog(shift, scope === 'single' ? shift.shift_date : target.shift_date) }));
+    const entries = targets.map(target => ({ id: target.id, shift: automaticExtras(fromCatalog(shift, scope === 'single' ? shift.shift_date : target.shift_date), req.user, req.body.extras) }));
     const missing = entries.find(entry => !entry.shift || !validateShift(entry.shift));
     if (missing) return res.status(400).json({ error: `Nessun prospetto valido per ${scope === 'single' ? shift.shift_date : targets.find(target => target.id === missing.id)?.shift_date}. Nessun turno è stato modificato.` });
     const update = db.prepare('UPDATE personal_shifts SET shift_date = ?, code = ?, kind = ?, start_time = ?, end_time = ?, paid_minutes = ?, note = ?, extras_json = ? WHERE id = ? AND user_id = ?');
@@ -113,9 +128,10 @@ router.put('/:id', (req, res) => {
     })();
     return res.json({ updated: entries.length });
   }
+  const adjusted = automaticExtras(shift, req.user, req.body.extras);
   const result = db.prepare(`UPDATE personal_shifts SET code = ?, kind = ?, start_time = ?, end_time = ?, paid_minutes = ?, break_start = ?, break_end = ?, note = ?, extras_json = ?,
     shift_date = CASE WHEN ? = 'single' THEN ? ELSE shift_date END WHERE user_id = ? AND ${condition}`)
-    .run(shift.code, shift.kind, shift.start_time, shift.end_time, shift.paid_minutes, shift.break_start, shift.break_end, shift.note, shift.extras_json,
+    .run(adjusted.code, adjusted.kind, adjusted.start_time, adjusted.end_time, adjusted.paid_minutes, adjusted.break_start, adjusted.break_end, adjusted.note, adjusted.extras_json,
       scope, shift.shift_date, req.user.id, ...params);
   res.json({ updated: result.changes });
 });

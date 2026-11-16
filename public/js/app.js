@@ -215,7 +215,7 @@ function showView(name) {
   else deactivateSchedule();
   if (active === 'marea' && tideData) requestAnimationFrame(() => renderTideSVG(tideData.punti, selectedBoat()));
   if (active === 'flotta' && !document.getElementById('fleet-reports').hidden) loadAllReports();
-  if (active === 'turni') activateShifts();
+  if (active === 'turni') activateShifts(currentUser);
   window.scrollTo(0, 0);
 }
 function openView(name) {
