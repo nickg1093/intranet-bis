@@ -502,7 +502,9 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 #admin-search { width:100%; min-height:44px; padding:9px 12px; border:1px solid var(--line-strong); border-radius:var(--r-sm); background:var(--surface); color:var(--fg); font:inherit; }
 #admin-search:focus-visible { outline:3px solid var(--accent); }
 .admin-users { display: grid; gap: 10px; }
-.admin-user { display: grid; grid-template-columns: minmax(150px, 2fr) minmax(120px, 1fr) minmax(150px, 1fr); gap: 10px; align-items: end; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); }
+.admin-user { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: end; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); }
+.admin-filter { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: var(--fs-sm); }
+.admin-filter input { width: 18px; height: 18px; accent-color: var(--accent); }
 .admin-user strong, .admin-user small { display: block; overflow-wrap: anywhere; }
 .admin-user small { color: var(--muted); }
 .admin-user label { display: grid; gap: 4px; font-size: var(--fs-sm); font-weight: 700; }

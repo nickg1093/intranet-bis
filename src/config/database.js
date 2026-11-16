@@ -48,6 +48,7 @@ nativeDb.exec(`
     verified INTEGER DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     role TEXT NOT NULL DEFAULT 'member',
+    professional_role TEXT NOT NULL DEFAULT 'sailor',
     group_name TEXT NOT NULL DEFAULT 'Generale',
     active INTEGER NOT NULL DEFAULT 1
   );
@@ -155,6 +156,7 @@ let userSchemaNeedsMigration = false;
 for (const [name, definition] of [
   ['verified', 'INTEGER NOT NULL DEFAULT 0'],
   ['role', "TEXT NOT NULL DEFAULT 'member'"],
+  ['professional_role', "TEXT NOT NULL DEFAULT 'captain'"],
   ['group_name', "TEXT NOT NULL DEFAULT 'Generale'"],
   ['active', 'INTEGER NOT NULL DEFAULT 1']
 ]) {
@@ -162,6 +164,13 @@ for (const [name, definition] of [
     nativeDb.exec(`ALTER TABLE users ADD COLUMN ${name} ${definition}`);
     userSchemaNeedsMigration = true;
   }
+}
+
+// I vecchi account avevano un unico campo ruolo. Conserva i permessi degli
+// utenti già registrati e normalizza eventuali ruoli Marinaio precedenti.
+if (nativeDb.prepare("SELECT 1 FROM users WHERE role = 'sailor' LIMIT 1").get()) {
+  nativeDb.prepare("UPDATE users SET role = 'member', professional_role = 'sailor' WHERE role = 'sailor'").run();
+  userSchemaNeedsMigration = true;
 }
 
 // Promozione iniziale: solo per un account già verificato. Il marcatore

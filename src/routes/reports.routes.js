@@ -82,6 +82,7 @@ router.get('/boat/:boatId', (req, res) => {
 });
 
 router.post('/create', (req, res) => {
+  if (req.user.professional_role === 'sailor' && req.user.role !== 'admin') return res.status(403).json({ error: 'Segnalazioni disponibili in sola lettura.' });
   const { boat_id, ambito, componente, anomalia, dettaglio } = req.body;
 
   if (!boat_id || !ambito || !componente || !anomalia) {
@@ -112,6 +113,7 @@ router.post('/create', (req, res) => {
 });
 
 router.post('/update', (req, res) => {
+  if (req.user.professional_role === 'sailor' && req.user.role !== 'admin') return res.status(403).json({ error: 'Segnalazioni disponibili in sola lettura.' });
   const { report_id, azione, commento } = req.body;
 
   if (!report_id || !azione) {

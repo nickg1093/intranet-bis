@@ -83,6 +83,8 @@ Pagine e API richiedono autenticazione. Il codice dell'interfaccia, essendo invi
 
 Il catalogo delle segnalazioni usa le colonne `ambito;componente;anomalia` in `resources/report-categories.csv`. Il modulo propone i tre livelli in sequenza e il server verifica che la combinazione sia presente nel catalogo. Dopo una modifica del CSV, riavvia l'applicazione. Le segnalazioni gia salvate restano leggibili.
 
+In **Gestione utenti**, ogni account ha una qualifica (Marinaio, Comandante o Ispettore) e un livello di accesso distinto (Utente o Amministratore). Le nuove registrazioni ricevono inizialmente **Marinaio · Utente**; un amministratore può cambiare entrambe le voci. Il Marinaio con accesso Utente può leggere le segnalazioni ma non crearle, commentarle o cambiarne lo stato: il controllo è applicato anche dal server. Comandante e Ispettore possono creare e commentare; solo un Amministratore può chiudere una segnalazione come risolta. Gli amministratori conservano la qualifica impostata. Il reset disattiva l'accesso, revoca il livello Amministratore e mantiene cronologia e qualifica; l'account scompare dall'elenco predefinito ma è consultabile attivando **Mostra anche gli account disattivati**. Gli account presenti prima di questa distinzione sono classificati come Comandante per conservare le funzioni già disponibili.
+
 ## Calendario personale turni
 
 ### Assegnazione giornaliera delle imbarcazioni
