@@ -327,7 +327,8 @@ function closeCodeOptions() { el('shift-code-options').hidden = true; el('shift-
 function showCodeOptions() {
   const host = el('shift-code-options'); host.replaceChildren();
   const query = el('shift-code').value.trim().toUpperCase(), date = dateValue('shift-date');
-  const matches = catalog.filter(item => (!date || date >= item.valido_dal && date <= item.valido_al) && item.codice.includes(query)).slice(0, 12);
+  // Il menu scorre: mostra tutti i codici validi, senza tagliare dopo i primi dodici.
+  const matches = catalog.filter(item => (!date || date >= item.valido_dal && date <= item.valido_al) && item.codice.includes(query));
   for (const item of matches) {
     const button = document.createElement('button'); button.type = 'button'; button.className = 'shift-code-option'; button.setAttribute('role', 'option');
     button.textContent = `${item.codice} · ${item.linea}${item.inizio ? ` · ${item.inizio}–${item.fine}` : ''}`;

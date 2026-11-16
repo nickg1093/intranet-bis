@@ -13,6 +13,15 @@ function button(label, action, className = '') {
   const element = document.createElement('button'); element.type = 'button'; element.textContent = label;
   element.className = className; element.addEventListener('click', action); return element;
 }
+function icon(name, extraClass = '') {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', `ic sm ${extraClass}`.trim());
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `/icons/sprite.svg#i-${name}`);
+  svg.append(use);
+  return svg;
+}
 export function setupShiftPickers(fields = [['shift-date', 'date'], ['shift-until', 'date'], ['shift-start', 'time'], ['shift-end', 'time']]) {
   const all = [];
   const closeAll = () => { for (const item of all) { item.popup.hidden = true; item.trigger.setAttribute('aria-expanded', 'false'); } };
@@ -24,7 +33,7 @@ export function setupShiftPickers(fields = [['shift-date', 'date'], ['shift-unti
     if (kind === 'date' && input.value) input.value = formatDate(input.value);
     const wrapper = document.createElement('div'); wrapper.className = 'shift-picker-wrap';
     input.parentNode.insertBefore(wrapper, input); wrapper.append(input);
-    const trigger = button(kind === 'date' ? 'Calendario' : 'Orario', () => {
+    const trigger = button('', () => {
       const opening = popup.hidden; closeAll(); popup.hidden = !opening;
       trigger.setAttribute('aria-expanded', String(opening));
       if (opening) {
@@ -35,7 +44,9 @@ export function setupShiftPickers(fields = [['shift-date', 'date'], ['shift-unti
         popup.querySelector('[aria-current="date"], .shift-picker-time[aria-pressed="true"], .shift-picker-day')?.focus();
       }
     }, 'shift-picker-trigger');
+    trigger.append(icon(kind === 'date' ? 'calendar' : 'clock'));
     trigger.setAttribute('aria-label', kind === 'date' ? 'Apri calendario' : 'Apri scelta orario');
+    trigger.title = kind === 'date' ? 'Apri calendario' : 'Apri scelta orario';
     trigger.setAttribute('aria-expanded', 'false');
     trigger.setAttribute('aria-controls', `picker-${id}`);
     const popup = document.createElement('div'); popup.className = 'shift-picker-popup'; popup.hidden = true;
@@ -51,8 +62,9 @@ export function setupShiftPickers(fields = [['shift-date', 'date'], ['shift-unti
         const header = document.createElement('div'); header.className = 'shift-picker-head';
         const title = document.createElement('strong'); title.textContent = shown.toLocaleDateString('it-IT', { timeZone: 'UTC', month: 'long', year: 'numeric' });
         const move = delta => { shown.setUTCDate(1); shown.setUTCMonth(shown.getUTCMonth() + delta); render(); };
-        const previous = button('←', () => move(-1), 'shift-picker-arrow');
-        const next = button('→', () => move(1), 'shift-picker-arrow');
+        const previous = button('', () => move(-1), 'shift-picker-arrow');
+        const next = button('', () => move(1), 'shift-picker-arrow');
+        previous.append(icon('back')); next.append(icon('back', 'shift-picker-next-icon'));
         previous.setAttribute('aria-label', 'Mese precedente'); next.setAttribute('aria-label', 'Mese successivo');
         header.append(previous, title, next);
         popup.append(header);
