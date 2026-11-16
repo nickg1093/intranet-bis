@@ -110,12 +110,14 @@ function separateOverlappingMarkers() {
     const close = nearby.filter(item => item.point.distanceTo(point) < (compact ? 40 : 76));
     const index = close.length;
     nearby.push({ point });
-    const badge = marker.getElement()?.querySelector('.schedule-marker');
-    if (!badge) continue;
+    const markerElement = marker.getElement();
+    const badge = markerElement?.querySelector('.schedule-marker');
+    if (!badge || !markerElement) continue;
     const angle = index * 2.4;
     const radius = index ? (compact ? 27 : 43) * Math.ceil(index / 6) : 0;
-    badge.style.setProperty('--offset-x', `${Math.round(Math.cos(angle) * radius)}px`);
-    badge.style.setProperty('--offset-y', `${Math.round(Math.sin(angle) * radius)}px`);
+    // Sposta anche l'area interattiva: il tocco apre il badge visibile.
+    markerElement.style.marginLeft = `${-22 + Math.round(Math.cos(angle) * radius)}px`;
+    markerElement.style.marginTop = `${-22 + Math.round(Math.sin(angle) * radius)}px`;
     badge.classList.toggle('is-overview', compact && key !== selectedKey);
   }
 }
@@ -197,7 +199,7 @@ function tick() {
     const route = routeOf(item.trip);
     const label = item.trip.machineShift || route.shortName || item.trip.routeId;
     const personnel = personnelAt(item.trip, nowSeconds);
-    const title = `Turno macchina ${label}, ${item.trip.boatName ? `barca ${item.trip.boatName}, ` : ''}linea ${route.shortName || item.trip.routeId}, verso ${item.trip.destination}. ${personnel.label}. Posizione simulata`;
+    const title = `Turno macchina ${label}, ${item.trip.boatName ? `barca ${item.trip.boatName}, ` : ''}linea ${route.shortName || item.trip.routeId}, verso ${item.trip.destination}. ${personnel.label}`;
     let marker = markers.get(key);
     if (!marker) {
       const icon = window.L.divIcon({ className: 'schedule-marker-wrap', iconSize: [44, 44], iconAnchor: [22, 22],
