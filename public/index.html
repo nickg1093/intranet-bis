@@ -37,6 +37,10 @@
           <h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-tide"/></svg> Marea Venezia (Centro Maree)</h2>
           <span id="tide-updated" class="muted">Aggiornamento...</span>
         </div>
+        <section class="tide-transit" aria-labelledby="tide-transit-title"><div class="card-h"><h3 id="tide-transit-title">Transito imbarcazione</h3><span class="muted">Misura attuale e prossime 2 ore</span></div>
+          <div class="field vessel-search"><label for="tide-vessel-query">Cerca un’imbarcazione</label><input id="tide-vessel-query" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="tide-vessel-suggestions" placeholder="Nome o preferita"><div id="tide-vessel-suggestions" class="vessel-suggestions" role="listbox" hidden></div></div>
+          <div id="tide-transit-cards" class="fleet-transit-summary" aria-live="polite">Seleziona un’imbarcazione per vedere i transiti.</div>
+        </section>
         <div class="tide-summary">
           <div class="tide-box">
             <span class="muted">Livello Attuale</span>
@@ -58,10 +62,6 @@
         <p id="tide-cursor-help" class="muted">Tocca o trascina sul grafico per leggere il livello. Da tastiera usa frecce, Home ed End.</p>
         <p id="tide-message" class="tide-message muted" role="status" aria-live="polite"></p>
         <p class="muted">La curva futura interpola gli estremali pubblicati. Le misure automatiche del Centro Maree possono non essere validate.</p>
-        <section class="tide-transit" aria-labelledby="tide-transit-title"><div class="card-h"><h3 id="tide-transit-title">Transito imbarcazione</h3><span class="muted">Misura attuale e prossime 2 ore</span></div>
-          <div class="field vessel-search"><label for="tide-vessel-query">Cerca un’imbarcazione</label><input id="tide-vessel-query" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="tide-vessel-suggestions" placeholder="Nome o preferita"><div id="tide-vessel-suggestions" class="vessel-suggestions" role="listbox" hidden></div></div>
-          <div id="tide-transit-cards" class="fleet-transit-summary" aria-live="polite">Seleziona un’imbarcazione per vedere i transiti.</div>
-        </section>
       </section>
 
       <section class="card surface app-view" data-view="flotta" hidden>
@@ -125,7 +125,7 @@
         <div id="shift-calendar" class="shift-calendar"></div>
         <section id="shift-detail" class="shift-detail" aria-live="polite" aria-label="Anteprima turno" hidden></section>
         </section>
-        <section id="shift-pane-summary" class="shift-pane" aria-label="Riepilogo ore" hidden><div id="shift-summary" class="shift-summary" aria-live="polite"></div></section>
+        <section id="shift-pane-summary" class="shift-pane" aria-label="Riepilogo ore" hidden><h3 id="shift-summary-period" class="shift-summary-heading"></h3><div id="shift-summary" class="shift-summary" aria-live="polite"></div></section>
         <section id="shift-pane-editor" class="shift-pane" aria-label="Inserimento e modifica turno" hidden>
         <details class="shift-editor" id="shift-editor"><summary>Inserisci un turno</summary><form id="shift-form">
           <input id="shift-id" type="hidden"><div class="shift-form-grid">
@@ -135,6 +135,10 @@
             <div class="field shift-work-field"><label for="shift-start">Dalle</label><input id="shift-start" type="time" required></div><div class="field shift-work-field"><label for="shift-end">Alle</label><input id="shift-end" type="time" required></div>
             <div class="field shift-work-field"><label for="shift-paid">Ore dal prospetto, se diverse (HH:MM)</label><input id="shift-paid" type="text" inputmode="numeric" pattern="[0-9]{1,2}:[0-5][0-9]" placeholder="Calcolate dall’orario"></div>
             <div class="field"><label for="shift-note">Nota privata</label><input id="shift-note" maxlength="500"></div>
+            <div class="field shift-work-field"><label for="shift-agent10">Agente unico 10 € · quantità</label><input id="shift-agent10" type="number" min="0" max="20" step="1" inputmode="numeric" value="0"></div>
+            <div class="field shift-work-field"><label for="shift-agent15">Agente unico 15 € · quantità</label><input id="shift-agent15" type="number" min="0" max="20" step="1" inputmode="numeric" value="0"></div>
+            <div class="field shift-work-field"><label for="shift-cash">Indennità cassa · quantità</label><input id="shift-cash" type="number" min="0" max="20" step="1" inputmode="numeric" value="0"></div>
+            <div class="field shift-work-field"><label for="shift-meal">Buoni pasto · quantità</label><input id="shift-meal" type="number" min="0" max="20" step="1" inputmode="numeric" value="0"></div>
           </div>
           <div class="shift-form-grid"><div class="field" id="shift-repeat-wrap"><label for="shift-interval">Ripeti ogni quanti giorni</label><input id="shift-interval" type="number" min="1" max="366" step="1" inputmode="numeric" placeholder="Lascia vuoto per non ripetere"></div><div class="field" id="shift-until-wrap"><label for="shift-until">Ripeti fino al</label><input id="shift-until" type="date"></div><div class="field" id="shift-scope-wrap" hidden><label for="shift-scope">Applica la modifica</label><select id="shift-scope"><option value="single">Solo questo turno</option><option value="future">Questo e i successivi della serie</option><option value="future_code">Tutti i turni futuri con questo codice</option></select></div></div>
           <label class="shift-catalog-choice shift-work-field"><input id="shift-follow-catalog" type="checkbox"> <span>Usa il prospetto valido per ogni data. Nelle ripetizioni applica automaticamente eventuali nuovi orari; nelle modifiche riallinea le date selezionate.</span></label>

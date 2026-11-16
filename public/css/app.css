@@ -136,9 +136,9 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 .schedule-map-shell .leaflet-control-attribution a { color:var(--accent); }
 :root[data-theme="dark"] .schedule-map-shell .leaflet-control-attribution { background:var(--surface); color:var(--fg); }
 .schedule-marker-wrap { border:0; background:none; }
-.schedule-marker { display:grid; place-content:center; justify-items:center; gap:0; width:76px; height:44px; border:2px solid #fff; border-radius:22px; background:var(--route-color,#1763a6); color:var(--route-text,#fff); font-size:.7rem; font-weight:850; line-height:1.15; box-shadow:0 2px 9px rgba(0,0,0,.45); }
-.schedule-marker strong { font-size:.73rem; }
-.schedule-marker-personnel { max-width:70px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.58rem; font-weight:750; opacity:.92; }
+.schedule-marker { display:grid; place-content:center; justify-items:center; gap:1px; width:108px; min-height:52px; padding:4px 5px; border:2px solid #fff; border-radius:18px; background:var(--route-color,#1763a6); color:var(--route-text,#fff); font-size:.7rem; font-weight:850; line-height:1.15; box-shadow:0 2px 9px rgba(0,0,0,.45); }
+.schedule-marker strong { max-width:100px; font-size:.68rem; text-align:center; overflow-wrap:anywhere; }
+.schedule-marker-personnel { max-width:100px; font-size:.61rem; font-weight:750; text-align:center; overflow-wrap:anywhere; opacity:.95; }
 .schedule-marker.is-selected { outline:3px solid var(--accent); outline-offset:2px; }
 .schedule-rail { position:absolute; z-index:1000; top:10px; right:10px; bottom:32px; width:min(340px,calc(100% - 20px)); overflow:auto; padding:14px; border-radius:var(--r-md); background:var(--surface); }
 .schedule-rail-head { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; position:sticky; top:-14px; z-index:5; padding:7px 0 10px; background:var(--surface); border-bottom:1px solid var(--line); }
@@ -342,6 +342,10 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 .shift-day { min-width:0; min-height:76px; padding:6px; border:1px solid var(--line); border-radius:var(--r-sm); background:var(--surface-2); }
 .shift-day.is-holiday { border-color:var(--late); background:color-mix(in srgb,var(--late) 9%,var(--surface)); }
 .shift-day.is-territorial { border-color:var(--late); background:color-mix(in srgb,var(--late) 9%,var(--surface)); }
+.shift-calendar.month .shift-day.is-rest { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 11%,var(--surface)); }
+.shift-calendar.month .shift-day.is-holiday.is-rest { border-color:var(--late); background:color-mix(in srgb,var(--late) 9%,var(--surface)); }
+.shift-calendar.month .shift-day.is-today { outline:2px solid var(--accent); outline-offset:2px; }
+.shift-calendar.month .shift-day.is-today .shift-day-number { color:var(--accent); }
 .shift-day-type { display:block; margin:2px 0 5px; color:var(--accent); font-size:var(--fs-xs); font-weight:700; overflow-wrap:anywhere; }
 .shift-day.is-holiday .shift-day-type { color:var(--late); }
 .shift-day.is-territorial .shift-day-type { color:var(--late); }
@@ -520,7 +524,7 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 .tide-level-dot.category-low { background:var(--accent); }
 #tide-curr { display:inline-block; margin-right:12px; font-size:clamp(1.5rem,4vw,2rem); }
 #tide-category { display:inline-flex; align-items:center; min-height:30px; padding:3px 10px; border:1px solid currentColor; border-radius:999px; font-size:var(--fs-sm); vertical-align:middle; }
-.tide-transit { border-top:1px solid var(--line); margin-top:18px; padding-top:16px; }
+.tide-transit { margin:0 0 18px; padding:14px; border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface-2); }
 .tide-transit .card-h { gap:8px; flex-wrap:wrap; }
 .tide-transit .bridge-card p { line-height:1.35; }
 .tide-transit .bridge-card .muted { color:var(--muted); }

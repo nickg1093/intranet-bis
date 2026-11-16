@@ -1,4 +1,4 @@
-import { setupShiftPickers } from './shift-pickers.js';
+import { formatDate, setupShiftPickers, toIsoDate } from './shift-pickers.js';
 import { veniceClock } from './schedule-motion.js';
 
 const $ = id => document.getElementById(id);
@@ -25,12 +25,12 @@ function renderAssignments(data) {
   $('machine-clear').disabled = true;
   onUpdate(data);
 }
-export async function loadMachineAssignments(date = $('machine-service-date').value) {
+export async function loadMachineAssignments(date = toIsoDate($('machine-service-date').value)) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
   const response = await fetch(`/api/machine-boats?date=${encodeURIComponent(date)}`, { cache: 'no-store' });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || 'Assegnazioni non disponibili.');
-  if ($('machine-service-date').value === date) renderAssignments(data);
+  if (toIsoDate($('machine-service-date').value) === date) renderAssignments(data);
   return data;
 }
 
@@ -84,7 +84,7 @@ export function setAssignmentRole(nextRole) {
 export function initMachineAssignments(callback) {
   onUpdate = callback;
   setupShiftPickers([['machine-service-date', 'date']]);
-  $('machine-service-date').value = veniceClock().date;
+  $('machine-service-date').value = formatDate(veniceClock().date);
   $('machine-service-date').addEventListener('change', () => loadMachineAssignments().catch(error => {
     $('machine-assignments-status').textContent = error.message;
     $('machine-assignments-list').replaceChildren();
@@ -97,7 +97,7 @@ export function initMachineAssignments(callback) {
   $('machine-assignments-form').addEventListener('submit', async event => {
     event.preventDefault();
     if (role !== 'admin') return;
-    const button = event.submitter, date = $('machine-service-date').value, code = $('machine-code').value;
+    const button = event.submitter, date = toIsoDate($('machine-service-date').value), code = $('machine-code').value;
     button.disabled = true;
     try {
       const response = await fetch(`/api/machine-boats/${encodeURIComponent(code)}`, {
@@ -113,7 +113,7 @@ export function initMachineAssignments(callback) {
   });
   $('machine-clear').addEventListener('click', async () => {
     if (role !== 'admin') return;
-    const date = $('machine-service-date').value, code = $('machine-code').value;
+    const date = toIsoDate($('machine-service-date').value), code = $('machine-code').value;
     $('machine-clear').disabled = true;
     try {
       const response = await fetch(`/api/machine-boats/${encodeURIComponent(code)}?date=${encodeURIComponent(date)}`, { method: 'DELETE' });

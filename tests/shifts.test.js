@@ -6,6 +6,13 @@ import path from 'node:path';
 import { createServer } from 'node:http';
 import bcrypt from 'bcryptjs';
 import { holiday, isFestive, isSunday, shiftTotals, sumTotals, validDate } from '../src/services/shift-math.js';
+import { formatDate, toIsoDate } from '../public/js/shift-pickers.js';
+
+test('le date sono mostrate in formato italiano e validate prima del salvataggio', () => {
+  assert.equal(formatDate('2026-11-16'), '16/11/2026');
+  assert.equal(toIsoDate('16/11/2026'), '2026-11-16');
+  assert.equal(toIsoDate('31/02/2026'), '');
+});
 
 test('conteggia in minuti secondo le formule del foglio e il totale del prospetto', () => {
   assert.equal(validDate('2026-02-29'), false);
@@ -88,12 +95,16 @@ test('turni personali isolati, serie futura e catalogo protetto', async () => {
     const detail = await (await request('/api/shifts/detail?code=LAD1&date=2026-11-15', 'GET', null, cookies[0])).json();
     assert.equal(detail.trips.find(trip => trip.id === 'A_SMAR_AERO_17').end.slice(0, 5), '14:56');
     assert.equal((await request('/api/shifts/detail?code=LAD1&date=2028-11-15', 'GET', null, cookies[0])).status, 404);
-    const body = { shift_date: '2026-11-16', code: 'LAA1', start_time: '06:00', end_time: '12:30', paid_minutes: 390, note: '', interval_days: 4, until: '2026-11-28' };
+    const body = { shift_date: '2026-11-16', code: 'LAA1', start_time: '06:00', end_time: '12:30', paid_minutes: 390, note: '', interval_days: 4, until: '2026-11-28', extras: { agent10: 1, agent15: 0, cash: 1, meal: 1 } };
     assert.equal((await request('/api/shifts/', 'POST', body, cookies[0])).status, 201);
     const url = '/api/shifts/?from=2026-11-01&to=2026-11-30';
     const mine = await (await request(url, 'GET', null, cookies[0])).json();
     assert.equal(mine.items.length, 4);
     assert.equal(mine.totals.worked, 1560);
+    assert.equal(mine.totals.agent10, 4);
+    assert.equal(mine.totals.cash, 4);
+    assert.equal(mine.totals.meal, 4);
+    assert.equal((await request('/api/shifts/', 'POST', { ...body, extras: { agent10: -1 } }, cookies[0])).status, 400);
     assert.equal(mine.special_days['2026-11-15'], undefined);
     assert.equal(mine.special_days['2026-11-21'].holiday.type, 'territorial');
     assert.equal((await request('/api/shifts/', 'POST', { shift_date: '2026-11-18', kind: 'comp_rest', note: '' }, cookies[0])).status, 201);

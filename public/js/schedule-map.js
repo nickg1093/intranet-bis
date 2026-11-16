@@ -169,15 +169,18 @@ function tick() {
     const title = `Turno macchina ${label}, ${item.trip.boatName ? `barca ${item.trip.boatName}, ` : ''}linea ${route.shortName || item.trip.routeId}, verso ${item.trip.destination}. ${personnel.label}. Posizione simulata`;
     let marker = markers.get(key);
     if (!marker) {
-      const icon = window.L.divIcon({ className: 'schedule-marker-wrap', iconSize: [76, 44], iconAnchor: [38, 22],
+      const icon = window.L.divIcon({ className: 'schedule-marker-wrap', iconSize: [108, 52], iconAnchor: [54, 26],
         html: `<span class="schedule-marker${key === selectedKey ? ' is-selected' : ''}" style="${routeStyle(route)}"><strong>${esc(label)}</strong><small class="schedule-marker-personnel"></small></span>` });
       marker = window.L.marker([position.lat, position.lon], { icon, title, keyboard: true,
         zIndexOffset: key === selectedKey ? 1000 : 0 }).addTo(markerLayer);
       marker.on('click', () => openTrip(item.trip.id, item.date));
       markers.set(key, marker);
     } else marker.setLatLng([position.lat, position.lon]);
-    const crew = marker.getElement()?.querySelector('.schedule-marker-personnel');
-    if (crew) crew.textContent = item.trip.boatName || `${personnel.codes.join('/') || '—'}${personnel.uncertain ? ' ?' : ''}`;
+    const markerBody = marker.getElement();
+    const boat = markerBody?.querySelector('strong');
+    if (boat) boat.textContent = item.trip.boatName || label;
+    const crew = markerBody?.querySelector('.schedule-marker-personnel');
+    if (crew) crew.textContent = `Turno ${personnel.codes.join('/') || '—'}${personnel.uncertain ? ' ?' : ''}`;
     marker.getElement()?.setAttribute('aria-label', title);
     marker.getElement()?.setAttribute('title', title);
   }

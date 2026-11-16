@@ -129,6 +129,7 @@ nativeDb.exec(`
     break_start TEXT,
     break_end TEXT,
     note TEXT NOT NULL DEFAULT '',
+    extras_json TEXT NOT NULL DEFAULT '{}',
     series_id TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CHECK ((break_start IS NULL) = (break_end IS NULL))
@@ -220,8 +221,10 @@ for (const [name, type] of [['equipaggio', 'INTEGER'], ['soglia_guglie', 'REAL']
 const shiftColumns = new Set(nativeDb.prepare('PRAGMA table_info(personal_shifts)').all().map(column => column.name));
 const shiftKindAdded = !shiftColumns.has('kind');
 if (shiftKindAdded) nativeDb.exec("ALTER TABLE personal_shifts ADD COLUMN kind TEXT NOT NULL DEFAULT 'work'");
+const shiftExtrasAdded = !shiftColumns.has('extras_json');
+if (shiftExtrasAdded) nativeDb.exec("ALTER TABLE personal_shifts ADD COLUMN extras_json TEXT NOT NULL DEFAULT '{}'");
 let dirtyVersion = schemaNeedsMigration || boatSchemaNeedsMigration || boatFieldsAdded || userSchemaNeedsMigration || adminBootstrapped ||
-  !existingSchemaObjects.has('personal_shifts') || shiftKindAdded ? 1 : 0;
+  !existingSchemaObjects.has('personal_shifts') || shiftKindAdded || shiftExtrasAdded ? 1 : 0;
 let persistedVersion = 0;
 const persistedRef = { current: persistedVersion };
 const trackedDb = new Proxy(nativeDb, {
