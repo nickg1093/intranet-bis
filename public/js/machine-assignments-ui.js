@@ -50,7 +50,7 @@ export async function refreshTransitAlerts(detailed = false) {
           : !data.forecast_available ? 'Previsione da verificare'
           : 'Nessun superamento previsto';
     $('home-transit-places').textContent = Object.entries(data.byLocation || {}).map(([location, counts]) =>
-      `${location}: ${counts.blocked ? `${counts.blocked} oltre soglia` : counts.unknown ? `${counts.unknown} da verificare` : 'regolare nei turni valutati'}`).join(' · ');
+      `${location}: ${counts.blocked ? `${counts.blocked} oltre soglia` : counts.unknown ? `${counts.unknown} da verificare` : counts.assessed ? 'nessun superamento previsto' : 'nessun transito valutato'}`).join(' · ');
     const first = data.items.find(item => item.status === 'blocked') || data.items[0];
     detail.textContent = first ? `${first.boat} · ${first.machine}${first.personnel ? ` / ${first.personnel}` : ''} · ${first.location} · ${when(first.from)}`
       : data.unassigned ? 'Assegna le barche per completare il controllo'
