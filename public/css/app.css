@@ -179,6 +179,10 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 .schedule-destination-head h3 { margin:0; font-size:var(--fs-md); }
 .schedule-destination-head span { flex:none; color:var(--muted); font-size:var(--fs-xs); font-weight:700; }
 .schedule-destination-rows { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+.schedule-machine-history { grid-template-columns:1fr; max-width:820px; gap:8px; }
+.schedule-transfer-gap { display:grid; gap:3px; min-width:0; padding:10px 12px; border:1px dashed var(--warn); border-radius:var(--r-sm); background:var(--surface-2); font-size:var(--fs-sm); overflow-wrap:anywhere; }
+.schedule-transfer-gap strong { color:var(--warn); }
+.schedule-transfer-gap small { color:var(--muted); }
 .schedule-trip-row { display:flex; align-items:center; gap:10px; width:100%; min-height:54px; padding:9px 12px; border:1px solid var(--line); border-radius:var(--r-sm); background:var(--surface-2); color:var(--fg); text-align:left; font:inherit; cursor:pointer; }
 .schedule-trip-row:hover { border-color:var(--accent); background:var(--accent-soft); }
 .schedule-trip-row .gtfs-route-badge { background:var(--route-color,#1763a6); color:var(--route-text,#fff); }
@@ -595,6 +599,9 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 .schedule-alert-item .schedule-alert-place { color:var(--accent); font-weight:800; }
 .schedule-alert-item .schedule-alert-state { color:var(--warn); font-size:var(--fs-xs); font-weight:800; }
 .schedule-alert-item[data-alert="blocked"] .schedule-alert-state { color:var(--late); }
+.schedule-alert-meta { display:flex; flex-wrap:wrap; align-items:center; gap:5px 9px; margin-top:3px; }
+.schedule-alert-item .schedule-alert-kind { display:inline-block; width:max-content; max-width:100%; padding:3px 8px; border:1px solid var(--line-strong); border-radius:99px; background:var(--accent-soft); color:var(--accent); font-size:var(--fs-xs); font-weight:800; }
+.schedule-alert-item[data-kind="vuoto_stimato"] .schedule-alert-kind { border-style:dashed; color:var(--warn); }
 .schedule-alert-item small,.schedule-alert-note { color:var(--muted); }
 .schedule-alert-item[data-alert="blocked"] small { color:var(--late); font-weight:800; }
 .schedule-alert-note { margin:5px 0 10px; font-size:var(--fs-sm); }

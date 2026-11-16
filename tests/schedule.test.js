@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getDepartures, getMapData } from '../src/services/gtfs.service.js';
+import { getDepartures, getMapData, resolveMachineShifts } from '../src/services/gtfs.service.js';
 import { groupTripsByDestination, hhmm, makeTrack, personnelAt, positionAt, secondsForService, secondsOf, veniceClock } from '../public/js/schedule-motion.js';
 
 test('il GTFS mostra partenze ordinarie e solo l’arrivo al capolinea', () => {
@@ -65,8 +65,32 @@ test('la macchina resta visibile anche se il personale cambia turno macchina dur
   const trips = getDepartures('2026-11-16').trips;
   assert.equal(trips.find(trip => trip.id === 'B_AERO_FERR_3').machineShift, 'LBC0');
   assert.equal(trips.find(trip => trip.id === 'B_AERO_FERR_4').machineShift, 'LBD0');
-  assert.equal(trips.find(trip => trip.id === 'B_FERR_AERO_8').machineShift, 'LBA0');
+  assert.equal(trips.find(trip => trip.id === 'B_FERR_AERO_8').machineShift, 'LBB0');
   assert.equal(trips.find(trip => trip.id === 'B_FERR_AERO_13').machineShift, 'LBH0');
   assert.equal(trips.find(trip => trip.id === 'B_FERR_AERO_15').machineShift, 'LBE0');
   assert.ok(trips.find(trip => trip.id === 'B_FERR_AERO_15').duties.some(duty => duty.code === 'LAA2'));
+  for (const [id, machine] of [
+    ['B_FERR_AERO_8', 'LBB0'], ['B_FERR_AERO_10', 'LBC0'],
+    ['B_FERR_AERO_12', 'LBD0'], ['B_FERR_AERO_17', 'LBF0'],
+    ['B_FERR_AERO_19', 'LBG0'], ['B_FERR_AERO_21', 'LBH0'],
+    ['B_FERR_AERO_23', 'LBE0'], ['B_FERR_AERO_25', 'LBF0']
+  ]) assert.equal(trips.find(trip => trip.id === id).machineShift, machine, id);
+  const minutes = time => { const [hour, minute] = time.split(':').map(Number); return hour * 60 + minute; };
+  for (const machine of new Set(trips.map(trip => trip.machineShift).filter(Boolean))) {
+    const chain = trips.filter(trip => trip.machineShift === machine).sort((a, b) => a.departureTime.localeCompare(b.departureTime));
+    for (let index = 1; index < chain.length; index++) {
+      const previous = chain[index - 1];
+      const last = previous.terminus?.time || previous.stops.at(-1).time;
+      assert.ok(minutes(last) <= minutes(chain[index].departureTime), `${machine}: ${previous.id} e ${chain[index].id} si sovrappongono`);
+    }
+  }
+});
+
+test('un codice macchina incompatibile non viene attribuito a due corse contemporanee', () => {
+  const trips = ['07:00:00', '07:30:00'].map((time, index) => ({ id: `test-${index}`, routeId: 'B',
+    duties: [{ code: `LB${index}`, machine: 'LBA0' }],
+    stops: [{ stopId: `start-${index}`, name: 'Ferrovia', time }],
+    terminus: { stopId: `end-${index}`, name: 'Aeroporto', time: index ? '09:00:00' : '08:30:00' } }));
+  resolveMachineShifts(trips);
+  assert.ok(trips.every(trip => trip.machineShift === null && trip.machineAmbiguous));
 });

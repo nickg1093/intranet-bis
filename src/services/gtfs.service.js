@@ -19,6 +19,61 @@ function isYmd(value) {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
+const seconds = time => {
+  const [hour, minute, second] = String(time || '').split(':').map(Number);
+  return Number.isFinite(hour) && Number.isFinite(minute) ? hour * 3600 + minute * 60 + (second || 0) : NaN;
+};
+const stopKey = stop => {
+  const name = stop?.name || '';
+  if (/ferrovia/i.test(name)) return 'ferrovia';
+  if (/aeroporto/i.test(name)) return 'aeroporto';
+  return stop?.stopId || name;
+};
+
+// I codici del personale possono cambiare durante la corsa. Una corsa Blu
+// con due codici LB candidati appartiene alla macchina che può davvero
+// coprirla: prima escludiamo le sovrapposizioni, poi cerchiamo la continuità
+// di fermata con la corsa precedente e successiva.
+export function resolveMachineShifts(trips) {
+  const intervals = trips.map(trip => {
+    const stops = [...trip.stops, ...(trip.terminus ? [trip.terminus] : [])];
+    const prefix = trip.routeId === 'A' ? 'LA' : trip.routeId === 'B' ? 'LB' : null;
+    const candidates = [...new Set((trip.duties || []).map(duty => duty.machine)
+      .filter(machine => machine && (!prefix || machine.startsWith(prefix))))];
+    return { trip, candidates, start: seconds(stops[0]?.time), end: seconds(stops.at(-1)?.time),
+      origin: stopKey(stops[0]), destination: stopKey(stops.at(-1)) };
+  });
+  const fixed = intervals.filter(item => item.candidates.length === 1);
+  const chosen = new Map(fixed.map(item => [item.trip.id, item.candidates[0]]));
+  for (const item of intervals.filter(row => row.candidates.length > 1)
+    .sort((a, b) => a.start - b.start || a.trip.id.localeCompare(b.trip.id))) {
+    const choices = item.candidates.map(machine => {
+      const others = intervals.filter(other => other !== item && chosen.get(other.trip.id) === machine);
+      if (others.some(other => other.start < item.end && item.start < other.end)) return { machine, score: Infinity };
+      const before = others.filter(other => other.end <= item.start).sort((a, b) => b.end - a.end)[0];
+      const after = others.filter(other => other.start >= item.end).sort((a, b) => a.start - b.start)[0];
+      const continuity = (neighbor, sameStop, gap) => neighbor
+        ? (sameStop ? 0 : 3600) + Math.max(0, gap) : 10_000;
+      const score = continuity(before, before?.destination === item.origin, item.start - before?.end) +
+        continuity(after, after?.origin === item.destination, after?.start - item.end);
+      return { machine, score };
+    }).sort((a, b) => a.score - b.score || a.machine.localeCompare(b.machine));
+    if (Number.isFinite(choices[0]?.score)) chosen.set(item.trip.id, choices[0].machine);
+  }
+  for (const item of intervals) for (const other of intervals) {
+    if (item === other || chosen.get(item.trip.id) !== chosen.get(other.trip.id) ||
+        !chosen.has(item.trip.id)) continue;
+    if (item.start < other.end && other.start < item.end) {
+      chosen.delete(item.trip.id); chosen.delete(other.trip.id);
+    }
+  }
+  for (const item of intervals) {
+    item.trip.machineShift = chosen.get(item.trip.id) || null;
+    if (item.candidates.length && !item.trip.machineShift) item.trip.machineAmbiguous = true;
+  }
+  return trips;
+}
+
 export function getDepartures(requestedDate = dayInVenice()) {
   if (!isYmd(requestedDate)) {
     return { available: false, serviceDate: requestedDate, trips: [], message: 'Data non valida.' };
@@ -95,6 +150,7 @@ export function getDepartures(requestedDate = dayInVenice()) {
     })
     .sort((a, b) => a.departureTime.localeCompare(b.departureTime) || a.routeId.localeCompare(b.routeId) || a.id.localeCompare(b.id));
 
+  resolveMachineShifts(trips);
   return {
     available: true,
     serviceDate: requestedDate,

@@ -14,6 +14,8 @@ test('la sequenza macchina evita vuoti duplicati e comprende Guglie in entrambi 
   const windows = machinePassageWindows(schedule.trips, schedule.serviceDate);
   assert.ok(windows.some(window => window.machine === 'LBC0' && window.kind === 'corsa' && window.location === 'Tronchetto'));
   assert.ok(!windows.some(window => window.machine === 'LBC0' && window.tripId === 'B_FERR_AERO_18' && window.kind === 'vuoto_stimato'));
+  assert.ok(!windows.some(window => window.machine === 'LBD0' && ['B_AERO_FERR_4', 'B_FERR_AERO_12'].includes(window.tripId) && window.kind === 'vuoto_stimato'));
+  assert.ok(windows.some(window => window.machine === 'LBF0' && window.kind === 'vuoto_stimato' && window.direction === 'Tronchetto → Ferrovia'));
   assert.ok(windows.some(window => window.machine === 'LAA0' && window.location === 'Guglie' && window.kind === 'vuoto_stimato' && window.direction === 'San Stae → Guglie'));
   assert.ok(windows.some(window => window.machine === 'LAA0' && window.location === 'Guglie' && window.kind === 'vuoto_stimato' && window.direction === 'Guglie → San Stae'));
   assert.ok(windows.some(window => window.location === 'Guglie' && window.kind === 'corsa' && window.personnel === 'LAA1'));
@@ -32,7 +34,7 @@ test('il transito usa il massimo nella finestra e non dichiara sicura una previs
   assert.equal(evaluatePassage(window, tide, 90, now), 'allowed');
   assert.equal(evaluatePassage(window, { ...tide, forecast_covered_until: new Date(now + 12 * 60_000).toISOString() }, 90, now), 'unknown');
   const schedule = { serviceDate: '2026-11-16', trips: [getDepartures('2026-11-16').trips.find(trip => trip.id === 'B_FERR_AERO_12')] };
-  const assigned = new Map([['2026-11-16:LBA0', { id: 1, nome: 'Barca prova', soglia_tronchetto: 80 }]]);
+  const assigned = new Map([['2026-11-16:LBD0', { id: 1, nome: 'Barca prova', soglia_tronchetto: 80 }]]);
   const crossing = passageWindows(schedule.trips[0], schedule.serviceDate).find(item => item.kind === 'corsa');
   const before = crossing.from - 20 * 60_000;
   const crossingTide = { ...tide, forecast_covered_until: new Date(crossing.to + 20 * 60_000).toISOString(),
@@ -43,7 +45,7 @@ test('il transito usa il massimo nella finestra e non dichiara sicura una previs
   assert.ok(summary.blocked > 0);
   assert.ok(summary.byLocation.Tronchetto.blocked > 0);
   assert.equal(transitAlerts([schedule], new Map(), crossingTide, before).unassigned, 1);
-  assert.equal(transitAlerts([schedule], new Map([['2026-11-17:LBA0', assigned.get('2026-11-16:LBA0')]]), crossingTide, before).unassigned, 1);
+  assert.equal(transitAlerts([schedule], new Map([['2026-11-17:LBD0', assigned.get('2026-11-16:LBD0')]]), crossingTide, before).unassigned, 1);
 });
 
 test('la soglia delle Guglie è indipendente da quella del Tronchetto', () => {
