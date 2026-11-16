@@ -145,7 +145,7 @@ async function showShiftDetail(item) {
     header.append(title, subtitle);
     const metadata = document.createElement('dl'); metadata.className = 'shift-detail-grid';
     for (const [label, value] of [
-      ['Turno macchina', template.turno_macchina], ['Mezzo nel prospetto', template.mezzo_riferimento],
+      ['Turno macchina principale', template.turno_macchina], ['Mezzo nel prospetto', template.mezzo_riferimento],
       ['Pontile di cambio', template.pontile_cambio], ['Cavana', template.cavana]
     ]) {
       if (!value) continue;
@@ -169,7 +169,7 @@ async function showShiftDetail(item) {
       summary.append(detailNode('span', trip.routeId, 'shift-run-line'),
         detailNode('strong', `${trip.start.slice(0, 5)} ${trip.from} → ${trip.end.slice(0, 5)} ${trip.to}`));
       const state = trip.status === 'cambio_da_verificare' ? 'Cambio da verificare' : trip.status === 'tratto' ? 'Tratto del turno' : 'Corsa intera';
-      summary.append(detailNode('small', state)); card.append(summary);
+      summary.append(detailNode('small', `${trip.machineShift ? `Macchina ${trip.machineShift} · ` : ''}${state}`)); card.append(summary);
       if (trip.note) card.append(detailNode('p', trip.note, 'shift-run-note'));
       const stops = document.createElement('ol'); stops.className = 'shift-run-stops';
       trip.stops.forEach((stop, index) => {

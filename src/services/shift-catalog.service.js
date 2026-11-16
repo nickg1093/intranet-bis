@@ -140,7 +140,8 @@ export function shiftDetail(code, date, schedule) {
       const last = link.a_ora ? all.findLastIndex(stop => stop.time.slice(0, 5) <= link.a_ora) : all.length - 1;
       if (first < 0 || last < first) return null;
       const stops = all.slice(first, last + 1);
-      return { id: trip.id, routeId: trip.routeId, from: stops[0]?.name, to: stops.at(-1)?.name,
+      return { id: trip.id, routeId: trip.routeId, machineShift: trip.machineShift,
+        from: stops[0]?.name, to: stops.at(-1)?.name,
         start: stops[0]?.time, end: stops.at(-1)?.time, stops,
         status: link.stato, note: link.nota, changedAtStart: Boolean(link.da_ora), changedAtEnd: Boolean(link.a_ora) };
     }).filter(Boolean).sort((a, b) => a.start.localeCompare(b.start));

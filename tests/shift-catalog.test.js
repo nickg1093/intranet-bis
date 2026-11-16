@@ -37,6 +37,8 @@ test('il nuovo prospetto usa date italiane, lascia lo storico e permette turni s
     Boolean(shiftTemplate(duty.code, nextDate)))));
   assert.equal(dutyAssignments('B_AERO_FERR_5', nextDate).some(row => row.code === 'LAA2'), true);
   assert.ok(shiftDetail('LAA2', nextDate, nextSchedule).trips.some(run => run.id === 'B_FERR_AERO_15'));
+  assert.ok(shiftDetail('LAA2', nextDate, nextSchedule).trips.filter(run => run.routeId === 'B')
+    .every(run => run.machineShift?.startsWith('LB')));
   assert.equal(shiftTemplate('CAR', nextDate)?.ore_retribuite, '06:55');
   assert.ok(shiftDetail('CAR', nextDate, nextSchedule).trips.length > 0);
 });

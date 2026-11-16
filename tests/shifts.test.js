@@ -29,7 +29,7 @@ test('i turni oltre mezzanotte restano nel giorno di servizio per il festivo', (
   assert.equal(isFestive('2026-04-05'), false); // Pasqua: domenica, non voce separata nell'elenco Excel.
   assert.equal(isFestive('2026-04-06'), true);  // Lunedì dell'Angelo.
   assert.equal(isFestive('2027-03-28'), false); // Pasqua dell'anno successivo.
-  assert.equal(holiday('2027-03-29')?.shortName, 'Pasquetta');
+  assert.equal(holiday('2027-03-29')?.shortName, 'Pasq.');
   assert.equal(holiday('2031-11-21')?.type, 'territorial');
   const festive = shiftTotals({ shift_date: '2026-11-21', code: 'F1', start_time: '20:00', end_time: '02:00', paid_minutes: 360, note: '' });
   assert.equal(festive.festive_night, 240);
