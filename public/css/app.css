@@ -555,3 +555,32 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
   .tide-extremum strong { font-size:var(--fs-sm); }
   .modal-body { padding:15px; }
 }
+
+/* Assegnazioni giornaliere e avvisi di transito: stessi contrasti delle schede. */
+.home-panel-schedule .home-panel-data[data-alert="blocked"] { color:var(--late); }
+.home-panel-schedule .home-panel-data[data-alert="unknown"] { color:var(--warn); }
+.home-panel-schedule .home-panel-data[data-alert="clear"] { color:var(--ok); }
+.schedule-transit-panel,.schedule-assignments { padding:clamp(12px,2vw,18px); margin:12px 0 18px; border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface-2); }
+.schedule-transit-panel h3,.schedule-assignments h3 { margin:0 0 5px; font-size:var(--fs-lg); }
+.schedule-assignments > summary { cursor:pointer; color:var(--fg); font-size:var(--fs-md); font-weight:800; min-height:30px; }
+.schedule-assignments > summary:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+.schedule-transit-panel > p,.schedule-assignments > p { margin:5px 0 12px; font-size:var(--fs-sm); }
+.schedule-assignments .card-h { gap:8px; flex-wrap:wrap; }
+.schedule-assignments .field { max-width:270px; }
+.machine-assignments-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:8px; margin:12px 0; }
+.machine-assignment-row { display:grid; grid-template-columns:auto minmax(0,1fr); gap:2px 8px; align-items:center; padding:9px 11px; border:1px solid var(--line); border-radius:var(--r-sm); background:var(--surface); font-size:var(--fs-sm); }
+.machine-assignment-row strong { color:var(--accent); }
+.machine-assignment-row span { min-width:0; overflow-wrap:anywhere; }
+.machine-assignment-row small { grid-column:1/-1; color:var(--muted); }
+.machine-assignments-form { display:flex; flex-wrap:wrap; gap:9px; align-items:end; padding:12px; border:1px solid var(--line-strong); border-radius:var(--r-sm); background:var(--surface); }
+.machine-assignments-form[hidden] { display:none; }
+.machine-assignments-form .field { flex:1 1 180px; margin:0; }
+.machine-assignments-form .btn { min-height:44px; margin:0; }
+.schedule-alert-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(225px,1fr)); gap:8px; }
+.schedule-alert-item { display:grid; gap:3px; padding:10px 12px; border:1px solid var(--line); border-left:4px solid var(--warn); border-radius:var(--r-sm); background:var(--surface); font-size:var(--fs-sm); }
+.schedule-alert-item[data-alert="blocked"] { border-left-color:var(--late); }
+.schedule-alert-item span { color:var(--fg); }
+.schedule-alert-item small,.schedule-alert-note { color:var(--muted); }
+.schedule-alert-item[data-alert="blocked"] small { color:var(--late); font-weight:800; }
+.schedule-alert-note { margin:5px 0 10px; font-size:var(--fs-sm); }
+@media(max-width:600px) { .machine-assignments-form .btn { flex:1 1 130px; } .schedule-alert-list { grid-template-columns:1fr; } }

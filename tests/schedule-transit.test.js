@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { getDepartures } from '../src/services/gtfs.service.js';
+import { evaluatePassage, passageWindows, serviceInstant, transitAlerts } from '../src/services/schedule-transit.service.js';
+
+test('la data di servizio comprende corse oltre mezzanotte e il trasferimento a vuoto', () => {
+  const schedule = getDepartures('2026-11-16');
+  const departure = schedule.trips.find(trip => trip.id === 'B_FERR_AERO_12');
+  const arrival = schedule.trips.find(trip => trip.id === 'B_AERO_FERR_4');
+  const outgoing = passageWindows(departure, schedule.serviceDate);
+  const incoming = passageWindows(arrival, schedule.serviceDate);
+  assert.ok(outgoing.some(window => window.kind === 'vuoto_stimato' && window.direction === 'Tronchetto → Ferrovia'));
+  assert.ok(outgoing.some(window => window.kind === 'corsa' && window.direction === 'Ferrovia → Tronchetto'));
+  assert.ok(incoming.some(window => window.kind === 'vuoto_stimato' && window.direction === 'Ferrovia → Tronchetto'));
+  assert.ok(incoming.some(window => window.kind === 'corsa' && window.direction === 'Tronchetto → Ferrovia'));
+  assert.equal(serviceInstant('2026-11-16', '24:15:00'), serviceInstant('2026-11-17', '00:15:00'));
+  assert.equal(new Date(serviceInstant('2027-04-30', '10:00')).toISOString(), '2027-04-30T08:00:00.000Z');
+});
+
+test('il transito usa il massimo nella finestra e non dichiara sicura una previsione incompleta', () => {
+  const now = Date.parse('2026-11-16T08:00:00Z');
+  const window = { from: now + 10 * 60_000, to: now + 20 * 60_000 };
+  const tide = { available: true, livello_attuale: 60, forecast_available: true,
+    forecast_covered_until: new Date(now + 30 * 60_000).toISOString(),
+    punti: [{ tipo: 'previsione', time: new Date(now + 15 * 60_000).toISOString(), valore: 85 },
+      { tipo: 'previsione', time: new Date(now + 30 * 60_000).toISOString(), valore: 70 }] };
+  assert.equal(evaluatePassage(window, tide, 80, now), 'blocked');
+  assert.equal(evaluatePassage(window, tide, 90, now), 'allowed');
+  assert.equal(evaluatePassage(window, { ...tide, forecast_covered_until: new Date(now + 12 * 60_000).toISOString() }, 90, now), 'unknown');
+  const schedule = { serviceDate: '2026-11-16', trips: [getDepartures('2026-11-16').trips.find(trip => trip.id === 'B_FERR_AERO_12')] };
+  const assigned = new Map([['2026-11-16:LBA0', { id: 1, nome: 'Barca prova', soglia_tronchetto: 80 }]]);
+  const crossing = passageWindows(schedule.trips[0], schedule.serviceDate).find(item => item.kind === 'corsa');
+  const before = crossing.from - 20 * 60_000;
+  const crossingTide = { ...tide, forecast_covered_until: new Date(crossing.to + 20 * 60_000).toISOString(),
+    punti: [{ tipo: 'previsione', time: new Date(crossing.from).toISOString(), valore: 85 },
+      { tipo: 'previsione', time: new Date(crossing.to + 20 * 60_000).toISOString(), valore: 85 }] };
+  const summary = transitAlerts([schedule], assigned, crossingTide, before);
+  assert.equal(summary.unassigned, 0);
+  assert.ok(summary.blocked > 0);
+  assert.equal(transitAlerts([schedule], new Map(), crossingTide, before).unassigned, 1);
+  assert.equal(transitAlerts([schedule], new Map([['2026-11-17:LBA0', assigned.get('2026-11-16:LBA0')]]), crossingTide, before).unassigned, 1);
+});

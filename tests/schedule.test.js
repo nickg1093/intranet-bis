@@ -60,3 +60,10 @@ test('la mappa mantiene il turno macchina e cambia personale alla fermata previs
   const ambiguous = trips.find(trip => trip.id === 'B_FERR_AERO_6');
   assert.equal(personnelAt(ambiguous, 11 * 3600).uncertain, true);
 });
+
+test('la macchina resta visibile anche se il personale cambia turno macchina durante la corsa', () => {
+  const trips = getDepartures('2026-11-16').trips;
+  assert.equal(trips.find(trip => trip.id === 'B_AERO_FERR_3').machineShift, 'LBC0');
+  assert.equal(trips.find(trip => trip.id === 'B_AERO_FERR_4').machineShift, 'LBD0');
+  assert.equal(trips.find(trip => trip.id === 'B_FERR_AERO_8').machineShift, 'LBA0');
+});

@@ -51,7 +51,10 @@ export function getDepartures(requestedDate = dayInVenice()) {
     if (!trip) {
       const sourceTrip = feed.trips?.[row.tripId] || {};
       const duties = dutyAssignments(row.tripId, requestedDate);
-      const machines = [...new Set(duties.map(duty => duty.machine).filter(Boolean))];
+      // La barca continua la corsa anche se il personale cambia: la macchina
+      // e quella del primo tratto assegnato, non l'intersezione dei turni.
+      const firstMachine = duties.filter(duty => duty.machine)
+        .sort((a, b) => (a.from || '00:00').localeCompare(b.from || '00:00'))[0]?.machine || null;
       trip = {
         id: row.tripId,
         routeId: row.routeId,
@@ -63,7 +66,7 @@ export function getDepartures(requestedDate = dayInVenice()) {
         shapeId: sourceTrip.shapeId || '',
         terminus: sourceTrip.terminus || null,
         duties,
-        machineShift: machines.length === 1 ? machines[0] : null,
+        machineShift: firstMachine,
         stops: []
       };
       grouped.set(row.tripId, trip);

@@ -1,6 +1,7 @@
 import { renderTideChart } from './tide-chart.js';
 import { evaluateTransit } from './transit.js';
 import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded } from './schedule-ui.js';
+import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-ui.js';
 import { activateShifts, refreshActiveShifts } from './shifts-ui.js';
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -37,6 +38,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!document.getElementById('fleet-reports').hidden && !document.querySelector('[data-view="flotta"]').hidden) loadAllReports();
     if (!document.getElementById('modal-admin').hidden && !document.getElementById('modal-admin').contains(document.activeElement)) loadAdminUsers();
     refreshScheduleIfNeeded();
+    refreshTransitAlerts(view === 'orari');
     if (view === 'turni') refreshActiveShifts();
   }, 60_000);
   // La sessione resta valida durante l'uso: il cookie si rinnova prima delle
@@ -55,6 +57,7 @@ document.addEventListener('DOMContentLoaded', () => {
     loadHomeShifts();
     if (!document.getElementById('fleet-reports').hidden && !document.querySelector('[data-view="flotta"]').hidden) loadAllReports();
     refreshScheduleIfNeeded();
+    refreshTransitAlerts(view === 'orari');
     if (view === 'turni') refreshActiveShifts();
   });
   document.addEventListener('personalshiftschange', loadHomeShifts);
@@ -810,6 +813,7 @@ async function loadUser() {
   if (!res.ok) { location.href = '/login.html'; return; }
   const u = await res.json();
   currentUser = u;
+  setAssignmentRole(u.role);
   document.getElementById('btn-admin').hidden = u.role !== 'admin';
   if (currentBoatId) loadSelectedReports();
   if (!document.getElementById('fleet-reports').hidden) loadAllReports();

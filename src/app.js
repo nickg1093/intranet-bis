@@ -17,6 +17,7 @@ import moseRoutes from './routes/mose.routes.js';
 import favoritesRoutes from './routes/favorites.routes.js';
 import adminRoutes from './routes/admin.routes.js';
 import shiftsRoutes from './routes/shifts.routes.js';
+import machineBoatsRoutes from './routes/machine-boats.routes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -102,6 +103,7 @@ app.use('/api/mose', moseRoutes);
 app.use('/api/favorites', favoritesRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/shifts', shiftsRoutes);
+app.use('/api/machine-boats', machineBoatsRoutes);
 
 export default app;
 
