@@ -1,4 +1,5 @@
 import { renderTideChart } from './tide-chart.js';
+import { moseEventTime } from './mose-event.js';
 import { evaluateTransit } from './transit.js';
 import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded } from './schedule-ui.js';
 import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-ui.js';
@@ -350,6 +351,7 @@ async function loadTide() {
     document.getElementById('tide-source-state').textContent = 'Fonte marea non raggiungibile';
     document.getElementById('tide-message').textContent = 'Dati marea non disponibili. Gli stati di transito non possono essere valutati.';
     document.getElementById('tide-chart-svg').replaceChildren();
+    document.getElementById('tide-chart-markers').replaceChildren();
     renderTideExtrema([]);
     document.getElementById('tide-cursor-value').textContent = 'Grafico non disponibile.';
     renderTideTransitCards();
@@ -380,15 +382,11 @@ const MOSE_LABELS = {
 };
 
 function plannedMoseEvent(event) {
-  const date = String(event?.data || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  const time = String(event?.orario || '').match(/^(\d{1,2}):([0-5]\d)$/);
-  if (!date || !time) return '';
-  const day = `${date[3]}-${date[2].padStart(2, '0')}-${date[1].padStart(2, '0')}`;
-  const hour = `${time[1].padStart(2, '0')}:${time[2]}`;
-  const today = veniceDate();
-  const currentHour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
-  return day > today || (day === today && hour >= currentHour)
-    ? `Sollevamento previsto ${day === today ? 'oggi' : event.data} alle ${hour}` : '';
+  const timestamp = moseEventTime(event);
+  if (timestamp === null || timestamp < Date.now()) return '';
+  const date = new Date(timestamp);
+  const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+  return `Sollevamento previsto ${day === veniceDate() ? 'oggi' : date.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit' })} alle ${timeIT(date)}`;
 }
 
 function renderMose(state) {
@@ -401,7 +399,7 @@ function renderMose(state) {
   document.getElementById('home-mose-text').textContent = title;
   document.getElementById('mose-title').textContent = title;
   const event = document.getElementById('mose-event');
-  event.textContent = valid ? plannedMoseEvent(state.evento) : '';
+  event.textContent = valid && state.stato === 'programmato' ? plannedMoseEvent(state.evento) : '';
   event.hidden = !event.textContent;
   const updated = document.getElementById('mose-updated');
   updated.textContent = state?.letto
@@ -446,9 +444,11 @@ async function loadMose() {
       if (!response.ok) throw new Error(`MOSE HTTP ${response.status}`);
       moseState = await response.json();
       renderMose(moseState);
+      if (tideData && !document.querySelector('[data-view="marea"]').hidden) renderTideSVG(tideData.punti, selectedBoat());
     }).catch(() => {
       moseLoadedAt = 0;
       renderMose(moseState ? { ...moseState, stale: true } : { available: false });
+      if (tideData && !document.querySelector('[data-view="marea"]').hidden) renderTideSVG(tideData.punti, selectedBoat());
     }).finally(() => { moseInFlight = null; });
   return moseInFlight;
 }
@@ -470,7 +470,7 @@ function renderTideExtrema(extrema) {
 }
 
 function renderTideSVG(_points, boat = null) {
-  renderTideChart(tideData, boat);
+  renderTideChart(tideData, boat, moseState);
 }
 
 async function loadBoats() {
