@@ -13,7 +13,8 @@ const clock = value => new Date(value).toLocaleTimeString('it-IT', {
 });
 const dateLabel = date => date.split('-').reverse().join('/');
 const lineLabel = line => line === 'A' ? 'Arancio' : line === 'B' ? 'Blu' : line || 'Linea da verificare';
-let current = null, onUpdate = () => {}, role = 'member', loadedAt = 0, alertRequest = 0;
+let current = null, onUpdate = () => {}, role = 'member', loadedAt = 0, alertRequest = 0, tripAlerts = [];
+export const getTripAlerts = (date, tripId) => tripAlerts.filter(item => item.serviceDate === date && item.tripId === tripId);
 
 function renderAssignments(data) {
   current = data; loadedAt = Date.now();
@@ -44,6 +45,8 @@ export async function refreshTransitAlerts(detailed = false) {
     const data = await response.json();
     if (request !== alertRequest) return;
     if (!response.ok) throw new Error(data.error || 'Controllo transiti non disponibile');
+    tripAlerts = Array.isArray(data.tripAlerts) ? data.tripAlerts : [];
+    document.dispatchEvent(new Event('transitalertschange'));
     const home = $('home-transit-alert'), detail = $('home-transit-detail'), panel = $('schedule-transit-alerts');
     const level = data.blocked ? 'blocked' : data.unknown || data.unassigned || data.unresolved || !data.forecast_available ? 'unknown' : 'clear';
     home.dataset.alert = level;
@@ -68,13 +71,17 @@ export async function refreshTransitAlerts(detailed = false) {
     const byDate = new Map();
     for (const item of data.items) byDate.set(item.serviceDate, [...(byDate.get(item.serviceDate) || []), item]);
     panel.innerHTML = notes.join('') + (data.items.length ? [...byDate].map(([date, items]) =>
-      `<section class="schedule-alert-day"><h4>${esc(dateLabel(date))}</h4><div class="schedule-alert-list">${items.map(item =>
-        `<article class="schedule-alert-item" data-alert="${item.status}" data-kind="${item.kind}"><div class="schedule-alert-head"><strong>${clock(item.from)}–${clock(item.to)} · ${esc(item.location)}</strong><span class="schedule-alert-state">${item.status === 'blocked' ? 'Oltre soglia' : item.threshold == null ? 'Soglia assente' : 'Da verificare'}</span></div><span>${esc(item.boat)} · ${esc(lineLabel(item.line))}</span><small>${esc(item.machine)}${item.personnel ? ` · Personale ${esc(item.personnel)}` : ''}</small><div class="schedule-alert-meta"><span class="schedule-alert-kind">${item.kind === 'vuoto_stimato' ? 'A vuoto' : 'Corsa'}</span><span>${esc(item.direction)}</span><small>${item.threshold != null ? `Soglia ${item.threshold} cm` : 'Soglia da inserire nel CSV'}</small></div></article>`).join('')}</div></section>`).join('')
+      `<section class="schedule-alert-day"><h4>${esc(dateLabel(date))}</h4><div class="schedule-alert-list">${items.map(item => {
+        const clickable = item.kind === 'corsa' && item.tripId;
+        return `<${clickable ? 'button' : 'article'} class="schedule-alert-item" data-alert="${item.status}" data-kind="${item.kind}"${clickable ? ` type="button" data-trip="${esc(item.tripId)}" data-service-date="${esc(item.serviceDate)}" aria-label="Apri sulla mappa la corsa ${esc(item.machine)} a ${esc(item.location)}"` : ''}><div class="schedule-alert-head"><strong>${clock(item.from)}–${clock(item.to)} · ${esc(item.location)}</strong><span class="schedule-alert-state">${item.status === 'blocked' ? 'Oltre soglia' : item.threshold == null ? 'Soglia assente' : 'Da verificare'}</span></div><span>${esc(item.boat)} · ${esc(lineLabel(item.line))}</span><small>${esc(item.machine)}${item.personnel ? ` · Personale ${esc(item.personnel)}` : ''}</small><div class="schedule-alert-meta"><span class="schedule-alert-kind">${item.kind === 'vuoto_stimato' ? 'A vuoto' : 'Corsa'}</span><span>${esc(item.direction)}</span><small>${item.threshold != null ? `Soglia ${item.threshold} cm` : 'Soglia da inserire nel CSV'}</small></div>${clickable ? '<span class="schedule-alert-open">Apri sulla mappa →</span>' : ''}</${clickable ? 'button' : 'article'}>`;
+      }).join('')}</div></section>`).join('')
       : '<p class="muted">Nessun transito critico o incerto nelle prossime 3 ore per le barche assegnate.</p>');
     if (detailed && data.blocked + data.unknown > data.items.length)
       panel.insertAdjacentHTML('beforeend', `<p class="muted">Altri ${data.blocked + data.unknown - data.items.length} passaggi da verificare nel periodo.</p>`);
   } catch {
     if (request !== alertRequest) return;
+    tripAlerts = [];
+    document.dispatchEvent(new Event('transitalertschange'));
     $('home-transit-alert').textContent = 'Controllo transiti non disponibile';
     $('home-transit-alert').dataset.alert = 'unknown';
     $('home-transit-places').textContent = 'Tronchetto e Guglie: dati non disponibili';

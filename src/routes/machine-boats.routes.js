@@ -15,8 +15,14 @@ const allForDay = db.prepare(`SELECT mb.service_date, mb.machine_code, b.id, b.n
   FROM machine_boats mb JOIN boats b ON b.id = mb.boat_id WHERE mb.service_date = ?`);
 let alertCache = null;
 const dateOrError = req => String(req.query.date || req.body?.service_date || '');
-const compactAlerts = data => ({ ...data, items: data.items.slice(0, 1) });
-const detailedAlerts = data => ({ ...data, items: data.items.slice(0, 8) });
+// La mappa e l'elenco ricevono solo gli identificativi delle corse critiche.
+// I trasferimenti a vuoto non hanno un elemento da selezionare sulla mappa.
+const tripAlerts = data => data.items.filter(item => item.kind === 'corsa').map(item => ({
+  serviceDate: item.serviceDate, tripId: item.tripId, location: item.location,
+  status: item.status, threshold: item.threshold
+}));
+const compactAlerts = data => ({ ...data, items: data.items.slice(0, 1), tripAlerts: tripAlerts(data) });
+const detailedAlerts = data => ({ ...data, items: data.items.slice(0, 8), tripAlerts: tripAlerts(data) });
 
 router.get('/alerts', async (req, res) => {
   if (alertCache && Date.now() - alertCache.at < 55_000) {

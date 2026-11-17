@@ -1,4 +1,5 @@
 import { hhmm, makeTrack, personnelAt, positionAt, routeStyle, secondsForService, veniceClock } from './schedule-motion.js';
+import { getTripAlerts } from './machine-assignments-ui.js';
 
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -132,6 +133,31 @@ function updateScrollingStopNames() {
   }
 }
 
+function updateRailTransitNotes(item) {
+  if (selectedKey !== keyOf(item)) return;
+  const alerts = getTripAlerts(item.date, item.trip.id).filter(alert => alert.location === 'Tronchetto');
+  const stops = [...item.trip.stops, ...(item.trip.terminus ? [item.trip.terminus] : [])];
+  const rows = $('schedule-rail-timeline')?.querySelectorAll('.schedule-rail-stop') || [];
+  rows.forEach((row, index) => {
+    row.querySelector('.schedule-rail-transit-note')?.remove();
+    if (!alerts.length || !/tronchetto/i.test(stops[index]?.name || '')) return;
+    const blocked = alerts.some(alert => alert.status === 'blocked');
+    const threshold = alerts.find(alert => alert.threshold != null)?.threshold;
+    const note = document.createElement('small');
+    note.className = 'schedule-rail-transit-note';
+    note.dataset.alert = blocked ? 'blocked' : 'unknown';
+    note.textContent = `${blocked ? 'Frazionamento da verificare' : 'Transito da verificare'} · Tronchetto${threshold != null ? ` · soglia +${threshold} cm` : ''}`;
+    row.querySelector('.schedule-rail-stop-main')?.append(note);
+  });
+  updateScrollingStopNames();
+}
+
+document.addEventListener('transitalertschange', () => {
+  if (!selectedKey || !schedule) return;
+  const item = allTrips().find(candidate => keyOf(candidate) === selectedKey);
+  if (item) updateRailTransitNotes(item);
+});
+
 function updateRail(item, position, nowSeconds, align = false) {
   const rail = $('schedule-rail');
   if (rail.hidden || selectedKey !== keyOf(item)) return;
@@ -187,29 +213,35 @@ function tick() {
   if (!active || !map || document.hidden) return;
   const clock = veniceClock();
   let count = 0;
+  let selectedPreview = false;
   const keep = new Set();
   for (const item of allTrips()) {
     const nowSeconds = secondsForService(item.date, clock);
-    if (nowSeconds == null) continue;
-    const position = positionAt(trackOf(item), nowSeconds);
+    const position = nowSeconds == null ? null : positionAt(trackOf(item), nowSeconds);
     const key = keyOf(item);
     if (key === selectedKey) updateRail(item, position, nowSeconds);
-    if (!position) continue;
-    keep.add(key); count++;
+    // Una corsa futura o passata selezionata ha comunque un riferimento in
+    // mappa: la fermata iniziale, distinta dalla posizione simulata attuale.
+    const preview = !position && key === selectedKey ? trackOf(item)?.timed[0]?.gps : null;
+    if (!position && !preview) continue;
+    if (preview) selectedPreview = true;
+    keep.add(key);
+    if (position) count++;
     const route = routeOf(item.trip);
     const label = item.trip.machineShift || route.shortName || item.trip.routeId;
     const personnel = personnelAt(item.trip, nowSeconds);
-    const title = `Turno macchina ${label}, ${item.trip.boatName ? `barca ${item.trip.boatName}, ` : ''}linea ${route.shortName || item.trip.routeId}, verso ${item.trip.destination}. ${personnel.label}`;
+    const title = `${preview ? 'Fermata iniziale della corsa programmata. ' : ''}Turno macchina ${label}, ${item.trip.boatName ? `barca ${item.trip.boatName}, ` : ''}linea ${route.shortName || item.trip.routeId}, verso ${item.trip.destination}. ${personnel.label}`;
     let marker = markers.get(key);
     if (!marker) {
       const icon = window.L.divIcon({ className: 'schedule-marker-wrap', iconSize: [44, 44], iconAnchor: [22, 22],
         html: `<span class="schedule-marker${key === selectedKey ? ' is-selected' : ''}" style="${routeStyle(route)}"><strong>${esc(label)}</strong><small class="schedule-marker-personnel"></small></span>` });
-      marker = window.L.marker([position.lat, position.lon], { icon, title, keyboard: true,
+      marker = window.L.marker([position?.lat ?? preview.lat, position?.lon ?? preview.lon], { icon, title, keyboard: true,
         zIndexOffset: key === selectedKey ? 1000 : 0 }).addTo(markerLayer);
       marker.on('click', () => openTrip(item.trip.id, item.date));
       markers.set(key, marker);
-    } else marker.setLatLng([position.lat, position.lon]);
+    } else marker.setLatLng([position?.lat ?? preview.lat, position?.lon ?? preview.lon]);
     const markerBody = marker.getElement();
+    markerBody?.querySelector('.schedule-marker')?.classList.toggle('is-preview', Boolean(preview));
     const boat = markerBody?.querySelector('strong');
     if (boat) boat.textContent = map.getZoom() <= 12 && key !== selectedKey ? route.shortName || item.trip.routeId : item.trip.boatName || label;
     const crew = markerBody?.querySelector('.schedule-marker-personnel');
@@ -220,12 +252,12 @@ function tick() {
   for (const key of markers.keys()) if (!keep.has(key)) removeMarker(key);
   separateOverlappingMarkers();
   keepSelectedMarkerVisible();
-  $('schedule-map-status').textContent = `${count} ${count === 1 ? 'corsa programmata in svolgimento' : 'corse programmate in svolgimento'} · posizione simulata, aggiornata ogni 10 secondi.`;
+  $('schedule-map-status').textContent = `${count} ${count === 1 ? 'corsa programmata in svolgimento' : 'corse programmate in svolgimento'} · posizione simulata, aggiornata ogni 10 secondi.${selectedPreview ? ' La corsa selezionata è indicata alla fermata iniziale.' : ''}`;
 }
 
 export function openTrip(tripId, date = schedule?.serviceDate) {
   const item = allTrips().find(candidate => candidate.trip.id === tripId && candidate.date === date);
-  if (!item || !map) return;
+  if (!item || !map) return false;
   selectedKey = keyOf(item);
   const trip = item.trip, route = routeOf(trip), track = trackOf(item);
   const stops = [...trip.stops, ...(trip.terminus ? [trip.terminus] : [])];
@@ -245,8 +277,10 @@ export function openTrip(tripId, date = schedule?.serviceDate) {
   $('schedule-map').parentElement.classList.add('has-rail');
   if (!railNameObserver) { railNameObserver = new ResizeObserver(updateScrollingStopNames); railNameObserver.observe(rail); }
   updateScrollingStopNames();
+  updateRailTransitNotes(item);
   map.invalidateSize({ animate: false });
   $('schedule-rail-close').addEventListener('click', closeRail);
+  if (active) tick();
   rail.onwheel = () => { railAutoFollow = false; };
   rail.ontouchstart = () => { railAutoFollow = false; };
   highlightLayer.clearLayers();
@@ -264,6 +298,7 @@ export function openTrip(tripId, date = schedule?.serviceDate) {
   requestAnimationFrame(() => centerSelectedMarker(target));
   separateOverlappingMarkers();
   updateRail(item, currentPosition, nowSeconds, true);
+  return true;
 }
 
 export function closeRail() {
@@ -276,6 +311,7 @@ export function closeRail() {
     marker.setZIndexOffset(0);
     marker.getElement()?.querySelector('.schedule-marker')?.classList.remove('is-selected');
   }
+  if (active) tick();
 }
 
 export function setMapActive(value) {
@@ -288,6 +324,7 @@ export function setMapActive(value) {
 }
 
 export async function showScheduleMap(data) {
+  if (schedule?.serviceDate !== data.serviceDate && selectedKey) closeRail();
   schedule = data;
   try {
     await loadLeaflet();

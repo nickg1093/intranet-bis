@@ -67,6 +67,13 @@ export function secondsForService(serviceDate, clock) {
   return previous.toISOString().slice(0, 10) === clock.date ? clock.seconds + 86400 : null;
 }
 
+// Il filtro usa la data di servizio GTFS: 25:00 appartiene ancora al giorno
+// precedente e resta visibile dopo mezzanotte fino al termine del servizio.
+export function futureDepartures(trips, serviceDate, clock, showAll = false) {
+  const now = secondsForService(serviceDate, clock);
+  return showAll || now == null ? trips : trips.filter(trip => (secondsOf(trip.departureTime) ?? -1) >= now);
+}
+
 const distance = (a, b) => {
   const north = (a[0] - b[0]) * 111_320;
   const east = (a[1] - b[1]) * 111_320 * Math.cos((a[0] + b[0]) * Math.PI / 360);

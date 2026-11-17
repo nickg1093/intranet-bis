@@ -185,7 +185,18 @@ export function renderTideChart(data, boat = null, mose = null) {
     const rect = svg.getBoundingClientRect();
     return from + ((event.clientX - rect.left) / rect.width * width - L) / (width - L - R) * (to - from);
   };
-  svg.onpointerdown = event => { svg.focus(); svg.setPointerCapture?.(event.pointerId); setCursor(pointerTime(event)); };
-  svg.onpointermove = event => { if (event.buttons) setCursor(pointerTime(event)); };
+  svg.onpointerdown = event => {
+    event.preventDefault();
+    svg.focus({ preventScroll: true });
+    if (event.pointerType === 'touch') svg.setPointerCapture?.(event.pointerId);
+    setCursor(pointerTime(event));
+  };
+  svg.onpointermove = event => {
+    if (event.pointerType !== 'touch' || event.buttons) setCursor(pointerTime(event));
+  };
+  svg.onpointerup = event => {
+    if (svg.hasPointerCapture?.(event.pointerId)) svg.releasePointerCapture(event.pointerId);
+  };
+  svg.onselectstart = event => event.preventDefault();
   setCursor(chosenTime ?? now);
 }
