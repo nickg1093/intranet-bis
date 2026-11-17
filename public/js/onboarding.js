@@ -30,6 +30,7 @@ export function initOnboarding() {
     ['[data-open-view="flotta"]', 'Flotta', 'Cerca una barca, consulta la scheda e apri le segnalazioni condivise.'],
     ['[data-open-view="orari"]', 'Orari', 'Controlla i transiti, la mappa e le barche assegnate ai turni macchina.'],
     ['[data-open-view="turni"]', 'Turni', 'Compila il tuo calendario personale e consulta il riepilogo del mese.'],
+    ['.home-panel-tpl', 'Venezia TPL', 'Apre l’altra app in una nuova scheda. La piccola mappa animata è soltanto illustrativa.'],
     ['#btn-favorites', 'Preferite', 'La stella apre le imbarcazioni che hai salvato tra le preferite.'],
     ['#btn-profile', 'Profilo', 'Qui trovi i dati del tuo account e le impostazioni personali.']
   ];
