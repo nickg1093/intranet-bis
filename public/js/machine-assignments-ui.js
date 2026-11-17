@@ -1,5 +1,6 @@
 import { formatDate, setupShiftPickers, toIsoDate } from './shift-pickers.js';
 import { veniceClock } from './schedule-motion.js';
+import { transitAlertCopy } from './transit-alert-copy.js';
 import { askConfirm, showNotice } from './ui-feedback.js';
 
 const $ = id => document.getElementById(id);
@@ -48,16 +49,17 @@ export async function refreshTransitAlerts(detailed = false) {
     tripAlerts = Array.isArray(data.tripAlerts) ? data.tripAlerts : [];
     document.dispatchEvent(new Event('transitalertschange'));
     const home = $('home-transit-alert'), detail = $('home-transit-detail'), panel = $('schedule-transit-alerts');
-    const level = data.blocked ? 'blocked' : data.unknown || data.unassigned || data.unresolved || !data.forecast_available ? 'unknown' : 'clear';
+    const level = data.blocked || data.replacement ? 'blocked' : data.unknown || data.unassigned || data.unresolved || !data.forecast_available ? 'unknown' : 'clear';
     home.dataset.alert = level;
-    home.textContent = data.blocked ? `${data.blocked} ${data.blocked === 1 ? 'transito oltre soglia' : 'transiti oltre soglia'}`
+    home.textContent = data.blocked ? `${data.blocked} ${data.blocked === 1 ? 'transito oltre soglia' : 'transiti oltre soglia'}${data.replacement ? ` · ${data.replacement} ${data.replacement === 1 ? 'tratta con altra unità' : 'tratte con altra unità'}` : ''}`
+      : data.replacement ? `${data.replacement} ${data.replacement === 1 ? 'tratta con altra unità necessaria' : 'tratte con altra unità necessaria'}`
       : data.unknown ? `${data.unknown} ${data.unknown === 1 ? 'transito da verificare' : 'transiti da verificare'}`
         : data.unassigned ? `${data.unassigned} ${data.unassigned === 1 ? 'macchina senza barca' : 'macchine senza barca'}`
         : data.unresolved ? `${data.unresolved} ${data.unresolved === 1 ? 'corsa con macchina da verificare' : 'corse con macchina da verificare'}`
           : !data.forecast_available ? 'Previsione da verificare'
           : 'Nessun superamento previsto';
     $('home-transit-places').textContent = Object.entries(data.byLocation || {}).map(([location, counts]) =>
-      `${location}: ${counts.blocked ? `${counts.blocked} oltre soglia` : counts.unknown ? `${counts.unknown} da verificare` : counts.assessed ? 'regolari' : 'nessun passaggio'}`).join(' · ')
+      `${location}: ${counts.blocked ? `${counts.blocked} oltre soglia` : counts.replacement ? `${counts.replacement} con altra unità` : counts.unknown ? `${counts.unknown} da verificare` : counts.assessed ? 'regolari' : 'nessun passaggio'}`).join(' · ')
       + (data.unassigned ? ` · ${data.unassigned} senza barca` : '');
     const first = data.items[0];
     detail.textContent = first ? `${first.boat} · ${first.machine}${first.personnel ? ` / ${first.personnel}` : ''} · ${first.location} · ${when(first.from)}`
@@ -73,11 +75,12 @@ export async function refreshTransitAlerts(detailed = false) {
     panel.innerHTML = notes.join('') + (data.items.length ? [...byDate].map(([date, items]) =>
       `<section class="schedule-alert-day"><h4>${esc(dateLabel(date))}</h4><div class="schedule-alert-list">${items.map(item => {
         const clickable = item.kind === 'corsa' && item.tripId;
-        return `<${clickable ? 'button' : 'article'} class="schedule-alert-item" data-alert="${item.status}" data-kind="${item.kind}"${clickable ? ` type="button" data-trip="${esc(item.tripId)}" data-service-date="${esc(item.serviceDate)}" aria-label="Apri sulla mappa la corsa ${esc(item.machine)} a ${esc(item.location)}"` : ''}><div class="schedule-alert-head"><strong>${clock(item.from)}–${clock(item.to)} · ${esc(item.location)}</strong><span class="schedule-alert-state">${item.status === 'blocked' ? 'Oltre soglia' : item.threshold == null ? 'Soglia assente' : 'Da verificare'}</span></div><span>${esc(item.boat)} · ${esc(lineLabel(item.line))}</span><small>${esc(item.machine)}${item.personnel ? ` · Personale ${esc(item.personnel)}` : ''}</small><div class="schedule-alert-meta"><span class="schedule-alert-kind">${item.kind === 'vuoto_stimato' ? 'A vuoto' : 'Corsa'}</span><span>${esc(item.direction)}</span><small>${item.threshold != null ? `Soglia ${item.threshold} cm` : 'Soglia da inserire nel CSV'}</small></div>${clickable ? '<span class="schedule-alert-open">Apri sulla mappa →</span>' : ''}</${clickable ? 'button' : 'article'}>`;
+        const copy = transitAlertCopy(item);
+        return `<${clickable ? 'button' : 'article'} class="schedule-alert-item" data-alert="${item.status}" data-kind="${item.kind}"${clickable ? ` type="button" data-trip="${esc(item.tripId)}" data-service-date="${esc(item.serviceDate)}" aria-label="Apri sulla mappa la corsa ${esc(item.machine)} a ${esc(item.location)}"` : ''}><div class="schedule-alert-head"><strong>${clock(item.from)}–${clock(item.to)} · ${esc(item.location)}</strong><span class="schedule-alert-state">${item.status === 'replacement' ? 'Altra unità' : item.status === 'blocked' ? 'Oltre soglia' : item.threshold == null ? 'Soglia assente' : 'Da verificare'}</span></div><span>${esc(item.boat)} · ${esc(lineLabel(item.line))}</span><small>${esc(item.machine)}${item.personnel ? ` · Personale ${esc(item.personnel)}` : ''}</small><div class="schedule-alert-meta"><span class="schedule-alert-kind">${item.kind === 'vuoto_stimato' ? 'A vuoto' : 'Corsa'}</span><span>${esc(item.direction)}</span><small>${item.threshold != null ? `Soglia ${item.threshold} cm` : 'Soglia da inserire nel CSV'}</small></div><small class="schedule-alert-instruction">${esc(copy.short)}. ${esc(copy.detail)}</small>${clickable ? '<span class="schedule-alert-open">Apri sulla mappa →</span>' : ''}</${clickable ? 'button' : 'article'}>`;
       }).join('')}</div></section>`).join('')
       : '<p class="muted">Nessun transito critico o incerto nelle prossime 3 ore per le barche assegnate.</p>');
-    if (detailed && data.blocked + data.unknown > data.items.length)
-      panel.insertAdjacentHTML('beforeend', `<p class="muted">Altri ${data.blocked + data.unknown - data.items.length} passaggi da verificare nel periodo.</p>`);
+    if (detailed && data.blocked + data.replacement + data.unknown > data.items.length)
+      panel.insertAdjacentHTML('beforeend', `<p class="muted">Altri ${data.blocked + data.replacement + data.unknown - data.items.length} passaggi da verificare nel periodo.</p>`);
   } catch {
     if (request !== alertRequest) return;
     tripAlerts = [];

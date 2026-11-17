@@ -19,7 +19,8 @@ const dateOrError = req => String(req.query.date || req.body?.service_date || ''
 // I trasferimenti a vuoto non hanno un elemento da selezionare sulla mappa.
 const tripAlerts = data => data.items.filter(item => item.kind === 'corsa').map(item => ({
   serviceDate: item.serviceDate, tripId: item.tripId, location: item.location,
-  status: item.status, threshold: item.threshold
+  status: item.status, threshold: item.threshold, action: item.action, continuity: item.continuity,
+  direction: item.direction
 }));
 const compactAlerts = data => ({ ...data, items: data.items.slice(0, 1), tripAlerts: tripAlerts(data) });
 const detailedAlerts = data => ({ ...data, items: data.items.slice(0, 8), tripAlerts: tripAlerts(data) });

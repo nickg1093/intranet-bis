@@ -1,5 +1,6 @@
 import { hhmm, makeTrack, personnelAt, positionAt, routeStyle, secondsForService, veniceClock } from './schedule-motion.js';
 import { getTripAlerts } from './machine-assignments-ui.js';
+import { transitAlertCopy } from './transit-alert-copy.js';
 
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -139,15 +140,20 @@ function updateRailTransitNotes(item) {
   const stops = [...item.trip.stops, ...(item.trip.terminus ? [item.trip.terminus] : [])];
   const rows = $('schedule-rail-timeline')?.querySelectorAll('.schedule-rail-stop') || [];
   rows.forEach((row, index) => {
-    row.querySelector('.schedule-rail-transit-note')?.remove();
-    if (!alerts.length || !/tronchetto/i.test(stops[index]?.name || '')) return;
-    const blocked = alerts.some(alert => alert.status === 'blocked');
-    const threshold = alerts.find(alert => alert.threshold != null)?.threshold;
-    const note = document.createElement('small');
-    note.className = 'schedule-rail-transit-note';
-    note.dataset.alert = blocked ? 'blocked' : 'unknown';
-    note.textContent = `${blocked ? 'Frazionamento da verificare' : 'Transito da verificare'} · Tronchetto${threshold != null ? ` · soglia +${threshold} cm` : ''}`;
-    row.querySelector('.schedule-rail-stop-main')?.append(note);
+    row.querySelectorAll('.schedule-rail-transit-note').forEach(note => note.remove());
+    for (const alert of alerts) {
+      const copy = transitAlertCopy(alert);
+      if (!copy.stop || !new RegExp(copy.stop, 'i').test(stops[index]?.name || '')) continue;
+      const note = document.createElement('small');
+      note.className = 'schedule-rail-transit-note';
+      note.dataset.alert = alert.status;
+      const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      icon.setAttribute('class', 'ic sm'); icon.setAttribute('aria-hidden', 'true');
+      const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+      use.setAttribute('href', '/icons/sprite.svg#i-alert'); icon.append(use);
+      note.append(icon, document.createTextNode(copy.short));
+      row.querySelector('.schedule-rail-stop-main')?.append(note);
+    }
   });
   updateScrollingStopNames();
 }

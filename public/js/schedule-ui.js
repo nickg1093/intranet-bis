@@ -1,5 +1,6 @@
 import { futureDepartures, groupTripsByDestination, hhmm, routeStyle, secondsForService, secondsOf, veniceClock } from './schedule-motion.js';
 import { getTripAlerts, initMachineAssignments, refreshAssignmentsIfNeeded, refreshTransitAlerts } from './machine-assignments-ui.js';
+import { transitAlertCopy } from './transit-alert-copy.js';
 
 const $ = id => document.getElementById(id);
 const formatFeedDate = value => /^\d{8}$/.test(value || '') ? `${value.slice(6, 8)}/${value.slice(4, 6)}/${value.slice(0, 4)}` : '—';
@@ -49,8 +50,8 @@ function machineHistory(trips) {
 const tripButton = (trip, time = trip.departureTime, description = '') => {
   const route = routeOf(trip);
   const tronchetto = getTripAlerts(schedule?.serviceDate, trip.id).find(item => item.location === 'Tronchetto');
-  const warning = tronchetto ? `<small class="schedule-trip-warning">${tronchetto.status === 'blocked' ? 'Frazionamento da verificare' : 'Transito da verificare'} · Tronchetto</small>` : '';
-  return `<button class="schedule-trip-row" type="button" data-trip="${esc(trip.id)}" aria-label="Apri corsa ${esc(route.shortName || trip.routeId)}, macchina ${esc(trip.machineShift || 'non associata')}, ${esc(trip.origin)} verso ${esc(trip.destination)}${tronchetto ? `; ${tronchetto.status === 'blocked' ? 'frazionamento' : 'transito'} da verificare al Tronchetto` : ''}">
+  const warning = tronchetto ? `<small class="schedule-trip-warning">${esc(transitAlertCopy(tronchetto).short)}</small>` : '';
+  return `<button class="schedule-trip-row" type="button" data-trip="${esc(trip.id)}" aria-label="Apri corsa ${esc(route.shortName || trip.routeId)}, macchina ${esc(trip.machineShift || 'non associata')}, ${esc(trip.origin)} verso ${esc(trip.destination)}${tronchetto ? `; ${esc(transitAlertCopy(tronchetto).short)}` : ''}">
     <span class="gtfs-route-badge" style="${routeStyle(route)}">${esc(route.shortName || trip.routeId)}</span>
     <span class="schedule-machine-badge">${esc(trip.machineShift || '—')}</span>
     <span class="schedule-trip-copy"><strong>${esc(description || `${trip.origin} → ${trip.destination}`)}</strong><small>${esc(trip.boatName || 'Barca da assegnare')} · programmato</small><small class="schedule-duty-label">${esc(dutyLabel(trip))}</small>${warning}</span>

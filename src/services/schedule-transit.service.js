@@ -114,7 +114,53 @@ export function machinePassageWindows(trips, serviceDate, emptyMinutes = 9) {
       }
     }
   }
+  // Una partenza da Ferrovia può dipendere dall'arrivo precedente dello stesso
+  // turno macchina, anche quando l'avvicinamento era un trasferimento a vuoto.
+  // Si collega soltanto la corsa immediatamente precedente, non un passaggio
+  // remoto dello stesso codice macchina.
+  for (const outbound of windows.filter(window => window.location === 'Tronchetto' &&
+      window.direction === 'Ferrovia → Tronchetto')) {
+    let feeder = null;
+    if (outbound.kind === 'vuoto_stimato') {
+      feeder = windows.find(window => window.kind === 'corsa' && window.tripId === outbound.tripId &&
+        window.machine === outbound.machine && window.direction === 'Tronchetto → Ferrovia' && window.to <= outbound.from);
+    } else {
+      const group = grouped.get(outbound.machine) || [];
+      const entry = group.find(item => item.trip.id === outbound.tripId);
+      if (!entry || !ferrovia(stopName(entry.stops[0]))) continue;
+      const previous = group.filter(item => item !== entry && item.last <= entry.first)
+        .sort((a, b) => b.last - a.last)[0];
+      feeder = previous && ferrovia(stopName(previous.stops.at(-1)))
+        ? windows.find(window => window.kind === 'corsa' && window.tripId === previous.trip.id &&
+          window.machine === outbound.machine && window.direction === 'Tronchetto → Ferrovia' && window.to <= outbound.from)
+        : windows.find(window => window.kind === 'vuoto_stimato' && window.tripId === outbound.tripId &&
+          window.machine === outbound.machine && window.direction === 'Tronchetto → Ferrovia' && window.to <= outbound.from);
+    }
+    if (feeder) outbound.feeder = { tripId: feeder.tripId, kind: feeder.kind, from: feeder.from, to: feeder.to };
+  }
   return windows;
+}
+
+// Le misure già rilevate conservano il nesso tra un arrivo impedito e la
+// partenza successiva. Un dato mancante non viene interpretato come blocco.
+function observedBlock(window, tide, threshold, now) {
+  if (!Number.isFinite(threshold)) return false;
+  const end = Math.min(window.to, now);
+  if (end <= window.from) return false;
+  const points = (tide?.punti || []).filter(point => point.tipo === 'osservazione')
+    .map(point => ({ time: Date.parse(point.time), value: Number(point.valore) }))
+    .filter(point => Number.isFinite(point.time) && Number.isFinite(point.value))
+    .sort((a, b) => a.time - b.time);
+  if (points.some(point => point.time >= window.from && point.time <= end && point.value > threshold)) return true;
+  for (const at of [window.from, end]) {
+    const right = points.findIndex(point => point.time >= at);
+    if (right < 1) continue;
+    const before = points[right - 1], after = points[right];
+    if (after.time - before.time > 20 * MINUTE) continue;
+    const value = before.value + (after.value - before.value) * (at - before.time) / (after.time - before.time);
+    if (value > threshold) return true;
+  }
+  return false;
 }
 
 function levelAt(points, at) {
@@ -149,7 +195,8 @@ export function transitAlerts(schedules, assignments, tide, now = Date.now()) {
   const unassigned = new Set(), unresolved = new Set(), items = [];
   const assessed = { Tronchetto: 0, Guglie: 0 };
   for (const schedule of schedules) {
-    const windows = machinePassageWindows(schedule.trips || [], schedule.serviceDate)
+    const allWindows = machinePassageWindows(schedule.trips || [], schedule.serviceDate);
+    const windows = allWindows
       .filter(window => window.to > now && window.from <= horizon);
     for (const window of windows) {
       if (!window.machine) { unresolved.add(`${schedule.serviceDate}:${window.tripId}`); continue; }
@@ -157,20 +204,35 @@ export function transitAlerts(schedules, assignments, tide, now = Date.now()) {
       if (!boat) { if (window.machine) unassigned.add(`${schedule.serviceDate}:${window.machine}`); continue; }
       const rawThreshold = boat[window.location === 'Guglie' ? 'soglia_guglie' : 'soglia_tronchetto'];
       const threshold = rawThreshold == null ? NaN : Number(rawThreshold);
-      const status = evaluatePassage(window, tide, threshold, now);
+      const directStatus = evaluatePassage(window, tide, threshold, now);
+      const feeder = window.feeder && allWindows.find(candidate => candidate.tripId === window.feeder.tripId &&
+        candidate.kind === window.feeder.kind && candidate.from === window.feeder.from && candidate.to === window.feeder.to);
+      const feederBlocked = feeder && (observedBlock(feeder, tide, threshold, now) ||
+        evaluatePassage(feeder, tide, threshold, now) === 'blocked');
+      const status = feederBlocked && directStatus !== 'blocked' ? 'replacement' : directStatus;
       if (status !== 'past') assessed[window.location]++;
       if (status === 'allowed' || status === 'past') continue;
+      const inbound = window.direction === 'Tronchetto → Ferrovia';
+      const action = status === 'unknown' ? 'verifica_transito'
+        : window.location === 'Guglie' ? 'soglia_guglie'
+        : inbound && window.kind === 'corsa' ? 'frazionamento_arrivo'
+          : inbound ? 'vuoto_impedito'
+            : window.kind === 'vuoto_stimato' ? 'rientro_vuoto'
+              : 'altra_unita_partenza';
       items.push({ ...window, status, boat: boat.nome, boatId: boat.id,
-        threshold: Number.isFinite(threshold) ? threshold : null });
+        threshold: Number.isFinite(threshold) ? threshold : null, action,
+        continuity: feederBlocked ? feeder.kind === 'corsa' ? 'arrivo_frazionato' : 'vuoto_impedito' : null });
     }
   }
   items.sort((a, b) => a.from - b.from || a.machine.localeCompare(b.machine));
   const byLocation = Object.fromEntries(['Tronchetto', 'Guglie'].map(location => [location, {
     assessed: assessed[location],
     blocked: items.filter(item => item.location === location && item.status === 'blocked').length,
+    replacement: items.filter(item => item.location === location && item.status === 'replacement').length,
     unknown: items.filter(item => item.location === location && item.status === 'unknown').length
   }]));
   return { blocked: items.filter(item => item.status === 'blocked').length,
+    replacement: items.filter(item => item.status === 'replacement').length,
     unknown: items.filter(item => item.status === 'unknown').length,
     unassigned: unassigned.size, unassignedMachines: [...unassigned].map(key => key.split(':').at(-1)).sort(),
     unresolved: unresolved.size, byLocation, items: items.slice(0, 60) };

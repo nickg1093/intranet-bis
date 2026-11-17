@@ -2,6 +2,82 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getDepartures } from '../src/services/gtfs.service.js';
 import { ALERT_HORIZON_HOURS, evaluatePassage, machinePassageWindows, passageWindows, serviceInstant, transitAlerts } from '../src/services/schedule-transit.service.js';
+import { transitAlertCopy } from '../public/js/transit-alert-copy.js';
+
+const stop = (name, time) => ({ name, time, stopId: name });
+const testTrip = (id, machineShift, first, last) => ({ id, routeId: 'B', machineShift,
+  duties: [{ code: 'LBA1' }], stops: [first], terminus: last, departureTime: first.time });
+const alertTide = (now, observations, forecasts) => ({ available: true, livello_attuale: 70,
+  forecast_available: true, forecast_covered_until: new Date(forecasts.at(-1)[0]).toISOString(),
+  punti: [...observations.map(([time, value]) => ({ tipo: 'osservazione', time: new Date(time).toISOString(), valore: value })),
+    ...forecasts.map(([time, value]) => ({ tipo: 'previsione', time: new Date(time).toISOString(), valore: value }))] });
+const at = time => serviceInstant('2026-11-16', time);
+const assignedBoat = new Map([['2026-11-16:LBA0', { id: 1, nome: 'Barca prova', soglia_tronchetto: 80 }]]);
+
+test('un arrivo frazionato richiede altra unità anche nella partenza successiva sicura', () => {
+  const trips = [
+    testTrip('arrivo', 'LBA0', stop('Tronchetto', '10:00:00'), stop('Ferrovia Compartimentale', '10:10:00')),
+    testTrip('partenza', 'LBA0', stop('Ferrovia Compartimentale', '10:12:00'), stop('Tronchetto', '10:22:00'))
+  ];
+  const now = at('09:50');
+  const tide = alertTide(now, [], [[now + 10 * 60_000, 90], [at('10:10'), 90],
+    [at('10:12'), 70], [at('10:30'), 70]]);
+  const alerts = transitAlerts([{ serviceDate: '2026-11-16', trips }], assignedBoat, tide, now).items;
+  assert.equal(alerts.find(item => item.tripId === 'arrivo').action, 'frazionamento_arrivo');
+  const departure = alerts.find(item => item.tripId === 'partenza');
+  assert.equal(departure.status, 'replacement');
+  assert.equal(departure.continuity, 'arrivo_frazionato');
+  assert.equal(transitAlertCopy(departure).stop, 'Ferrovia');
+});
+
+test('la misura storica conserva il vincolo dopo la fine della corsa in arrivo', () => {
+  const trips = [
+    testTrip('arrivo', 'LBA0', stop('Tronchetto', '10:00:00'), stop('Ferrovia Compartimentale', '10:10:00')),
+    testTrip('partenza', 'LBA0', stop('Ferrovia Compartimentale', '10:12:00'), stop('Tronchetto', '10:22:00'))
+  ];
+  const now = at('10:11');
+  const tide = alertTide(now, [[at('10:00'), 90], [at('10:10'), 90]],
+    [[at('10:12'), 70], [at('10:30'), 70]]);
+  const departure = transitAlerts([{ serviceDate: '2026-11-16', trips }], assignedBoat, tide, now).items
+    .find(item => item.tripId === 'partenza');
+  assert.equal(departure.status, 'replacement');
+  assert.equal(departure.continuity, 'arrivo_frazionato');
+});
+
+test('un avvicinamento a vuoto impedito vincola la partenza da Ferrovia', () => {
+  const trips = [testTrip('partenza', 'LBA0', stop('Ferrovia Compartimentale', '10:12:00'), stop('Tronchetto', '10:22:00'))];
+  const now = at('09:50');
+  const tide = alertTide(now, [], [[at('10:00'), 90], [at('10:05'), 90],
+    [at('10:10'), 70], [at('10:30'), 70]]);
+  const alerts = transitAlerts([{ serviceDate: '2026-11-16', trips }], assignedBoat, tide, now).items;
+  assert.ok(alerts.some(item => item.kind === 'vuoto_stimato' && item.action === 'vuoto_impedito'));
+  const departure = alerts.find(item => item.kind === 'corsa');
+  assert.equal(departure.status, 'replacement');
+  assert.equal(departure.continuity, 'vuoto_impedito');
+});
+
+test('il rientro a vuoto segue l’arrivo frazionato ma non appare come corsa GTFS', () => {
+  const trips = [testTrip('arrivo', 'LBA0', stop('Tronchetto', '10:00:00'), stop('Ferrovia Compartimentale', '10:10:00'))];
+  const now = at('09:50');
+  const tide = alertTide(now, [], [[at('10:00'), 90], [at('10:05'), 90],
+    [at('10:10'), 70], [at('10:30'), 70]]);
+  const alerts = transitAlerts([{ serviceDate: '2026-11-16', trips }], assignedBoat, tide, now).items;
+  const emptyReturn = alerts.find(item => item.direction === 'Ferrovia → Tronchetto' && item.kind === 'vuoto_stimato');
+  assert.equal(emptyReturn.status, 'replacement');
+  assert.equal(emptyReturn.action, 'rientro_vuoto');
+});
+
+test('il collegamento segue il turno macchina reale senza duplicare un vuoto', () => {
+  const schedule = getDepartures('2026-11-16');
+  const windows = machinePassageWindows(schedule.trips, schedule.serviceDate);
+  const departure = windows.find(item => item.tripId === 'B_FERR_AERO_12' && item.direction === 'Ferrovia → Tronchetto');
+  assert.equal(departure.feeder?.tripId, 'B_AERO_FERR_4');
+  assert.equal(departure.feeder?.kind, 'corsa');
+  assert.ok(!windows.some(item => item.tripId === 'B_FERR_AERO_12' && item.kind === 'vuoto_stimato'));
+  const first = windows.find(item => item.tripId === 'B_FERR_AERO_9' && item.direction === 'Ferrovia → Tronchetto');
+  assert.equal(first.feeder?.tripId, 'B_FERR_AERO_9');
+  assert.equal(first.feeder?.kind, 'vuoto_stimato');
+});
 
 test('la sequenza macchina evita vuoti duplicati e comprende Guglie in entrambi i sensi', () => {
   const schedule = getDepartures('2026-11-16');
@@ -62,6 +138,8 @@ test('la soglia delle Guglie è indipendente da quella del Tronchetto', () => {
   assigned.get('2026-11-16:LAA0').soglia_guglie = 80;
   const blocked = transitAlerts([{ ...schedule, trips: [trip] }], assigned, tide, now);
   assert.ok(blocked.byLocation.Guglie.blocked > 0);
+  assert.ok(blocked.items.filter(item => item.location === 'Guglie').every(item =>
+    item.action === 'soglia_guglie' && transitAlertCopy(item).stop === 'Guglie'));
 });
 
 test('gli avvisi iniziano soltanto tre ore prima del passaggio', () => {
