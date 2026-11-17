@@ -109,6 +109,9 @@ app.use('/api/auth', authRoutes);
 app.use(requireAuth);
 app.use('/api', (req, res, next) => req.user ? apiLimiter(req, res, next) : next());
 
+// Le anteprime hanno nomi versionati e sono identiche per tutti: il browser le
+// conserva sul dispositivo, evitando nuovi trasferimenti a ogni accesso.
+app.use('/media', express.static(path.join(__dirname, '../public/media'), { maxAge: '30d', immutable: true }));
 app.use(express.static(path.join(__dirname, '../public')));
 
 app.use('/api/boats', boatsRoutes);
