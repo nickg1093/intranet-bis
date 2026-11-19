@@ -14,6 +14,7 @@
       <svg class="ic hero-ic" aria-hidden="true"><use href="/icons/sprite.svg#i-ship"/></svg>
       <h2>Intranet Navigazione</h2>
       <p class="muted">Accesso riservato al personale aziendale</p>
+      <p class="legal-notice">Progetto indipendente, non ufficiale e senza collegamenti con l’azienda. Dati di imbarcazioni e transiti sono riferimenti raccolti dal personale: verifica sempre le fonti e le procedure ufficiali. <a href="/legal.html">Informativa, avvertenze e crediti</a>.</p>
     </div>
 
     <form id="form-login" class="auth-form">
@@ -53,6 +54,7 @@
         <div class="password-control"><input type="password" id="reg-password" required minlength="8" maxlength="128" autocomplete="new-password" aria-describedby="reg-password-hint" placeholder="Crea una password"><button class="password-toggle" type="button" data-password-toggle="reg-password" aria-label="Mostra password" aria-pressed="false" aria-controls="reg-password"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-eye"/></svg></button></div>
         <small id="reg-password-hint" class="field-hint">Da 8 a 128 caratteri, con almeno una lettera maiuscola e un carattere speciale.</small>
       </div>
+      <label class="shift-extra-flag"><input id="reg-privacy-ack" type="checkbox" required><span>Ho letto l’<a href="/legal.html" target="_blank" rel="noopener">informativa privacy</a> e le avvertenze sull’app indipendente.</span></label>
       <button type="submit" class="btn btn-primary">Richiedi Codice OTP</button>
       <div class="auth-switch">
         <span>Hai già un account? <a href="#" id="show-login">Accedi</a></span>
@@ -71,6 +73,7 @@
     <div id="auth-error" class="alert-box error" hidden></div>
     <div id="auth-success" class="alert-box ok" hidden></div>
   </div>
+  <footer class="legal-footer"><a href="/legal.html">Informativa privacy, avvertenze e crediti</a></footer>
 
   <script src="/js/login.js"></script>
   <script type="module" src="/js/password-controls.js"></script>

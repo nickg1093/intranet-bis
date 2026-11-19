@@ -51,6 +51,10 @@ nativeDb.exec(`
     professional_role TEXT NOT NULL DEFAULT 'sailor',
     group_name TEXT NOT NULL DEFAULT 'Generale',
     active INTEGER NOT NULL DEFAULT 1
+    ,approved_at TEXT
+    ,approved_by INTEGER
+    ,privacy_ack_at TEXT
+    ,sensitive_consent_at TEXT
   );
   CREATE TABLE IF NOT EXISTS otps (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -132,6 +136,7 @@ nativeDb.exec(`
     note TEXT NOT NULL DEFAULT '',
     extras_json TEXT NOT NULL DEFAULT '{}',
     series_id TEXT,
+    color TEXT NOT NULL DEFAULT 'blue',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CHECK ((break_start IS NULL) = (break_end IS NULL))
   );
@@ -142,6 +147,30 @@ nativeDb.exec(`
     updated_by INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY(service_date, machine_code)
+  );
+  CREATE TABLE IF NOT EXISTS boat_chat_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    boat_id INTEGER NOT NULL REFERENCES boats(id) ON DELETE RESTRICT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    body TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    edited_at TEXT,
+    deleted_at TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_boat_chat_boat_time ON boat_chat_messages(boat_id, created_at DESC, id DESC);
+  CREATE TABLE IF NOT EXISTS shift_recurrence_rules (
+    series_id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    start_date TEXT NOT NULL,
+    interval_days INTEGER NOT NULL CHECK(interval_days BETWEEN 1 AND 366),
+    until_date TEXT,
+    template_json TEXT NOT NULL,
+    follow_catalog INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE IF NOT EXISTS shift_recurrence_exceptions (
+    series_id TEXT NOT NULL REFERENCES shift_recurrence_rules(series_id) ON DELETE CASCADE,
+    shift_date TEXT NOT NULL,
+    PRIMARY KEY(series_id, shift_date)
   );
   CREATE INDEX IF NOT EXISTS idx_machine_boats_date ON machine_boats(service_date);
   CREATE INDEX IF NOT EXISTS idx_personal_shifts_user_date ON personal_shifts(user_id, shift_date, id);
@@ -159,11 +188,23 @@ for (const [name, definition] of [
   ['professional_role', "TEXT NOT NULL DEFAULT 'captain'"],
   ['group_name', "TEXT NOT NULL DEFAULT 'Generale'"],
   ['active', 'INTEGER NOT NULL DEFAULT 1']
+  ,['approved_at', 'TEXT']
+  ,['approved_by', 'INTEGER']
+  ,['privacy_ack_at', 'TEXT']
+  ,['sensitive_consent_at', 'TEXT']
 ]) {
   if (!userColumns.has(name)) {
     nativeDb.exec(`ALTER TABLE users ADD COLUMN ${name} ${definition}`);
     userSchemaNeedsMigration = true;
   }
+}
+
+// Gli account già verificati prima di questa versione conservano l'accesso.
+// Nuove registrazioni e registrazioni dopo reset restano invece in attesa.
+if (!nativeDb.prepare("SELECT 1 FROM app_settings WHERE key = 'approval_migration_v1'").get()) {
+  nativeDb.prepare("UPDATE users SET approved_at = COALESCE(approved_at, CURRENT_TIMESTAMP) WHERE verified = 1 AND active = 1").run();
+  nativeDb.prepare("INSERT INTO app_settings (key, value) VALUES ('approval_migration_v1', '1')").run();
+  userSchemaNeedsMigration = true;
 }
 
 // I vecchi account avevano un unico campo ruolo. Conserva i permessi degli
@@ -232,8 +273,30 @@ const shiftKindAdded = !shiftColumns.has('kind');
 if (shiftKindAdded) nativeDb.exec("ALTER TABLE personal_shifts ADD COLUMN kind TEXT NOT NULL DEFAULT 'work'");
 const shiftExtrasAdded = !shiftColumns.has('extras_json');
 if (shiftExtrasAdded) nativeDb.exec("ALTER TABLE personal_shifts ADD COLUMN extras_json TEXT NOT NULL DEFAULT '{}'");
+const shiftColorAdded = !shiftColumns.has('color');
+if (shiftColorAdded) nativeDb.exec("ALTER TABLE personal_shifts ADD COLUMN color TEXT NOT NULL DEFAULT 'blue'");
+let chatImported = false;
+if (!nativeDb.prepare("SELECT 1 FROM app_settings WHERE key = 'chat_import_v1'").get()) {
+  nativeDb.transaction(() => {
+    const reportFields = new Set(nativeDb.prepare('PRAGMA table_info(reports)').all().map(column => column.name));
+    const updateFields = new Set(nativeDb.prepare('PRAGMA table_info(report_updates)').all().map(column => column.name));
+    if (['boat_id', 'user_id', 'code', 'ambitos', 'descrizione_std', 'dettaglio', 'created_at'].every(field => reportFields.has(field))) {
+      nativeDb.prepare(`INSERT INTO boat_chat_messages (boat_id, user_id, body, created_at)
+        SELECT boat_id, user_id, 'Segnalazione storica ' || code || ': ' || ambitos || ' — ' || descrizione_std ||
+          CASE WHEN TRIM(COALESCE(dettaglio, '')) = '' THEN '' ELSE '. ' || dettaglio END,
+          created_at FROM reports ORDER BY id`).run();
+      if (['report_id', 'user_id', 'azione', 'commento', 'created_at'].every(field => updateFields.has(field)))
+        nativeDb.prepare(`INSERT INTO boat_chat_messages (boat_id, user_id, body, created_at)
+          SELECT r.boat_id, ru.user_id, 'Aggiornamento ' || r.code || ': ' || ru.azione ||
+          CASE WHEN TRIM(COALESCE(ru.commento, '')) = '' THEN '' ELSE '. ' || ru.commento END,
+          ru.created_at FROM report_updates ru JOIN reports r ON r.id = ru.report_id ORDER BY ru.id`).run();
+    }
+    nativeDb.prepare("INSERT INTO app_settings (key, value) VALUES ('chat_import_v1', '1')").run();
+  })();
+  chatImported = true;
+}
 let dirtyVersion = schemaNeedsMigration || boatSchemaNeedsMigration || boatFieldsAdded || userSchemaNeedsMigration || adminBootstrapped ||
-  !existingSchemaObjects.has('personal_shifts') || shiftKindAdded || shiftExtrasAdded ? 1 : 0;
+  !existingSchemaObjects.has('personal_shifts') || shiftKindAdded || shiftExtrasAdded || shiftColorAdded || !existingSchemaObjects.has('boat_chat_messages') || !existingSchemaObjects.has('shift_recurrence_rules') || chatImported ? 1 : 0;
 let persistedVersion = 0;
 const persistedRef = { current: persistedVersion };
 const trackedDb = new Proxy(nativeDb, {

@@ -19,7 +19,7 @@
         <button id="btn-guide" class="ibtn" type="button" title="Guida rapida" aria-label="Apri la guida rapida"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-help"/></svg></button>
         <button id="btn-install" class="ibtn" type="button" title="Installa l’app" aria-label="Installa l’app" hidden><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-install"/></svg></button>
         <button id="btn-favorites" class="ibtn" type="button" title="Imbarcazioni preferite" aria-label="Imbarcazioni preferite"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-star"/></svg></button>
-        <button id="btn-admin" class="ibtn" type="button" title="Gestione utenti" aria-label="Gestione utenti" hidden><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-users"/></svg></button>
+        <button id="btn-admin" class="ibtn" type="button" title="Gestione utenti" aria-label="Gestione utenti" hidden><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-users"/></svg><span id="admin-pending-count" class="admin-pending-count" hidden></span></button>
         <button id="btn-theme" class="ibtn" title="Cambia Tema"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-moon"/></svg></button>
         <button id="btn-profile" class="ibtn" title="Area Personale"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-user"/></svg></button>
         <button id="btn-logout" class="ibtn" title="Logout"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-logout"/></svg></button>
@@ -95,9 +95,9 @@
             <p id="vessel-search-hint" class="muted">Scrivi almeno una lettera: compaiono i risultati. Le preferite sono mostrate per prime.</p>
           </div>
           <div id="boat-summary" class="boat-summary" aria-live="polite">Scegli un’imbarcazione per vedere la scheda.</div>
-          <section class="reports-section fleet-reports-panel" aria-labelledby="fleet-reports-title"><div class="card-h"><div><h3 id="fleet-reports-title">Segnalazioni</h3><p id="reports-boat-name" class="muted">Scegli un’imbarcazione</p></div><button id="btn-new-report" class="btn btn-primary btn-sm" type="button">Nuova segnalazione</button></div><div id="reports-list" class="reports-list" aria-live="polite"></div></section>
+          <section class="reports-section fleet-reports-panel" aria-labelledby="fleet-reports-title"><div class="card-h"><div><h3 id="fleet-reports-title">Messaggi imbarcazione</h3><p id="reports-boat-name" class="muted">Scegli un’imbarcazione</p></div><button id="btn-new-report" class="btn btn-primary btn-sm" type="button">Scrivi messaggio</button></div><div id="reports-list" class="reports-list" aria-live="polite"></div></section>
         </div>
-        <div id="fleet-reports" role="tabpanel" aria-labelledby="fleet-tab-reports" hidden><div class="reports-toolbar"><div class="field"><label for="all-reports-query">Cerca codice, imbarcazione o ambito</label><input id="all-reports-query" type="search" autocomplete="off" placeholder="Cerca nelle segnalazioni"></div><div class="field"><label for="all-reports-status">Stato</label><select id="all-reports-status"><option value="">Tutte</option><option value="APERT">Aperte</option><option value="RISOL">Risolte</option></select></div><button id="btn-global-new-report" class="btn btn-primary" type="button">Nuova segnalazione</button></div><p id="all-reports-count" class="muted" role="status"></p><div id="all-reports-list" class="reports-list"></div><button id="all-reports-more" class="btn btn-secondary" type="button" hidden>Mostra altre segnalazioni</button></div>
+        <div id="fleet-reports" role="tabpanel" aria-labelledby="fleet-tab-reports" hidden><div class="reports-toolbar"><div class="field"><label for="all-reports-query">Cerca imbarcazione o testo</label><input id="all-reports-query" type="search" autocomplete="off" placeholder="Cerca nei messaggi caricati"></div><button id="btn-global-new-report" class="btn btn-primary" type="button">Scrivi messaggio</button></div><p id="all-reports-count" class="muted" role="status"></p><div id="all-reports-list" class="reports-list"></div><button id="all-reports-more" class="btn btn-secondary" type="button" hidden>Mostra messaggi precedenti</button></div>
       </section>
 
       <section class="card surface app-view schedule-view" data-view="orari" hidden>
@@ -161,12 +161,8 @@
             <label class="shift-extra-flag"><input id="shift-cash" type="checkbox"><span>Indennità cassa</span></label>
             <label class="shift-extra-flag"><input id="shift-meal" type="checkbox"><span>Buono pasto</span></label>
           </div></fieldset>
-          <details id="shift-form-options" class="shift-form-options"><summary>Ripetizione e altri dettagli</summary><div class="shift-form-grid">
-            <div class="field" id="shift-repeat-wrap"><label for="shift-interval">Ripeti ogni quanti giorni</label><input id="shift-interval" type="number" min="1" max="366" step="1" inputmode="numeric" placeholder="Una sola volta"></div>
-            <div class="field" id="shift-until-wrap"><label for="shift-until">Ripeti fino al</label><input id="shift-until" type="date"></div>
-            <div class="field" id="shift-scope-wrap" hidden><label for="shift-scope">Applica la modifica</label><select id="shift-scope"><option value="single">Solo questo turno</option><option value="future">Questo e i successivi della serie</option><option value="future_code">Tutti i turni futuri con questo codice</option></select></div>
-            <div class="field"><label for="shift-note">Nota privata</label><input id="shift-note" maxlength="500"></div>
-          </div><label class="shift-catalog-choice shift-work-field"><input id="shift-follow-catalog" type="checkbox"> <span>Segui automaticamente gli orari del prospetto valido per ciascuna data.</span></label></details>
+          <div class="shift-form-grid shift-personal-fields"><div class="field"><label for="shift-color">Colore nel calendario</label><select id="shift-color"><option value="blue">Blu</option><option value="green">Verde</option><option value="amber">Ambra</option><option value="violet">Viola</option><option value="rose">Rosa</option><option value="slate">Grigio</option></select></div><div class="field"><label for="shift-note">Nota privata</label><input id="shift-note" maxlength="500" placeholder="Visibile solo a te"></div></div>
+          <label class="shift-catalog-choice shift-work-field"><input id="shift-follow-catalog" type="checkbox"> <span>Segui automaticamente gli orari del prospetto valido per ciascuna data.</span></label>
           <div class="shift-form-actions"><button class="btn btn-primary" type="submit">Salva turno</button><button id="shift-cancel" class="btn btn-secondary" type="button">Annulla</button></div>
           <p class="shift-form-help muted">Senza codice il turno viene salvato come “Turno libero”, anche per linee senza GTFS. Le ore derivano da inizio e fine; compila “Ore retribuite” solo quando il prospetto indica un totale inferiore. Ogni spunta vale una volta nel riepilogo mensile.</p>
         </form></div>
@@ -174,40 +170,20 @@
         <p id="shift-status" class="muted" role="status"></p>
       </section>
     </main>
+    <footer class="legal-footer"><a href="/legal.html">Informativa privacy, avvertenze e crediti</a> · Progetto indipendente dall’azienda</footer>
+
+    <div id="access-notice" class="modal-overlay" hidden><section class="modal-body surface" role="dialog" aria-modal="true" aria-labelledby="access-notice-title"><div class="modal-header"><h2 id="access-notice-title">Informazioni sull’app</h2></div><p>Questa app è un progetto indipendente dei colleghi. Non è un canale ufficiale dell’azienda e non sostituisce istruzioni, segnalazioni e procedure aziendali.</p><p>Portate passeggeri, soglie di transito e altri dati delle imbarcazioni sono osservazioni raccolte nel tempo come riferimento. Verifica sempre i dati ufficiali prima di prendere decisioni operative.</p><p><a href="/legal.html">Leggi informativa privacy, avvertenze e crediti</a></p><button id="access-notice-ok" class="btn btn-primary" type="button">Continua</button></section></div>
 
     <div id="shift-summary-modal" class="modal-overlay" hidden><section class="modal-body surface shift-summary-dialog" role="dialog" aria-modal="true" aria-labelledby="shift-summary-dialog-title"><div class="modal-header"><h2 id="shift-summary-dialog-title">Dettaglio</h2><button id="shift-summary-dialog-close" class="ibtn" type="button" aria-label="Chiudi dettaglio"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div><p id="shift-summary-dialog-total" class="shift-summary-dialog-total"></p><div id="shift-summary-dialog-breakdown" class="shift-summary-dialog-breakdown" hidden></div><div id="shift-summary-dialog-list" class="shift-summary-dialog-list"></div></section></div>
+    <div id="shift-review-modal" class="modal-overlay" hidden><section class="modal-body surface shift-review-dialog" role="dialog" aria-modal="true" aria-labelledby="shift-review-title"><div class="modal-header"><h2 id="shift-review-title">Controlla il turno</h2><button id="shift-review-close" class="ibtn" type="button" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div><div id="shift-review-data" class="shift-review-data"></div><div id="shift-review-repeat-fields"><div class="field"><label for="shift-interval">Ripeti ogni quanti giorni</label><input id="shift-interval" type="number" min="1" max="366" step="1" inputmode="numeric" placeholder="Lascia vuoto per un solo giorno"></div><div class="field" id="shift-review-until-wrap"><label for="shift-until">Ripeti fino al</label><input id="shift-until" type="date"></div><label class="shift-extra-flag"><input id="shift-forever" type="checkbox"><span>Senza scadenza</span></label><p id="shift-review-suggestion" class="muted"></p></div><div class="field" id="shift-review-scope-wrap" hidden><label for="shift-review-scope">Applica la modifica</label><select id="shift-review-scope"><option value="single">Solo questo turno</option><option value="future">Questo e i successivi della serie</option></select></div><p id="shift-review-error" class="alert-box error" role="alert" hidden></p><div class="shift-form-actions"><button id="shift-review-confirm" class="btn btn-primary" type="button">Conferma salvataggio</button><button id="shift-review-cancel" class="btn btn-secondary" type="button">Annulla</button></div></section></div>
     <div id="modal-new-report" class="modal-overlay" hidden>
-      <div class="modal-body surface">
-        <div class="modal-header">
-          <h2>Nuova Segnalazione Tecnica</h2>
-          <button class="ibtn modal-close-rep" type="button" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button>
-        </div>
+      <div class="modal-body surface" role="dialog" aria-modal="true" aria-labelledby="chat-compose-title">
+        <div class="modal-header"><h2 id="chat-compose-title">Messaggio imbarcazione</h2><button class="ibtn modal-close-rep" type="button" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div>
         <form id="form-create-report" class="modal-content">
-          <input type="hidden" id="rep-boat-id">
-          <div class="field">
-            <label for="rep-ambito">1. Ambito del problema</label>
-            <select id="rep-ambito" required>
-              <option value="">-- Seleziona Ambito --</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="rep-componente">2. Componente o dotazione</label>
-            <select id="rep-componente" required disabled>
-              <option value="">Prima scegli un ambito</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="rep-anomalia">3. Tipo di anomalia</label>
-            <select id="rep-anomalia" required disabled>
-              <option value="">Prima scegli un componente</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="rep-dettaglio">4. Nota operativa facoltativa</label>
-            <textarea id="rep-dettaglio" rows="3" maxlength="1000" placeholder="Aggiungi eventuali dettagli operativi utili..."></textarea>
-          </div>
-          <p id="rep-preview" class="report-form-preview" aria-live="polite">Seleziona ambito e anomalia per controllare la segnalazione.</p>
-          <button type="submit" class="btn btn-primary">Registra segnalazione</button>
+          <div class="field"><label for="rep-boat-id">Imbarcazione</label><select id="rep-boat-id" required></select></div>
+          <div class="field"><label for="rep-dettaglio">Messaggio per i colleghi</label><textarea id="rep-dettaglio" rows="5" minlength="2" maxlength="2000" required placeholder="Descrivi il problema in modo chiaro e rispettoso."></textarea></div>
+          <p class="legal-notice">Questi messaggi non sostituiscono i canali e le procedure ufficiali dell’azienda. Descrivi solo il problema utile ai colleghi, con rispetto e senza dati personali non necessari. Il messaggio sarà attribuito al tuo nome.</p>
+          <button type="submit" class="btn btn-primary">Pubblica messaggio</button>
         </form>
       </div>
     </div>
@@ -254,14 +230,7 @@
       </div>
     </div>
 
-    <div id="modal-report-action" class="modal-overlay" hidden>
-      <div class="modal-body surface" role="dialog" aria-modal="true" aria-labelledby="report-action-title">
-        <div class="modal-header"><h2 id="report-action-title">Aggiorna segnalazione</h2><button class="ibtn modal-close-action" type="button" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div>
-        <div class="field"><label for="report-action-note">Nota o commento</label><textarea id="report-action-note" rows="4" maxlength="1000" placeholder="Descrivi brevemente l’aggiornamento"></textarea></div>
-        <p id="report-action-hint" class="muted">L’aggiornamento sarà visibile nel registro della barca.</p>
-        <button id="btn-confirm-report-action" class="btn btn-primary" type="button">Conferma aggiornamento</button>
-      </div>
-    </div>
+    <div id="chat-guidance" class="modal-overlay" hidden><section class="modal-body surface" role="dialog" aria-modal="true" aria-labelledby="chat-guidance-title"><div class="modal-header"><h2 id="chat-guidance-title">Prima di consultare i messaggi</h2></div><p>Questa sezione non sostituisce i canali ufficiali e le procedure standard dell’azienda. Serve ad aiutare i colleghi a lavorare in modo più consapevole. Mantieni un tono rispettoso e descrivi solo il problema utile agli altri, senza dati personali superflui.</p><button id="chat-guidance-ok" class="btn btn-primary" type="button">Ho capito</button></section></div>
     <div id="modal-favorites" class="modal-overlay" hidden><section class="modal-body surface" role="dialog" aria-modal="true" aria-labelledby="favorites-title"><div class="modal-header"><h2 id="favorites-title">Imbarcazioni preferite</h2><button class="ibtn modal-close-favorites" type="button" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div><div id="favorites-list" class="favorites-list"></div></section></div>
 
     <div id="modal-admin" class="modal-overlay" hidden><section class="modal-body surface admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-title"><div class="modal-header"><h2 id="admin-title">Gestione utenti</h2><button class="ibtn modal-close-admin" type="button" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div><p class="muted">Assegna qualifica, livello di accesso e gruppo. Il reset disattiva l’account e conserva la cronologia attribuita all’autore.</p><div class="admin-operations"><button id="admin-download-backup" class="btn btn-secondary" type="button">Scarica backup cifrato</button><div><strong>Traffico dal riavvio</strong><p id="admin-usage" class="muted">Lettura in corso…</p></div></div><label for="admin-search">Cerca per nome, matricola o gruppo</label><input id="admin-search" type="search" autocomplete="off" placeholder="Cerca tra gli utenti"><label class="admin-filter"><input id="admin-show-inactive" type="checkbox"> Mostra anche gli account disattivati</label><p id="admin-count" class="muted"></p><p id="admin-status" role="status"></p><div id="admin-users" class="admin-users"></div></section></div>
@@ -269,6 +238,7 @@
   </div>
 
   <script type="module" src="/js/app.js"></script>
+  <script type="module" src="/js/content-protection.js"></script>
   <script type="module" src="/js/password-controls.js"></script>
 </body>
 </html>

@@ -26,6 +26,7 @@ function issueSession(res, user) {
 }
 
 router.post('/register', async (req, res) => {
+  if (req.body.privacy_ack !== true) return res.status(400).json({ error: 'Leggi l’informativa privacy e conferma di averla ricevuta.' });
   const validation = validateRegistration(req.body);
   if (validation.error) return res.status(400).json({ error: validation.error, field: validation.field });
   const { matricola, nome, cognome, email, password } = validation.values;
@@ -86,10 +87,10 @@ router.post('/verify-otp', (req, res) => {
     if (existing && (existing.active !== 0 || existing.matricola.toUpperCase() !== matricola || existing.email.toLowerCase() !== email ||
         existing.nome.toLocaleLowerCase('it') !== nome.toLocaleLowerCase('it') || existing.cognome.toLocaleLowerCase('it') !== cognome.toLocaleLowerCase('it'))) return false;
     if (existing) {
-      db.prepare("UPDATE users SET password_hash = ?, verified = 1, active = 1, group_name = 'Generale', role = 'member' WHERE id = ?")
+      db.prepare("UPDATE users SET password_hash = ?, verified = 1, active = 1, approved_at = NULL, approved_by = NULL, privacy_ack_at = CURRENT_TIMESTAMP, group_name = 'Generale', role = 'member', professional_role = 'sailor' WHERE id = ?")
         .run(passwordHash, existing.id);
     } else {
-      db.prepare('INSERT INTO users (matricola, nome, cognome, email, password_hash, verified) VALUES (?, ?, ?, ?, ?, 1)').run(
+      db.prepare('INSERT INTO users (matricola, nome, cognome, email, password_hash, verified, privacy_ack_at) VALUES (?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP)').run(
         matricola, nome, cognome, email, passwordHash
       );
     }
@@ -97,7 +98,7 @@ router.post('/verify-otp', (req, res) => {
     return true;
   });
   if (!complete()) return res.status(409).json({ error: 'Account modificato durante la verifica. Ripeti la registrazione o contatta un amministratore.' });
-  res.json({ success: true, message: 'Registrazione completata con successo. Ora puoi effettuare il login.' });
+  res.json({ success: true, message: 'Email verificata. Attendi che un amministratore approvi l’accesso e assegni la qualifica.' });
 });
 
 router.post('/login', async (req, res) => {
@@ -114,6 +115,8 @@ router.post('/login', async (req, res) => {
   if (!match) {
     return res.status(401).json({ error: 'Matricola o password non corretti.' });
   }
+
+  if (!user.approved_at) return res.status(403).json({ error: 'Registrazione verificata. L’accesso sarà disponibile dopo l’approvazione e l’assegnazione della qualifica da parte di un amministratore.', code: 'PENDING_APPROVAL' });
 
   issueSession(res, user);
 

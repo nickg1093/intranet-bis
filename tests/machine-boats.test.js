@@ -16,7 +16,7 @@ test('assegnazioni condivise per data di servizio, modificabili solo da admin', 
   const { default: app } = await import('../src/app.js');
   const hash = bcrypt.hashSync('TestPass12345!', 10);
   for (const [matricola, role] of [['MACHINEADMIN', 'admin'], ['MACHINEMEMBER', 'member']])
-    db.prepare('INSERT INTO users (matricola,nome,cognome,email,password_hash,verified,role) VALUES (?,?,?,?,?,1,?)')
+    db.prepare('INSERT INTO users (matricola,nome,cognome,email,password_hash,verified,role,approved_at) VALUES (?,?,?,?,?,1,?,CURRENT_TIMESTAMP)')
       .run(matricola, 'Test', role, `${matricola.toLowerCase()}@example.invalid`, hash, role);
   const boat = db.prepare('INSERT INTO boats (nome,portata_passeggeri,soglia_tronchetto) VALUES (?,?,?)')
     .run('Barca di prova', 100, 80).lastInsertRowid;

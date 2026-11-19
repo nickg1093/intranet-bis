@@ -11,7 +11,7 @@ import { trackUsage } from './services/usage.js';
 import { requireAuth } from './middleware/auth.js';
 import authRoutes from './routes/auth.routes.js';
 import boatsRoutes from './routes/boats.routes.js';
-import reportsRoutes from './routes/reports.routes.js';
+import chatRoutes from './routes/chat.routes.js';
 import gtfsRoutes from './routes/gtfs.routes.js';
 import tideRoutes from './routes/tide.routes.js';
 import moseRoutes from './routes/mose.routes.js';
@@ -32,6 +32,8 @@ app.use((req, res, next) => {
   // non vengono inviati a domini esterni.
   res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.set('X-Frame-Options', 'DENY');
+  res.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
+  res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
   next();
 });
 // Render termina HTTPS sul proprio proxy. L'IP client serve ai limiti per
@@ -115,7 +117,7 @@ app.use('/media', express.static(path.join(__dirname, '../public/media'), { maxA
 app.use(express.static(path.join(__dirname, '../public')));
 
 app.use('/api/boats', boatsRoutes);
-app.use('/api/reports', reportsRoutes);
+app.use('/api/chat', chatRoutes);
 app.use('/api/gtfs', gtfsRoutes);
 app.use('/api/tide', tideRoutes);
 app.use('/api/mose', moseRoutes);

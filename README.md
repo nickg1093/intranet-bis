@@ -1,5 +1,5 @@
 # Intranet Navigazione
 
-Web app riservata al personale: marea, flotta, segnalazioni, orari GTFS e calendario personale dei turni.
+Web app indipendente, riservata agli utenti approvati: marea, flotta, messaggi per imbarcazione, orari GTFS e calendario personale dei turni. Non è un servizio ufficiale dell'azienda.
 
 Per installazione locale, aggiornamento dei CSV, test, persistenza cifrata e configurazione Render vedere [INSTALLAZIONE.md](INSTALLAZIONE.md). Richiede Node.js 26 e npm 12.

@@ -115,6 +115,8 @@ export function initMachineAssignments(callback) {
     event.preventDefault();
     if (role !== 'admin') return;
     const button = event.submitter, date = toIsoDate($('machine-service-date').value), code = $('machine-code').value;
+    const boatName = $('machine-boat').selectedOptions[0]?.textContent || 'imbarcazione selezionata';
+    if (!await askConfirm(`Associare ${boatName} al turno macchina ${code} del ${dateLabel(date)}?`, 'Salva assegnazione')) return;
     button.disabled = true;
     try {
       const response = await fetch(`/api/machine-boats/${encodeURIComponent(code)}`, {

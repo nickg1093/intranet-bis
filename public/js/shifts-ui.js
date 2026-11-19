@@ -23,6 +23,7 @@ const summaryGroups = [
 let selected = todayInVenice(), view = 'month', items = [], catalog = [], specialDays = {}, initialized = false, detailRequest = 0, professionalRole = 'sailor';
 let loadRequest = 0, lastSnapshot = '';
 let activeSummaryDetail = null, summaryReturnFocus = null;
+let pendingShiftSave = null;
 function closeSummaryDetail() {
   const key = activeSummaryDetail?.key;
   el('shift-summary-modal').hidden = true;
@@ -170,6 +171,7 @@ function render(from, to) {
     }
     for (const item of grouped.get(date) || []) {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'shift-chip';
+      button.dataset.color = item.color || 'blue';
       button.textContent = view === 'month' || !['work', 'missed_rest'].includes(item.kind) ? item.code : `${item.code} · ${item.start_time}–${item.end_time} · ${durationLabel(item.paid_minutes)}`;
       button.setAttribute('aria-label', ['work', 'missed_rest'].includes(item.kind) ? `${item.code}, ${dateLabel(item.shift_date)}, ${item.start_time}–${item.end_time}, ${durationLabel(item.paid_minutes)} retribuite. Apri anteprima` : `${item.code}, ${dateLabel(item.shift_date)}. Apri anteprima`);
       button.addEventListener('click', () => preview(item)); day.append(button);
@@ -185,11 +187,12 @@ function reset() {
   detailRequest++;
   el('shift-detail').hidden = true; el('shift-detail').replaceChildren();
   el('shift-form').reset(); el('shift-id').value = ''; setDate('shift-date', selected);
-  el('shift-form-options').open = false;
-  el('shift-repeat-wrap').hidden = false; el('shift-until-wrap').hidden = false; el('shift-scope-wrap').hidden = true;
+  el('shift-id').dataset.series = '';
+  el('shift-color').value = 'blue';
+  el('shift-review-scope').value = 'single';
   el('shift-delete')?.remove(); el('shift-delete-confirm')?.remove(); el('shift-paid').dataset.reduction = '0';
   el('shift-follow-catalog').checked = false;
-  el('shift-form-options').open = true;
+  el('shift-review-modal').hidden = true; pendingShiftSave = null;
   toggleKind(); closeCodeOptions();
 }
 const detailNode = (tag, text, className = '') => {
@@ -290,17 +293,16 @@ function toggleKind() {
 }
 function edit(item) {
   reset(); setPane('editor');
+  el('shift-id').dataset.series = item.series_id || '';
   for (const [id, value] of Object.entries({ 'shift-id': item.id, 'shift-date': item.shift_date, 'shift-kind': item.kind || 'work', 'shift-code': ['work', 'missed_rest'].includes(item.kind) && !['Turno libero', 'Mancato riposo'].includes(item.code) ? item.code : '',
     'shift-start': item.start_time, 'shift-end': item.end_time, 'shift-paid': ['work', 'missed_rest'].includes(item.kind) ? fmt(item.paid_minutes) : '',
-    'shift-note': item.note })) el(id).value = value;
+    'shift-note': item.note, 'shift-color': item.color || 'blue' })) el(id).value = value;
   setDate('shift-date', item.shift_date);
   for (const [key, id] of [['agent10', 'shift-agent10'], ['agent15', 'shift-agent15'], ['cash', 'shift-cash'], ['meal', 'shift-meal']]) el(id).checked = Boolean(item.extras?.[key]);
   el('shift-paid').dataset.reduction = String(Math.max(0, span() - item.paid_minutes));
   toggleKind();
   el('shift-follow-catalog').checked = false;
-  el('shift-repeat-wrap').hidden = true; el('shift-until-wrap').hidden = true;
-  el('shift-scope-wrap').hidden = false;
-  el('shift-scope').querySelector('[value="future"]').disabled = !item.series_id;
+  el('shift-review-scope').querySelector('[value="future"]').disabled = !item.series_id;
   const remove = document.createElement('button'); remove.id = 'shift-delete'; remove.type = 'button'; remove.className = 'btn btn-secondary'; remove.textContent = 'Elimina';
   const confirmation = document.createElement('div'); confirmation.id = 'shift-delete-confirm'; confirmation.className = 'shift-delete-confirm'; confirmation.hidden = true;
   const message = detailNode('p', '');
@@ -309,7 +311,13 @@ function edit(item) {
   const cancelDelete = detailNode('button', 'Annulla', 'btn btn-secondary'); cancelDelete.type = 'button';
   cancelDelete.addEventListener('click', () => { confirmation.hidden = true; remove.focus(); });
   remove.addEventListener('click', () => {
-    deleteScope = el('shift-scope').value;
+    deleteScope = item.series_id && el('shift-review-scope').value === 'future' ? 'future' : 'single';
+    if (item.series_id) {
+      const choice = document.createElement('select'); choice.id = 'shift-delete-scope';
+      choice.append(new Option('Solo questo turno', 'single'), new Option('Questo e i successivi della serie', 'future'));
+      confirmation.replaceChildren(choice, message, approve, cancelDelete);
+      choice.addEventListener('change', () => { deleteScope = choice.value; message.textContent = deleteScope === 'future' ? 'Eliminare questo turno e i successivi della stessa serie?' : 'Eliminare solo questo turno?'; });
+    }
     message.textContent = deleteScope === 'future' ? 'Eliminare questo turno e i successivi della stessa serie?' : deleteScope === 'future_code' ? `Eliminare tutti i turni ${item.code} da questa data in poi?` : 'Eliminare solo questo turno?';
     confirmation.hidden = false; approve.focus();
   });
@@ -354,6 +362,9 @@ function applyTemplateFromCatalog() {
 function init() {
   initialized = true;
   setupShiftPickers();
+  for (const id of ['shift-review-close', 'shift-review-cancel']) el(id).addEventListener('click', () => { el('shift-review-modal').hidden = true; pendingShiftSave = null; });
+  el('shift-forever').addEventListener('change', () => { el('shift-review-until-wrap').hidden = el('shift-forever').checked; });
+  el('shift-review-confirm').addEventListener('click', commitReviewedShift);
   const summaryModal = el('shift-summary-modal');
   el('shift-summary-dialog-close').addEventListener('click', closeSummaryDetail);
   summaryModal.addEventListener('click', event => { if (event.target === summaryModal) closeSummaryDetail(); });
@@ -396,19 +407,54 @@ function init() {
     load();
   });
   el('shift-cancel').addEventListener('click', () => { reset(); setPane('calendar'); });
-  el('shift-form').addEventListener('submit', async event => {
+  el('shift-form').addEventListener('submit', event => {
     event.preventDefault();
     const id = el('shift-id').value;
     const input = { shift_date: dateValue('shift-date'), kind: el('shift-kind').value, code: el('shift-code').value.trim().toUpperCase(),
       start_time: el('shift-start').value, end_time: el('shift-end').value, paid_minutes: el('shift-paid').value ? paid(el('shift-paid').value) : null,
       extras: { agent10: Number(el('shift-agent10').checked), agent15: Number(el('shift-agent15').checked), cash: Number(el('shift-cash').checked), meal: Number(el('shift-meal').checked) },
-      note: el('shift-note').value.trim(), interval_days: el('shift-interval').value,
-      until: dateValue('shift-until') || dateValue('shift-date'), scope: el('shift-scope').value,
+      note: el('shift-note').value.trim(), color: el('shift-color').value,
       follow_catalog: el('shift-follow-catalog').checked };
-    const submit = event.submitter; submit.disabled = true;
-    try { await api(id ? `/${id}` : '/', { method: id ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
-      selected = input.shift_date; reset(); setPane('calendar'); await load(); el('shift-status').textContent = 'Turno salvato nel calendario.'; showNotice('Turno salvato nel calendario.'); document.dispatchEvent(new Event('personalshiftschange')); }
-    catch (error) { el('shift-status').textContent = error.message; }
-    finally { submit.disabled = false; }
+    pendingShiftSave = { id, input };
+    const details = el('shift-review-data'); details.replaceChildren();
+    for (const [label, value] of [['Data', formatDate(input.shift_date)], ['Giornata', el('shift-kind').selectedOptions[0].textContent],
+      ['Turno', input.code || 'Turno libero'], ['Orario', ['work', 'missed_rest'].includes(input.kind) ? `${input.start_time}–${input.end_time}` : '—'],
+      ['Retribuite', ['work', 'missed_rest'].includes(input.kind) ? durationLabel(input.paid_minutes ?? span()) : '—'],
+      ['Serie', id ? el('shift-id').dataset.series ? 'Turno ripetuto' : 'Turno singolo' : 'Da scegliere qui sotto'],
+      ['Colore', el('shift-color').selectedOptions[0].textContent], ['Nota privata', input.note || 'Nessuna']]) {
+      const row = document.createElement('div'); const title = document.createElement('span'); title.textContent = label;
+      const content = document.createElement('strong'); content.textContent = value; row.append(title, content); details.append(row);
+    }
+    el('shift-review-repeat-fields').hidden = Boolean(id);
+    el('shift-review-scope-wrap').hidden = !id || el('shift-review-scope').querySelector('[value="future"]').disabled;
+    if (!id) {
+      el('shift-interval').value = ''; el('shift-forever').checked = false; el('shift-review-until-wrap').hidden = false;
+      const template = catalog.find(item => item.codice.toUpperCase() === input.code && input.shift_date >= item.valido_dal && input.shift_date <= item.valido_al);
+      const suggested = template?.valido_al || move(input.shift_date, 365);
+      setDate('shift-until', suggested);
+      el('shift-review-suggestion').textContent = template ? `Data finale suggerita dal prospetto: ${formatDate(template.valido_al)}. Puoi scegliere un’altra data o una serie senza scadenza.` : 'Data finale suggerita: un anno. Puoi scegliere una serie senza scadenza.';
+    }
+    el('shift-review-error').hidden = true;
+    el('shift-review-modal').hidden = false; el('shift-review-confirm').focus();
   });
+}
+
+async function commitReviewedShift() {
+  if (!pendingShiftSave) return;
+  const { id, input } = pendingShiftSave;
+  const interval = el('shift-interval').value;
+  const forever = el('shift-forever').checked;
+  input.interval_days = id ? '' : interval;
+  input.repeat_forever = !id && Boolean(interval) && forever;
+  input.until = id || !interval || forever ? input.shift_date : dateValue('shift-until');
+  input.scope = id ? el('shift-review-scope').value : 'single';
+  if (!id && interval && !forever && !input.until) { el('shift-review-error').textContent = 'Scegli fino a quando ripetere il turno.'; el('shift-review-error').hidden = false; return; }
+  const button = el('shift-review-confirm'); button.disabled = true;
+  try {
+    await api(id ? `/${id}` : '/', { method: id ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
+    selected = input.shift_date; reset(); setPane('calendar'); await load();
+    el('shift-status').textContent = 'Turno salvato nel calendario.'; showNotice('Turno salvato nel calendario.');
+    document.dispatchEvent(new Event('personalshiftschange'));
+  } catch (error) { el('shift-review-error').textContent = error.message; el('shift-review-error').hidden = false; }
+  finally { button.disabled = false; }
 }

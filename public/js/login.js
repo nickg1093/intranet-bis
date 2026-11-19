@@ -69,7 +69,8 @@ formRegister.addEventListener('submit', async event => {
       nome: document.getElementById('reg-nome').value.trim(),
       cognome: document.getElementById('reg-cognome').value.trim(),
       email,
-      password: document.getElementById('reg-password').value
+      password: document.getElementById('reg-password').value,
+      privacy_ack: document.getElementById('reg-privacy-ack').checked
     });
     pendingEmail = email.toLowerCase();
     showForm(formOtp);
@@ -86,12 +87,12 @@ formOtp.addEventListener('submit', async event => {
   event.preventDefault();
   showMessage('');
   try {
-    await postJson('/api/auth/verify-otp', {
+    const result = await postJson('/api/auth/verify-otp', {
       email: pendingEmail,
       code: document.getElementById('otp-code').value.trim()
     });
     showForm(formLogin);
-    showMessage('Registrazione completata. Ora puoi accedere.', true);
+    showMessage(result.message || 'Email verificata. Attendi l’approvazione di un amministratore.', true);
   } catch (error) {
     showMessage(error.message);
   }

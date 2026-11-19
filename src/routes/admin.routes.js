@@ -22,13 +22,25 @@ router.get('/backup', async (req, res) => {
 });
 
 router.get('/users', (req, res) => {
-  res.json(db.prepare('SELECT id, matricola, nome, cognome, email, role, professional_role, group_name, active, created_at FROM users ORDER BY cognome, nome').all());
+  res.json(db.prepare('SELECT id, matricola, nome, cognome, email, role, professional_role, group_name, active, verified, approved_at, created_at FROM users ORDER BY CASE WHEN active = 1 AND verified = 1 AND approved_at IS NULL THEN 0 ELSE 1 END, cognome, nome').all());
+});
+
+router.post('/users/:id/approve', (req, res) => {
+  const id = Number(req.params.id);
+  const professionalRole = req.body.professional_role;
+  if (!Number.isSafeInteger(id) || id < 1 || !['sailor', 'captain', 'inspector'].includes(professionalRole))
+    return res.status(400).json({ error: 'Seleziona una qualifica valida.' });
+  const result = db.prepare("UPDATE users SET professional_role = ?, approved_at = CURRENT_TIMESTAMP, approved_by = ? WHERE id = ? AND active = 1 AND verified = 1 AND approved_at IS NULL")
+    .run(professionalRole, req.user.id, id);
+  if (!result.changes) return res.status(409).json({ error: 'Account non in attesa di approvazione.' });
+  res.json({ success: true, message: 'Accesso approvato.' });
 });
 
 router.patch('/users/:id', (req, res) => {
   const id = Number(req.params.id);
-  const user = db.prepare('SELECT id, role, professional_role FROM users WHERE id = ?').get(id);
+  const user = db.prepare('SELECT id, role, professional_role, approved_at FROM users WHERE id = ?').get(id);
   if (!user) return res.status(404).json({ error: 'Account non trovato.' });
+  if (!user.approved_at) return res.status(409).json({ error: 'Approva prima la registrazione e assegna la qualifica.' });
   const role = req.body.role ?? user.role;
   const professionalRole = req.body.professional_role ?? user.professional_role;
   const group = req.body.group_name;
@@ -46,7 +58,7 @@ router.post('/users/:id/reset', (req, res) => {
   const user = db.prepare('SELECT id FROM users WHERE id = ?').get(id);
   if (!user) return res.status(404).json({ error: 'Account non trovato.' });
   // Le segnalazioni restano attribuite al medesimo ID per conservare la traccia.
-  db.prepare("UPDATE users SET active = 0, verified = 0, role = 'member', password_hash = ? WHERE id = ?")
+  db.prepare("UPDATE users SET active = 0, verified = 0, approved_at = NULL, approved_by = NULL, role = 'member', password_hash = ? WHERE id = ?")
     .run(bcrypt.hashSync(randomBytes(32).toString('hex'), 12), id);
   res.json({ success: true, message: 'Account disattivato. Può registrarsi di nuovo con la stessa matricola ed email.' });
 });
@@ -56,7 +68,7 @@ router.delete('/users/:id', (req, res) => {
   if (id === req.user.id) return res.status(400).json({ error: 'Non puoi eliminare il tuo account.' });
   const user = db.prepare('SELECT id, email FROM users WHERE id = ?').get(id);
   if (!user) return res.status(404).json({ error: 'Account non trovato.' });
-  const history = db.prepare('SELECT (SELECT COUNT(*) FROM reports WHERE user_id = ?) + (SELECT COUNT(*) FROM report_updates WHERE user_id = ?) + (SELECT COUNT(*) FROM machine_boats WHERE updated_by = ?) AS n').get(id, id, id).n;
+  const history = db.prepare('SELECT (SELECT COUNT(*) FROM reports WHERE user_id = ?) + (SELECT COUNT(*) FROM report_updates WHERE user_id = ?) + (SELECT COUNT(*) FROM machine_boats WHERE updated_by = ?) + (SELECT COUNT(*) FROM boat_chat_messages WHERE user_id = ?) AS n').get(id, id, id, id).n;
   if (history) return res.status(409).json({ error: 'L’account ha una cronologia di segnalazioni o assegnazioni. Usa il reset per conservare la tracciabilità.' });
   db.transaction(() => {
     db.prepare('DELETE FROM otps WHERE email = ?').run(user.email);

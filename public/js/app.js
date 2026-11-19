@@ -40,7 +40,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!view && Date.now() - homeShiftsLoadedAt > 2 * 60_000) loadHomeShifts();
     refreshSession();
     if (!document.getElementById('fleet-reports').hidden && !document.querySelector('[data-view="flotta"]').hidden) loadAllReports();
-    if (!document.getElementById('modal-admin').hidden && !document.getElementById('modal-admin').contains(document.activeElement)) loadAdminUsers();
+    if (currentUser?.role === 'admin' && document.getElementById('modal-admin').hidden) loadAdminUsers();
     refreshScheduleIfNeeded();
     refreshTransitAlerts(view === 'orari');
     if (view === 'turni') refreshActiveShifts();
@@ -69,17 +69,15 @@ document.addEventListener('DOMContentLoaded', () => {
   const modalNewReport = document.getElementById('modal-new-report');
   const modalProfile = document.getElementById('modal-profile');
   const modalAdmin = document.getElementById('modal-admin');
-  const modalReportAction = document.getElementById('modal-report-action');
   const modalFavorites = document.getElementById('modal-favorites');
+  document.getElementById('access-notice-ok').addEventListener('click', () => { document.getElementById('access-notice').hidden = true; });
 
-  document.querySelectorAll('.modal-close-rep, .modal-close-prof, .modal-close-admin, .modal-close-action, .modal-close-favorites').forEach(btn => {
+  document.querySelectorAll('.modal-close-rep, .modal-close-prof, .modal-close-admin, .modal-close-favorites').forEach(btn => {
     btn.addEventListener('click', () => {
       modalNewReport.hidden = true;
       modalProfile.hidden = true;
       modalAdmin.hidden = true;
-      modalReportAction.hidden = true;
       modalFavorites.hidden = true;
-      pendingReportAction = null;
     });
   });
   document.addEventListener('keydown', event => {
@@ -89,7 +87,6 @@ document.addEventListener('DOMContentLoaded', () => {
     renderFavorites();
     modalFavorites.hidden = false;
   });
-  document.getElementById('btn-confirm-report-action').addEventListener('click', submitReportAction);
 
   document.getElementById('btn-logout').addEventListener('click', async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
@@ -144,13 +141,12 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById(`fleet-tab-${next}`).focus();
   });
   document.getElementById('btn-global-new-report').addEventListener('click', () => {
-    if (!reportsReadOnly()) showFleetTab('vessel', true);
+    if (!reportsReadOnly()) openChatComposer();
   });
-  document.getElementById('all-reports-status').addEventListener('change', () => loadAllReports());
-  document.getElementById('all-reports-query').addEventListener('input', () => {
-    clearTimeout(reportSearchTimer);
-    reportSearchTimer = setTimeout(() => loadAllReports(), 250);
+  document.getElementById('chat-guidance-ok').addEventListener('click', () => {
+    document.getElementById('chat-guidance').hidden = true;
   });
+  document.getElementById('all-reports-query').addEventListener('input', filterChatCards);
   document.getElementById('all-reports-more').addEventListener('click', () => loadAllReports(true));
   const vesselQuery = document.getElementById('vessel-query');
   bindVesselSearch(vesselQuery, document.getElementById('vessel-suggestions'));
@@ -165,9 +161,8 @@ let favoriteBoatIds = new Set();
 let boatRecords = [];
 let selectedBoatId = null;
 let tideData = null;
-let pendingReportAction = null;
 let currentUser = null;
-const reportsReadOnly = () => currentUser?.professional_role === 'sailor' && currentUser?.role !== 'admin';
+const reportsReadOnly = () => !['captain', 'inspector'].includes(currentUser?.professional_role);
 let adminUsers = [];
 let allReportsOffset = null;
 let reportSearchTimer = null;
@@ -242,6 +237,7 @@ function openView(name) {
 }
 
 function showFleetTab(name, focusSearch = false) {
+  if (name === 'reports' && reportsReadOnly()) return;
   for (const key of ['vessel', 'reports']) {
     const active = key === name;
     const tab = document.getElementById(`fleet-tab-${key}`);
@@ -249,8 +245,14 @@ function showFleetTab(name, focusSearch = false) {
     tab.tabIndex = active ? 0 : -1;
     document.getElementById(`fleet-${key}`).hidden = !active;
   }
-  if (name === 'reports') loadAllReports();
+  if (name === 'reports') { showChatGuidance(); loadAllReports(); }
   if (focusSearch) document.getElementById('vessel-query').focus();
+}
+
+function showChatGuidance() {
+  const modal = document.getElementById('chat-guidance');
+  modal.hidden = false;
+  document.getElementById('chat-guidance-ok').focus();
 }
 
 function tideCategory(level) {
@@ -266,7 +268,6 @@ function tideCategory(level) {
 const timeIT = value => new Date(value).toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' });
 const sqlDate = value => new Date(String(value).includes('T') ? value : String(value).replace(' ', 'T') + 'Z');
 const dateTimeIT = value => sqlDate(value).toLocaleString('it-IT', { timeZone: 'Europe/Rome', dateStyle: 'short', timeStyle: 'short' });
-const reportActionLabel = { CONFERMA_PRESENTE: 'Problema ancora presente', MARCA_RISOLTO: 'Problema risolto', COMMENTO: 'Commento' };
 
 // Escapa i valori provenienti dal database/API prima di inserirli in markup.
 function escapeHtml(value) {
@@ -593,6 +594,7 @@ function selectedBoat() {
 }
 
 function loadSelectedReports() {
+  if (reportsReadOnly()) return;
   const boat = selectedBoat();
   currentBoatId = boat?.id ?? null;
   document.getElementById('reports-boat-name').textContent = boat ? boat.nome : 'Scegli un’imbarcazione';
@@ -632,6 +634,7 @@ function renderBoatSummary() {
     <div class="boat-summary-grid">${thresholdCards}</div>`;
   container.querySelector('#btn-boat-favorite').addEventListener('click', async () => {
     const wasFavorite = favoriteBoatIds.has(Number(boat.id));
+    if (!await askConfirm(`${wasFavorite ? 'Rimuovere' : 'Aggiungere'} ${boat.nome} ${wasFavorite ? 'dalle' : 'alle'} preferite?`, wasFavorite ? 'Rimuovi' : 'Aggiungi')) return;
     const response = await fetch(`/api/favorites/${boat.id}`, { method: wasFavorite ? 'DELETE' : 'PUT' });
     if (!response.ok) return;
     if (wasFavorite) favoriteBoatIds.delete(Number(boat.id)); else favoriteBoatIds.add(Number(boat.id));
@@ -642,212 +645,129 @@ function renderBoatSummary() {
   });
 }
 
-async function loadReports(boatId) {
-  const res = await fetch('/api/reports/boat/' + boatId);
-  if (!res.ok) throw new Error(`Registro HTTP ${res.status}`);
-  const reports = await res.json();
-  if (Number(currentBoatId) !== Number(boatId)) return;
-
-  const container = document.getElementById('reports-list');
-  if (reports.length === 0) {
-    container.innerHTML = '<p class="muted">Nessuna segnalazione registrata per questa imbarcazione.</p>';
-    return;
+function chatMessageCard(message) {
+  const card = document.createElement('article');
+  card.className = 'report-item chat-message';
+  const head = document.createElement('div'); head.className = 'report-head';
+  const boat = document.createElement('strong'); boat.textContent = message.boat_name;
+  const meta = document.createElement('span'); meta.className = 'muted';
+  const qualification = { captain: 'Comandante', inspector: 'Ispettore', sailor: 'Marinaio' }[message.qualification] || 'Qualifica non indicata';
+  meta.textContent = `${message.author} · ${qualification} · ${dateTimeIT(message.created_at)}`;
+  const body = document.createElement('p'); body.className = 'chat-body'; body.textContent = message.body;
+  head.append(boat, meta); card.append(head, body);
+  if (currentUser?.role === 'admin') {
+    const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'btn btn-secondary btn-sm';
+    remove.textContent = 'Rimuovi messaggio';
+    remove.addEventListener('click', async () => {
+      if (!await askConfirm('Rimuovere questo messaggio dalla vista dei colleghi? La traccia resta nell’archivio.', 'Rimuovi')) return;
+      try {
+        const response = await fetch(`/api/chat/messages/${message.id}`, { method: 'DELETE' });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error);
+        card.remove(); loadReportSummary(); showNotice('Messaggio rimosso.');
+      } catch (error) { showNotice(error.message || 'Rimozione non riuscita.', 'error'); }
+    });
+    card.append(remove);
   }
-  renderReportCards(reports, container);
+  return card;
 }
 
-function renderReportCards(reports, container, append = false) {
-  if (!append) container.replaceChildren();
-  reports.forEach(r => {
-    const item = document.createElement('div');
-    item.className = 'report-item';
-    item.innerHTML = `
-      <div class="report-head">
-        <span class="report-code">${escapeHtml(r.code)}</span>${r.boat_name ? `<strong>${escapeHtml(r.boat_name)}</strong>` : ''}
-        <span class="badge-status ${r.stato === 'APERT' ? 'warn' : 'ok'}">${r.stato === 'APERT' ? 'APERTA' : 'RISOLTA'}</span>
-      </div>
-      <div><strong>Ambito:</strong> ${escapeHtml(r.ambitos)} - <strong>${escapeHtml(r.descrizione_std)}</strong></div>
-      ${r.dettaglio ? `<div class="muted" style="margin-top:4px;">"${escapeHtml(r.dettaglio)}"</div>` : ''}
-      <div class="muted" style="margin-top:6px;">Segnalato da: ${escapeHtml(r.autore_nome)} (${escapeHtml(r.autore_matricola)}) il ${dateTimeIT(r.created_at)}</div>
-      
-      <div class="report-updates">
-        ${(r.updates || []).map(u => `
-          <div class="update-item">
-          <strong>${escapeHtml(reportActionLabel[u.azione] || u.azione)}:</strong> ${escapeHtml(u.commento)} <span class="muted">(${escapeHtml(u.autore_nome)} - ${timeIT(sqlDate(u.created_at))})</span>
-          </div>
-        `).join('')}
-      </div>
-
-      ${reportsReadOnly() ? '' : `<div class="report-actions">
-        <button class="btn btn-secondary btn-sm" data-report-action="CONFERMA_PRESENTE" type="button">Problema ancora presente</button>
-        ${currentUser?.role === 'admin' && r.stato === 'APERT' ? '<button class="btn btn-primary btn-sm" data-report-action="MARCA_RISOLTO" type="button">Chiudi come risolto</button>' : ''}
-        <button class="btn btn-secondary btn-sm" data-report-action="COMMENTO" type="button">Commenta</button>
-      </div>`}
-    `;
-    item.querySelectorAll('[data-report-action]').forEach(button => button.addEventListener('click', () => openReportAction(r.id, button.dataset.reportAction)));
-    container.appendChild(item);
-  });
+async function loadReports(boatId) {
+  if (reportsReadOnly()) return;
+  const response = await fetch(`/api/chat/messages?boat_id=${encodeURIComponent(boatId)}`, { cache: 'no-store' });
+  if (!response.ok) throw new Error('Messaggi non disponibili.');
+  const { items } = await response.json();
+  if (Number(currentBoatId) !== Number(boatId)) return;
+  const host = document.getElementById('reports-list'); host.replaceChildren();
+  if (!items.length) host.textContent = 'Nessun messaggio per questa imbarcazione.';
+  for (const item of items) host.append(chatMessageCard(item));
 }
 
 async function loadReportSummary() {
+  if (reportsReadOnly()) { document.getElementById('home-fleet-future').textContent = 'Messaggi riservati a comandanti e ispettori'; return; }
   reportSummaryLoadedAt = Date.now();
   try {
-    const response = await fetch('/api/reports/summary', { cache: 'no-store' });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const summary = await response.json();
-    document.getElementById('home-fleet-future').textContent = `${summary.total} ${summary.total === 1 ? 'segnalazione' : 'segnalazioni'} · ultima: ${summary.latest ? `${summary.latest.boat_name} · ${dateTimeIT(summary.latest.created_at)}` : 'nessuna'}`;
-  } catch { reportSummaryLoadedAt = 0; document.getElementById('home-fleet-future').textContent = 'Segnalazioni temporaneamente non disponibili'; }
+    const response = await fetch('/api/chat/summary', { cache: 'no-store' });
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    document.getElementById('home-fleet-future').textContent = `${data.total} messaggi · ultimo: ${data.latest ? `${data.latest.boat_name} · ${dateTimeIT(data.latest.created_at)}` : 'nessuno'}`;
+  } catch { reportSummaryLoadedAt = 0; document.getElementById('home-fleet-future').textContent = 'Messaggi temporaneamente non disponibili'; }
 }
 
 async function loadAllReports(more = false) {
-  const token = ++allReportsRequest;
-  const offset = more ? allReportsOffset : 0;
-  if (more && offset == null) return;
-  const params = new URLSearchParams({ offset: String(offset), status: document.getElementById('all-reports-status').value,
-    q: document.getElementById('all-reports-query').value.trim() });
+  if (reportsReadOnly()) return;
+  const request = ++allReportsRequest;
+  const before = more ? allReportsOffset : null;
+  const url = `/api/chat/messages${before ? `?before=${before}` : ''}`;
   try {
-    const response = await fetch(`/api/reports/all?${params}`, { cache: 'no-store' });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const response = await fetch(url, { cache: 'no-store' });
+    if (!response.ok) throw new Error();
     const data = await response.json();
-    if (token !== allReportsRequest) return;
-    const container = document.getElementById('all-reports-list');
-    if (!data.total) container.innerHTML = '<p class="muted">Nessuna segnalazione per i filtri scelti.</p>';
-    else renderReportCards(data.items, container, more);
-    allReportsOffset = data.nextOffset;
-    document.getElementById('all-reports-more').hidden = data.nextOffset == null;
-    document.getElementById('all-reports-count').textContent = `${data.total} ${data.total === 1 ? 'segnalazione trovata' : 'segnalazioni trovate'}`;
-  } catch {
-    document.getElementById('all-reports-count').textContent = 'Elenco segnalazioni non disponibile. Riprova.';
-  }
+    if (request !== allReportsRequest) return;
+    const host = document.getElementById('all-reports-list');
+    if (!more) host.replaceChildren();
+    for (const item of data.items) host.append(chatMessageCard(item));
+    if (!host.children.length) host.textContent = 'Nessun messaggio.';
+    allReportsOffset = data.nextBefore;
+    document.getElementById('all-reports-more').hidden = !allReportsOffset;
+    filterChatCards();
+  } catch { document.getElementById('all-reports-count').textContent = 'Messaggi non disponibili. Riprova.'; }
 }
 
-document.getElementById('btn-new-report').addEventListener('click', async () => {
+function filterChatCards() {
+  const query = document.getElementById('all-reports-query').value.trim().toLocaleLowerCase('it');
+  const cards = [...document.querySelectorAll('#all-reports-list .chat-message')];
+  let visible = 0;
+  for (const card of cards) { card.hidden = Boolean(query) && !card.textContent.toLocaleLowerCase('it').includes(query); if (!card.hidden) visible++; }
+  document.getElementById('all-reports-count').textContent = `${visible} ${visible === 1 ? 'messaggio visualizzato' : 'messaggi visualizzati'}${query ? ' tra quelli caricati' : ''}`;
+}
+
+function openChatComposer() {
   if (reportsReadOnly()) return;
-  let options;
-  try {
-    const res = await fetch('/api/reports/standard-options');
-    if (!res.ok) throw new Error();
-    options = await res.json();
-  } catch { showNotice('Categorie non disponibili. Riprova più tardi.', 'error'); return; }
-
-  const selAmbito = document.getElementById('rep-ambito');
-  const selComponente = document.getElementById('rep-componente');
-  const selAnomalia = document.getElementById('rep-anomalia');
-
-  const fillOptions = (select, labels, placeholder) => {
-    select.replaceChildren(new Option(placeholder, ''), ...labels.map(label => new Option(label, label)));
-    select.disabled = labels.length === 0;
-  };
-  fillOptions(selAmbito, Object.keys(options), 'Scegli un ambito');
-  fillOptions(selComponente, [], 'Prima scegli un ambito');
-  fillOptions(selAnomalia, [], 'Prima scegli un componente');
-
-  document.getElementById('rep-boat-id').value = currentBoatId;
-  document.getElementById('rep-preview').textContent = 'Seleziona ambito, componente e anomalia per controllare la segnalazione.';
-  selAmbito.onchange = () => {
-    fillOptions(selComponente, Object.keys(options[selAmbito.value] || {}), 'Scegli un componente');
-    fillOptions(selAnomalia, [], 'Prima scegli un componente');
-    updateNewReportPreview();
-  };
-  selComponente.onchange = () => {
-    fillOptions(selAnomalia, options[selAmbito.value]?.[selComponente.value] || [], 'Scegli un’anomalia');
-    updateNewReportPreview();
-  };
-  selAnomalia.onchange = updateNewReportPreview;
+  const select = document.getElementById('rep-boat-id');
+  select.replaceChildren(new Option('Scegli un’imbarcazione', ''), ...boatRecords.map(boat => new Option(boat.nome, boat.id)));
+  select.value = currentBoatId || '';
+  document.getElementById('rep-dettaglio').value = '';
   document.getElementById('modal-new-report').hidden = false;
-});
-
-function updateNewReportPreview() {
-  const boat = boatRecords.find(item => Number(item.id) === Number(currentBoatId));
-  const ambito = document.getElementById('rep-ambito').value;
-  const componente = document.getElementById('rep-componente').value;
-  const anomalia = document.getElementById('rep-anomalia').value;
-  const note = document.getElementById('rep-dettaglio').value.trim();
-  document.getElementById('rep-preview').textContent = anomalia
-    ? `Anteprima: ${boat?.nome || 'Imbarcazione'} · ${ambito} · ${componente} · ${anomalia}${note ? ` · Nota: ${note}` : ''}`
-    : 'Seleziona ambito, componente e anomalia per controllare la segnalazione.';
+  (select.value ? document.getElementById('rep-dettaglio') : select).focus();
 }
-document.getElementById('rep-dettaglio').addEventListener('input', updateNewReportPreview);
 
-document.getElementById('form-create-report').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const button = e.currentTarget.querySelector('button[type="submit"]');
-  if (button.disabled) return;
+document.getElementById('btn-new-report').addEventListener('click', openChatComposer);
+document.getElementById('form-create-report').addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector('[type="submit"]');
+  const boatId = document.getElementById('rep-boat-id').value;
+  const body = document.getElementById('rep-dettaglio').value.trim();
+  if (!await askConfirm(`Pubblicare il messaggio per ${document.getElementById('rep-boat-id').selectedOptions[0].textContent}? Sarà visibile ai colleghi autorizzati.`, 'Pubblica')) return;
   button.disabled = true;
-  const boat_id = document.getElementById('rep-boat-id').value;
-  const ambito = document.getElementById('rep-ambito').value;
-  const componente = document.getElementById('rep-componente').value;
-  const anomalia = document.getElementById('rep-anomalia').value;
-  const dettaglio = document.getElementById('rep-dettaglio').value;
-
   try {
-    const response = await fetch('/api/reports/create', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ boat_id, ambito, componente, anomalia, dettaglio })
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.error || 'Impossibile registrare la segnalazione. Riprova.');
+    const response = await fetch('/api/chat/messages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ boat_id: boatId, body }) });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
     document.getElementById('modal-new-report').hidden = true;
-    document.getElementById('form-create-report').reset();
-    showNotice(`Segnalazione registrata con codice ${result.code}.`);
-    await loadReports(boat_id).catch(() => { document.getElementById('reports-list').textContent = 'Segnalazione salvata. Il registro sarà ricaricato al prossimo aggiornamento.'; });
-    await Promise.all([loadReportSummary(), loadAllReports()]);
-  } catch (error) { showNotice(error.message || 'Connessione non disponibile. Riprova.', 'error'); }
+    if (Number(currentBoatId) === Number(boatId)) await loadReports(boatId);
+    await Promise.all([loadAllReports(), loadReportSummary()]);
+    showNotice('Messaggio pubblicato.');
+  } catch (error) { showNotice(error.message || 'Pubblicazione non riuscita.', 'error'); }
   finally { button.disabled = false; }
 });
-
-function openReportAction(report_id, azione) {
-  if (reportsReadOnly()) return;
-  pendingReportAction = { report_id, azione };
-  const title = azione === 'MARCA_RISOLTO' ? 'Conferma problema risolto'
-    : azione === 'CONFERMA_PRESENTE' ? 'Conferma problema ancora presente'
-      : 'Commenta la segnalazione';
-  document.getElementById('report-action-title').textContent = title;
-  document.getElementById('report-action-note').value = '';
-  document.getElementById('report-action-note').required = azione === 'COMMENTO';
-  document.getElementById('report-action-hint').textContent = azione === 'COMMENTO'
-    ? 'Il commento sarà aggiunto alla cronologia della segnalazione.'
-    : 'Puoi aggiungere una nota facoltativa; l’aggiornamento sarà visibile a tutti.';
-  document.getElementById('modal-report-action').hidden = false;
-  document.getElementById('report-action-note').focus();
-}
-
-async function submitReportAction() {
-  if (reportsReadOnly()) return;
-  if (!pendingReportAction) return;
-  const button = document.getElementById('btn-confirm-report-action');
-  if (button.disabled) return;
-  const commento = document.getElementById('report-action-note').value.trim();
-  if (pendingReportAction.azione === 'COMMENTO' && !commento) {
-    document.getElementById('report-action-note').focus();
-    return;
-  }
-  button.disabled = true;
-  try {
-    const response = await fetch('/api/reports/update', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...pendingReportAction, commento })
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result.error || 'Impossibile aggiornare la segnalazione.');
-    document.getElementById('modal-report-action').hidden = true;
-    pendingReportAction = null;
-    if (currentBoatId) await loadReports(currentBoatId).catch(() => { document.getElementById('reports-list').textContent = 'Aggiornamento salvato. Il registro sarà ricaricato tra poco.'; });
-    await Promise.all([loadReportSummary(), loadAllReports()]);
-    showNotice('Segnalazione aggiornata.');
-  } catch (error) { showNotice(error.message || 'Connessione non disponibile. Riprova.', 'error'); }
-  finally { button.disabled = false; }
-}
 
 async function loadUser() {
   const res = await fetch('/api/auth/me');
   if (!res.ok) { location.href = '/login.html'; return; }
   const u = await res.json();
   currentUser = u;
+  document.getElementById('access-notice').hidden = false;
+  document.getElementById('access-notice-ok').focus();
   setAssignmentRole(u.role);
   document.getElementById('btn-admin').hidden = u.role !== 'admin';
+  document.getElementById('fleet-tab-reports').hidden = reportsReadOnly();
+  document.querySelector('.fleet-reports-panel').hidden = reportsReadOnly();
+  if (reportsReadOnly()) showFleetTab('vessel');
   document.getElementById('btn-new-report').hidden = reportsReadOnly();
   document.getElementById('btn-global-new-report').hidden = reportsReadOnly();
+  if (u.role === 'admin') loadAdminUsers();
+  loadReportSummary();
   if (currentBoatId) loadSelectedReports();
   if (!document.getElementById('fleet-reports').hidden) loadAllReports();
   document.getElementById('prof-mat').textContent = u.matricola;
@@ -860,6 +780,10 @@ async function loadAdminUsers() {
   const response = await fetch('/api/admin/users');
   if (!response.ok) { status.textContent = 'Elenco utenti non disponibile.'; return; }
   adminUsers = await response.json();
+  const pending = adminUsers.filter(user => user.active && user.verified && !user.approved_at).length;
+  const badge = document.getElementById('admin-pending-count');
+  badge.hidden = pending === 0; badge.textContent = pending;
+  document.getElementById('btn-admin').setAttribute('aria-label', pending ? `Gestione utenti: ${pending} in attesa di approvazione` : 'Gestione utenti');
   renderAdminUsers();
 }
 
@@ -881,24 +805,25 @@ function renderAdminUsers() {
   document.getElementById('admin-count').textContent = `${users.length} utenti visualizzati`;
   const list = document.getElementById('admin-users');
   list.innerHTML = users.map(user => `<article class="admin-user">
-    <div><strong>${escapeHtml(user.nome)} ${escapeHtml(user.cognome)}</strong><small>Matricola ${escapeHtml(user.matricola)} · ${escapeHtml(user.email)} · ${user.active ? 'Attivo' : 'Disattivato'}</small></div>
+    <div><strong>${escapeHtml(user.nome)} ${escapeHtml(user.cognome)}</strong><small>Matricola ${escapeHtml(user.matricola)} · ${escapeHtml(user.email)} · ${!user.active ? 'Disattivato' : !user.approved_at ? 'In attesa di approvazione' : 'Attivo'}</small></div>
     <label>Gruppo<input data-field="group" data-id="${user.id}" value="${escapeHtml(user.group_name)}" maxlength="50"></label>
     <label>Qualifica<select data-field="professional_role" data-id="${user.id}"><option value="sailor" ${user.professional_role === 'sailor' ? 'selected' : ''}>Marinaio</option><option value="captain" ${user.professional_role === 'captain' ? 'selected' : ''}>Comandante</option><option value="inspector" ${user.professional_role === 'inspector' ? 'selected' : ''}>Ispettore</option></select></label>
     <label>Accesso<select data-field="role" data-id="${user.id}"><option value="member" ${user.role === 'member' ? 'selected' : ''}>Utente</option><option value="admin" ${user.role === 'admin' ? 'selected' : ''}>Amministratore</option></select></label>
-    <div class="admin-user-actions"><button class="btn btn-primary btn-sm" data-action="save" data-id="${user.id}" type="button">Salva</button>${user.id !== currentUser?.id ? `<button class="btn btn-secondary btn-sm" data-action="reset" data-id="${user.id}" type="button">Reset account</button><button class="btn btn-secondary btn-sm" data-action="delete" data-id="${user.id}" type="button">Elimina se senza cronologia</button>` : ''}</div>
+    <div class="admin-user-actions">${user.active && user.verified && !user.approved_at ? `<button class="btn btn-primary btn-sm" data-action="approve" data-id="${user.id}" type="button">Approva accesso</button>` : `<button class="btn btn-primary btn-sm" data-action="save" data-id="${user.id}" type="button">Salva</button>`}${user.id !== currentUser?.id ? `<button class="btn btn-secondary btn-sm" data-action="reset" data-id="${user.id}" type="button">Reset account</button><button class="btn btn-secondary btn-sm" data-action="delete" data-id="${user.id}" type="button">Elimina se senza cronologia</button>` : ''}</div>
   </article>`).join('');
   list.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', async () => {
     const id = button.dataset.id;
     const action = button.dataset.action;
-    if (action !== 'save' && !await askConfirm(action === 'reset' ? 'Disattivare questo account? Potrà registrarsi di nuovo con la stessa matricola ed email.' : 'Eliminare questo account solo se privo di cronologia?', action === 'reset' ? 'Disattiva account' : 'Elimina account')) return;
     const role = list.querySelector(`[data-field="role"][data-id="${id}"]`).value;
     const professional_role = list.querySelector(`[data-field="professional_role"][data-id="${id}"]`).value;
     const group_name = list.querySelector(`[data-field="group"][data-id="${id}"]`).value.trim();
+    const message = action === 'approve' ? `Approvare l’accesso a questo account come ${professional_role}?` : action === 'save' ? 'Salvare qualifica, accesso e gruppo di questo account?' : action === 'reset' ? 'Disattivare questo account? Potrà registrarsi di nuovo con la stessa matricola ed email.' : 'Eliminare questo account solo se privo di cronologia?';
+    if (!await askConfirm(message, action === 'approve' ? 'Approva' : action === 'save' ? 'Salva' : action === 'reset' ? 'Disattiva' : 'Elimina')) return;
     try {
-      const result = await fetch(`/api/admin/users/${id}${action === 'reset' ? '/reset' : ''}`, {
-        method: action === 'save' ? 'PATCH' : action === 'reset' ? 'POST' : 'DELETE',
+      const result = await fetch(`/api/admin/users/${id}${action === 'reset' ? '/reset' : action === 'approve' ? '/approve' : ''}`, {
+        method: action === 'save' ? 'PATCH' : action === 'reset' || action === 'approve' ? 'POST' : 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: action === 'save' ? JSON.stringify({ role, professional_role, group_name }) : undefined
+        body: action === 'save' ? JSON.stringify({ role, professional_role, group_name }) : action === 'approve' ? JSON.stringify({ professional_role }) : undefined
       });
       const data = await result.json().catch(() => ({}));
       status.textContent = result.ok ? 'Modifica salvata.' : data.error || 'Operazione non riuscita.';
@@ -921,6 +846,7 @@ document.getElementById('form-update-profile').addEventListener('submit', async 
   const newEmail = document.getElementById('prof-email').value;
   const newPassword = document.getElementById('prof-pass').value;
   const otp = document.getElementById('prof-otp').value;
+  if (!await askConfirm('Salvare la modifica di email o password dopo la verifica del codice?', 'Salva profilo')) return;
 
   const res = await fetch('/api/auth/update-profile', {
     method: 'POST',

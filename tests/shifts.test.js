@@ -112,7 +112,7 @@ test('turni personali isolati, serie futura e catalogo protetto', async () => {
   const { default: db } = await import('../src/config/database.js');
   const { default: app } = await import('../src/app.js');
   const hash = bcrypt.hashSync('TestPass12345!', 10);
-  for (const n of [1, 2]) db.prepare('INSERT INTO users (matricola,nome,cognome,email,password_hash,verified) VALUES (?,?,?,?,?,1)').run(`SHIFT${n}`, 'Test', String(n), `shift${n}@example.invalid`, hash);
+  for (const n of [1, 2]) db.prepare('INSERT INTO users (matricola,nome,cognome,email,password_hash,verified,approved_at) VALUES (?,?,?,?,?,1,CURRENT_TIMESTAMP)').run(`SHIFT${n}`, 'Test', String(n), `shift${n}@example.invalid`, hash);
   const server = createServer(app);
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -192,6 +192,26 @@ test('turni personali isolati, serie futura e catalogo protetto', async () => {
     const personal = await (await request(url, 'GET', null, cookies[1])).json();
     assert.ok(personal.items.some(item => item.code === 'Turno libero' && item.paid_minutes === 420));
     assert.equal(personal.totals.meal, 5); // Quattro turni da almeno 6h30 più quello manuale.
+    const forever = await request('/api/shifts/', 'POST', { shift_date: '2027-01-01', code: 'LIBERO',
+      start_time: '08:00', end_time: '15:00', interval_days: 7, repeat_forever: true,
+      color: 'violet', note: 'Serie personale' }, cookies[1]);
+    assert.equal(forever.status, 201);
+    const january = await (await request('/api/shifts/?from=2027-01-01&to=2027-01-31', 'GET', null, cookies[1])).json();
+    const recurring = january.items.filter(item => item.note === 'Serie personale');
+    assert.equal(recurring.length, 5);
+    assert.ok(recurring.every(item => item.color === 'violet' && item.series_id));
+    const later = await (await request('/api/shifts/?from=2030-01-01&to=2030-01-31', 'GET', null, cookies[1])).json();
+    assert.ok(later.items.some(item => item.note === 'Serie personale'));
+    assert.equal((await request(`/api/shifts/${recurring[1].id}?scope=single`, 'DELETE', null, cookies[1])).status, 200);
+    const afterSingleDelete = await (await request('/api/shifts/?from=2027-01-01&to=2027-01-31', 'GET', null, cookies[1])).json();
+    assert.equal(afterSingleDelete.items.filter(item => item.note === 'Serie personale').length, 4);
+    const futureChange = await request(`/api/shifts/${recurring[2].id}`, 'PUT', {
+      shift_date: recurring[2].shift_date, code: 'LIBERO', start_time: '10:00', end_time: '16:00',
+      note: 'Serie cambiata', color: 'green', scope: 'future' }, cookies[1]);
+    assert.equal(futureChange.status, 200);
+    const afterChange = await (await request('/api/shifts/?from=2027-01-01&to=2027-01-31', 'GET', null, cookies[1])).json();
+    assert.equal(afterChange.items.filter(item => item.note === 'Serie personale').length, 1);
+    assert.equal(afterChange.items.filter(item => item.note === 'Serie cambiata').length, 3);
   } finally {
     await new Promise(resolve => server.close(resolve)); db.close(); await rm(directory, { recursive: true, force: true });
   }
