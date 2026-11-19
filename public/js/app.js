@@ -7,11 +7,12 @@ import { activateShifts, refreshActiveShifts } from './shifts-ui.js';
 import { askConfirm, showNotice } from './ui-feedback.js';
 import { initOnboarding } from './onboarding.js';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';
+import { activateDiscussion, setDiscussionUser, openDiscussion } from './discussion.js';
 
 function syncReportProtection() {
   deactivateReportWatermarks();
   if (reportsReadOnly() || document.querySelector('[data-view="flotta"]').hidden) return;
-  const roots = [document.getElementById('fleet-reports'), document.querySelector('.fleet-reports-panel')].filter(root => !root.hidden && !root.parentElement.hidden);
+  const roots = [document.getElementById('fleet-reports')].filter(root => !root.hidden);
   if (roots.length) activateReportWatermarks(roots).catch(() => showNotice('Filigrana non disponibile. Esci e riapri Segnalazioni.', 'error'));
 }
 
@@ -604,18 +605,7 @@ function selectedBoat() {
   return boatRecords.find(boat => Number(boat.id) === selectedBoatId) || null;
 }
 
-function loadSelectedReports() {
-  if (reportsReadOnly()) return;
-  const boat = selectedBoat();
-  currentBoatId = boat?.id ?? null;
-  document.getElementById('reports-boat-name').textContent = boat ? boat.nome : 'Scegli un’imbarcazione';
-  document.getElementById('btn-new-report').disabled = !boat || reportsReadOnly();
-  if (!boat) { document.getElementById('reports-list').textContent = 'Scegli un’imbarcazione per consultare il registro.'; return; }
-  if (boat) loadReports(boat.id).catch(error => {
-    document.getElementById('reports-list').textContent = 'Segnalazioni non disponibili.';
-    console.error('Errore registro segnalazioni:', error);
-  });
-}
+function loadSelectedReports() { document.querySelector('.fleet-reports-panel').hidden = true; }
 
 function twoHourDescription(status) {
   if (!status) return 'Non determinabile';
@@ -705,25 +695,7 @@ async function loadReportSummary() {
   } catch { reportSummaryLoadedAt = 0; document.getElementById('home-fleet-future').textContent = 'Messaggi temporaneamente non disponibili'; }
 }
 
-async function loadAllReports(more = false) {
-  if (reportsReadOnly()) return;
-  const request = ++allReportsRequest;
-  const before = more ? allReportsOffset : null;
-  const url = `/api/chat/messages${before ? `?before=${before}` : ''}`;
-  try {
-    const response = await fetch(url, { cache: 'no-store' });
-    if (!response.ok) throw new Error();
-    const data = await response.json();
-    if (request !== allReportsRequest) return;
-    const host = document.getElementById('all-reports-list');
-    if (!more) host.replaceChildren();
-    for (const item of data.items) host.append(chatMessageCard(item));
-    if (!host.children.length) host.textContent = 'Nessun messaggio.';
-    allReportsOffset = data.nextBefore;
-    document.getElementById('all-reports-more').hidden = !allReportsOffset;
-    filterChatCards();
-  } catch { document.getElementById('all-reports-count').textContent = 'Messaggi non disponibili. Riprova.'; }
-}
+async function loadAllReports() { await activateDiscussion(); syncReportProtection(); }
 
 function filterChatCards() {
   const query = document.getElementById('all-reports-query').value.trim().toLocaleLowerCase('it');
@@ -733,15 +705,7 @@ function filterChatCards() {
   document.getElementById('all-reports-count').textContent = `${visible} ${visible === 1 ? 'messaggio visualizzato' : 'messaggi visualizzati'}${query ? ' tra quelli caricati' : ''}`;
 }
 
-function openChatComposer() {
-  if (reportsReadOnly()) return;
-  const select = document.getElementById('rep-boat-id');
-  select.replaceChildren(new Option('Scegli un’imbarcazione', ''), ...boatRecords.map(boat => new Option(boat.nome, boat.id)));
-  select.value = currentBoatId || '';
-  document.getElementById('rep-dettaglio').value = '';
-  document.getElementById('modal-new-report').hidden = false;
-  (select.value ? document.getElementById('rep-dettaglio') : select).focus();
-}
+function openChatComposer() { openDiscussion(currentBoatId); showFleetTab('reports'); }
 
 document.getElementById('btn-new-report').addEventListener('click', openChatComposer);
 document.getElementById('form-create-report').addEventListener('submit', async event => {
@@ -768,13 +732,14 @@ async function loadUser() {
   if (!res.ok) { location.href = '/login.html'; return; }
   const u = await res.json();
   currentUser = u;
+  setDiscussionUser(u);
   syncReportProtection();
   document.getElementById('access-notice').hidden = false;
   document.getElementById('access-notice-ok').focus();
   setAssignmentRole(u.role);
   document.getElementById('btn-admin').hidden = u.role !== 'admin';
   document.getElementById('fleet-tab-reports').hidden = reportsReadOnly();
-  document.querySelector('.fleet-reports-panel').hidden = reportsReadOnly();
+  document.querySelector('.fleet-reports-panel').hidden = true;
   if (reportsReadOnly()) showFleetTab('vessel');
   document.getElementById('btn-new-report').hidden = reportsReadOnly();
   document.getElementById('btn-global-new-report').hidden = reportsReadOnly();

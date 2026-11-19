@@ -7,17 +7,23 @@ export async function fingerprint(value) {
 export function paintWatermark(ctx, width, height, identity, bytes, dark = false) {
   ctx.save();
   ctx.fillStyle = dark ? '#92bce8' : '#315d87';
-  ctx.globalAlpha = 0.13;
-  ctx.font = '10px system-ui, sans-serif';
+  ctx.globalAlpha = 0.17;
+  ctx.font = '11px system-ui, sans-serif';
   // Bande sfalsate ripetute anche su schede lunghe: un ritaglio può mantenere
   // un'identità leggibile. Nessuna animazione continua o richieste periodiche.
-  const labels = [`${identity.nome} ${identity.cognome}`, identity.email, `${identity.code} · ${identity.issued}`];
-  for (let y = 24, row = 0; y < height; y += 92, row++) {
-    for (let x = -80 + (row % 2) * 100; x < width; x += 270) {
-      ctx.save(); ctx.translate(x, y); ctx.rotate(-0.14);
+  const labels = [`${identity.nome} ${identity.cognome} · ${identity.matricola || ''}`, identity.email, `${identity.code} · ${identity.issued}`];
+  for (let y = 15, row = 0; y < height + 45; y += 64, row++) {
+    for (let x = -100 + (row % 2) * 70; x < width; x += 240) {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(-0.22);
       labels.forEach((label, i) => ctx.fillText(label, 0, i * 13, 255));
       ctx.restore();
     }
+  }
+  ctx.globalAlpha = 0.11;
+  ctx.font = '600 15px system-ui, sans-serif';
+  for (let y = -35; y < height + 80; y += 110) for (let x = -90; x < width; x += 280) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(0.35);
+    ctx.fillText(`${identity.matricola || ''} · ${identity.nome} ${identity.cognome}`, 0, 0, 270); ctx.restore();
   }
   // Ogni tessera 80x48 ripete 64 bit con doppietti sinistra/destra.
   // La geometria è pubblica; JPEG, ridimensionamento e AI possono distruggerla.
@@ -65,7 +71,7 @@ export async function activateReportWatermarks(roots) {
   const cards = new Map(); let frame = 0, stopped = false;
   const draw = () => {
     frame = 0; if (stopped) return;
-    for (const root of roots) for (const card of root.querySelectorAll('.chat-message')) {
+    for (const root of roots) for (const card of root.querySelectorAll('.discussion-surface')) {
       let canvas = cards.get(card);
       if (!canvas) {
         canvas = document.createElement('canvas'); canvas.className = 'report-watermark'; canvas.setAttribute('aria-hidden', 'true');

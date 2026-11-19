@@ -5,6 +5,7 @@ import { createHmac } from 'node:crypto';
 import { getJwtSecret } from '../config/security.js';
 
 const router = Router();
+let cleanedAt = 0;
 
 // La qualifica, non il livello amministrativo, governa l'accesso ai messaggi.
 router.use((req, res, next) => {
@@ -13,16 +14,34 @@ router.use((req, res, next) => {
   next();
 });
 
+// Una risposta rinnova l'intera catena, non soltanto il singolo messaggio.
+// I record minimi restano come riferimenti; il contenuto scaduto viene svuotato.
+router.use((req, res, next) => {
+  if (Date.now() - cleanedAt > 3600000) {
+    db.prepare(`WITH RECURSIVE chain(id, root_id) AS (
+      SELECT id, id FROM boat_chat_messages WHERE reply_to IS NULL
+      UNION ALL SELECT m.id, c.root_id FROM boat_chat_messages m JOIN chain c ON m.reply_to=c.id
+    ), expired AS (
+      SELECT c.root_id FROM chain c JOIN boat_chat_messages m ON m.id=c.id
+      GROUP BY c.root_id HAVING MAX(m.created_at) < datetime('now','-30 days')
+    ) UPDATE boat_chat_messages SET body='', deleted_at=COALESCE(deleted_at,CURRENT_TIMESTAMP)
+      WHERE id IN (SELECT id FROM chain WHERE root_id IN (SELECT root_id FROM expired)) AND body<>''`).run();
+    cleanedAt = Date.now();
+  }
+  next();
+});
+
 const fields = `m.id, m.boat_id, b.nome AS boat_name, m.body, m.created_at, m.edited_at,
+  m.user_id, m.reply_to, (SELECT substr(p.body,1,180) FROM boat_chat_messages p WHERE p.id=m.reply_to AND p.deleted_at IS NULL) AS reply_preview,
   u.nome || ' ' || u.cognome AS author, u.professional_role AS qualification`;
 const joins = 'FROM boat_chat_messages m JOIN boats b ON b.id = m.boat_id JOIN users u ON u.id = m.user_id';
 
 router.get('/watermark', (req, res) => {
-  const user = db.prepare('SELECT id, nome, cognome, email FROM users WHERE id = ?').get(req.user.id);
+  const user = db.prepare('SELECT id, nome, cognome, email, matricola FROM users WHERE id = ?').get(req.user.id);
   const issued = new Date(Math.floor(Date.now() / 3600000) * 3600000).toISOString();
   const code = createHmac('sha256', getJwtSecret()).update(`${user.id}:${issued}:${req.cookies.auth_token}`).digest('hex').slice(0, 16);
   const token = jwt.sign({ sub: String(user.id), code, issued }, getJwtSecret(), { algorithm: 'HS256', issuer: 'intranet-watermark', noTimestamp: true });
-  res.set('Cache-Control', 'no-store, private').json({ nome: user.nome, cognome: user.cognome, email: user.email, code, issued, token });
+  res.set('Cache-Control', 'no-store, private').json({ nome: user.nome, cognome: user.cognome, email: user.email, matricola: user.matricola, code, issued, token });
 });
 
 router.post('/watermark/verify', (req, res) => {
@@ -46,12 +65,18 @@ router.get('/messages', (req, res) => {
   if ((boatId != null && (!Number.isSafeInteger(boatId) || boatId < 1)) ||
       (before != null && (!Number.isSafeInteger(before) || before < 1)))
     return res.status(400).json({ error: 'Filtro messaggi non valido.' });
-  const where = ['m.deleted_at IS NULL'];
+  const where = ["(m.deleted_at IS NULL OR (m.body <> '' AND EXISTS (SELECT 1 FROM boat_chat_messages child WHERE child.reply_to=m.id AND child.deleted_at IS NULL)))"];
   const values = [];
   if (boatId != null) { where.push('m.boat_id = ?'); values.push(boatId); }
   if (before != null) { where.push('m.id < ?'); values.push(before); }
-  const items = db.prepare(`SELECT ${fields} ${joins} WHERE ${where.join(' AND ')} ORDER BY m.id DESC LIMIT 40`).all(...values);
+  const items = db.prepare(`SELECT ${fields}, m.deleted_at ${joins} WHERE ${where.join(' AND ')} ORDER BY m.id DESC LIMIT 40`).all(...values);
+  for (const item of items) if (item.deleted_at) item.body = 'Messaggio rimosso';
   res.set('Cache-Control', 'private, no-store').json({ items, nextBefore: items.length === 40 ? items.at(-1).id : null });
+});
+
+router.get('/boats', (req, res) => {
+  res.json(db.prepare(`SELECT b.id, b.nome, MAX(m.id) AS latest_id, MAX(m.created_at) AS latest_at, COUNT(m.id) AS message_count
+    FROM boats b LEFT JOIN boat_chat_messages m ON m.boat_id=b.id AND m.deleted_at IS NULL GROUP BY b.id ORDER BY b.nome`).all());
 });
 
 router.post('/messages', (req, res) => {
@@ -60,7 +85,10 @@ router.post('/messages', (req, res) => {
   if (!Number.isSafeInteger(boatId) || boatId < 1 || body.length < 2 || body.length > 2000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(body))
     return res.status(400).json({ error: 'Seleziona un’imbarcazione e scrivi un messaggio da 2 a 2000 caratteri.' });
   if (!db.prepare('SELECT 1 FROM boats WHERE id = ?').get(boatId)) return res.status(404).json({ error: 'Imbarcazione non trovata.' });
-  const result = db.prepare('INSERT INTO boat_chat_messages (boat_id, user_id, body) VALUES (?, ?, ?)').run(boatId, req.user.id, body);
+  const reply = req.body.reply_to == null ? null : Number(req.body.reply_to);
+  if (reply != null && (!Number.isSafeInteger(reply) || !db.prepare('SELECT 1 FROM boat_chat_messages WHERE id=? AND boat_id=? AND deleted_at IS NULL').get(reply, boatId)))
+    return res.status(400).json({ error: 'Il messaggio di risposta non appartiene a questa discussione o non è disponibile.' });
+  const result = db.prepare('INSERT INTO boat_chat_messages (boat_id, user_id, body, reply_to) VALUES (?, ?, ?, ?)').run(boatId, req.user.id, body, reply);
   res.status(201).json({ id: result.lastInsertRowid, message: 'Messaggio pubblicato.' });
 });
 

@@ -22,6 +22,20 @@
 .reports-protected input,.reports-protected textarea { -webkit-user-select:text; user-select:text; }
 .chat-message { position:relative; isolation:isolate; }
 .report-watermark { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1; border-radius:inherit; }
+.discussion-surface { position:relative; isolation:isolate; padding:10px; border:1px solid var(--line); border-radius:var(--r-sm); overflow:hidden; }
+.discussion-log { height:clamp(250px,48dvh,560px); overflow:auto; overscroll-behavior:contain; padding:8px 4px; display:flex; flex-direction:column; gap:6px; }
+.discussion-message { align-self:start; max-width:88%; padding:7px 10px; border-radius:12px; background:var(--surface-2); border:1px solid var(--line); font-size:var(--fs-sm); overflow-wrap:anywhere; }
+.discussion-message.is-own { align-self:end; background:var(--accent-soft); }
+.discussion-author { display:block; color:var(--accent); font-size:var(--fs-xs); }
+.discussion-message-actions { display:flex; gap:12px; justify-content:end; align-items:center; font-size:var(--fs-xs); color:var(--muted); margin-top:5px; }
+.discussion-message-actions button,.discussion-quote { border:0; background:transparent; color:var(--accent); cursor:pointer; font:inherit; min-height:32px; }
+.discussion-quote { display:block; border-inline-start:3px solid var(--accent); padding:5px 8px; text-align:start; max-width:100%; overflow-wrap:anywhere; }
+.discussion-day { align-self:center; color:var(--muted); font-size:var(--fs-xs); padding:5px; }
+#discussion-compose { display:grid; grid-template-columns:1fr auto; gap:6px; align-items:end; border-top:1px solid var(--line); padding-top:10px; }
+#discussion-compose label,.discussion-reply { grid-column:1/-1; }
+#discussion-compose textarea { min-width:0; resize:vertical; max-height:180px; }
+.discussion-reply { display:flex; justify-content:space-between; gap:8px; border-inline-start:3px solid var(--accent); padding:6px; background:var(--accent-soft); font-size:var(--fs-xs); }
+.discussion-reply button { color:var(--fg); background:var(--surface); border:0; min-width:36px; min-height:36px; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; background: var(--bg); color: var(--fg); font: 400 var(--fs-md)/1.4 system-ui, -apple-system, sans-serif; }
 

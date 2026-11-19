@@ -274,6 +274,9 @@ if (shiftKindAdded) nativeDb.exec("ALTER TABLE personal_shifts ADD COLUMN kind T
 const shiftExtrasAdded = !shiftColumns.has('extras_json');
 if (shiftExtrasAdded) nativeDb.exec("ALTER TABLE personal_shifts ADD COLUMN extras_json TEXT NOT NULL DEFAULT '{}'");
 const shiftColorAdded = !shiftColumns.has('color');
+const chatColumns = new Set(nativeDb.prepare('PRAGMA table_info(boat_chat_messages)').all().map(column => column.name));
+const chatRepliesAdded = !chatColumns.has('reply_to');
+if (chatRepliesAdded) nativeDb.exec('ALTER TABLE boat_chat_messages ADD COLUMN reply_to INTEGER REFERENCES boat_chat_messages(id) ON DELETE SET NULL');
 if (shiftColorAdded) nativeDb.exec("ALTER TABLE personal_shifts ADD COLUMN color TEXT NOT NULL DEFAULT 'blue'");
 let chatImported = false;
 if (!nativeDb.prepare("SELECT 1 FROM app_settings WHERE key = 'chat_import_v1'").get()) {
@@ -296,7 +299,7 @@ if (!nativeDb.prepare("SELECT 1 FROM app_settings WHERE key = 'chat_import_v1'")
   chatImported = true;
 }
 let dirtyVersion = schemaNeedsMigration || boatSchemaNeedsMigration || boatFieldsAdded || userSchemaNeedsMigration || adminBootstrapped ||
-  !existingSchemaObjects.has('personal_shifts') || shiftKindAdded || shiftExtrasAdded || shiftColorAdded || !existingSchemaObjects.has('boat_chat_messages') || !existingSchemaObjects.has('shift_recurrence_rules') || chatImported ? 1 : 0;
+  !existingSchemaObjects.has('personal_shifts') || shiftKindAdded || shiftExtrasAdded || shiftColorAdded || chatRepliesAdded || !existingSchemaObjects.has('boat_chat_messages') || !existingSchemaObjects.has('shift_recurrence_rules') || chatImported ? 1 : 0;
 let persistedVersion = 0;
 const persistedRef = { current: persistedVersion };
 const trackedDb = new Proxy(nativeDb, {

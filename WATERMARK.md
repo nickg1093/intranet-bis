@@ -1,5 +1,7 @@
 # Filigrana Segnalazioni
 
+Aggiornamento Discussione: la superficie marcata ora comprende tutto il pannello della chat e il testo, con strati incrociati e matricola. Una chat per barca, ordine cronologico, risposte collegate e compositore nella pagina. Aggiornamento ogni 15 secondi solo se la chat è aperta e la pagina visibile; nessuna notifica esterna o push. La notifica nella chat segnala nuovi messaggi se la vista non è in fondo. Il contenuto di ciascuna catena scade 30 giorni dopo l'ultima risposta, comprese le risposte annidate; la cronologia cifrata GitHub ha conservazione separata. La densità non garantisce resistenza alla rimozione AI.
+
 Stack: Express e JavaScript modulare, Canvas 2D e Web Crypto. Il modulo `public/js/report-watermark.js` viene montato soltanto sui contenitori dei messaggi nella vista Flotta: tab Segnalazioni e registro messaggi della singola barca. Non viene applicato a marea, orari, calendario, login o area personale. La composizione è per scheda, non un livello fisso su tutta la pagina.
 
 L'endpoint autenticato `/api/chat/watermark` è limitato a comandanti e ispettori. Genera un codice HMAC da account, ora UTC e sessione, e un token JWT firmato con issuer dedicato. La risposta non è memorizzabile in cache. Nome, cognome ed email non vengono salvati in nuovi registri o inviati a terzi. Compaiono però nelle acquisizioni dello schermo: aggiornare l'informativa per questo scopo di tracciabilità. La chiave non arriva al browser.
