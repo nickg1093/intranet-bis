@@ -12,8 +12,8 @@ export function paintWatermark(ctx, width, height, identity, bytes, dark = false
   // Bande sfalsate ripetute anche su schede lunghe: un ritaglio può mantenere
   // un'identità leggibile. Nessuna animazione continua o richieste periodiche.
   const labels = [`${identity.nome} ${identity.cognome} · ${identity.matricola || ''}`, identity.email, `${identity.code} · ${identity.issued}`];
-  for (let y = 15, row = 0; y < height + 45; y += 64, row++) {
-    for (let x = -100 + (row % 2) * 70; x < width; x += 240) {
+  for (let y = 15, row = 0; y < height + 45; y += 32, row++) {
+    for (let x = -100 + (row % 2) * 35; x < width; x += 120) {
       ctx.save(); ctx.translate(x, y); ctx.rotate(-0.22);
       labels.forEach((label, i) => ctx.fillText(label, 0, i * 13, 255));
       ctx.restore();
@@ -21,14 +21,14 @@ export function paintWatermark(ctx, width, height, identity, bytes, dark = false
   }
   ctx.globalAlpha = 0.11;
   ctx.font = '600 15px system-ui, sans-serif';
-  for (let y = -35; y < height + 80; y += 110) for (let x = -90; x < width; x += 280) {
+  for (let y = -35; y < height + 80; y += 55) for (let x = -90; x < width; x += 140) {
     ctx.save(); ctx.translate(x, y); ctx.rotate(0.35);
     ctx.fillText(`${identity.matricola || ''} · ${identity.nome} ${identity.cognome}`, 0, 0, 270); ctx.restore();
   }
   // Ogni tessera 80x48 ripete 64 bit con doppietti sinistra/destra.
   // La geometria è pubblica; JPEG, ridimensionamento e AI possono distruggerla.
   ctx.globalAlpha = 0.20;
-  for (let oy = 4; oy < height; oy += 96) for (let ox = 4; ox < width; ox += 160) {
+  for (let oy = 4; oy < height; oy += 48) for (let ox = 4; ox < width; ox += 80) {
     for (let bit = 0; bit < 64; bit++) {
       const one = (bytes[bit >> 3] >> (7 - (bit & 7))) & 1;
       const x = ox + (bit % 16) * 5, y = oy + Math.floor(bit / 16) * 5;

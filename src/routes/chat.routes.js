@@ -76,7 +76,7 @@ router.get('/messages', (req, res) => {
 
 router.get('/boats', (req, res) => {
   res.json(db.prepare(`SELECT b.id, b.nome, MAX(m.id) AS latest_id, MAX(m.created_at) AS latest_at, COUNT(m.id) AS message_count
-    FROM boats b LEFT JOIN boat_chat_messages m ON m.boat_id=b.id AND m.deleted_at IS NULL GROUP BY b.id ORDER BY b.nome`).all());
+    FROM boats b LEFT JOIN boat_chat_messages m ON m.boat_id=b.id AND m.deleted_at IS NULL GROUP BY b.id ORDER BY COUNT(m.id) DESC, b.nome COLLATE NOCASE, b.id`).all());
 });
 
 router.post('/messages', (req, res) => {

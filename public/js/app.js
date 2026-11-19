@@ -630,9 +630,11 @@ function renderBoatSummary() {
       <p>Prossime 2 ore <strong>${escapeHtml(twoHourDescription(state))}</strong></p></article>`;
   }).join('');
   container.innerHTML = `
-    <div class="boat-summary-head"><div><h3>${escapeHtml(boat.nome)}</h3><p class="muted">${boat.targa ? `Targa ${escapeHtml(boat.targa)} · ` : ''}Portata ${escapeHtml(boat.portata_passeggeri)} passeggeri · Equipaggio ${boat.equipaggio == null ? 'non indicato' : escapeHtml(boat.equipaggio)}</p></div>
+    <div class="boat-summary-head"><div><h3>${escapeHtml(boat.nome)}</h3></div>
       <button id="btn-boat-favorite" class="btn btn-secondary btn-sm" type="button" aria-pressed="${isFavorite}"><svg class="ic sm ${isFavorite ? 'is-favorite' : ''}" aria-hidden="true"><use href="/icons/sprite.svg#i-star"/></svg>${isFavorite ? 'Preferita' : 'Preferiti'}</button></div>
+    <dl class="boat-facts"><div class="boat-capacity"><dt>Portata passeggeri</dt><dd>${escapeHtml(boat.portata_passeggeri)}</dd></div><div><dt>Equipaggio</dt><dd>${boat.equipaggio == null ? 'Non indicato' : escapeHtml(boat.equipaggio)}</dd></div><div><dt>Targa</dt><dd>${boat.targa ? escapeHtml(boat.targa) : 'Non indicata'}</dd></div></dl>
     <div class="boat-summary-grid">${thresholdCards}</div>`;
+  if (!reportsReadOnly()) appendBoatDiscussion(container, boat.id);
   container.querySelector('#btn-boat-favorite').addEventListener('click', async () => {
     const wasFavorite = favoriteBoatIds.has(Number(boat.id));
     if (!await askConfirm(`${wasFavorite ? 'Rimuovere' : 'Aggiungere'} ${boat.nome} ${wasFavorite ? 'dalle' : 'alle'} preferite?`, wasFavorite ? 'Rimuovi' : 'Aggiungi')) return;
@@ -644,6 +646,26 @@ function renderBoatSummary() {
     if (!document.getElementById('tide-vessel-suggestions').hidden) renderVesselSuggestions('tide-vessel');
     renderFavorites();
   });
+}
+
+let discussionSummaryCache = null, discussionSummaryTime = 0;
+async function appendBoatDiscussion(container, boatId) {
+  const box = document.createElement('div'); box.className = 'boat-discussion-summary';
+  box.textContent = 'Caricamento discussione…'; container.append(box);
+  try {
+    if (!discussionSummaryCache || Date.now() - discussionSummaryTime > 30000) {
+      const response = await fetch('/api/chat/boats', { cache:'no-store' });
+      if (!response.ok) throw Error();
+      discussionSummaryCache = await response.json(); discussionSummaryTime = Date.now();
+    }
+    if (!box.isConnected || reportsReadOnly()) return;
+    const entry = discussionSummaryCache.find(item => Number(item.id) === Number(boatId));
+    const count = Number(entry?.message_count || 0);
+    const label = document.createElement('strong'); label.textContent = `${count} ${count === 1 ? 'messaggio' : 'messaggi'} nella discussione`;
+    const link = document.createElement('button'); link.type = 'button'; link.className = 'btn btn-primary btn-sm'; link.textContent = 'Apri Discussione';
+    link.addEventListener('click', () => { openDiscussion(boatId); showFleetTab('reports'); });
+    box.replaceChildren(label, link);
+  } catch { if (box.isConnected) box.textContent = 'Riepilogo discussione non disponibile.'; }
 }
 
 function chatMessageCard(message) {
@@ -733,6 +755,7 @@ async function loadUser() {
   const u = await res.json();
   currentUser = u;
   setDiscussionUser(u);
+  renderBoatSummary();
   syncReportProtection();
   document.getElementById('access-notice').hidden = false;
   document.getElementById('access-notice-ok').focus();
