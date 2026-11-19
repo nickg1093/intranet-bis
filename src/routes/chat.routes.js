@@ -1,5 +1,8 @@
 import { Router } from 'express';
 import db from '../config/database.js';
+import jwt from 'jsonwebtoken';
+import { createHmac } from 'node:crypto';
+import { getJwtSecret } from '../config/security.js';
 
 const router = Router();
 
@@ -13,6 +16,23 @@ router.use((req, res, next) => {
 const fields = `m.id, m.boat_id, b.nome AS boat_name, m.body, m.created_at, m.edited_at,
   u.nome || ' ' || u.cognome AS author, u.professional_role AS qualification`;
 const joins = 'FROM boat_chat_messages m JOIN boats b ON b.id = m.boat_id JOIN users u ON u.id = m.user_id';
+
+router.get('/watermark', (req, res) => {
+  const user = db.prepare('SELECT id, nome, cognome, email FROM users WHERE id = ?').get(req.user.id);
+  const issued = new Date(Math.floor(Date.now() / 3600000) * 3600000).toISOString();
+  const code = createHmac('sha256', getJwtSecret()).update(`${user.id}:${issued}:${req.cookies.auth_token}`).digest('hex').slice(0, 16);
+  const token = jwt.sign({ sub: String(user.id), code, issued }, getJwtSecret(), { algorithm: 'HS256', issuer: 'intranet-watermark', noTimestamp: true });
+  res.set('Cache-Control', 'no-store, private').json({ nome: user.nome, cognome: user.cognome, email: user.email, code, issued, token });
+});
+
+router.post('/watermark/verify', (req, res) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Solo amministratori.' });
+  if (typeof req.body.token !== 'string' || req.body.token.length > 2048) return res.status(400).json({ error: 'Token non valido.' });
+  try {
+    const payload = jwt.verify(req.body.token, getJwtSecret(), { algorithms: ['HS256'], issuer: 'intranet-watermark' });
+    res.json({ user_id: payload.sub, code: payload.code, issued: payload.issued });
+  } catch { res.status(400).json({ error: 'Firma non valida.' }); }
+});
 
 router.get('/summary', (req, res) => {
   const total = db.prepare('SELECT COUNT(*) AS n FROM boat_chat_messages WHERE deleted_at IS NULL').get().n;

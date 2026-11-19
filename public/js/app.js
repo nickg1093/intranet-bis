@@ -6,6 +6,14 @@ import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-u
 import { activateShifts, refreshActiveShifts } from './shifts-ui.js';
 import { askConfirm, showNotice } from './ui-feedback.js';
 import { initOnboarding } from './onboarding.js';
+import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';
+
+function syncReportProtection() {
+  deactivateReportWatermarks();
+  if (reportsReadOnly() || document.querySelector('[data-view="flotta"]').hidden) return;
+  const roots = [document.getElementById('fleet-reports'), document.querySelector('.fleet-reports-panel')].filter(root => !root.hidden && !root.parentElement.hidden);
+  if (roots.length) activateReportWatermarks(roots).catch(() => showNotice('Filigrana non disponibile. Esci e riapri Segnalazioni.', 'error'));
+}
 
 document.addEventListener('DOMContentLoaded', () => {
   initOnboarding();
@@ -211,6 +219,7 @@ async function refreshSession() {
 
 const views = new Set(['marea', 'flotta', 'orari', 'turni']);
 function showView(name) {
+  deactivateReportWatermarks();
   const active = views.has(name) ? name : null;
   document.getElementById('dashboard').hidden = Boolean(active);
   document.getElementById('view-toolbar').hidden = !active;
@@ -227,6 +236,7 @@ function showView(name) {
   if (active === 'flotta' && !document.getElementById('fleet-reports').hidden) loadAllReports();
   if (active === 'turni') activateShifts(currentUser);
   window.scrollTo(0, 0);
+  syncReportProtection();
 }
 function openView(name) {
   if (!views.has(name)) return;
@@ -247,6 +257,7 @@ function showFleetTab(name, focusSearch = false) {
   }
   if (name === 'reports') { showChatGuidance(); loadAllReports(); }
   if (focusSearch) document.getElementById('vessel-query').focus();
+  syncReportProtection();
 }
 
 function showChatGuidance() {
@@ -757,6 +768,7 @@ async function loadUser() {
   if (!res.ok) { location.href = '/login.html'; return; }
   const u = await res.json();
   currentUser = u;
+  syncReportProtection();
   document.getElementById('access-notice').hidden = false;
   document.getElementById('access-notice-ok').focus();
   setAssignmentRole(u.role);

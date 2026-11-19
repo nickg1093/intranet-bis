@@ -18,8 +18,10 @@
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-#app-root { -webkit-user-select:none; user-select:none; }
-#app-root input,#app-root textarea,#app-root [contenteditable="true"] { -webkit-user-select:text; user-select:text; }
+.reports-protected { -webkit-user-select:none; user-select:none; }
+.reports-protected input,.reports-protected textarea { -webkit-user-select:text; user-select:text; }
+.chat-message { position:relative; isolation:isolate; }
+.report-watermark { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1; border-radius:inherit; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; background: var(--bg); color: var(--fg); font: 400 var(--fs-md)/1.4 system-ui, -apple-system, sans-serif; }
 
