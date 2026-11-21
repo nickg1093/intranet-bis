@@ -36,7 +36,7 @@ const nativeDb = new Database(databasePath);
 nativeDb.pragma('journal_mode = WAL');
 nativeDb.pragma('foreign_keys = ON');
 const requiredSchemaObjects = new Set([
-  'users', 'otps', 'boats', 'reports', 'report_updates', 'boat_favorites', 'user_notifications', 'tide_observations', 'app_settings',
+  'users', 'otps', 'boats', 'reports', 'report_updates', 'boat_favorites', 'user_notifications', 'tide_observations', 'meteo_observations', 'app_settings',
   'machine_boats',
   'idx_reports_boat_created', 'idx_updates_report_created', 'idx_notifications_user_created'
 ]);
@@ -128,6 +128,17 @@ nativeDb.exec(`
     observed_at TEXT PRIMARY KEY,
     value_cm REAL NOT NULL
   );
+  -- Raccolta meteo: timestamp originali, senza valori interpolati.
+  CREATE TABLE IF NOT EXISTS meteo_observations (
+    source TEXT NOT NULL CHECK (source IN ('veporto','cpsm')),
+    metric TEXT NOT NULL,
+    station TEXT NOT NULL,
+    observed_at TEXT NOT NULL,
+    value REAL NOT NULL,
+    gust REAL,
+    direction REAL,
+    PRIMARY KEY (source, metric, station, observed_at)
+  );
   CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS personal_shifts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -182,6 +193,7 @@ nativeDb.exec(`
   CREATE INDEX IF NOT EXISTS idx_machine_boats_date ON machine_boats(service_date);
   CREATE INDEX IF NOT EXISTS idx_personal_shifts_user_date ON personal_shifts(user_id, shift_date, id);
   CREATE INDEX IF NOT EXISTS idx_tide_observations_time ON tide_observations(observed_at);
+  CREATE INDEX IF NOT EXISTS idx_meteo_observations_time ON meteo_observations(observed_at);
   CREATE INDEX IF NOT EXISTS idx_reports_boat_created ON reports(boat_id, created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_updates_report_created ON report_updates(report_id, created_at);
   CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON user_notifications(user_id, created_at DESC);
@@ -322,7 +334,7 @@ if (STAGING_EPHEMERAL) {
 }
 
 let dirtyVersion = schemaNeedsMigration || boatSchemaNeedsMigration || boatFieldsAdded || userSchemaNeedsMigration || adminBootstrapped ||
-  !existingSchemaObjects.has('personal_shifts') || shiftKindAdded || shiftExtrasAdded || shiftColorAdded || chatRepliesAdded || !existingSchemaObjects.has('boat_chat_messages') || !existingSchemaObjects.has('shift_recurrence_rules') || chatImported ? 1 : 0;
+  !existingSchemaObjects.has('meteo_observations') || !existingSchemaObjects.has('personal_shifts') || shiftKindAdded || shiftExtrasAdded || shiftColorAdded || chatRepliesAdded || !existingSchemaObjects.has('boat_chat_messages') || !existingSchemaObjects.has('shift_recurrence_rules') || chatImported ? 1 : 0;
 let persistedVersion = 0;
 const persistedRef = { current: persistedVersion };
 const trackedDb = new Proxy(nativeDb, {
