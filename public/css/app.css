@@ -801,26 +801,59 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 .admin-operations p { margin:3px 0 0; }
 @media(max-width:430px) { .guide-card { padding:13px; } .top-nav { flex-wrap:wrap; gap:2px; } .nav-actions { gap:0; margin-left:auto; } .top-nav .ibtn { width:42px; height:44px; } }
 
-/* Visibilità vePORTO: elenco leggibile su mobile, nessuna stima del rischio nautico. */
-.visibility-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:10px; padding:0; margin:16px 0; list-style:none; }
-.visibility-item { display:flex; flex-direction:column; gap:7px; min-width:0; padding:14px; border:1px solid var(--line); background:var(--surface-2); border-radius:var(--r-sm); }
-.visibility-item strong { overflow-wrap:anywhere; font-size:var(--fs-sm); }
-.visibility-value { font-size:clamp(1.4rem,4vw,1.9rem); font-weight:800; font-variant-numeric:tabular-nums; }
-.visibility-item small { color:var(--muted); font-size:var(--fs-xs); }
-.visibility-item[data-stale="true"] { border-style:dashed; opacity:.75; }
-.visibility-item[data-stale="true"] small { color:var(--warn); font-weight:800; }
-
-/* Schede meteo CPSM, un gruppo per misura, indipendenti e leggibili su mobile. */
-.meteo-source { margin:0 0 18px; padding:14px; border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface-2); }
-.meteo-source > .card-h { display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; align-items:baseline; }
-.cpsm-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:12px; margin:12px 0; }
-.cpsm-station { border:1px solid var(--line); border-radius:var(--r-sm); background:var(--surface); padding:13px; min-width:0; }
-.cpsm-station > h4 { margin:0 0 10px; color:var(--fg); font-size:var(--fs-md); }
-.cpsm-category-list { display:grid; gap:8px; }
-.cpsm-sensor { padding:10px; background:var(--surface-2); border:1px solid var(--line); border-radius:10px; min-width:0; display:grid; gap:5px; }
-.cpsm-sensor > strong { overflow-wrap:anywhere; font-size:var(--fs-sm); }
-.cpsm-metric { display:grid; gap:5px; min-width:0; }
-.cpsm-metric > strong { font-variant-numeric:tabular-nums; font-size:var(--fs-lg); }
-.cpsm-metric > small { font-size:var(--fs-xs); color:var(--muted); }
-.cpsm-sensor[data-stale="true"], .cpsm-metric[data-stale="true"] { border-style:dashed; }
-.cpsm-metric[data-stale="true"] > small { color:var(--warn); font-weight:700; }
+/* Meteo lagunare — stesso linguaggio visivo delle schede Marea, Flotta e Turni. */
+.meteo-view { --meteo-gap:12px; }
+.meteo-view > .card-h { gap:8px; flex-wrap:wrap; }
+.meteo-source { padding:clamp(12px,2vw,18px); margin:0 0 14px; background:var(--surface-2); border:1px solid var(--line); border-radius:var(--r-md); }
+.meteo-source-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px 16px; margin-bottom:14px; }
+.meteo-source-heading { min-width:0; }
+.meteo-kicker { display:block; margin-bottom:3px; color:var(--accent); font-size:var(--fs-xs); font-weight:750; letter-spacing:.035em; }
+.meteo-source-heading h3 { margin:0; color:var(--fg); font-size:clamp(1.1rem,2vw,1.4rem); line-height:1.2; }
+.meteo-source-heading p { margin:5px 0 0; }
+.meteo-source-head .source-state { margin:0; }
+.meteo-reading-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--meteo-gap); padding:0; margin:0; list-style:none; }
+.meteo-list-item { min-width:0; }
+.meteo-list-empty { grid-column:1/-1; list-style:none; }
+.meteo-categories-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--meteo-gap); }
+.meteo-category { display:flex; flex-direction:column; min-width:0; padding:14px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-sm); }
+.meteo-category-wide { grid-column:1/-1; }
+.meteo-category-header { padding:0 0 10px; margin-bottom:10px; border-bottom:1px solid var(--line); }
+.meteo-category-header h4 { margin:0; font-size:var(--fs-md); font-weight:800; color:var(--fg); }
+.meteo-category-header p { margin:4px 0 0; }
+.meteo-category-readings { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.meteo-category-wide .meteo-category-readings { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.meteo-reading { display:flex; flex-direction:column; min-width:0; height:100%; padding:13px; gap:10px; background:var(--surface); border:1px solid var(--line); border-radius:var(--r-sm); }
+.meteo-category .meteo-reading { background:var(--surface-2); }
+.meteo-reading-top { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; gap:7px; }
+.meteo-reading-station { margin:0; min-width:0; font-size:var(--fs-sm); font-weight:800; line-height:1.3; overflow-wrap:anywhere; }
+.meteo-reading-state { display:inline-flex; align-items:center; gap:5px; font-size:var(--fs-xs); font-weight:700; color:var(--ok); white-space:nowrap; }
+.meteo-reading-state::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:currentColor; flex:none; }
+.meteo-reading[data-state="stale"] .meteo-reading-state { color:var(--warn); }
+.meteo-reading[data-state="missing"] .meteo-reading-state { color:var(--muted); }
+.meteo-reading[data-state="stale"],.meteo-reading[data-state="missing"] { border-style:dashed; }
+.meteo-reading-main { display:flex; align-items:baseline; flex-wrap:wrap; gap:5px; min-height:37px; }
+.meteo-reading-value { font-size:clamp(1.55rem,2.5vw,2.05rem); line-height:1.1; letter-spacing:-.03em; font-weight:800; font-variant-numeric:tabular-nums; }
+.meteo-reading-unit { font-size:var(--fs-sm); font-weight:750; color:var(--muted); }
+.meteo-reading-details { display:grid; gap:5px; margin:0; padding:9px 0 0; border-top:1px solid var(--line); font-size:var(--fs-xs); }
+.meteo-reading-detail { display:flex; justify-content:space-between; gap:8px; }
+.meteo-reading-detail dt { color:var(--muted); }
+.meteo-reading-detail dd { margin:0; font-weight:750; font-variant-numeric:tabular-nums; text-align:right; }
+.meteo-reading-time { display:flex; flex-wrap:wrap; justify-content:space-between; gap:3px 8px; margin:auto 0 0; padding-top:9px; border-top:1px solid var(--line); color:var(--muted); font-size:var(--fs-xs); line-height:1.3; }
+.meteo-reading-time time { color:var(--fg); font-weight:650; font-variant-numeric:tabular-nums; }
+.meteo-source-foot { margin:13px 0 0; padding-top:10px; border-top:1px solid var(--line); color:var(--muted); font-size:var(--fs-xs); line-height:1.5; }
+.meteo-disclaimer { margin:7px 0 0; padding:10px 12px; border-left:3px solid var(--line-strong); color:var(--muted); font-size:var(--fs-xs); line-height:1.5; }
+.meteo-empty { margin:0; padding:12px; color:var(--muted); font-size:var(--fs-sm); }
+@media(max-width:1000px) {
+  .meteo-category-wide .meteo-category-readings { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:720px) {
+  .meteo-reading-grid,.meteo-categories-grid { grid-template-columns:1fr; }
+  .meteo-category-wide { grid-column:auto; }
+  .meteo-reading-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .meteo-source { padding:11px; }
+  .meteo-category { padding:11px; }
+  .meteo-reading { padding:11px; }
+}
+@media(max-width:420px) {
+  .meteo-reading-grid,.meteo-category-readings,.meteo-category-wide .meteo-category-readings { grid-template-columns:1fr; }
+}
