@@ -305,6 +305,22 @@ if (!nativeDb.prepare("SELECT 1 FROM app_settings WHERE key = 'chat_import_v1'")
   })();
   chatImported = true;
 }
+// Utente di prova isolato, disponibile soltanto nel database effimero staging.
+// Le credenziali non sono inserite nel codice e non vengono mai inviate a GitHub.
+if (STAGING_EPHEMERAL) {
+  const password = process.env.STAGING_TEST_PASSWORD || '';
+  if (password.length < 20) throw new Error('STAGING_TEST_PASSWORD deve contenere almeno 20 caratteri');
+  const bcrypt = (await import('bcryptjs')).default;
+  const passwordHash = await bcrypt.hash(password, 10);
+  nativeDb.prepare(`INSERT INTO users
+    (matricola, nome, cognome, email, password_hash, verified, active, approved_at,
+     privacy_ack_at, role, professional_role, group_name)
+    VALUES (?, ?, ?, ?, ?, 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, ?, ?)
+    ON CONFLICT(matricola) DO UPDATE SET password_hash = excluded.password_hash`)
+    .run('VEPORTO-TEST', 'Utente', 'Prova', 'veporto-staging@example.invalid',
+      passwordHash, 'member', 'captain', 'Test');
+}
+
 let dirtyVersion = schemaNeedsMigration || boatSchemaNeedsMigration || boatFieldsAdded || userSchemaNeedsMigration || adminBootstrapped ||
   !existingSchemaObjects.has('personal_shifts') || shiftKindAdded || shiftExtrasAdded || shiftColorAdded || chatRepliesAdded || !existingSchemaObjects.has('boat_chat_messages') || !existingSchemaObjects.has('shift_recurrence_rules') || chatImported ? 1 : 0;
 let persistedVersion = 0;
