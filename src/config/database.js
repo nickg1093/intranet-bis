@@ -17,11 +17,18 @@ const dataDir = process.env.DATA_DIR
   || (process.env.NODE_ENV === 'production' ? path.join(os.tmpdir(), 'intranet-bis') : path.join(projectDir, 'data'));
 const databasePath = process.env.DB_PATH || path.join(dataDir, 'app.db');
 
-if (process.env.NODE_ENV === 'production' && !isGitHubStoreConfigured()) {
+// Modalità staging intenzionalmente scollegata da qualunque archivio remoto.
+// Non può usare il token o la chiave GitHub di produzione, neppure per errore.
+const STAGING_EPHEMERAL = process.env.INTRANET_STAGING_EPHEMERAL === 'true';
+if (STAGING_EPHEMERAL && (process.env.GITHUB_TOKEN || process.env.GITHUB_DATA_REPO ||
+    process.env.DATA_ENCRYPTION_KEY || process.env.DB_PATH || process.env.DATA_DIR)) {
+  throw new Error('Staging isolato: rimuovere ogni configurazione di archivio esterno o percorso database.');
+}
+if (process.env.NODE_ENV === 'production' && !STAGING_EPHEMERAL && !isGitHubStoreConfigured()) {
   throw new Error('Archivio non configurato: servono GITHUB_TOKEN, DATA_ENCRYPTION_KEY e GITHUB_DATA_REPO.');
 }
 
-const store = isGitHubStoreConfigured() ? createGitHubStore() : null;
+const store = !STAGING_EPHEMERAL && isGitHubStoreConfigured() ? createGitHubStore() : null;
 await mkdir(path.dirname(databasePath), { recursive: true });
 if (store) await store.restore(databasePath);
 
