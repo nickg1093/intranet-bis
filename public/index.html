@@ -46,21 +46,36 @@
         <button class="home-panel surface" type="button" data-open-view="visibilita"><span class="home-panel-kicker">vePORTO · Centro Maree</span><strong>Meteo lagunare</strong><span id="home-visibility" class="home-panel-data">Caricamento…</span><span class="home-panel-foot">Visibilità, vento e misure meteomarine</span></button>
       </div>
       <div id="view-toolbar" class="view-toolbar" hidden><button id="btn-back" class="btn btn-secondary" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-back"/></svg> Indietro</button><h1 id="view-title"></h1></div>
-      <section class="card surface app-view" data-view="visibilita" hidden>
-        <div class="card-h"><h2>Meteo lagunare · misure strumentali</h2></div>
+      <section class="card surface app-view meteo-view" data-view="visibilita" hidden>
+        <div class="card-h">
+          <h2>Meteo lagunare</h2>
+          <span class="muted">Misure strumentali · Laguna di Venezia</span>
+        </div>
         <section class="meteo-source" aria-labelledby="meteo-visibility-heading">
-          <div class="card-h"><h3 id="meteo-visibility-heading">Visibilità · vePORTO</h3><span class="muted">San Servolo · Marittima · Sant’Andrea</span></div>
-          <p id="visibility-status" class="source-state" role="status" aria-live="polite">Caricamento visibilità…</p>
-          <ul id="visibility-list" class="visibility-list" aria-label="Visibilità delle tre stazioni"></ul>
-          <p class="muted">Fonte: <a href="https://veporto.it/VePorto/weather" target="_blank" rel="noopener noreferrer">vePORTO</a></p>
+          <div class="meteo-source-head">
+            <div class="meteo-source-heading">
+              <span class="meteo-kicker">vePORTO</span>
+              <h3 id="meteo-visibility-heading">Visibilità</h3>
+              <p class="muted">San Servolo, Marittima e Sant’Andrea</p>
+            </div>
+            <p id="visibility-status" class="source-state" data-state="loading" role="status" aria-live="polite">Verifica misure…</p>
+          </div>
+          <ul id="visibility-list" class="meteo-reading-grid" aria-label="Letture dei visibilimetri"></ul>
+          <p class="meteo-source-foot">Fonte: <a href="https://veporto.it/VePorto/weather" target="_blank" rel="noopener noreferrer">vePORTO</a></p>
         </section>
         <section class="meteo-source" aria-labelledby="meteo-cpsm-heading">
-          <div class="card-h"><h3 id="meteo-cpsm-heading">Dati meteomarini · Centro Maree</h3><span class="muted">Comune di Venezia</span></div>
-          <p id="cpsm-status" class="source-state" role="status" aria-live="polite">Caricamento misure…</p>
-          <div id="cpsm-cards" class="cpsm-cards" aria-label="Schede meteorologiche delle stazioni"></div>
-          <p class="muted">Fonte: <a href="https://dati.venezia.it/?q=content/cpsm-dati-meteomarini-laguna-e-litorale-veneziano" target="_blank" rel="noopener noreferrer">Open Data CPSM – Comune di Venezia (CC-BY)</a>. Orari pubblicati in ora solare fissa UTC+1. I sensori sono automatici e le misure non validate.</p>
+          <div class="meteo-source-head">
+            <div class="meteo-source-heading">
+              <span class="meteo-kicker">Centro Maree · Comune di Venezia</span>
+              <h3 id="meteo-cpsm-heading">Misure meteomarine</h3>
+              <p class="muted">Stazioni selezionate dagli Open Data comunali</p>
+            </div>
+            <p id="cpsm-status" class="source-state" data-state="loading" role="status" aria-live="polite">Verifica misure…</p>
+          </div>
+          <div id="cpsm-cards" class="meteo-categories-grid" aria-label="Schede delle misure meteorologiche"></div>
+          <p class="meteo-source-foot">Fonte: <a href="https://dati.venezia.it/?q=content/cpsm-dati-meteomarini-laguna-e-litorale-veneziano" target="_blank" rel="noopener noreferrer">Open Data CPSM – Comune di Venezia</a>. Il Comune pubblica gli orari in ora solare fissa UTC+1; i dati automatici possono non essere validati.</p>
         </section>
-        <p class="muted">I valori indicati non sostituiscono le informazioni e le disposizioni ufficiali per la sicurezza della navigazione. Verifica sempre l'ora della singola misurazione.</p>
+        <p class="meteo-disclaimer">Dati informativi: controlla data e ora di ogni sensore. Non sostituiscono gli avvisi, le disposizioni o le valutazioni necessarie alla sicurezza della navigazione.</p>
       </section>
       <section class="card surface tide-card app-view" data-view="marea" hidden>
         <div class="card-h">
