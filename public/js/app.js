@@ -228,7 +228,7 @@ function showView(name) {
   const active = views.has(name) ? name : null;
   document.getElementById('dashboard').hidden = Boolean(active);
   document.getElementById('view-toolbar').hidden = !active;
-  document.getElementById('view-title').textContent = active ? active[0].toLocaleUpperCase('it') + active.slice(1) : '';
+  document.getElementById('view-title').textContent = active === 'visibilita' ? 'Meteo lagunare' : active ? active[0].toLocaleUpperCase('it') + active.slice(1) : '';
   document.querySelectorAll('.app-view').forEach(panel => { panel.hidden = panel.dataset.view !== active; });
   if ((!active || active === 'marea' || active === 'flotta') && Date.now() - tideCheckedAt > 60_000) checkTide();
   if ((!active || active === 'marea') && Date.now() - moseLoadedAt > 4 * 60_000) loadMose();
