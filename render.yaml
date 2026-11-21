@@ -11,6 +11,9 @@ services:
         value: '26'
       - key: NODE_ENV
         value: production
+      # Letture live vePORTO, attive in questa versione di prova.
+      - key: VEPORTO_ENABLED
+        value: 'true'
       - key: GITHUB_DATA_REPO
         value: nickg1093/intranet-bis
       - key: ADMIN_BOOTSTRAP_MATRICOLA
