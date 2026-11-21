@@ -1,5 +1,5 @@
 /**
- * Visibilimetri e anemometri selezionati vePORTO. Il recupero è controllato
+ * Solo visibilimetri selezionati vePORTO. Il recupero è controllato
  * dall'impostazione server-side VEPORTO_ENABLED=true, senza token nel frontend.
  * Autenticazione e JWT restano esclusivamente sul server.
  */
@@ -71,13 +71,6 @@ const VIS_STATIONS = [
   ["MARITTIMA", "Marittima"],
   ["SANT'ANDREA", "Sant'Andrea"]
 ];
-const WIND_STATIONS = [
-  ["SAN GIORGIO ISOLA", "San Giorgio"],
-  ["SANT'ANDREA", "Sant'Andrea"],
-  ["SAN SERVOLO", "San Servolo"],
-  ["MARITTIMA", "Marittima"]
-];
-
 function stationName(value) {
   return String(value || '').trim().toUpperCase().replace(/[’‘]/g, "'");
 }
@@ -114,27 +107,10 @@ export function parseVisibility(rows, now = Date.now()) {
   });
 }
 
-export function parseWind(rows, now = Date.now()) {
-  if (!Array.isArray(rows)) throw new Error('Formato stazioni vePORTO non riconosciuto');
-  return WIND_STATIONS.map(([key, nome]) => {
-    const hit = reading(rows, key, 'ANEMOMETER');
-    const velocita = hit ? numeric(hit.item.velocita, 300) : null;
-    const raffica = hit ? numeric(hit.item.raffica, 300) : null;
-    const direzione = hit ? numeric(hit.item.direzione, 360) : null;
-    const ultimoDato = hit ? sourceTime(hit.row) : null;
-    // Il feed vePORTO pubblica velocità e raffiche in m/s.
-    // L'API interna le espone esplicitamente in km/h, senza doppie conversioni.
-    const toKmh = value => value === null ? null : Math.round(value * 3.6 * 10) / 10;
-    return { nome, velocitaKmh: toKmh(velocita), rafficaKmh: toKmh(raffica),
-      direzione, ultimoDato,
-      stale: velocita === null || ageIsStale(ultimoDato, now) };
-  });
-}
-
 function snapshot(now, available, error = null) {
   if (!cache) return {
     enabled: true, available: false, fonte: 'vePORTO', updatedAt: null,
-    stazioni: [], anemometri: [],
+    stazioni: [],
     error: error || 'Misure temporaneamente non disponibili'
   };
   // La freschezza è calcolata sull'ora del singolo sensore, non sulla cache.
@@ -146,7 +122,6 @@ function snapshot(now, available, error = null) {
     enabled: true, available, fonte: 'vePORTO',
     updatedAt: cache.updatedAt,
     stazioni: mark(cache.stazioni),
-    anemometri: mark(cache.anemometri),
     ...(error ? { error } : {})
   };
 }
@@ -169,16 +144,15 @@ async function download(fetchFn, now) {
   if (!response.ok) throw new Error('Misure vePORTO HTTP ' + response.status);
   const rows = await readJson(response);
   const stazioni = parseVisibility(rows, now);
-  const anemometri = parseWind(rows, now);
-  if (![...stazioni, ...anemometri].some(item => item.ultimoDato && !item.stale)) {
-    throw new Error('Nessun sensore selezionato vePORTO recente');
+  if (!stazioni.some(item => item.ultimoDato && !item.stale)) {
+    throw new Error('Nessun visibilimetro selezionato vePORTO recente');
   }
-  cache = { updatedAt: new Date(now).toISOString(), stazioni, anemometri };
+  cache = { updatedAt: new Date(now).toISOString(), stazioni };
   return snapshot(now, true);
 }
 
 export async function getVisibility({ fetchFn = fetch, now = Date.now(), enabled = process.env.VEPORTO_ENABLED === 'true' } = {}) {
-  if (!enabled) return { enabled: false, available: false, fonte: 'vePORTO', updatedAt: null, stazioni: [], anemometri: [] };
+  if (!enabled) return { enabled: false, available: false, fonte: 'vePORTO', updatedAt: null, stazioni: [] };
   if (cache && now - Date.parse(cache.updatedAt) < CACHE_MS) return snapshot(now, true);
   if (flight) return flight;
   if (lastAttempt && now - lastAttempt < ERROR_RETRY_MS) return snapshot(now, false, 'Fonte temporaneamente non raggiungibile');
