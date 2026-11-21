@@ -44,12 +44,26 @@
           <span class="tpl-panel-copy"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-ship"/></svg> Mobilità a Venezia</span><strong>Venezia TPL</strong><span class="tpl-panel-description">Fermate, corse e mezzi ACTV</span><span class="tpl-panel-cta">Apri la mappa <svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-external"/></svg></span><span class="tpl-preview-caption">Ripresa · © OpenStreetMap · dati ACTV: stime</span></span>
         </a>
         <button class="home-panel surface home-panel-meteo" type="button" data-open-view="visibilita" aria-label="Apri Meteo lagunare">
-          <span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-weather"/></svg> Misure lagunari</span>
-          <strong>Meteo lagunare</strong>
-          <span id="home-meteo-type" class="home-meteo-type">Ultime misure</span>
-          <span id="home-visibility" class="home-panel-data" aria-live="off">Caricamento…</span>
-          <span id="home-meteo-station" class="home-meteo-station">Stazioni in aggiornamento</span>
-          <span id="home-meteo-time" class="home-panel-foot">Rilevazioni strumentali</span>
+          <span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-weather"/></svg> Meteo laguna</span>
+          <strong>Visibilità · Vento</strong>
+          <span class="home-meteo-readings" aria-live="off">
+            <span class="home-meteo-reading" id="home-meteo-visibility-row" data-state="missing">
+              <svg class="ic home-meteo-reading-icon" aria-hidden="true"><use href="/icons/sprite.svg#i-meteo-visibility"/></svg>
+              <span class="home-meteo-reading-copy">
+                <span class="home-meteo-reading-label">Visibilità · <span id="home-meteo-vis-station">Caricamento</span></span>
+                <span class="home-meteo-reading-time" id="home-meteo-vis-time">Rilevazione in caricamento</span>
+              </span>
+              <span class="home-meteo-reading-value" id="home-meteo-vis-value">— m</span>
+            </span>
+            <span class="home-meteo-reading" id="home-meteo-wind-row" data-state="missing">
+              <svg class="ic home-meteo-reading-icon" aria-hidden="true"><use href="/icons/sprite.svg#i-meteo-wind"/></svg>
+              <span class="home-meteo-reading-copy">
+                <span class="home-meteo-reading-label">Vento · <span id="home-meteo-wind-station">Caricamento</span></span>
+                <span class="home-meteo-reading-time" id="home-meteo-wind-time">Rilevazione in caricamento</span>
+              </span>
+              <span class="home-meteo-reading-value" id="home-meteo-wind-value">— km/h</span>
+            </span>
+          </span>
         </button>
       </div>
       <div id="view-toolbar" class="view-toolbar" hidden><button id="btn-back" class="btn btn-secondary" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-back"/></svg> Indietro</button><h1 id="view-title"></h1></div>
