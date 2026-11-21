@@ -1,7 +1,7 @@
 let lastLoad = 0;
 let inflight = null;
 const timeFormat = new Intl.DateTimeFormat('it-IT', {
-  timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit'
+  timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
 });
 const safeTime = value => {
   if (!value) return '—';
