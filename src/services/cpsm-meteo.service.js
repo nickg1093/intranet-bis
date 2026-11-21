@@ -57,7 +57,12 @@ function stale(time, now) {
   return !Number.isFinite(timeMs) || timeMs > now + 5 * 60_000 || now - timeMs > MAX_AGE_MS;
 }
 function rowFor(rows, id) {
-  return Array.isArray(rows) ? rows.find(x => String(x?.ID_stazione) === id) : null;
+  if (!Array.isArray(rows)) return null;
+  // L'ID è l'identificativo ufficiale della stazione, più stabile del nome.
+  // Se il feed contiene più campioni, preferisci l'ultimo con una lettura.
+  const matching = rows.filter(x => String(x?.ID_stazione ?? '').trim() === id);
+  return matching.findLast(x => x?.valore !== undefined && x?.valore !== null &&
+    String(x.valore).trim() !== '') || matching.at(-1) || null;
 }
 function scalar(rows, id, min, max, now) {
   const row = rowFor(rows, id);
@@ -71,7 +76,15 @@ export function parseCpsmWind(rows, now = Date.now(), id = '1039', nome = 'San G
   const row = rowFor(rows, id);
   const ultimoDato = parseCpsmTime(row?.data);
   const value = typeof row?.valore === 'string' ? row.valore : '';
-  const match = /^\s*(\d+(?:[.,]\d+)?)\s*gradi\s*,\s*(-?\d+(?:[.,]\d+)?)\s*m\/s\s*,\s*(-?\d+(?:[.,]\d+)?)\s*m\/s\s*$/i.exec(value);
+  // Formato ufficiale: "76 gradi, 5.5 m/s, 7.6 m/s".
+  // Accetta anche gradi/°, spazi Unicode e virgole decimali senza confondere
+  // media e raffica; rifiuta testi con numero di campi inatteso.
+  const windFields = value.replace(/[\u00a0\u202f]/g, ' ').split(/\s*,\s*(?=\s*-?\d+(?:[.,]\d+)?\s*m\s*\/\s*s)/i);
+  const directionMatch = /^\s*(\d+(?:[.,]\d+)?)\s*(?:gradi|°|deg)\s*$/i.exec(windFields[0] || '');
+  const speedMatch = /^\s*(-?\d+(?:[.,]\d+)?)\s*m\s*\/\s*s\s*$/i.exec(windFields[1] || '');
+  const gustMatch = /^\s*(-?\d+(?:[.,]\d+)?)\s*m\s*\/\s*s\s*$/i.exec(windFields[2] || '');
+  const match = windFields.length === 3 && directionMatch && speedMatch && gustMatch
+    ? [null, directionMatch[1], speedMatch[1], gustMatch[1]] : null;
   const direzione = match ? validNumber(match[1], 0, 360) : null;
   const avg = match ? validNumber(match[2], 0, 150) : null;
   const max = match ? validNumber(match[3], 0, 150) : null;
