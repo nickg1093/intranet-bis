@@ -51,31 +51,54 @@
           <h2>Meteo lagunare</h2>
           <span class="muted">Misure strumentali · Laguna di Venezia</span>
         </div>
-        <section class="meteo-source" aria-labelledby="meteo-visibility-heading">
-          <div class="meteo-source-head">
-            <div class="meteo-source-heading">
-              <span class="meteo-kicker">vePORTO</span>
-              <h3 id="meteo-visibility-heading">Visibilità</h3>
-              <p class="muted">San Servolo, Marittima e Sant’Andrea</p>
+        <div class="schedule-tabs meteo-tabs" role="tablist" aria-label="Sezioni Meteo lagunare">
+          <button id="meteo-tab-visibilita" class="schedule-tab" type="button" role="tab" aria-selected="true" aria-controls="meteo-panel-visibilita">Visibilità</button>
+          <button id="meteo-tab-vento" class="schedule-tab" type="button" role="tab" aria-selected="false" aria-controls="meteo-panel-vento" tabindex="-1">Vento</button>
+          <button id="meteo-tab-altri" class="schedule-tab" type="button" role="tab" aria-selected="false" aria-controls="meteo-panel-altri" tabindex="-1">Altri dati</button>
+        </div>
+        <section id="meteo-panel-visibilita" class="meteo-tab-panel" role="tabpanel" aria-labelledby="meteo-tab-visibilita">
+          <div class="meteo-source">
+            <div class="meteo-source-head">
+              <div class="meteo-source-heading">
+                <span class="meteo-kicker">vePORTO</span>
+                <h3>Visibilità</h3>
+                <p class="muted">San Servolo · Marittima · Sant’Andrea</p>
+              </div>
+              <p id="visibility-status" class="source-state" data-state="loading" role="status" aria-live="polite">Verifica misure…</p>
             </div>
-            <p id="visibility-status" class="source-state" data-state="loading" role="status" aria-live="polite">Verifica misure…</p>
+            <ul id="visibility-list" class="meteo-reading-grid" aria-label="Letture dei visibilimetri"></ul>
+            <p class="meteo-source-foot">Fonte: <a href="https://veporto.it/VePorto/weather" target="_blank" rel="noopener noreferrer">vePORTO</a></p>
           </div>
-          <ul id="visibility-list" class="meteo-reading-grid" aria-label="Letture dei visibilimetri"></ul>
-          <p class="meteo-source-foot">Fonte: <a href="https://veporto.it/VePorto/weather" target="_blank" rel="noopener noreferrer">vePORTO</a></p>
         </section>
-        <section class="meteo-source" aria-labelledby="meteo-cpsm-heading">
-          <div class="meteo-source-head">
-            <div class="meteo-source-heading">
-              <span class="meteo-kicker">Centro Maree · Comune di Venezia</span>
-              <h3 id="meteo-cpsm-heading">Misure meteomarine</h3>
-              <p class="muted">Stazioni selezionate dagli Open Data comunali</p>
+        <section id="meteo-panel-vento" class="meteo-tab-panel" role="tabpanel" aria-labelledby="meteo-tab-vento" hidden>
+          <div class="meteo-source">
+            <div class="meteo-source-head">
+              <div class="meteo-source-heading">
+                <span class="meteo-kicker">Centro Maree · Comune di Venezia</span>
+                <h3>Vento</h3>
+                <p class="muted">San Giorgio · Misericordia · Marittima · Sant’Andrea</p>
+              </div>
+              <p id="cpsm-status" class="source-state" data-state="loading" role="status" aria-live="polite">Verifica misure…</p>
             </div>
-            <p id="cpsm-status" class="source-state" data-state="loading" role="status" aria-live="polite">Verifica misure…</p>
+            <div id="cpsm-wind-cards" class="meteo-categories-grid" aria-label="Letture degli anemometri del Comune"></div>
+            <p class="meteo-source-foot">Fonte: <a href="https://dati.venezia.it/?q=content/cpsm-dati-meteomarini-laguna-e-litorale-veneziano" target="_blank" rel="noopener noreferrer">Open Data CPSM – Comune di Venezia</a>. Velocità media e raffiche espresse in km/h.</p>
           </div>
-          <div id="cpsm-cards" class="meteo-categories-grid" aria-label="Schede delle misure meteorologiche"></div>
-          <p class="meteo-source-foot">Fonte: <a href="https://dati.venezia.it/?q=content/cpsm-dati-meteomarini-laguna-e-litorale-veneziano" target="_blank" rel="noopener noreferrer">Open Data CPSM – Comune di Venezia</a>. Il Comune pubblica gli orari in ora solare fissa UTC+1; i dati automatici possono non essere validati.</p>
         </section>
-        <p class="meteo-disclaimer">Dati informativi: controlla data e ora di ogni sensore. Non sostituiscono gli avvisi, le disposizioni o le valutazioni necessarie alla sicurezza della navigazione.</p>
+        <section id="meteo-panel-altri" class="meteo-tab-panel" role="tabpanel" aria-labelledby="meteo-tab-altri" hidden>
+          <div class="meteo-source">
+            <div class="meteo-source-head">
+              <div class="meteo-source-heading">
+                <span class="meteo-kicker">Centro Maree · Comune di Venezia</span>
+                <h3>Altri dati</h3>
+                <p class="muted">Temperatura, umidità, pressione e temperatura dell’acqua</p>
+              </div>
+              <p id="cpsm-other-status" class="source-state" data-state="loading" role="status" aria-live="polite">Verifica misure…</p>
+            </div>
+            <div id="cpsm-other-cards" class="meteo-categories-grid" aria-label="Altre misure meteorologiche del Comune"></div>
+            <p class="meteo-source-foot">Fonte: <a href="https://dati.venezia.it/?q=content/cpsm-dati-meteomarini-laguna-e-litorale-veneziano" target="_blank" rel="noopener noreferrer">Open Data CPSM – Comune di Venezia</a>. Orari pubblicati in ora solare fissa UTC+1; misure automatiche non necessariamente validate.</p>
+          </div>
+        </section>
+        <p class="meteo-disclaimer">Dati informativi: controlla data e ora di ogni sensore. Non sostituiscono gli avvisi e le disposizioni ufficiali per la sicurezza della navigazione.</p>
       </section>
       <section class="card surface tide-card app-view" data-view="marea" hidden>
         <div class="card-h">
