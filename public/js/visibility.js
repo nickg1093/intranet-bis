@@ -1,6 +1,8 @@
 let lastLoad = 0;
 let inflight = null;
-const timeFormat = new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' });
+const timeFormat = new Intl.DateTimeFormat('it-IT', {
+  timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit'
+});
 const safeTime = value => {
   if (!value) return '—';
   const date = new Date(value);
@@ -17,46 +19,82 @@ function addText(node, tag, value, className) {
   node.append(el);
   return el;
 }
-function formatNumber(value, digits = 0) {
+function number(value, digits = 1) {
   return Number.isFinite(value)
     ? value.toLocaleString('it-IT', { maximumFractionDigits: digits }) : '—';
+}
+function measurement(card, label, measure, unit, decimals = 1) {
+  const line = document.createElement('div');
+  line.className = 'cpsm-metric';
+  addText(line, 'span', label, 'muted');
+  addText(line, 'strong', Number.isFinite(measure?.valore)
+    ? number(measure.valore, decimals) + ' ' + unit
+    : 'Dato non disponibile');
+  addText(line, 'small', 'Misura ' + safeTime(measure?.ultimoDato) +
+    (measure?.stale ? ' · NON AGGIORNATA' : ''));
+  if (measure?.stale || !measure) line.dataset.stale = 'true';
+  card.append(line);
+}
+function windMeasurement(card, measure) {
+  const line = document.createElement('div');
+  line.className = 'cpsm-metric';
+  addText(line, 'span', 'Velocità media del vento', 'muted');
+  addText(line, 'strong', Number.isFinite(measure?.velocitaKmh)
+    ? number(measure.velocitaKmh) + ' km/h'
+    : 'Dato non disponibile');
+  addText(line, 'span', 'Velocità massima: ' +
+    (Number.isFinite(measure?.rafficaKmh) ? number(measure.rafficaKmh) + ' km/h' : '—'));
+  addText(line, 'span', 'Direzione: ' +
+    (Number.isFinite(measure?.direzione) ? number(measure.direzione, 0) + '°' : '—'));
+  addText(line, 'small', 'Misura ' + safeTime(measure?.ultimoDato) +
+    (measure?.stale ? ' · NON AGGIORNATA' : ''));
+  if (measure?.stale || !measure) line.dataset.stale = 'true';
+  card.append(line);
 }
 function renderVisibility(items) {
   const list = document.getElementById('visibility-list');
   if (!list) return;
   list.replaceChildren();
+  if (!items.length) {
+    const item = document.createElement('li');
+    item.textContent = 'Visibilità temporaneamente non disponibile.';
+    list.append(item);
+    return;
+  }
   for (const entry of items) {
     const item = document.createElement('li');
     item.className = 'visibility-item';
     if (entry.stale) item.dataset.stale = 'true';
     addText(item, 'strong', entry.nome);
     addText(item, 'span', Number.isFinite(entry.visibilita)
-      ? formatNumber(entry.visibilita) + ' m' : 'Dato non disponibile', 'visibility-value');
+      ? number(entry.visibilita, 0) + ' m' : 'Dato non disponibile', 'visibility-value');
     addText(item, 'small', 'Misura ' + safeTime(entry.ultimoDato) +
       (entry.stale ? ' · NON AGGIORNATA' : ''));
     list.append(item);
   }
 }
-function renderWind(items) {
-  const list = document.getElementById('wind-list');
-  if (!list) return;
-  list.replaceChildren();
-  for (const entry of items) {
-    const item = document.createElement('li');
-    item.className = 'visibility-item';
-    if (entry.stale) item.dataset.stale = 'true';
-    addText(item, 'strong', entry.nome);
-    addText(item, 'span', Number.isFinite(entry.velocitaKmh)
-      ? formatNumber(entry.velocitaKmh, 1) + ' km/h'
-      : 'Dato non disponibile', 'visibility-value');
-    addText(item, 'span', 'Direzione: ' +
-      (Number.isFinite(entry.direzione) ? formatNumber(entry.direzione) + '°' : '—'), 'wind-detail');
-    addText(item, 'span', 'Raffica: ' +
-      (Number.isFinite(entry.rafficaKmh) ? formatNumber(entry.rafficaKmh, 1) + ' km/h' : 'non disponibile'), 'wind-detail');
-    addText(item, 'small', 'Misura ' + safeTime(entry.ultimoDato) +
-      (entry.stale ? ' · NON AGGIORNATA' : ''));
-    list.append(item);
+function renderCpsm(cpsm) {
+  const target = document.getElementById('cpsm-cards');
+  if (!target) return;
+  target.replaceChildren();
+  for (const station of cpsm?.stazioni || []) {
+    const card = document.createElement('section');
+    card.className = 'cpsm-station';
+    addText(card, 'h4', station.nome);
+    const m = station.misure || {};
+    if (station.nome === 'Palazzo Cavalli') {
+      measurement(card, 'Temperatura aria', m.temparia, '°C');
+      measurement(card, 'Umidità relativa', m.umidita, '%', 0);
+      measurement(card, 'Pressione atmosferica', m.pressione, 'hPa');
+      measurement(card, 'Radiazione solare', m.radiazione, 'W/m²', 0);
+    } else if (station.nome === 'San Giorgio') {
+      windMeasurement(card, m.vento);
+    } else if (station.nome === 'Punta Salute') {
+      measurement(card, 'Temperatura acqua', m.tempacqua, '°C');
+    }
+    target.append(card);
   }
+  if (!target.children.length) addText(target, 'p', 'Dati CPSM temporaneamente non disponibili.');
 }
 export async function loadVisibility(force = false) {
   if (!force && Date.now() - lastLoad < 60_000) return;
@@ -67,33 +105,26 @@ export async function loadVisibility(force = false) {
       if (!response.ok) throw new Error('HTTP ' + response.status);
       const data = await response.json();
       lastLoad = Date.now();
-      if (!data.enabled) {
-        paint('home-visibility', 'Fonte non attiva');
-        paint('visibility-status', 'Fonte vePORTO disattivata nella configurazione del server (VEPORTO_ENABLED).');
-        paint('wind-status', 'Fonte vePORTO disattivata nella configurazione del server.');
-        renderVisibility([]);
-        renderWind([]);
-        return;
-      }
       const vis = Array.isArray(data.stazioni) ? data.stazioni : [];
-      const wind = Array.isArray(data.anemometri) ? data.anemometri : [];
-      const freshVis = vis.filter(row => !row.stale).length;
-      const freshWind = wind.filter(row => !row.stale).length;
-      paint('home-visibility', data.available
-        ? 'Visibilità ' + freshVis + '/3 · Vento ' + freshWind + '/4'
-        : 'Dati non aggiornati');
-      paint('visibility-status', data.available
-        ? freshVis + '/3 stazioni aggiornate · lettura server ' + safeTime(data.updatedAt)
-        : 'Fonte non disponibile: le eventuali misure precedenti sono contrassegnate come non aggiornate.');
-      paint('wind-status', data.available
-        ? freshWind + '/4 stazioni aggiornate · lettura server ' + safeTime(data.updatedAt)
-        : 'Fonte non disponibile: le eventuali misure precedenti sono contrassegnate come non aggiornate.');
+      const freshVis = vis.filter(x => !x.stale).length;
+      const cpsm = data.cpsm;
+      const freshCpsm = (cpsm?.stazioni || []).flatMap(x => Object.values(x.misure || {}))
+        .filter(x => !x.stale).length;
+      paint('home-visibility', 'Visibilità ' + freshVis + '/3 · Meteo ' + freshCpsm + '/6');
+      paint('visibility-status', !data.enabled
+        ? 'Fonte vePORTO disattivata nella configurazione del server.'
+        : data.available
+          ? freshVis + '/3 stazioni aggiornate · lettura server ' + safeTime(data.updatedAt)
+          : 'Fonte non disponibile o misure non aggiornate.');
+      paint('cpsm-status', cpsm?.available
+        ? freshCpsm + '/6 misure aggiornate · lettura server ' + safeTime(cpsm.updatedAt)
+        : 'Dati CPSM non disponibili o non aggiornati.');
       renderVisibility(vis);
-      renderWind(wind);
+      renderCpsm(cpsm);
     } catch {
-      paint('home-visibility', 'Fonte non disponibile');
+      paint('home-visibility', 'Dati non disponibili');
       paint('visibility-status', 'Impossibile recuperare la visibilità.');
-      paint('wind-status', 'Impossibile recuperare il vento.');
+      paint('cpsm-status', 'Impossibile recuperare le misure CPSM.');
     }
   })().finally(() => { inflight = null; });
   return inflight;
