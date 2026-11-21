@@ -69,9 +69,9 @@ export async function loadVisibility(force = false) {
       const data = await response.json();
       lastLoad = Date.now();
       if (!data.enabled) {
-        paint('home-visibility', 'In attesa di autorizzazione');
-        paint('visibility-status', 'Fonte vePORTO non ancora abilitata: verifica delle condizioni d’uso in corso.');
-        paint('wind-status', 'Fonte vePORTO non ancora abilitata.');
+        paint('home-visibility', 'Fonte non attiva');
+        paint('visibility-status', 'Fonte vePORTO disattivata nella configurazione del server (VEPORTO_ENABLED).');
+        paint('wind-status', 'Fonte vePORTO disattivata nella configurazione del server.');
         renderVisibility([]);
         renderWind([]);
         return;
