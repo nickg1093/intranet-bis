@@ -43,8 +43,16 @@
           </span>
           <span class="tpl-panel-copy"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-ship"/></svg> Mobilità a Venezia</span><strong>Venezia TPL</strong><span class="tpl-panel-description">Fermate, corse e mezzi ACTV</span><span class="tpl-panel-cta">Apri la mappa <svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-external"/></svg></span><span class="tpl-preview-caption">Ripresa · © OpenStreetMap · dati ACTV: stime</span></span>
         </a>
+        <button class="home-panel surface" type="button" data-open-view="visibilita"><span class="home-panel-kicker">Meteo portuale · vePORTO</span><strong>Visibilità</strong><span id="home-visibility" class="home-panel-data">Caricamento…</span><span class="home-panel-foot">Misure strumentali e orari delle stazioni</span></button>
       </div>
       <div id="view-toolbar" class="view-toolbar" hidden><button id="btn-back" class="btn btn-secondary" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-back"/></svg> Indietro</button><h1 id="view-title"></h1></div>
+      <section class="card surface app-view" data-view="visibilita" hidden>
+        <div class="card-h"><h2>Visibilità lagunare · vePORTO</h2></div>
+        <p id="visibility-status" class="source-state" role="status" aria-live="polite">Caricamento misure…</p>
+        <ul id="visibility-list" class="visibility-list" aria-label="Misure dei visibilimetri"></ul>
+        <p class="muted">Misurazioni strumentali non validate per decisioni di sicurezza. Controllare sempre l'ora della singola misura e le comunicazioni delle autorità competenti.</p>
+        <p class="muted">Fonte: <a href="https://veporto.it/VePorto/weather" target="_blank" rel="noopener noreferrer">vePORTO · Autorità di Sistema Portuale</a>.</p>
+      </section>
       <section class="card surface tide-card app-view" data-view="marea" hidden>
         <div class="card-h">
           <h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-tide"/></svg> Marea Venezia (Centro Maree)</h2>
