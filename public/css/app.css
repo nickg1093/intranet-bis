@@ -809,3 +809,18 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 .visibility-item small { color:var(--muted); font-size:var(--fs-xs); }
 .visibility-item[data-stale="true"] { border-style:dashed; opacity:.75; }
 .visibility-item[data-stale="true"] small { color:var(--warn); font-weight:800; }
+
+/* Schede meteo CPSM, un gruppo per misura, indipendenti e leggibili su mobile. */
+.meteo-source { margin:0 0 18px; padding:14px; border:1px solid var(--line); border-radius:var(--r-md); background:var(--surface-2); }
+.meteo-source > .card-h { display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; align-items:baseline; }
+.cpsm-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:12px; margin:12px 0; }
+.cpsm-station { border:1px solid var(--line); border-radius:var(--r-sm); background:var(--surface); padding:13px; min-width:0; }
+.cpsm-station > h4 { margin:0 0 10px; color:var(--fg); font-size:var(--fs-md); }
+.cpsm-category-list { display:grid; gap:8px; }
+.cpsm-sensor { padding:10px; background:var(--surface-2); border:1px solid var(--line); border-radius:10px; min-width:0; display:grid; gap:5px; }
+.cpsm-sensor > strong { overflow-wrap:anywhere; font-size:var(--fs-sm); }
+.cpsm-metric { display:grid; gap:5px; min-width:0; }
+.cpsm-metric > strong { font-variant-numeric:tabular-nums; font-size:var(--fs-lg); }
+.cpsm-metric > small { font-size:var(--fs-xs); color:var(--muted); }
+.cpsm-sensor[data-stale="true"], .cpsm-metric[data-stale="true"] { border-style:dashed; }
+.cpsm-metric[data-stale="true"] > small { color:var(--warn); font-weight:700; }
