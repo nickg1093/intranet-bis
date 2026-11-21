@@ -138,58 +138,54 @@ function renderCpsm(data) {
 }
 
 
-// Ruota le singole stazioni di visibilità e vento, alternando la categoria
-// ogni cinque secondi. Non presenta dati obsoleti come misure correnti.
-let previewFrames = [];
-let previewIndex = 0;
+// La home mostra due righe indipendenti: un visibilimetro e un anemometro
+// a rotazione ogni 5 secondi. Data, stazione e valore cambiano insieme.
+const preview = {
+  vis: { readings: [], index: 0 },
+  wind: { readings: [], index: 0 }
+};
 let previewTimer = null;
-function paintMeteoPreview() {
-  if (!previewFrames.length) return;
-  const frame = previewFrames[previewIndex % previewFrames.length];
-  previewIndex++;
-  const type = document.getElementById('home-meteo-type');
-  const value = document.getElementById('home-visibility');
-  const station = document.getElementById('home-meteo-station');
-  const when = document.getElementById('home-meteo-time');
-  if (type) type.textContent = frame.type;
-  if (value) value.textContent = format(frame.value, frame.unit === 'm' ? 0 : 1) + ' ' + frame.unit;
-  if (station) station.textContent = frame.station;
-  if (when) when.textContent = 'Rilevazione ' + safeTime(frame.observedAt) +
-    (frame.stale ? ' · Non aggiornata' : '');
+function setPreviewText(id, value) {
+  const element = document.getElementById(id);
+  if (element) element.textContent = value;
 }
-function updateMeteoPreview(visibility, wind) {
-  const visible = (visibility || []).filter(v => Number.isFinite(v.visibilita)).map(v => ({
-    type: 'Visibilità', value: v.visibilita, unit: 'm',
-    station: v.nome, observedAt: v.ultimoDato, stale: v.stale
-  }));
-  const windy = (wind || []).filter(v => Number.isFinite(v.velocitaKmh)).map(v => ({
-    type: 'Vento', value: v.velocitaKmh, unit: 'km/h',
-    station: v.nome, observedAt: v.ultimoDato, stale: v.stale
-  }));
-  previewFrames = [];
-  for (let i = 0; i < Math.max(visible.length, windy.length); i++) {
-    if (i < visible.length) previewFrames.push(visible[i]);
-    if (i < windy.length) previewFrames.push(windy[i]);
+function paintPreviewRow(kind) {
+  const item = preview[kind];
+  const isVisibility = kind === 'vis';
+  const id = isVisibility ? 'home-meteo-vis' : 'home-meteo-wind';
+  const row = document.getElementById(isVisibility ? 'home-meteo-visibility-row' : 'home-meteo-wind-row');
+  const unit = isVisibility ? 'm' : 'km/h';
+  const selected = item.readings.length ? item.readings[item.index % item.readings.length] : null;
+  const value = selected && (isVisibility ? selected.visibilita : selected.velocitaKmh);
+  const valid = Number.isFinite(value);
+  const time = selected?.ultimoDato;
+  if (row) row.dataset.state = !valid ? 'missing' : selected.stale ? 'stale' : 'current';
+  setPreviewText(id + '-station', selected?.nome || 'Nessuna stazione');
+  setPreviewText(id + '-value', (valid ? format(value, isVisibility ? 0 : 1) : '—') + ' ' + unit);
+  setPreviewText(id + '-time',
+    time ? 'Rilevazione ' + safeTime(time) + (selected.stale ? ' · Non aggiornata' : '')
+      : 'Rilevazione non disponibile');
+}
+function refreshMeteoPreview(visibility, wind) {
+  // Mantieni anche stazioni senza valore: la home indica chiaramente
+  // quando un sensore è assente invece di nasconderlo.
+  preview.vis.readings = Array.isArray(visibility) ? visibility : [];
+  preview.wind.readings = Array.isArray(wind) ? wind : [];
+  for (const kind of ['vis', 'wind']) {
+    const data = preview[kind];
+    if (data.readings.length) data.index %= data.readings.length;
+    else data.index = 0;
+    paintPreviewRow(kind);
   }
-  // Mantieni l'alternanza Visibilità/Vento. I dati obsoleti sono marcati.
-  if (!previewFrames.length) {
-    const type = document.getElementById('home-meteo-type');
-    const value = document.getElementById('home-visibility');
-    const station = document.getElementById('home-meteo-station');
-    const when = document.getElementById('home-meteo-time');
-    if (type) type.textContent = 'Visibilità e vento';
-    if (value) value.textContent = 'Nessuna misura';
-    if (station) station.textContent = 'Fonti temporaneamente non disponibili';
-    if (when) when.textContent = 'Rilevazioni da verificare';
-    return;
-  }
-  previewIndex = Math.min(previewIndex, previewFrames.length - 1);
-  paintMeteoPreview();
-  if (!previewTimer) {
+  if (previewTimer === null) {
     previewTimer = setInterval(() => {
-      if (document.hidden || !document.getElementById('dashboard') ||
-        document.getElementById('dashboard').hidden) return;
-      paintMeteoPreview();
+      const dashboard = document.getElementById('dashboard');
+      if (document.hidden || !dashboard || dashboard.hidden) return;
+      for (const kind of ['vis', 'wind']) {
+        const data = preview[kind];
+        if (data.readings.length > 1) data.index = (data.index + 1) % data.readings.length;
+        paintPreviewRow(kind);
+      }
     }, 5_000);
   }
 }
@@ -269,10 +265,10 @@ export async function loadVisibility(force = false) {
 
       renderVisibility(vis);
       renderCpsm(cpsm);
-      updateMeteoPreview(vis, cpsm?.categorie?.vento || []);
+      refreshMeteoPreview(vis, cpsm?.categorie?.vento || []);
       refreshMeteoHistory();
     } catch {
-      updateMeteoPreview([], []);
+      refreshMeteoPreview([], []);
       sourceStatus('visibility-status', 'Impossibile recuperare la visibilità', 'unavailable');
       sourceStatus('cpsm-status', 'Impossibile recuperare il vento', 'unavailable');
       sourceStatus('cpsm-other-status', 'Impossibile recuperare i dati del Comune', 'unavailable');
