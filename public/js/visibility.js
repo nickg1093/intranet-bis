@@ -40,10 +40,10 @@ function readingCard({ station, value, unit, observedAt, stale, valid, extra = [
   heading.append(state);
   card.append(heading);
 
-  const metric = el('div', 'meteo-reading-main');
-  metric.append(el('strong', 'meteo-reading-value', valid ? format(value, unit === 'm' ? 0 : 1) : '—'));
-  if (valid) metric.append(el('span', 'meteo-reading-unit', unit));
-  card.append(metric);
+  const metricDisplay = el('div', 'meteo-reading-main');
+  metricDisplay.append(el('strong', 'meteo-reading-value', valid ? format(value, unit === 'm' ? 0 : 1) : '—'));
+  if (valid) metricDisplay.append(el('span', 'meteo-reading-unit', unit));
+  card.append(metricDisplay);
 
   if (extra.length) {
     const details = el('dl', 'meteo-reading-details');
