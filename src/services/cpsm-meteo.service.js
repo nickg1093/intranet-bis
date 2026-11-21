@@ -79,12 +79,8 @@ export function parseCpsmWind(rows, now = Date.now(), id = '1039', nome = 'San G
   // Formato ufficiale: "76 gradi, 5.5 m/s, 7.6 m/s".
   // Accetta anche gradi/°, spazi Unicode e virgole decimali senza confondere
   // media e raffica; rifiuta testi con numero di campi inatteso.
-  const windFields = value.replace(/[\u00a0\u202f]/g, ' ').split(/\s*,\s*(?=\s*-?\d+(?:[.,]\d+)?\s*m\s*\/\s*s)/i);
-  const directionMatch = /^\s*(\d+(?:[.,]\d+)?)\s*(?:gradi|°|deg)\s*$/i.exec(windFields[0] || '');
-  const speedMatch = /^\s*(-?\d+(?:[.,]\d+)?)\s*m\s*\/\s*s\s*$/i.exec(windFields[1] || '');
-  const gustMatch = /^\s*(-?\d+(?:[.,]\d+)?)\s*m\s*\/\s*s\s*$/i.exec(windFields[2] || '');
-  const match = windFields.length === 3 && directionMatch && speedMatch && gustMatch
-    ? [null, directionMatch[1], speedMatch[1], gustMatch[1]] : null;
+  const normalized = value.replace(/[\u00a0\u202f]/g, ' ');
+  const match = /^\s*(\d+(?:[.,]\d+)?)\s*(?:gradi|°|deg)\s*,\s*(-?\d+(?:[.,]\d+)?)\s*m\s*\/\s*s\s*,\s*(-?\d+(?:[.,]\d+)?)\s*m\s*\/\s*s\s*$/i.exec(normalized);
   const direzione = match ? validNumber(match[1], 0, 360) : null;
   const avg = match ? validNumber(match[2], 0, 150) : null;
   const max = match ? validNumber(match[3], 0, 150) : null;
