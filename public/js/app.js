@@ -1,4 +1,5 @@
 import { renderTideChart } from './tide-chart.js';
+import { loadVisibility } from './visibility.js';
 import { moseEventTime } from './mose-event.js';
 import { evaluateTransit } from './transit.js';
 import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded } from './schedule-ui.js';
@@ -32,6 +33,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   loadTide();
   loadMose();
+  loadVisibility();
   loadBoats();
   loadUser();
   loadReportSummary();
@@ -44,6 +46,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (document.hidden) return;
     const view = [...document.querySelectorAll('.app-view')].find(panel => !panel.hidden)?.dataset.view || null;
     checkTide();
+    if (!view || view === 'visibilita') loadVisibility();
     if (Date.now() - boatsLoadedAt > 10 * 60_000) loadBoats();
     if ((!view || view === 'flotta') && Date.now() - reportSummaryLoadedAt > 2 * 60_000) loadReportSummary();
     if (!view && Date.now() - homeShiftsLoadedAt > 2 * 60_000) loadHomeShifts();
@@ -65,6 +68,7 @@ document.addEventListener('DOMContentLoaded', () => {
     refreshSession();
     checkTide();
     loadMose();
+    if (!view || view === 'visibilita') loadVisibility();
     if (Date.now() - boatsLoadedAt > 10 * 60_000) loadBoats();
     loadReportSummary();
     loadHomeShifts();
@@ -218,7 +222,7 @@ async function refreshSession() {
   await sessionRefreshPromise;
 }
 
-const views = new Set(['marea', 'flotta', 'orari', 'turni']);
+const views = new Set(['marea', 'flotta', 'orari', 'turni', 'visibilita']);
 function showView(name) {
   deactivateReportWatermarks();
   const active = views.has(name) ? name : null;
@@ -231,6 +235,7 @@ function showView(name) {
   if ((!active || active === 'marea' || active === 'flotta') && Date.now() - boatsLoadedAt > 10 * 60_000) loadBoats();
   if ((!active || active === 'flotta') && Date.now() - reportSummaryLoadedAt > 60_000) loadReportSummary();
   if (!active && Date.now() - homeShiftsLoadedAt > 60_000) loadHomeShifts();
+  if (!active || active === 'visibilita') loadVisibility();
   if (active === 'orari') activateSchedule();
   else deactivateSchedule();
   if (active === 'marea' && tideData) requestAnimationFrame(() => renderTideSVG(tideData.punti, selectedBoat()));
