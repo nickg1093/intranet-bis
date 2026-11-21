@@ -85,52 +85,89 @@ function renderVisibility(items) {
 }
 
 const categories = [
-  { key: 'vento', title: 'Vento', subtitle: 'Velocità media, massima e direzione', className: 'meteo-category-wide' },
+  { key: 'vento', title: 'Vento', subtitle: 'Velocità media, raffica e direzione', className: 'meteo-category-wide' },
   { key: 'temparia', title: 'Temperatura aria', subtitle: 'Palazzo Cavalli · San Giorgio' },
   { key: 'umidita', title: 'Umidità relativa', subtitle: 'Palazzo Cavalli · San Giorgio' },
   { key: 'pressione', title: 'Pressione atmosferica', subtitle: 'Palazzo Cavalli' },
   { key: 'tempacqua', title: 'Temperatura acqua', subtitle: 'Punta Salute' }
 ];
 function renderCpsm(data) {
-  const target = document.getElementById('cpsm-cards');
-  if (!target) return;
-  target.replaceChildren();
+  const windTarget = document.getElementById('cpsm-wind-cards');
+  const otherTarget = document.getElementById('cpsm-other-cards');
+  if (!windTarget || !otherTarget) return;
+  windTarget.replaceChildren();
+  otherTarget.replaceChildren();
   for (const category of categories) {
+    const target = category.key === 'vento' ? windTarget : otherTarget;
     const section = el('section', 'meteo-category ' + (category.className || ''));
     const heading = el('div', 'meteo-category-header');
-    heading.append(el('h4', null, category.title), el('p', 'muted', category.subtitle));
-    section.append(heading);
+    if (category.key !== 'vento') {
+      heading.append(el('h4', null, category.title), el('p', 'muted', category.subtitle));
+      section.append(heading);
+    }
     const grid = el('div', 'meteo-category-readings');
     const readings = data?.categorie?.[category.key] || [];
-
     for (const reading of readings) {
       const wind = category.key === 'vento';
       const units = wind ? 'km/h'
         : category.key === 'pressione' ? 'hPa'
-          : category.key === 'umidita' ? '%': '°C';
+          : category.key === 'umidita' ? '%' : '°C';
       const value = wind ? reading.velocitaKmh : reading.valore;
       const valid = Number.isFinite(value);
       const extra = wind ? [
-        { label: 'Massima', value: Number.isFinite(reading.rafficaKmh) ? format(reading.rafficaKmh) + ' km/h' : '—' },
+        { label: 'Raffica', value: Number.isFinite(reading.rafficaKmh) ? format(reading.rafficaKmh) + ' km/h' : '—' },
         { label: 'Direzione', value: Number.isFinite(reading.direzione) ? format(reading.direzione, 0) + '°' : '—' }
       ] : [];
       grid.append(readingCard({
-        station: reading.nome,
-        value,
-        unit: units,
-        valid,
-        stale: reading.stale,
-        observedAt: reading.ultimoDato,
-        extra
+        station: reading.nome, value, unit: units, valid, stale: reading.stale,
+        observedAt: reading.ultimoDato, extra
       }));
     }
-    if (!readings.length) grid.append(emptyMessage('Nessuna misura disponibile.'));
+    if (!readings.length) grid.append(emptyMessage('Nessuna misura pubblicata dalla fonte.'));
     section.append(grid);
     target.append(section);
   }
 }
 
+const tabKeys = ['visibilita', 'vento', 'altri'];
+let activeTab = 'visibilita';
+function switchTab(key, focus = false) {
+  if (!tabKeys.includes(key)) return;
+  activeTab = key;
+  for (const name of tabKeys) {
+    const tab = document.getElementById('meteo-tab-' + name);
+    const panel = document.getElementById('meteo-panel-' + name);
+    if (!tab || !panel) continue;
+    const selected = key === name;
+    tab.setAttribute('aria-selected', String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    panel.hidden = !selected;
+    if (selected && focus) tab.focus();
+  }
+}
+function initTabs() {
+  const tabs = document.querySelector('.meteo-tabs');
+  if (!tabs || tabs.dataset.ready) return;
+  tabs.dataset.ready = 'true';
+  tabs.addEventListener('click', event => {
+    const key = tabKeys.find(name => event.target.closest('#meteo-tab-' + name));
+    if (key) switchTab(key);
+  });
+  tabs.addEventListener('keydown', event => {
+    const current = tabKeys.indexOf(activeTab);
+    let index;
+    if (event.key === 'ArrowRight') index = (current + 1) % tabKeys.length;
+    else if (event.key === 'ArrowLeft') index = (current - 1 + tabKeys.length) % tabKeys.length;
+    else if (event.key === 'Home') index = 0;
+    else if (event.key === 'End') index = tabKeys.length - 1;
+    else return;
+    event.preventDefault();
+    switchTab(tabKeys[index], true);
+  });
+  switchTab(activeTab);
+}
 export async function loadVisibility(force = false) {
+  initTabs();
   if (!force && Date.now() - lastLoad < 60_000) return;
   if (inflight) return inflight;
   inflight = (async () => {
@@ -152,9 +189,17 @@ export async function loadVisibility(force = false) {
       else if (!freshVis) sourceStatus('visibility-status', 'Misure non disponibili o non aggiornate', 'unavailable');
       else sourceStatus('visibility-status', freshVis + ' su 3 stazioni aggiornate', freshVis === 3 ? 'current' : 'partial');
 
-      if (!freshWeather) sourceStatus('cpsm-status', 'Misure non disponibili o non aggiornate', 'unavailable');
-      else sourceStatus('cpsm-status', freshWeather + ' su 10 misure aggiornate',
-        freshWeather === 10 ? 'current' : 'partial');
+      const windRows = cpsm?.categorie?.vento || [];
+      const otherRows = Object.entries(cpsm?.categorie || {})
+        .filter(([name]) => name !== 'vento').flatMap(([, rows]) => rows);
+      const windFresh = windRows.filter(row => !row.stale).length;
+      const otherFresh = otherRows.filter(row => !row.stale).length;
+      sourceStatus('cpsm-status',
+        windFresh ? windFresh + ' su 4 stazioni aggiornate' : 'Vento non disponibile o non aggiornato',
+        windFresh === 4 ? 'current' : windFresh ? 'partial' : 'unavailable');
+      sourceStatus('cpsm-other-status',
+        otherFresh ? otherFresh + ' su 6 misure aggiornate' : 'Misure non disponibili o non aggiornate',
+        otherFresh === 6 ? 'current' : otherFresh ? 'partial' : 'unavailable');
 
       renderVisibility(vis);
       renderCpsm(cpsm);
@@ -162,7 +207,8 @@ export async function loadVisibility(force = false) {
       const home = document.getElementById('home-visibility');
       if (home) home.textContent = 'Dati non disponibili';
       sourceStatus('visibility-status', 'Impossibile recuperare la visibilità', 'unavailable');
-      sourceStatus('cpsm-status', 'Impossibile recuperare i dati del Comune', 'unavailable');
+      sourceStatus('cpsm-status', 'Impossibile recuperare il vento', 'unavailable');
+      sourceStatus('cpsm-other-status', 'Impossibile recuperare i dati del Comune', 'unavailable');
     }
   })().finally(() => { inflight = null; });
   return inflight;
