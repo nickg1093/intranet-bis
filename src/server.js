@@ -2,6 +2,7 @@ import app from './app.js';
 import db, { persistInitialDatabase } from './config/database.js';
 import { syncBoatsFromCsv } from './services/boats-csv.js';
 import { startTideCollector } from './services/tide.service.js';
+import { startMeteoCollector } from './services/meteo-history.service.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -19,6 +20,7 @@ const server = app.listen(PORT, () => {
   console.log(`Ambiente: ${process.env.NODE_ENV || 'development'}`);
 });
 startTideCollector();
+startMeteoCollector();
 
 // Stesso controllo leggero del progetto Venezia TPL. Il ping locale è utile
 // mentre il processo è vivo; il workflow GitHub resta il controllo esterno.
