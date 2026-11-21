@@ -12,7 +12,6 @@ const source = {
   pressione: rows(1026, '1013.7 hPa'),
   temparia: rows(1026, '8.5 °C'),
   umidita: rows(1026, '47 %'),
-  radiazione: rows(1026, '0 W/mq'),
   tempacqua: rows(1025, '12.3 °C')
 };
 
@@ -36,7 +35,6 @@ test('tre schede specifiche con unità e misure indipendenti', () => {
   const data = parseCpsmData(source, now);
   assert.deepEqual(data.stazioni.map(x => x.nome), ['Palazzo Cavalli', 'San Giorgio', 'Punta Salute']);
   assert.equal(data.stazioni[0].misure.pressione.valore, 1013.7);
-  assert.equal(data.stazioni[0].misure.radiazione.valore, 0);
   assert.equal(data.stazioni[2].misure.tempacqua.valore, 12.3);
 });
 
@@ -53,7 +51,7 @@ test('misure mancanti, -999 e timestamp vecchi non diventano dati correnti', () 
   assert.equal(data.stazioni[2].misure.tempacqua.valore, null);
 });
 
-test('un solo recupero concorrente condiviso e cache quinqueminutale', async () => {
+test('un solo recupero concorrente condiviso e cache di cinque minuti', async () => {
   resetCpsmForTest();
   let calls = 0;
   const fetchFn = async url => {
@@ -66,10 +64,10 @@ test('un solo recupero concorrente condiviso e cache quinqueminutale', async () 
     getCpsmData({ fetchFn, now }),
     getCpsmData({ fetchFn, now })
   ]);
-  assert.equal(calls, 6);
+  assert.equal(calls, 5);
   assert.equal(a.stazioni.length, 3);
   assert.equal(b.available, true);
   await getCpsmData({ fetchFn, now: now + 60_000 });
-  assert.equal(calls, 6);
+  assert.equal(calls, 5);
   resetCpsmForTest();
 });
