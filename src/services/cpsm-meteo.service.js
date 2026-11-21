@@ -8,7 +8,6 @@ const ROOT = 'https://dati.venezia.it/sites/default/files/dataset/opendata/';
 const SOURCES = Object.freeze({
   vento: 'vento.json',
   pressione: 'pressione.json',
-  radiazione: 'radiazione.json',
   tempacqua: 'tempacqua.json',
   umidita: 'umidita.json',
   temparia: 'temparia.json'
@@ -18,7 +17,7 @@ const RETRY_MS = 60_000;
 const MAX_AGE_MS = 25 * 60_000;
 const MAX_BYTES = 200_000;
 const STATIONS = [
-  { id: '1026', nome: 'Palazzo Cavalli', keys: ['temparia', 'umidita', 'pressione', 'radiazione'] },
+  { id: '1026', nome: 'Palazzo Cavalli', keys: ['temparia', 'umidita', 'pressione'] },
   { id: '1039', nome: 'San Giorgio', keys: ['vento'] },
   { id: '1025', nome: 'Punta Salute', keys: ['tempacqua'] }
 ];
@@ -76,7 +75,6 @@ export function parseCpsmData(data, now = Date.now()) {
     temparia: scalar(data.temparia, '1026', -50, 60, now),
     umidita: scalar(data.umidita, '1026', 0, 100, now),
     pressione: scalar(data.pressione, '1026', 850, 1100, now),
-    radiazione: scalar(data.radiazione, '1026', 0, 1600, now),
     tempacqua: scalar(data.tempacqua, '1025', -5, 45, now)
   };
   return {
