@@ -6,6 +6,11 @@ import { getDataEncryptionKey } from './master-key.js';
  * chiave principale, così la piattaforma richiede solo token GitHub + chiave.
  */
 export function getJwtSecret() {
+  if (process.env.INTRANET_STAGING_EPHEMERAL === 'true') {
+    const secret = process.env.STAGING_JWT_SECRET || '';
+    if (secret.length < 32) throw new Error('STAGING_JWT_SECRET deve contenere almeno 32 caratteri');
+    return secret;
+  }
   if (process.env.NODE_ENV === 'production') {
     return createHmac('sha256', getDataEncryptionKey())
       .update('intranet-bis/jwt-signing/v1')
