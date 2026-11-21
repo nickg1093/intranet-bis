@@ -857,3 +857,14 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 @media(max-width:420px) {
   .meteo-reading-grid,.meteo-category-readings,.meteo-category-wide .meteo-category-readings { grid-template-columns:1fr; }
 }
+
+/* Navigazione Meteo: stesso controllo a segmenti della scheda Orari. */
+.meteo-tabs { width:min(100%,540px); grid-template-columns:repeat(3,minmax(0,1fr)); margin:0 0 16px; }
+.meteo-tabs .schedule-tab { white-space:normal; }
+.meteo-tabs .schedule-tab:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+.meteo-tab-panel[hidden] { display:none !important; }
+#cpsm-wind-cards .meteo-category { grid-column:1/-1; }
+@media(max-width:430px) {
+  .meteo-tabs { width:100%; }
+  .meteo-tabs .schedule-tab { padding:5px 4px; font-size:var(--fs-sm); }
+}
