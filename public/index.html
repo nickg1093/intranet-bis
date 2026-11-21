@@ -43,12 +43,19 @@
           </span>
           <span class="tpl-panel-copy"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-ship"/></svg> Mobilità a Venezia</span><strong>Venezia TPL</strong><span class="tpl-panel-description">Fermate, corse e mezzi ACTV</span><span class="tpl-panel-cta">Apri la mappa <svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-external"/></svg></span><span class="tpl-preview-caption">Ripresa · © OpenStreetMap · dati ACTV: stime</span></span>
         </a>
-        <button class="home-panel surface" type="button" data-open-view="visibilita"><span class="home-panel-kicker">vePORTO · Centro Maree</span><strong>Meteo lagunare</strong><span id="home-visibility" class="home-panel-data">Caricamento…</span><span class="home-panel-foot">Visibilità, vento e misure meteomarine</span></button>
+        <button class="home-panel surface home-panel-meteo" type="button" data-open-view="visibilita" aria-label="Apri Meteo lagunare">
+          <span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-weather"/></svg> Misure lagunari</span>
+          <strong>Meteo lagunare</strong>
+          <span id="home-meteo-type" class="home-meteo-type">Ultime misure</span>
+          <span id="home-visibility" class="home-panel-data" aria-live="off">Caricamento…</span>
+          <span id="home-meteo-station" class="home-meteo-station">Stazioni in aggiornamento</span>
+          <span id="home-meteo-time" class="home-panel-foot">Rilevazioni strumentali</span>
+        </button>
       </div>
       <div id="view-toolbar" class="view-toolbar" hidden><button id="btn-back" class="btn btn-secondary" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-back"/></svg> Indietro</button><h1 id="view-title"></h1></div>
       <section class="card surface app-view meteo-view" data-view="visibilita" hidden>
         <div class="card-h">
-          <h2>Meteo lagunare</h2>
+          <h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-weather"/></svg> Meteo lagunare</h2>
           <span class="muted">Misure strumentali · Laguna di Venezia</span>
         </div>
         <div class="schedule-tabs meteo-tabs" role="tablist" aria-label="Sezioni Meteo lagunare">
@@ -60,7 +67,7 @@
           <div class="meteo-source">
             <div class="meteo-source-head">
               <div class="meteo-source-heading">
-                <span class="meteo-kicker">vePORTO</span>
+                
                 <h3>Visibilità</h3>
                 <p class="muted">San Servolo · Marittima · Sant’Andrea</p>
               </div>
@@ -69,12 +76,13 @@
             <ul id="visibility-list" class="meteo-reading-grid" aria-label="Letture dei visibilimetri"></ul>
             <p class="meteo-source-foot">Fonte: <a href="https://veporto.it/VePorto/weather" target="_blank" rel="noopener noreferrer">vePORTO</a></p>
           </div>
+          <section id="meteo-history-visibilita" class="meteo-history" aria-label="Storico della visibilità"></section>
         </section>
         <section id="meteo-panel-vento" class="meteo-tab-panel" role="tabpanel" aria-labelledby="meteo-tab-vento" hidden>
           <div class="meteo-source">
             <div class="meteo-source-head">
               <div class="meteo-source-heading">
-                <span class="meteo-kicker">Centro Maree · Comune di Venezia</span>
+                
                 <h3>Vento</h3>
                 <p class="muted">San Giorgio · Misericordia · Marittima · Sant’Andrea</p>
               </div>
@@ -83,6 +91,7 @@
             <div id="cpsm-wind-cards" class="meteo-categories-grid" aria-label="Letture degli anemometri del Comune"></div>
             <p class="meteo-source-foot">Fonte: <a href="https://dati.venezia.it/?q=content/cpsm-dati-meteomarini-laguna-e-litorale-veneziano" target="_blank" rel="noopener noreferrer">Open Data CPSM – Comune di Venezia</a>. Velocità media e raffiche espresse in km/h.</p>
           </div>
+          <section id="meteo-history-vento" class="meteo-history" aria-label="Storico del vento"></section>
         </section>
         <section id="meteo-panel-altri" class="meteo-tab-panel" role="tabpanel" aria-labelledby="meteo-tab-altri" hidden>
           <div class="meteo-source">
@@ -97,6 +106,7 @@
             <div id="cpsm-other-cards" class="meteo-categories-grid" aria-label="Altre misure meteorologiche del Comune"></div>
             <p class="meteo-source-foot">Fonte: <a href="https://dati.venezia.it/?q=content/cpsm-dati-meteomarini-laguna-e-litorale-veneziano" target="_blank" rel="noopener noreferrer">Open Data CPSM – Comune di Venezia</a>. Orari pubblicati in ora solare fissa UTC+1; misure automatiche non necessariamente validate.</p>
           </div>
+          <section id="meteo-history-altri" class="meteo-history" aria-label="Storico di altre misure meteorologiche"></section>
         </section>
         <p class="meteo-disclaimer">Dati informativi: controlla data e ora di ogni sensore. Non sostituiscono gli avvisi e le disposizioni ufficiali per la sicurezza della navigazione.</p>
       </section>
