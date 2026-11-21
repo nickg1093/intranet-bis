@@ -46,14 +46,13 @@ function renderWind(items) {
     item.className = 'visibility-item';
     if (entry.stale) item.dataset.stale = 'true';
     addText(item, 'strong', entry.nome);
-    // Unità non ancora documentata ufficialmente: non convertire il valore.
-    addText(item, 'span', Number.isFinite(entry.velocita)
-      ? formatNumber(entry.velocita, 2) + ' (unità da verificare)'
+    addText(item, 'span', Number.isFinite(entry.velocitaKmh)
+      ? formatNumber(entry.velocitaKmh, 1) + ' km/h'
       : 'Dato non disponibile', 'visibility-value');
     addText(item, 'span', 'Direzione: ' +
       (Number.isFinite(entry.direzione) ? formatNumber(entry.direzione) + '°' : '—'), 'wind-detail');
     addText(item, 'span', 'Raffica: ' +
-      (Number.isFinite(entry.raffica) ? formatNumber(entry.raffica, 2) : 'non disponibile'), 'wind-detail');
+      (Number.isFinite(entry.rafficaKmh) ? formatNumber(entry.rafficaKmh, 1) + ' km/h' : 'non disponibile'), 'wind-detail');
     addText(item, 'small', 'Misura ' + safeTime(entry.ultimoDato) +
       (entry.stale ? ' · NON AGGIORNATA' : ''));
     list.append(item);
