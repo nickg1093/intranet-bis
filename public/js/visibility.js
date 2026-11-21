@@ -86,7 +86,6 @@ function renderCpsm(cpsm) {
       measurement(card, 'Temperatura aria', m.temparia, '°C');
       measurement(card, 'Umidità relativa', m.umidita, '%', 0);
       measurement(card, 'Pressione atmosferica', m.pressione, 'hPa');
-      measurement(card, 'Radiazione solare', m.radiazione, 'W/m²', 0);
     } else if (station.nome === 'San Giorgio') {
       windMeasurement(card, m.vento);
     } else if (station.nome === 'Punta Salute') {
@@ -110,14 +109,14 @@ export async function loadVisibility(force = false) {
       const cpsm = data.cpsm;
       const freshCpsm = (cpsm?.stazioni || []).flatMap(x => Object.values(x.misure || {}))
         .filter(x => !x.stale).length;
-      paint('home-visibility', 'Visibilità ' + freshVis + '/3 · Meteo ' + freshCpsm + '/6');
+      paint('home-visibility', 'Visibilità ' + freshVis + '/3 · Meteo ' + freshCpsm + '/5');
       paint('visibility-status', !data.enabled
         ? 'Fonte vePORTO disattivata nella configurazione del server.'
         : data.available
           ? freshVis + '/3 stazioni aggiornate · lettura server ' + safeTime(data.updatedAt)
           : 'Fonte non disponibile o misure non aggiornate.');
       paint('cpsm-status', cpsm?.available
-        ? freshCpsm + '/6 misure aggiornate · lettura server ' + safeTime(cpsm.updatedAt)
+        ? freshCpsm + '/5 misure aggiornate · lettura server ' + safeTime(cpsm.updatedAt)
         : 'Dati CPSM non disponibili o non aggiornati.');
       renderVisibility(vis);
       renderCpsm(cpsm);
