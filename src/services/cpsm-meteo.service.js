@@ -1,7 +1,10 @@
 /**
  * CPSM Comune di Venezia — dati meteo-marini pubblicati come Open Data.
- * Stazioni selezionate: 1026 Palazzo Cavalli, 1039 San Giorgio Isola,
- * 1025 Punta Salute Canal Grande. Misure in ora solare fissa UTC+1.
+ * Vento: 1039 San Giorgio, 1029 Venezia Misericordia,
+ * 1047 Portuale Marittima, 1049 Portuale Sant'Andrea.
+ * Pressione: 1026 Palazzo Cavalli. Acqua: 1025 Punta Salute.
+ * Umidità e temperatura aria: 1026 Palazzo Cavalli e 1039 San Giorgio.
+ * Misure in ora solare fissa UTC+1.
  * I feed sono automatici e non validati; -999 e campi assenti sono null.
  */
 const ROOT = 'https://dati.venezia.it/sites/default/files/dataset/opendata/';
@@ -16,11 +19,16 @@ const CACHE_MS = 5 * 60_000;
 const RETRY_MS = 60_000;
 const MAX_AGE_MS = 25 * 60_000;
 const MAX_BYTES = 200_000;
-const STATIONS = [
-  { id: '1026', nome: 'Palazzo Cavalli', keys: ['temparia', 'umidita', 'pressione'] },
-  { id: '1039', nome: 'San Giorgio', keys: ['vento'] },
-  { id: '1025', nome: 'Punta Salute', keys: ['tempacqua'] }
-];
+const WIND_STATIONS = Object.freeze([
+  ['1039', 'San Giorgio'],
+  ['1029', 'Misericordia'],
+  ['1047', 'Marittima'],
+  ['1049', "Sant'Andrea"]
+]);
+const AIR_STATIONS = Object.freeze([
+  ['1026', 'Palazzo Cavalli'],
+  ['1039', 'San Giorgio']
+]);
 let cache = null;
 let lastAttempt = 0;
 let inFlight = null;
@@ -59,31 +67,29 @@ function scalar(rows, id, min, max, now) {
 }
 function kmh(ms) { return ms === null ? null : Math.round(ms * 3.6 * 10) / 10; }
 
-export function parseCpsmWind(rows, now = Date.now()) {
-  const row = rowFor(rows, '1039');
+export function parseCpsmWind(rows, now = Date.now(), id = '1039', nome = 'San Giorgio') {
+  const row = rowFor(rows, id);
   const ultimoDato = parseCpsmTime(row?.data);
   const value = typeof row?.valore === 'string' ? row.valore : '';
-  const match = /^\s*(\d+(?:[.,]\d+)?)\s*gradi\s*,\s*(-?\d+(?:[.,]\d+)?)\s*m\/s\s*,\s*(-?\d+(?:[.,]\d+)?)\s*m\/s\s*$/i.exec(value);
+  const match = /^\\s*(\\d+(?:[.,]\\d+)?)\\s*gradi\\s*,\\s*(-?\\d+(?:[.,]\\d+)?)\\s*m\\/s\\s*,\\s*(-?\\d+(?:[.,]\\d+)?)\\s*m\\/s\\s*$/i.exec(value);
   const direzione = match ? validNumber(match[1], 0, 360) : null;
   const avg = match ? validNumber(match[2], 0, 150) : null;
   const max = match ? validNumber(match[3], 0, 150) : null;
-  return { nome: 'San Giorgio', direzione, velocitaKmh: kmh(avg), rafficaKmh: kmh(max),
+  return { nome, direzione, velocitaKmh: kmh(avg), rafficaKmh: kmh(max),
     ultimoDato, stale: avg === null || stale(ultimoDato, now) };
 }
 export function parseCpsmData(data, now = Date.now()) {
-  const fields = {
-    temparia: scalar(data.temparia, '1026', -50, 60, now),
-    umidita: scalar(data.umidita, '1026', 0, 100, now),
-    pressione: scalar(data.pressione, '1026', 850, 1100, now),
-    tempacqua: scalar(data.tempacqua, '1025', -5, 45, now)
+  const measurement = (rows, id, nome, min, max) => ({
+    nome, ...scalar(rows, id, min, max, now)
+  });
+  const categories = {
+    vento: WIND_STATIONS.map(([id, nome]) => parseCpsmWind(data.vento, now, id, nome)),
+    pressione: [measurement(data.pressione, '1026', 'Palazzo Cavalli', 850, 1100)],
+    tempacqua: [measurement(data.tempacqua, '1025', 'Punta Salute', -5, 45)],
+    umidita: AIR_STATIONS.map(([id, nome]) => measurement(data.umidita, id, nome, 0, 100)),
+    temparia: AIR_STATIONS.map(([id, nome]) => measurement(data.temparia, id, nome, -50, 60))
   };
-  return {
-    stazioni: [
-      { nome: STATIONS[0].nome, misure: Object.fromEntries(STATIONS[0].keys.map(k => [k, fields[k]])) },
-      { nome: STATIONS[1].nome, misure: { vento: parseCpsmWind(data.vento, now) } },
-      { nome: STATIONS[2].nome, misure: { tempacqua: fields.tempacqua } }
-    ]
-  };
+  return { categorie: categories };
 }
 async function fetchJson(url, fetchFn) {
   const response = await fetchFn(url, { headers: { Accept: 'application/json', 'User-Agent': 'Intranet-BIS/1.0' },
@@ -115,8 +121,8 @@ function refreshedSnapshot(now) {
   const updated = parseCpsmData(cache?.raw || {}, now);
   return { fonte: 'Centro Maree · Comune di Venezia (Open Data)',
     updatedAt: cache?.updatedAt || null,
-    stazioni: updated.stazioni,
-    available: updated.stazioni.some(s => Object.values(s.misure).some(m => !m.stale)) };
+    categorie: updated.categorie,
+    available: Object.values(updated.categorie).some(items => items.some(item => !item.stale)) };
 }
 export async function getCpsmData({ fetchFn = fetch, now = Date.now() } = {}) {
   if (cache && now - Date.parse(cache.updatedAt) < CACHE_MS) return refreshedSnapshot(now);
