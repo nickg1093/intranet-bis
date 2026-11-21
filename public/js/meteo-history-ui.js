@@ -276,6 +276,11 @@ export function openMeteoHistory(metric, station) {
   root.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   fetchHistory(key, true);
 }
+export function showMeteoHistory(key) {
+  if (!config[key]) return;
+  initializeMeteoHistory();
+  if (!state[key].data || Date.now() - state[key].lastLoad >= 5 * 60_000) fetchHistory(key);
+}
 export function refreshMeteoHistory() {
   for (const [key, item] of Object.entries(state)) {
     if (item.data && Date.now() - item.lastLoad >= 5 * 60_000) fetchHistory(key, true);
