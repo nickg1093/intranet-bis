@@ -36,6 +36,32 @@ test('vento open data: 4 stazioni distinte, San Giorgio solo una volta, valori i
   assert.equal(parseCpsmWind([row(1039, '70 gradi, -999 m/s, -999 m/s')], now).velocitaKmh, null);
 });
 
+test('vento: varianti della fonte e nessuna confusione tra media e raffica', () => {
+  const variations = [
+    '76 gradi, 5.5 m/s, 7.6 m/s',
+    '76°, 5.5 m/s, 7.6 m/s',
+    '76 gradi, 5,5 m/s, 7,6 m/s',
+    '76 gradi, 5.5 m / s, 7.6 m/s'
+  ];
+  for (const raw of variations) {
+    const data = parseCpsmWind([row(1039, raw)], now);
+    assert.equal(data.velocitaKmh, 19.8, raw);
+    assert.equal(data.rafficaKmh, 27.4, raw);
+    assert.equal(data.direzione, 76, raw);
+  }
+  assert.equal(parseCpsmWind([row(1039, 'non disponibile')], now).velocitaKmh, null);
+});
+
+test('ripetizioni stazione: scelta del campione più recente con valore disponibile', () => {
+  const result = parseCpsmWind([
+    row(1039, '20 gradi, 1 m/s, 2 m/s'),
+    row(1039, '76 gradi, 5.5 m/s, 7.6 m/s'),
+    { ID_stazione: '1039', data: instant }
+  ], now);
+  assert.equal(result.velocitaKmh, 19.8);
+  assert.equal(result.rafficaKmh, 27.4);
+});
+
 test('categorie e stazioni: quattro vento, una pressione, una acqua, due umidità, due aria', () => {
   const data = parseCpsmData(source, now).categorie;
   assert.deepEqual(Object.fromEntries(Object.entries(data).map(([key, list]) => [key, list.length])),
