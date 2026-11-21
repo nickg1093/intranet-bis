@@ -37,10 +37,13 @@ test('visibilità: soltanto le tre stazioni richieste, ordinate e con dati vecch
 test('anemometri: quattro stazioni richieste, direzione, raffiche opzionali e zero valido', () => {
   const result = parseWind(sample, now);
   assert.deepEqual(result.map(x => x.nome), ['San Giorgio', "Sant'Andrea", 'San Servolo', 'Marittima']);
-  assert.equal(result[0].velocita, 0);
+  assert.equal(result[0].velocitaKmh, 0);
+  assert.equal(result[0].rafficaKmh, 0);
   assert.equal(result[0].direzione, 348);
-  assert.equal(result[1].raffica, 2.5);
-  assert.equal(result[2].raffica, null);
+  assert.equal(result[1].velocitaKmh, 8.4); // 2,33 m/s × 3,6
+  assert.equal(result[1].rafficaKmh, 9); // 2,5 m/s × 3,6
+  assert.equal(result[2].velocitaKmh, 4.2); // 1,16 m/s × 3,6
+  assert.equal(result[2].rafficaKmh, null);
   assert.equal(result[3].stale, true);
   assert.throws(() => parseWind('x'), /Formato/);
 });
@@ -51,7 +54,7 @@ test('sensori mancanti restituiscono dato non disponibile, mai 0 inventati', () 
   assert.equal(visibility.length, 3);
   assert.equal(wind.length, 4);
   assert.ok(visibility.every(x => x.visibilita === null && x.stale));
-  assert.ok(wind.every(x => x.velocita === null && x.stale));
+  assert.ok(wind.every(x => x.velocitaKmh === null && x.rafficaKmh === null && x.stale));
 });
 
 test('fonte disabilitata: non interroga vePORTO', async () => {
