@@ -1,11 +1,21 @@
 import { Router } from 'express';
 import { getVisibility } from '../services/visibility.service.js';
 import { getCpsmData } from '../services/cpsm-meteo.service.js';
+import { getMeteoHistory } from '../services/meteo-history.service.js';
 
 const router = Router();
 router.get('/', async (_req, res) => {
   // Due fonti indipendenti: il guasto di vePORTO non blocca il Comune.
   const [visibility, cpsm] = await Promise.all([getVisibility(), getCpsmData()]);
   res.set('Cache-Control', 'no-store, private').json({ ...visibility, cpsm });
+});
+router.get('/history', (req, res) => {
+  const history = getMeteoHistory({
+    metric: req.query.metric,
+    station: req.query.station,
+    hours: Number(req.query.hours || 24)
+  });
+  if (!history) return res.status(400).json({ error: 'Parametri storico non validi' });
+  res.set('Cache-Control', 'no-store, private').json(history);
 });
 export default router;
