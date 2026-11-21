@@ -2,13 +2,13 @@
  * Cronologia meteo raccolta dal server, come lo storico delle osservazioni marea.
  * Tutti i punti sono letture reali della fonte; nessuna interpolazione.
  * SQLite locale nello staging è effimero, in produzione segue lo storage
- * cifrato GitHub già presente. Manteniamo gli ultimi 7 giorni.
+ * cifrato GitHub già presente. Finestra mobile di 12 ore.
  */
 import db, { persistPendingWrites } from '../config/database.js';
 import { getVisibility } from './visibility.service.js';
 import { getCpsmData } from './cpsm-meteo.service.js';
 
-export const METEO_HISTORY_DAYS = 7;
+export const METEO_HISTORY_HOURS = 12;
 const COLLECT_MS = 5 * 60_000;
 const SAVE_MS = 30 * 60_000;
 const MAX_AGE_MS = 25 * 60_000;
@@ -55,16 +55,16 @@ export function saveMeteoObservations(readings, now = Date.now()) {
         row.observedAt, row.value, row.gust, row.direction);
       inserted += result.changes;
     }
-    const cutoff = new Date(now - METEO_HISTORY_DAYS * 86400_000).toISOString();
-    db.prepare('DELETE FROM meteo_observations WHERE observed_at < ?').run(cutoff);
-    return inserted;
+    const cutoff = new Date(now - METEO_HISTORY_HOURS * 3600_000).toISOString();
+    const removed = db.prepare('DELETE FROM meteo_observations WHERE observed_at < ?').run(cutoff).changes;
+    return { inserted, removed };
   });
   return transaction();
 }
 
-export function getMeteoHistory({ metric, station, hours = 24, now = Date.now() }) {
+export function getMeteoHistory({ metric, station, hours = 12, now = Date.now() }) {
   if (!METRICS.has(metric) || typeof station !== 'string' || !station.trim() ||
-      station.length > 100 || ![6, 24, 48, 168].includes(hours)) {
+      station.length > 100 || ![3, 6, 12].includes(hours)) {
     return null;
   }
   const after = new Date(now - hours * 3600_000).toISOString();
@@ -81,14 +81,14 @@ export async function collectMeteoHistory(now = Date.now()) {
   inFlight = (async () => {
     const [visibility, cpsm] = await Promise.all([getVisibility(), getCpsmData()]);
     const readings = historyRowsFromSources(visibility, cpsm, now);
-    const inserted = saveMeteoObservations(readings, now);
-    if (inserted && now - lastSaved >= SAVE_MS) {
+    const changes = saveMeteoObservations(readings, now);
+    if ((changes.inserted || changes.removed) && now - lastSaved >= SAVE_MS) {
       // In staging persistPendingWrites è un no-op: nessuna credenziale
       // o archivio della produzione coinvolti.
       await persistPendingWrites();
       lastSaved = now;
     }
-    return inserted;
+    return changes.inserted;
   })().finally(() => { inFlight = null; });
   return inFlight;
 }
