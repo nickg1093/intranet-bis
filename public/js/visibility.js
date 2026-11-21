@@ -171,8 +171,7 @@ function updateMeteoPreview(visibility, wind) {
     if (i < visible.length) previewFrames.push(visible[i]);
     if (i < windy.length) previewFrames.push(windy[i]);
   }
-  // Preferisci letture attuali, ma segnala sempre i dati vecchi se presenti.
-  previewFrames.sort((a,b) => Number(a.stale) - Number(b.stale));
+  // Mantieni l'alternanza Visibilità/Vento. I dati obsoleti sono marcati.
   if (!previewFrames.length) {
     const type = document.getElementById('home-meteo-type');
     const value = document.getElementById('home-visibility');
