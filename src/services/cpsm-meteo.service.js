@@ -71,7 +71,7 @@ export function parseCpsmWind(rows, now = Date.now(), id = '1039', nome = 'San G
   const row = rowFor(rows, id);
   const ultimoDato = parseCpsmTime(row?.data);
   const value = typeof row?.valore === 'string' ? row.valore : '';
-  const match = /^\\s*(\\d+(?:[.,]\\d+)?)\\s*gradi\\s*,\\s*(-?\\d+(?:[.,]\\d+)?)\\s*m\\/s\\s*,\\s*(-?\\d+(?:[.,]\\d+)?)\\s*m\\/s\\s*$/i.exec(value);
+  const match = /^\s*(\d+(?:[.,]\d+)?)\s*gradi\s*,\s*(-?\d+(?:[.,]\d+)?)\s*m\/s\s*,\s*(-?\d+(?:[.,]\d+)?)\s*m\/s\s*$/i.exec(value);
   const direzione = match ? validNumber(match[1], 0, 360) : null;
   const avg = match ? validNumber(match[2], 0, 150) : null;
   const max = match ? validNumber(match[3], 0, 150) : null;
