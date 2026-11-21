@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
@@ -15,4 +15,24 @@ test('all frontend JavaScript modules parse without syntax errors', () => {
     const result = spawnSync(process.execPath, ['--check', file], { encoding: 'utf8' });
     assert.equal(result.status, 0, `Invalid syntax in ${name}: ${result.stderr || result.stdout}`);
   }
+});
+
+test('dashboard Meteo has two independent measurement rows and valid SVG references', () => {
+  const root = process.cwd();
+  const html = readFileSync(join(root, 'public', 'index.html'), 'utf8');
+  const script = readFileSync(join(root, 'public', 'js', 'visibility.js'), 'utf8');
+  const sprite = readFileSync(join(root, 'public', 'icons', 'sprite.svg'), 'utf8');
+  assert.match(html, /Meteo laguna<\/span>/);
+  assert.match(html, /<strong>Visibilità · Vento<\/strong>/);
+  for (const kind of ['vis', 'wind']) {
+    for (const suffix of ['station', 'value', 'time']) {
+      assert.match(html, new RegExp('id="home-meteo-' + kind + '-' + suffix + '"'));
+      assert.match(script, new RegExp('home-meteo-' + kind));
+    }
+  }
+  for (const icon of ['i-meteo-visibility', 'i-meteo-wind']) {
+    assert.ok(sprite.includes('id="' + icon + '"'));
+    assert.ok(html.includes('/icons/sprite.svg#' + icon));
+  }
+  assert.ok(script.includes('5_000'), 'Preview must rotate every five seconds');
 });
