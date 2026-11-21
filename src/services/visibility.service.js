@@ -122,7 +122,11 @@ export function parseWind(rows, now = Date.now()) {
     const raffica = hit ? numeric(hit.item.raffica, 300) : null;
     const direzione = hit ? numeric(hit.item.direzione, 360) : null;
     const ultimoDato = hit ? sourceTime(hit.row) : null;
-    return { nome, velocita, raffica, direzione, ultimoDato,
+    // Il feed vePORTO pubblica velocità e raffiche in m/s.
+    // L'API interna le espone esplicitamente in km/h, senza doppie conversioni.
+    const toKmh = value => value === null ? null : Math.round(value * 3.6 * 10) / 10;
+    return { nome, velocitaKmh: toKmh(velocita), rafficaKmh: toKmh(raffica),
+      direzione, ultimoDato,
       stale: velocita === null || ageIsStale(ultimoDato, now) };
   });
 }
