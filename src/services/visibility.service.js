@@ -1,6 +1,6 @@
 /**
- * Visibilimetri e anemometri selezionati vePORTO. La fonte esterna è disabilitata finché il gestore
- * non conferma le condizioni per il riutilizzo automatico dei dati.
+ * Visibilimetri e anemometri selezionati vePORTO. Il recupero è controllato
+ * dall'impostazione server-side VEPORTO_ENABLED=true, senza token nel frontend.
  * Autenticazione e JWT restano esclusivamente sul server.
  */
 const ROOT = 'https://veporto.it/pwa-api/v1';
