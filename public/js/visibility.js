@@ -41,7 +41,7 @@ function sourceStatus(id, text, state) {
 function emptyMessage(text) {
   return el('p', 'meteo-empty', text);
 }
-function readingCard({ station, value, unit, observedAt, stale, valid, extra = [], metric, direction = null }) {
+function readingCard({ station, value, unit, observedAt, stale, valid, extra = [], metric }) {
   const card = el('article', 'meteo-reading');
   card.dataset.state = !valid ? 'missing' : stale ? 'stale' : 'current';
 
@@ -55,9 +55,6 @@ function readingCard({ station, value, unit, observedAt, stale, valid, extra = [
   const metricDisplay = el('div', 'meteo-reading-main');
   metricDisplay.append(el('strong', 'meteo-reading-value', valid ? format(value, unit === 'm' ? 0 : 1) : '—'));
   if (valid) metricDisplay.append(el('span', 'meteo-reading-unit', unit));
-  if (metric === 'vento' && valid && Number.isFinite(direction)) {
-    metricDisplay.append(el('span', 'meteo-reading-unit', '· ' + windDirectionLabel(direction)));
-  }
   card.append(metricDisplay);
 
   if (extra.length) {
@@ -139,12 +136,12 @@ function renderCpsm(data) {
       const valid = Number.isFinite(value);
       const extra = wind ? [
         { label: 'Raffica', value: Number.isFinite(reading.rafficaKmh) ?
-          format(reading.rafficaKmh) + ' km/h · ' + windDirectionLabel(reading.direzione) : '—' }
+          format(reading.rafficaKmh) + ' km/h' : '—' },
+        { label: 'Direzione', value: windDirectionLabel(reading.direzione) }
       ] : [];
       grid.append(readingCard({
         station: reading.nome, value, unit: units, valid, stale: reading.stale,
-        observedAt: reading.ultimoDato, extra, metric: category.key,
-        direction: wind ? reading.direzione : null
+        observedAt: reading.ultimoDato, extra, metric: category.key
       }));
     }
     if (!readings.length) grid.append(emptyMessage('Nessuna misura pubblicata dalla fonte.'));
