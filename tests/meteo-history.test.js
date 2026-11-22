@@ -7,12 +7,12 @@ import {
 
 const now = Date.parse('2026-11-21T17:00:00Z');
 const recent = new Date(now - 5 * 60_000).toISOString();
-const old = new Date(now - 13 * 3600_000).toISOString();
+const old = new Date(now - 49 * 3600_000).toISOString();
 
-test('storico meteo: finestra mobile di dodici ore', () => {
-  assert.equal(METEO_HISTORY_HOURS, 12);
-  assert.equal(getMeteoHistory({ metric: 'vento', station: 'San Giorgio', hours: 24 }), null);
-  assert.equal(getMeteoHistory({ metric: 'vento', station: 'San Giorgio', hours: 12 })?.hours, 12);
+test('storico meteo: finestra mobile di quarantotto ore', () => {
+  assert.equal(METEO_HISTORY_HOURS, 48);
+  assert.equal(getMeteoHistory({ metric: 'vento', station: 'San Giorgio', hours: 3 }), null);
+  assert.equal(getMeteoHistory({ metric: 'vento', station: 'San Giorgio', hours: 48 })?.hours, 48);
 });
 
 test('raccoglie misure reali con timestamp della fonte e ignora valori stale', () => {
@@ -34,7 +34,7 @@ test('raccoglie misure reali con timestamp della fonte e ignora valori stale', (
   assert.equal(rows[1].direction, 110);
 });
 
-test('salva una volta per misura e scarta campioni oltre 12 ore', () => {
+test('salva una volta per misura e scarta campioni oltre 48 ore', () => {
   const station = 'METEO-HISTORY-TEST-ISOLATED';
   const rows = [
     { source: 'cpsm', metric: 'vento', station, observedAt: recent, value: 12.4, gust: 19, direction: 90 },
@@ -43,9 +43,21 @@ test('salva una volta per misura e scarta campioni oltre 12 ore', () => {
   const first = saveMeteoObservations(rows, now);
   assert.ok(first.inserted >= 1);
   saveMeteoObservations(rows, now);
-  const recentPoints = getMeteoHistory({ metric: 'vento', station, hours: 12, now }).points;
+  const recentPoints = getMeteoHistory({ metric: 'vento', station, hours: 48, now }).points;
   assert.equal(recentPoints.length, 1);
   assert.equal(recentPoints[0].value, 12.4);
   assert.equal(recentPoints[0].gust, 19);
   assert.equal(recentPoints[0].direction, 90);
+});
+
+test('una lettura di 24 ore resta consultabile nello storico di 48 ore', () => {
+  const station = 'METEO-HISTORY-TEST-48H';
+  const observedAt = new Date(now - 24 * 3600_000).toISOString();
+  const result = saveMeteoObservations([{
+    source: 'veporto', metric: 'visibilita', station, observedAt,
+    value: 750, gust: null, direction: null
+  }], now);
+  assert.equal(result.inserted, 1);
+  assert.equal(getMeteoHistory({ metric: 'visibilita', station, hours: 48, now }).points.length, 1);
+  assert.equal(getMeteoHistory({ metric: 'visibilita', station, hours: 12, now }).points.length, 0);
 });
