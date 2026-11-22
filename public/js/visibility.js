@@ -3,6 +3,7 @@ import { initializeMeteoHistory, showMeteoHistory, openMeteoHistory, refreshMete
 let lastLoad = 0;
 let inflight = null;
 let lastMeasurementsSignature = null;
+let lastObservationSignature = null;
 const timeFormat = new Intl.DateTimeFormat('it-IT', {
   timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', year: 'numeric',
   hour: '2-digit', minute: '2-digit'
@@ -278,7 +279,17 @@ export async function loadVisibility(force = false) {
         renderVisibility(vis);
         renderCpsm(cpsm);
         refreshMeteoPreview(vis, cpsm?.categorie?.vento || []);
-        refreshMeteoHistory();
+      }
+      // Il grafico è ricaricato soltanto se una fonte pubblica un timestamp
+      // diverso. La sola scadenza dello stato fresco non ricrea lo storico.
+      const observationSignature = JSON.stringify([
+        ...vis.map(r => [r.nome, r.ultimoDato]),
+        ...Object.entries(cpsm?.categorie || {}).flatMap(([metric, rows]) =>
+          rows.map(r => [metric, r.nome, r.ultimoDato]))
+      ]);
+      if (observationSignature !== lastObservationSignature) {
+        lastObservationSignature = observationSignature;
+        refreshMeteoHistory(true);
       }
     } catch {
       refreshMeteoPreview([], []);
