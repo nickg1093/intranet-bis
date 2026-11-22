@@ -7,12 +7,13 @@
 import db, { persistPendingWrites } from '../config/database.js';
 import { getVisibility } from './visibility.service.js';
 import { getCpsmData, cpsmHistoryRows } from './cpsm-meteo.service.js';
+import { getCpsmFiveMinuteRows } from './cpsm-five-minute.service.js';
 import { getMetarVisibility, LIPZ_STATION } from './metar-visibility.service.js';
 
 export const METEO_HISTORY_HOURS = 48;
 // Controlla la cache ogni minuto, senza forzare download dalle fonti.
 // La chiave SQLite usa il timestamp di misura: valori uguali con orari diversi si salvano.
-const COLLECT_MS = 60_000;
+const COLLECT_MS = 45_000;
 // Consolida sullo storage cifrato al massimo una volta per 5 minuti
 // quando ci sono nuove letture o dati da eliminare.
 const SAVE_MS = 5 * 60_000;
@@ -101,11 +102,15 @@ export function getMeteoHistory({ metric, station, hours = 48, now = Date.now() 
 export async function collectMeteoHistory(now = Date.now()) {
   if (inFlight) return inFlight;
   inFlight = (async () => {
-    const [visibility, cpsm, metar] = await Promise.all([
-      getVisibility(), getCpsmData(), getMetarVisibility()
+    // Poll indipendenti: un errore di una fonte non ferma le altre.
+    const [visibility, cpsm, metar, cpsmArchive] = await Promise.all([
+      getVisibility(), getCpsmData(), getMetarVisibility(),
+      getCpsmFiveMinuteRows({ now })
     ]);
     const readings = historyRowsFromSources(visibility, cpsm, now);
-    readings.push(...cpsmHistoryRows(now));
+    // Integra le serie ogni 5 minuti dalle tabelle ufficiali nelle 24 ore;
+    // i duplicati dei JSON vengono ignorati dalla PRIMARY KEY dello storico.
+    readings.push(...cpsmHistoryRows(now), ...cpsmArchive);
     const lipz = metar.stazioni?.[0];
     if (lipz && !lipz.stale && Number.isFinite(Date.parse(lipz.ultimoDato))) {
       if (Number.isFinite(lipz.visibilita)) {
