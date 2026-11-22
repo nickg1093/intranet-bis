@@ -36,7 +36,7 @@ const nativeDb = new Database(databasePath);
 nativeDb.pragma('journal_mode = WAL');
 nativeDb.pragma('foreign_keys = ON');
 const requiredSchemaObjects = new Set([
-  'users', 'otps', 'boats', 'reports', 'report_updates', 'boat_favorites', 'user_notifications', 'tide_observations', 'meteo_observations', 'app_settings',
+  'users', 'otps', 'boats', 'reports', 'report_updates', 'boat_favorites', 'user_notifications', 'tide_observations', 'meteo_observations', 'metar_visibility_observations', 'app_settings',
   'machine_boats',
   'idx_reports_boat_created', 'idx_updates_report_created', 'idx_notifications_user_created'
 ]);
@@ -139,6 +139,18 @@ nativeDb.exec(`
     direction REAL,
     PRIMARY KEY (source, metric, station, observed_at)
   );
+  -- Archivio METAR distinto: non modifica il CHECK delle fonti preesistenti.
+  -- I valori soglia 9999/CAVOK non vengono spacciati per misure esatte.
+  CREATE TABLE IF NOT EXISTS metar_visibility_observations (
+    station TEXT NOT NULL,
+    observed_at TEXT NOT NULL,
+    value_m REAL NOT NULL,
+    qualifier TEXT NOT NULL DEFAULT 'exact'
+      CHECK (qualifier IN ('exact','lower','upper')),
+    code TEXT,
+    PRIMARY KEY (station, observed_at)
+  );
+  CREATE INDEX IF NOT EXISTS idx_metar_visibility_time ON metar_visibility_observations(observed_at);
   CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS personal_shifts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -334,7 +346,7 @@ if (STAGING_EPHEMERAL) {
 }
 
 let dirtyVersion = schemaNeedsMigration || boatSchemaNeedsMigration || boatFieldsAdded || userSchemaNeedsMigration || adminBootstrapped ||
-  !existingSchemaObjects.has('meteo_observations') || !existingSchemaObjects.has('personal_shifts') || shiftKindAdded || shiftExtrasAdded || shiftColorAdded || chatRepliesAdded || !existingSchemaObjects.has('boat_chat_messages') || !existingSchemaObjects.has('shift_recurrence_rules') || chatImported ? 1 : 0;
+  !existingSchemaObjects.has('meteo_observations') || !existingSchemaObjects.has('metar_visibility_observations') || !existingSchemaObjects.has('personal_shifts') || shiftKindAdded || shiftExtrasAdded || shiftColorAdded || chatRepliesAdded || !existingSchemaObjects.has('boat_chat_messages') || !existingSchemaObjects.has('shift_recurrence_rules') || chatImported ? 1 : 0;
 let persistedVersion = 0;
 const persistedRef = { current: persistedVersion };
 const trackedDb = new Proxy(nativeDb, {
