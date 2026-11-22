@@ -96,6 +96,7 @@ export async function refreshTransitAlerts(detailed = false) {
 export function setAssignmentRole(nextRole) {
   role = nextRole;
   $('machine-assignments-form').hidden = role !== 'admin';
+  $('machine-copy-previous').hidden = role !== 'admin';
 }
 
 export function initMachineAssignments(callback) {
@@ -110,6 +111,65 @@ export function initMachineAssignments(callback) {
     const item = current?.assignments.find(row => row.machine_code === $('machine-code').value);
     $('machine-boat').value = item ? String(item.boat_id) : '';
     $('machine-clear').disabled = !item;
+  });
+  $('machine-copy-previous').addEventListener('click', async () => {
+    if (role !== 'admin') return;
+    const button = $('machine-copy-previous');
+    const date = toIsoDate($('machine-service-date').value);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || button.disabled) return;
+    const previewResponse = await fetch(
+      '/api/machine-boats/copy-previous?date=' + encodeURIComponent(date),
+      { cache: 'no-store' }
+    ).catch(() => null);
+    if (!previewResponse) {
+      showNotice('Impossibile verificare le assegnazioni del giorno precedente.', 'error');
+      return;
+    }
+    const preview = await previewResponse.json().catch(() => ({}));
+    if (!previewResponse.ok) {
+      showNotice(preview.error || 'Anteprima non disponibile.', 'error');
+      return;
+    }
+    if (!preview.eligibleCount) {
+      const message = preview.previousCount === 0
+        ? 'Non ci sono assegnazioni da ripetere nel giorno precedente.'
+        : 'Nessuna assegnazione da copiare: turni assenti nel servizio scelto o già compilati.';
+      showNotice(message, 'warning');
+      return;
+    }
+    const explanation =
+      `Copiare ${preview.eligibleCount} assegnazioni da ${dateLabel(preview.previousDate)} a ${dateLabel(date)}?\n` +
+      `Le ${preview.preservedCount} assegnazioni già presenti non saranno modificate.\n` +
+      `Turni non presenti nel giorno scelto: ${preview.unmatchedCount}.\n` +
+      'Potrai modificare ogni assegnazione dopo la copia.';
+    if (!await askConfirm(explanation, 'Copia assegnazioni')) return;
+    // Il giorno potrebbe essere cambiato mentre era aperta la conferma.
+    if (date !== toIsoDate($('machine-service-date').value)) {
+      showNotice('La data è cambiata: ripeti l’operazione per il giorno selezionato.', 'warning');
+      return;
+    }
+    const finish = beginAction(button, 'Copia in corso…', [button]);
+    if (!finish) return;
+    let saved = false;
+    try {
+      const response = await fetch('/api/machine-boats/copy-previous', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ service_date: date })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Copia non riuscita.');
+      saved = true;
+      await loadMachineAssignments(date);
+      await refreshTransitAlerts();
+      const message = result.copied
+        ? `Copiate ${result.copied} assegnazioni. Puoi modificarle singolarmente.`
+        : 'Le assegnazioni risultano già presenti: nessun dato sovrascritto.';
+      showNotice(message, 'success');
+    } catch (error) {
+      showNotice(saved
+        ? 'Copia completata. Aggiornamento della schermata temporaneamente non disponibile.'
+        : error.message, saved ? 'warning' : 'error');
+    } finally { finish(); }
   });
   $('machine-assignments-form').addEventListener('submit', async event => {
     event.preventDefault();
