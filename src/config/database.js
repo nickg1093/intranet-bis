@@ -36,7 +36,7 @@ const nativeDb = new Database(databasePath);
 nativeDb.pragma('journal_mode = WAL');
 nativeDb.pragma('foreign_keys = ON');
 const requiredSchemaObjects = new Set([
-  'users', 'otps', 'boats', 'reports', 'report_updates', 'boat_favorites', 'user_notifications', 'tide_observations', 'meteo_observations', 'metar_visibility_observations', 'app_settings',
+  'users', 'otps', 'boats', 'reports', 'report_updates', 'boat_favorites', 'user_notifications', 'tide_observations', 'meteo_observations', 'app_settings',
   'machine_boats',
   'idx_reports_boat_created', 'idx_updates_report_created', 'idx_notifications_user_created'
 ]);
@@ -128,29 +128,19 @@ nativeDb.exec(`
     observed_at TEXT PRIMARY KEY,
     value_cm REAL NOT NULL
   );
-  -- Raccolta meteo: timestamp originali, senza valori interpolati.
+  -- Unica tabella di storico meteo: vePORTO, CPSM e METAR.
   CREATE TABLE IF NOT EXISTS meteo_observations (
-    source TEXT NOT NULL CHECK (source IN ('veporto','cpsm')),
+    source TEXT NOT NULL CHECK (source IN ('veporto','cpsm','metar')),
     metric TEXT NOT NULL,
     station TEXT NOT NULL,
     observed_at TEXT NOT NULL,
     value REAL NOT NULL,
     gust REAL,
     direction REAL,
+    qualifier TEXT NOT NULL DEFAULT 'exact' CHECK (qualifier IN ('exact','lower','upper')),
+    code TEXT,
     PRIMARY KEY (source, metric, station, observed_at)
   );
-  -- Archivio METAR distinto: non modifica il CHECK delle fonti preesistenti.
-  -- I valori soglia 9999/CAVOK non vengono spacciati per misure esatte.
-  CREATE TABLE IF NOT EXISTS metar_visibility_observations (
-    station TEXT NOT NULL,
-    observed_at TEXT NOT NULL,
-    value_m REAL NOT NULL,
-    qualifier TEXT NOT NULL DEFAULT 'exact'
-      CHECK (qualifier IN ('exact','lower','upper')),
-    code TEXT,
-    PRIMARY KEY (station, observed_at)
-  );
-  CREATE INDEX IF NOT EXISTS idx_metar_visibility_time ON metar_visibility_observations(observed_at);
   CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS personal_shifts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -210,6 +200,57 @@ nativeDb.exec(`
   CREATE INDEX IF NOT EXISTS idx_updates_report_created ON report_updates(report_id, created_at);
   CREATE INDEX IF NOT EXISTS idx_notifications_user_created ON user_notifications(user_id, created_at DESC);
 `);
+
+// Migrazione atomica, non distruttiva e ripetibile dello storico meteomarino.
+// Conserva tutte le righe esistenti e importa l'eventuale archivio METAR legacy
+// in un'unica tabella. Non cancella la tabella METAR precedente (backup).
+const meteoColumns = new Set(nativeDb.prepare('PRAGMA table_info(meteo_observations)')
+  .all().map(column => column.name));
+const meteoTableSql = nativeDb.prepare(
+  "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'meteo_observations'"
+).get()?.sql || '';
+const needsMeteoRebuild = !meteoColumns.has('qualifier') ||
+  !meteoColumns.has('code') || !meteoTableSql.includes("'metar'");
+const legacyMetarExists = nativeDb.prepare(
+  "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'metar_visibility_observations'"
+).get() !== undefined;
+let meteoMigrated = false;
+let metarRowsImported = false;
+if (needsMeteoRebuild || legacyMetarExists) {
+  nativeDb.transaction(() => {
+    if (needsMeteoRebuild) {
+      nativeDb.exec(`
+        CREATE TABLE meteo_observations_next (
+          source TEXT NOT NULL CHECK (source IN ('veporto','cpsm','metar')),
+          metric TEXT NOT NULL,
+          station TEXT NOT NULL,
+          observed_at TEXT NOT NULL,
+          value REAL NOT NULL,
+          gust REAL,
+          direction REAL,
+          qualifier TEXT NOT NULL DEFAULT 'exact' CHECK (qualifier IN ('exact','lower','upper')),
+          code TEXT,
+          PRIMARY KEY (source, metric, station, observed_at)
+        );
+      `);
+      nativeDb.exec(`INSERT OR IGNORE INTO meteo_observations_next
+        (source, metric, station, observed_at, value, gust, direction)
+        SELECT source, metric, station, observed_at, value, gust, direction
+        FROM meteo_observations`);
+      nativeDb.exec('DROP TABLE meteo_observations');
+      nativeDb.exec('ALTER TABLE meteo_observations_next RENAME TO meteo_observations');
+      nativeDb.exec('CREATE INDEX idx_meteo_observations_time ON meteo_observations(observed_at)');
+      meteoMigrated = true;
+    }
+    if (legacyMetarExists) {
+      const copied = nativeDb.prepare(`INSERT OR IGNORE INTO meteo_observations
+        (source, metric, station, observed_at, value, qualifier, code)
+        SELECT 'metar', 'visibilita', station, observed_at, value_m, qualifier, code
+        FROM metar_visibility_observations`).run();
+      metarRowsImported = copied.changes > 0;
+    }
+  })();
+}
 
 const userColumns = new Set(nativeDb.prepare('PRAGMA table_info(users)').all().map(column => column.name));
 let userSchemaNeedsMigration = false;
@@ -346,7 +387,7 @@ if (STAGING_EPHEMERAL) {
 }
 
 let dirtyVersion = schemaNeedsMigration || boatSchemaNeedsMigration || boatFieldsAdded || userSchemaNeedsMigration || adminBootstrapped ||
-  !existingSchemaObjects.has('meteo_observations') || !existingSchemaObjects.has('metar_visibility_observations') || !existingSchemaObjects.has('personal_shifts') || shiftKindAdded || shiftExtrasAdded || shiftColorAdded || chatRepliesAdded || !existingSchemaObjects.has('boat_chat_messages') || !existingSchemaObjects.has('shift_recurrence_rules') || chatImported ? 1 : 0;
+  !existingSchemaObjects.has('meteo_observations') || meteoMigrated || metarRowsImported || !existingSchemaObjects.has('personal_shifts') || shiftKindAdded || shiftExtrasAdded || shiftColorAdded || chatRepliesAdded || !existingSchemaObjects.has('boat_chat_messages') || !existingSchemaObjects.has('shift_recurrence_rules') || chatImported ? 1 : 0;
 let persistedVersion = 0;
 const persistedRef = { current: persistedVersion };
 const trackedDb = new Proxy(nativeDb, {
