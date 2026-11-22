@@ -55,6 +55,64 @@ router.get('/', (req, res) => {
   res.set('Cache-Control', 'no-store, private').json({ serviceDate: date, machines, boats, assignments: list.all(date) });
 });
 
+// Anteprima e copia del giorno precedente, solo per amministratori.
+// La copia riguarda esclusivamente codici turno presenti nel servizio
+// selezionato e ancora senza barca. Mai sovrascrivere assegnazioni esistenti.
+const previousAssignments = db.prepare(`SELECT mb.machine_code, mb.boat_id, b.nome
+  FROM machine_boats mb JOIN boats b ON b.id = mb.boat_id
+  WHERE mb.service_date = ? ORDER BY mb.machine_code`);
+const targetCodes = db.prepare('SELECT machine_code FROM machine_boats WHERE service_date = ?');
+const copyInsert = db.prepare(`INSERT OR IGNORE INTO machine_boats
+  (service_date, machine_code, boat_id, updated_by) VALUES (?, ?, ?, ?)`);
+
+function previousDayPreview(date) {
+  const schedule = getDepartures(date);
+  if (!schedule.available) return { error: schedule.message, status: 400 };
+  const previousDate = addDays(date, -1);
+  const validMachines = new Set(schedule.trips.map(trip => trip.machineShift).filter(Boolean));
+  const assigned = new Set(targetCodes.all(date).map(row => row.machine_code));
+  const previous = previousAssignments.all(previousDate);
+  const matching = previous.filter(row => validMachines.has(row.machine_code));
+  const eligible = matching.filter(row => !assigned.has(row.machine_code));
+  return { date, previousDate, previousCount: previous.length,
+    matchingCount: matching.length, preservedCount: matching.length - eligible.length,
+    unmatchedCount: previous.length - matching.length, eligible, status: 200 };
+}
+
+router.get('/copy-previous', requireAdmin, (req, res) => {
+  const date = dateOrError(req);
+  if (!validDate(date)) return res.status(400).json({ error: 'Data di servizio non valida.' });
+  const preview = previousDayPreview(date);
+  if (preview.error) return res.status(preview.status).json({ error: preview.error });
+  res.set('Cache-Control', 'no-store, private').json({
+    serviceDate: preview.date, previousDate: preview.previousDate,
+    previousCount: preview.previousCount, eligibleCount: preview.eligible.length,
+    preservedCount: preview.preservedCount, unmatchedCount: preview.unmatchedCount,
+    items: preview.eligible.map(({ machine_code, nome }) => ({ machine_code, nome }))
+  });
+});
+
+router.post('/copy-previous', requireAdmin, (req, res) => {
+  const date = dateOrError(req);
+  if (!validDate(date)) return res.status(400).json({ error: 'Data di servizio non valida.' });
+  // Tutte le letture e le scritture vengono eseguite nella stessa transazione.
+  // Se un altro amministratore ha già compilato una macchina, IGNORE la preserva.
+  const copy = db.transaction(() => {
+    const preview = previousDayPreview(date);
+    if (preview.error) return { error: preview.error, status: preview.status };
+    let copied = 0;
+    for (const row of preview.eligible) {
+      copied += copyInsert.run(date, row.machine_code, row.boat_id, req.user.id).changes;
+    }
+    return { success: true, serviceDate: date, previousDate: preview.previousDate,
+      copied, preservedCount: preview.preservedCount,
+      unmatchedCount: preview.unmatchedCount, previousCount: preview.previousCount };
+  })();
+  if (copy.error) return res.status(copy.status).json({ error: copy.error });
+  if (copy.copied) alertCache = null;
+  res.set('Cache-Control', 'no-store, private').json(copy);
+});
+
 router.put('/:machine', requireAdmin, (req, res) => {
   const date = dateOrError(req), machine = String(req.params.machine || '');
   const boatId = Number(req.body?.boat_id);
