@@ -144,6 +144,23 @@ function drawChart(container, data) {
   };
   paths('value', 'meteo-history-line');
   if (data.metric === 'vento') paths('gust', 'meteo-history-gust');
+  // Evidenzia gli estremi sul tracciato e nel riepilogo per l'intervallo scelto.
+  // La direzione del vento, in gradi circolari, resta indicata nel riepilogo
+  // senza sovrapporla all'asse delle velocità.
+  for (const stat of historyExtrema(data).filter(item => item.key !== 'direction')) {
+    for (const [kind, reading] of [['min', stat.min], ['max', stat.max]]) {
+      if (!reading) continue;
+      const t = Date.parse(reading.time);
+      const dot = svgNode('circle', {
+        cx: X(t), cy: Y(reading.value), r: 6,
+        class: 'meteo-history-extreme-marker meteo-history-extreme-' + kind,
+        'pointer-events': 'none'
+      });
+      dot.append(svgNode('title', {}, kind.toUpperCase() + ' ' + stat.label + ': ' +
+        fmt(reading.value) + ' ' + stat.unit + ' · ' + dateLabel(reading.time)));
+      svg.append(dot);
+    }
+  }
 
   const selected = svgNode('line', { x1: X(points[0].t), y1: T, x2: X(points[0].t),
     y2: H - B, class: 'meteo-history-cursor', 'pointer-events': 'none' });
