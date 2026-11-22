@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken';
 import db from '../config/database.js';
 import { sendOTP } from '../services/service.js';
 import { requireAuth } from '../middleware/auth.js';
+import { notifyPendingRegistration } from '../services/notification.service.js';
 import { getJwtSecret } from '../config/security.js';
 import { persistPendingWrites } from '../config/database.js';
 import { validateRegistration } from '../services/registration-validation.js';
@@ -110,6 +111,8 @@ router.post('/verify-otp', (req, res) => {
     return true;
   });
   if (!complete()) return res.status(409).json({ error: 'Account modificato durante la verifica. Ripeti la registrazione o contatta un amministratore.' });
+  const pending=db.prepare('SELECT id FROM users WHERE matricola=? COLLATE NOCASE AND verified=1 AND approved_at IS NULL').get(matricola);
+  if(pending)notifyPendingRegistration({userId:pending.id});
   res.json({ success: true, message: 'Email verificata. Attendi che un amministratore approvi l’accesso e assegni la qualifica.' });
 });
 
