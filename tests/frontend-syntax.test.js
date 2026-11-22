@@ -36,3 +36,11 @@ test('dashboard Meteo has two independent measurement rows and valid SVG referen
   }
   assert.ok(script.includes('5_000'), 'Preview must rotate every five seconds');
 });
+
+test('meteo updates on new samples or at least once every five minutes', () => {
+  const script = readFileSync(join(process.cwd(), 'public', 'js', 'visibility.js'), 'utf8');
+  assert.match(script, /const FORCE_REFRESH_MS = 5 \* 60_000/);
+  assert.match(script, /signature !== previous/);
+  assert.match(script, /now - lastDrawnAt >= FORCE_REFRESH_MS/);
+  assert.match(script, /refreshMeteoHistory\(true\)/);
+});
