@@ -41,7 +41,7 @@ function sourceStatus(id, text, state) {
 function emptyMessage(text) {
   return el('p', 'meteo-empty', text);
 }
-function readingCard({ station, value, unit, observedAt, stale, valid, extra = [], metric }) {
+function readingCard({ station, value, unit, observedAt, stale, valid, extra = [], metric, lowerBound = false, upperBound = false, source = null }) {
   const card = el('article', 'meteo-reading');
   card.dataset.state = !valid ? 'missing' : stale ? 'stale' : 'current';
 
@@ -53,9 +53,13 @@ function readingCard({ station, value, unit, observedAt, stale, valid, extra = [
   card.append(heading);
 
   const metricDisplay = el('div', 'meteo-reading-main');
-  metricDisplay.append(el('strong', 'meteo-reading-value', valid ? format(value, unit === 'm' ? 0 : 1) : '—'));
+  const visibleValue = !valid ? '—' : (lowerBound ? '≥ ' : upperBound ? '< ' : '') + format(value, unit === 'm' ? 0 : 1);
+  metricDisplay.append(el('strong', 'meteo-reading-value', visibleValue));
   if (valid) metricDisplay.append(el('span', 'meteo-reading-unit', unit));
   card.append(metricDisplay);
+  if (source) card.append(el('p', 'meteo-reading-source', source));
+  if (lowerBound) card.append(el('small', 'meteo-reading-bound', 'Soglia minima indicata dal METAR, non valore esatto.'));
+  if (upperBound) card.append(el('small', 'meteo-reading-bound', 'Visibilità inferiore al limite riportato, non valore esatto.'));
 
   if (extra.length) {
     const details = el('dl', 'meteo-reading-details');
@@ -98,7 +102,9 @@ function renderVisibility(items) {
       unit: 'm',
       valid: Number.isFinite(reading.visibilita),
       stale: reading.stale,
-      observedAt: reading.ultimoDato, metric: 'visibilita'
+      observedAt: reading.ultimoDato, metric: 'visibilita',
+      lowerBound: reading.limiteInferiore, upperBound: reading.limiteSuperiore,
+      source: reading.nome.startsWith('LIPZ') ? 'NOAA · METAR aeroportuale, non visibilità lagunare' : null
     }));
     list.append(item);
   }
@@ -174,7 +180,8 @@ function paintPreviewRow(kind) {
   const time = selected?.ultimoDato;
   if (row) row.dataset.state = !valid ? 'missing' : selected.stale ? 'stale' : 'current';
   setPreviewText(id + '-station', selected?.nome || 'Nessuna stazione');
-  setPreviewText(id + '-value', (valid ? format(value, isVisibility ? 0 : 1) : '—') + ' ' + unit);
+  const qualifier = isVisibility && selected ? (selected.limiteInferiore ? '≥ ' : selected.limiteSuperiore ? '< ' : '') : '';
+  setPreviewText(id + '-value', (valid ? qualifier + format(value, isVisibility ? 0 : 1) : '—') + ' ' + unit);
   setPreviewText(id + '-time',
     time ? 'Rilevazione ' + safeTime(time) + (selected.stale ? ' · Non aggiornata' : '')
       : 'Rilevazione non disponibile');
@@ -252,7 +259,10 @@ export async function loadVisibility(force = false) {
       if (!response.ok) throw new Error('HTTP ' + response.status);
       const data = await response.json();
       lastLoad = Date.now();
-      const vis = Array.isArray(data.stazioni) ? data.stazioni : [];
+      const vis = [
+        ...(Array.isArray(data.stazioni) ? data.stazioni : []),
+        ...(Array.isArray(data.metar?.stazioni) ? data.metar.stazioni : [])
+      ];
       const freshVis = vis.filter(v => !v.stale && Number.isFinite(v.visibilita)).length;
       const cpsm = data.cpsm;
       const weather = Object.values(cpsm?.categorie || {}).flat();
@@ -262,7 +272,7 @@ export async function loadVisibility(force = false) {
 
       if (!data.enabled) sourceStatus('visibility-status', 'Fonte vePORTO disattivata nel server', 'unavailable');
       else if (!freshVis) sourceStatus('visibility-status', 'Misure non disponibili o non aggiornate', 'unavailable');
-      else sourceStatus('visibility-status', freshVis + ' su 3 stazioni aggiornate', freshVis === 3 ? 'current' : 'partial');
+      else sourceStatus('visibility-status', freshVis + ' su 4 stazioni aggiornate', freshVis === 4 ? 'current' : 'partial');
 
       const windRows = cpsm?.categorie?.vento || [];
       const otherRows = Object.entries(cpsm?.categorie || {})
@@ -280,7 +290,7 @@ export async function loadVisibility(force = false) {
       // una misura o scadono i cinque minuti dall'ultimo aggiornamento.
       // Includi "stale" per segnalare correttamente letture diventate vecchie.
       const signature = JSON.stringify([
-        ...vis.map(r => [r.nome, r.ultimoDato, r.visibilita, r.stale]),
+        ...vis.map(r => [r.nome, r.ultimoDato, r.visibilita, r.stale, r.limiteInferiore, r.limiteSuperiore]),
         ...Object.entries(cpsm?.categorie || {}).flatMap(([metric, rows]) =>
           rows.map(r => [metric, r.nome, r.ultimoDato, r.valore,
             r.velocitaKmh, r.rafficaKmh, r.direzione, r.stale]))
