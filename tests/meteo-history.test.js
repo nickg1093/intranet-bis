@@ -107,3 +107,37 @@ test('punto cardinale a 16 direzioni e angoli limite', () => {
   assert.equal(windDirectionLabel(null), '—');
   assert.equal(cardinalPoint(-1), null);
 });
+
+test('valore identico con nuovo timestamp viene salvato; ripetere stesso timestamp non duplica', () => {
+  const station = 'METEO-HISTORY-SAME-VALUE-DIFFERENT-TIMESTAMP';
+  const at1 = new Date(now - 12 * 60_000).toISOString();
+  const at2 = new Date(now - 7 * 60_000).toISOString();
+  const measurement = observedAt => ({
+    source: 'cpsm', metric: 'vento', station, observedAt,
+    value: 10.8, gust: 18, direction: 67
+  });
+  const first = saveMeteoObservations([measurement(at1)], now);
+  const second = saveMeteoObservations([measurement(at2)], now);
+  const duplicate = saveMeteoObservations([measurement(at2)], now);
+  assert.equal(first.inserted, 1);
+  assert.equal(second.inserted, 1);
+  assert.equal(duplicate.inserted, 0);
+  const points = getMeteoHistory({ metric: 'vento', station, hours: 6, now }).points;
+  assert.deepEqual(points.map(point => point.time), [at1, at2]);
+  assert.deepEqual(points.map(point => point.value), [10.8, 10.8]);
+});
+
+test('letture consecutive dello stesso valore hanno timestamp diversi anche nel parser storico', () => {
+  const at1 = new Date(now - 12 * 60_000).toISOString();
+  const at2 = new Date(now - 7 * 60_000).toISOString();
+  const sourceReading = ultimoDato => ({
+    nome: 'Misericordia', velocitaKmh: 9.4, rafficaKmh: 13.2,
+    direzione: 247, ultimoDato, stale: false
+  });
+  const first = historyRowsFromSources({ stazioni: [] },
+    { categorie: { vento: [sourceReading(at1)] } }, now);
+  const second = historyRowsFromSources({ stazioni: [] },
+    { categorie: { vento: [sourceReading(at2)] } }, now);
+  assert.equal(first[0].value, second[0].value);
+  assert.notEqual(first[0].observedAt, second[0].observedAt);
+});
