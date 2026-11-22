@@ -44,6 +44,48 @@ test('assegnazioni condivise per data di servizio, modificabili solo da admin', 
     assert.equal((await call(`${url}?date=2026-11-16`, 'DELETE', null, member)).status, 403);
     assert.equal((await call(`${url}?date=2026-11-16`, 'DELETE', null, admin)).status, 200);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM machine_boats').get().n, 0);
+
+    // Copia sicura: sole macchine presenti nei due giorni, assegnazioni
+    // esistenti rispettate, autorizzazione amministrativa e idempotenza.
+    const day16 = await (await call('/api/machine-boats?date=2026-11-16', 'GET', null, admin)).json();
+    const day17 = await (await call('/api/machine-boats?date=2026-11-17', 'GET', null, admin)).json();
+    const common = day16.machines.filter(code => day17.machines.includes(code));
+    assert.ok(common.length >= 2, 'Il test richiede due turni macchina validi in entrambi i giorni');
+    const otherBoat = db.prepare('INSERT INTO boats (nome,portata_passeggeri) VALUES (?,?)')
+      .run('Barca già assegnata', 80).lastInsertRowid;
+    const administrator = db.prepare("SELECT id FROM users WHERE matricola = 'MACHINEADMIN'").get();
+    const create = db.prepare('INSERT INTO machine_boats (service_date,machine_code,boat_id,updated_by) VALUES (?,?,?,?)');
+    create.run('2026-11-16', common[0], Number(boat), administrator.id);
+    create.run('2026-11-16', common[1], Number(boat), administrator.id);
+    create.run('2026-11-17', common[1], Number(otherBoat), administrator.id);
+    const previewUrl = '/api/machine-boats/copy-previous?date=2026-11-17';
+    assert.equal((await call(previewUrl, 'GET', null, member)).status, 403);
+    const preview = await (await call(previewUrl, 'GET', null, admin)).json();
+    assert.equal(preview.previousDate, '2026-11-16');
+    assert.ok(preview.items.some(row => row.machine_code === common[0]));
+    assert.equal(preview.items.some(row => row.machine_code === common[1]), false);
+    assert.equal(preview.preservedCount >= 1, true);
+    assert.equal((await call('/api/machine-boats/copy-previous', 'POST',
+      { service_date: '2026-11-17' }, member)).status, 403);
+    assert.equal((await call('/api/machine-boats/copy-previous', 'POST',
+      { service_date: '2026-13-99' }, admin)).status, 400);
+    const copiedResponse = await call('/api/machine-boats/copy-previous', 'POST',
+      { service_date: '2026-11-17' }, admin);
+    assert.equal(copiedResponse.status, 200);
+    const copied = await copiedResponse.json();
+    assert.ok(copied.copied >= 1);
+    const assignments = await (await call('/api/machine-boats?date=2026-11-17', 'GET', null, admin)).json();
+    assert.equal(assignments.assignments.find(row => row.machine_code === common[0]).boat_id, Number(boat));
+    assert.equal(assignments.assignments.find(row => row.machine_code === common[1]).boat_id, Number(otherBoat));
+    const duplicateCopy = await (await call('/api/machine-boats/copy-previous', 'POST',
+      { service_date: '2026-11-17' }, admin)).json();
+    assert.equal(duplicateCopy.copied, 0);
+    // La copia non blocca le successive modifiche manuali.
+    assert.equal((await call('/api/machine-boats/' + common[0], 'PUT',
+      { service_date: '2026-11-17', boat_id: Number(otherBoat) }, admin)).status, 200);
+    assert.equal(db.prepare('SELECT boat_id FROM machine_boats WHERE service_date = ? AND machine_code = ?')
+      .get('2026-11-17', common[0]).boat_id, Number(otherBoat));
+
   } finally {
     await new Promise(resolve => server.close(resolve));
     db.close();
