@@ -53,15 +53,18 @@ export function saveMeteoObservations(readings, now = Date.now()) {
   const insert = db.prepare(`INSERT OR IGNORE INTO meteo_observations
     (source, metric, station, observed_at, value, gust, direction)
     VALUES (?, ?, ?, ?, ?, ?, ?)`);
-  const metarInsert = db.prepare(`INSERT OR IGNORE INTO metar_visibility_observations
-    (station, observed_at, value_m, qualifier, code) VALUES (?, ?, ?, ?, ?)`);
+
+  const metarInsert = db.prepare(`INSERT OR IGNORE INTO meteo_observations
+    (source, metric, station, observed_at, value, gust, direction, qualifier, code)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const transaction = db.transaction(() => {
     let inserted = 0;
     for (const row of readings) {
       if (!METRICS.has(row.metric) || !Number.isFinite(row.value)) continue;
       if (row.source === 'metar') {
-        if (row.metric !== 'visibilita' || row.station !== LIPZ_STATION) continue;
-        inserted += metarInsert.run(row.station, row.observedAt, row.value,
+        if (!['visibilita', 'vento'].includes(row.metric) || row.station !== LIPZ_STATION) continue;
+        inserted += metarInsert.run(row.source, row.metric, row.station, row.observedAt,
+          row.value, row.gust ?? null, row.direction ?? null,
           row.qualifier || 'exact', row.code ?? null).changes;
       } else if (row.source === 'veporto' || row.source === 'cpsm') {
         inserted += insert.run(row.source, row.metric, row.station,
@@ -69,8 +72,7 @@ export function saveMeteoObservations(readings, now = Date.now()) {
       }
     }
     const cutoff = new Date(now - METEO_HISTORY_HOURS * 3600_000).toISOString();
-    let removed = db.prepare('DELETE FROM meteo_observations WHERE observed_at < ?').run(cutoff).changes;
-    removed += db.prepare('DELETE FROM metar_visibility_observations WHERE observed_at < ?').run(cutoff).changes;
+    const removed = db.prepare('DELETE FROM meteo_observations WHERE observed_at < ?').run(cutoff).changes;
     return { inserted, removed };
   });
   return transaction();
@@ -82,16 +84,12 @@ export function getMeteoHistory({ metric, station, hours = 48, now = Date.now() 
     return null;
   }
   const after = new Date(now - hours * 3600_000).toISOString();
-  const points = metric === 'visibilita' && station === LIPZ_STATION
-    ? db.prepare(`SELECT observed_at AS time, value_m AS value,
-      qualifier, code FROM metar_visibility_observations
-      WHERE station = ? AND observed_at >= ?
-      ORDER BY observed_at ASC LIMIT 2200`).all(station, after)
-      .map(row => ({ ...row, gust: null, direction: null,
-        lowerBound: row.qualifier === 'lower', upperBound: row.qualifier === 'upper' }))
-    : db.prepare(`SELECT observed_at AS time, value, gust, direction
-      FROM meteo_observations WHERE metric = ? AND station = ? AND observed_at >= ?
-      ORDER BY observed_at ASC LIMIT 2200`).all(metric, station, after);
+  const points = db.prepare(`SELECT observed_at AS time, value, gust, direction,
+      qualifier, code FROM meteo_observations
+      WHERE metric = ? AND station = ? AND observed_at >= ?
+      ORDER BY observed_at ASC LIMIT 2200`).all(metric, station, after)
+      .map(row => ({ ...row,
+        lowerBound: row.qualifier === 'lower', upperBound: row.qualifier === 'upper' }));
   return { metric, station, hours, points,
     unit: metric === 'visibilita' ? 'm' : metric === 'vento' ? 'km/h' :
       metric === 'pressione' ? 'hPa' : metric === 'umidita' ? '%' : '°C' };
@@ -105,12 +103,19 @@ export async function collectMeteoHistory(now = Date.now()) {
     ]);
     const readings = historyRowsFromSources(visibility, cpsm, now);
     const lipz = metar.stazioni?.[0];
-    if (lipz && !lipz.stale && Number.isFinite(lipz.visibilita) &&
-        Number.isFinite(Date.parse(lipz.ultimoDato))) {
-      readings.push({ source: 'metar', metric: 'visibilita', station: LIPZ_STATION,
-        observedAt: lipz.ultimoDato, value: lipz.visibilita,
-        qualifier: lipz.limiteInferiore ? 'lower' : lipz.limiteSuperiore ? 'upper' : 'exact',
-        code: lipz.codice });
+    if (lipz && !lipz.stale && Number.isFinite(Date.parse(lipz.ultimoDato))) {
+      if (Number.isFinite(lipz.visibilita)) {
+        readings.push({ source: 'metar', metric: 'visibilita', station: LIPZ_STATION,
+          observedAt: lipz.ultimoDato, value: lipz.visibilita,
+          qualifier: lipz.limiteInferiore ? 'lower' : lipz.limiteSuperiore ? 'upper' : 'exact',
+          code: lipz.codice });
+      }
+      if (Number.isFinite(lipz.velocitaKmh)) {
+        readings.push({ source: 'metar', metric: 'vento', station: LIPZ_STATION,
+          observedAt: lipz.ultimoDato, value: lipz.velocitaKmh,
+          gust: lipz.rafficaKmh, direction: lipz.direzione,
+          code: lipz.codiceVento });
+      }
     }
     const changes = saveMeteoObservations(readings, now);
     // La persistenza resta distinta dalla raccolta: se una misura nuova è
