@@ -52,7 +52,7 @@ function render(){
       try{if(!item.read_at)await send('/'+item.id+'/read',{});}catch{}
       $('modal-notifications').hidden=true;
       if(navigate)await navigate(item);
-      refresh(true);
+      refreshNotifications(true);
     });
     list.append(btn);
   }
