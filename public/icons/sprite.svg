@@ -1,6 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none;">
   <symbol id="i-ship" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M2 21c3 0 4-2 6-2s3 2 6 2 4-2 6-2M4 17l2-7h12l2 7M12 3v7M8 10V6h8v4" /></symbol>
   <symbol id="i-boat" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M4 18l2-7h12l2 7H4zM12 3v8" /></symbol>
+  <symbol id="i-meteo-visibility" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M2 12s3.6-5.5 10-5.5S22 12 22 12s-3.6 5.5-10 5.5S2 12 2 12Z"/><circle fill="none" stroke="currentColor" stroke-width="1.8" cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-meteo-wind" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 8h12a3 3 0 1 0-3-3M2 12h17a3 3 0 1 1-3 3M4 16h8a3 3 0 1 1-3 3"/></symbol>
+  <symbol id="i-weather" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M5 15a4 4 0 0 1-.8-7.9A6 6 0 0 1 15 5.5a5 5 0 1 1 2 9.5H5Zm-1 4h4m3 0h4m3 0h3M6 22h4m4 0h4"/></symbol>
   <symbol id="i-tide" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M2 6c3 0 4 2 6 2s3-2 6-2 4 2 6 2M2 12c3 0 4 2 6 2s3-2 6-2 4 2 6 2M2 18c3 0 4 2 6 2s3-2 6-2 4 2 6 2" /></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" /><path stroke="currentColor" stroke-width="2" d="M12 7v5l3 3" /></symbol>
   <symbol id="i-user" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" /></symbol>

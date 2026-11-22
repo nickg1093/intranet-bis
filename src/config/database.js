@@ -31,7 +31,7 @@ nativeDb.pragma('foreign_keys = ON');
 nativeDb.pragma('secure_delete = ON');
 const requiredSchemaObjects = new Set([
   'users', 'otps', 'boats', 'reports', 'report_updates', 'boat_favorites', 'user_notifications', 'tide_observations', 'app_settings',
-  'machine_boats',
+  'machine_boats', 'meteo_observations',
   'idx_reports_boat_created', 'idx_updates_report_created', 'idx_notifications_user_created'
 ]);
 const existingSchemaObjects = new Set(
@@ -123,6 +123,15 @@ nativeDb.exec(`
     value_cm REAL NOT NULL
   );
   CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS meteo_observations (
+    source TEXT NOT NULL CHECK (source IN ('veporto','cpsm','metar')),
+    metric TEXT NOT NULL, station TEXT NOT NULL, observed_at TEXT NOT NULL,
+    value REAL NOT NULL, gust REAL, direction REAL,
+    qualifier TEXT NOT NULL DEFAULT 'exact' CHECK (qualifier IN ('exact','lower','upper')),
+    code TEXT,
+    PRIMARY KEY (source, metric, station, observed_at)
+  );
+  CREATE INDEX IF NOT EXISTS idx_meteo_observations_time ON meteo_observations(observed_at);
   CREATE TABLE IF NOT EXISTS privacy_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

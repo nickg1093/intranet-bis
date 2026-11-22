@@ -29,6 +29,28 @@
     <main class="main-content">
       <div id="dashboard" class="dashboard-grid" aria-label="Sezioni principali">
         <button class="home-panel surface" type="button" data-open-view="marea"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-tide"/></svg> Centro Maree</span><strong>Marea</strong><span id="home-tide" class="home-panel-data">Caricamento livello…</span><span id="home-trend" class="tide-trend"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-trend-steady"/></svg><span id="home-trend-text">Tendenza in caricamento…</span></span><span id="home-peak" class="home-panel-foot">Previsione in caricamento</span><span id="home-mose" class="home-mose" data-colore="grigio"><i class="mose-dot" aria-hidden="true"></i><span id="home-mose-text">MOSE: caricamento…</span></span></button>
+        <button class="home-panel surface home-panel-meteo" type="button" data-open-view="visibilita" aria-label="Apri Meteo lagunare">
+          <span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-weather"/></svg> Meteo laguna</span>
+          <strong>Visibilità · Vento</strong>
+          <span class="home-meteo-readings" aria-live="off">
+            <span class="home-meteo-reading" id="home-meteo-visibility-row" data-state="missing">
+              <svg class="ic home-meteo-reading-icon" aria-hidden="true"><use href="/icons/sprite.svg#i-meteo-visibility"/></svg>
+              <span class="home-meteo-reading-copy">
+                <span class="home-meteo-reading-label">Visibilità · <span id="home-meteo-vis-station">Caricamento</span></span>
+                <span class="home-meteo-reading-time" id="home-meteo-vis-time">Rilevazione in caricamento</span>
+              </span>
+              <span class="home-meteo-reading-value" id="home-meteo-vis-value">— m</span>
+            </span>
+            <span class="home-meteo-reading" id="home-meteo-wind-row" data-state="missing">
+              <svg class="ic home-meteo-reading-icon" aria-hidden="true"><use href="/icons/sprite.svg#i-meteo-wind"/></svg>
+              <span class="home-meteo-reading-copy">
+                <span class="home-meteo-reading-label">Vento · <span id="home-meteo-wind-station">Caricamento</span></span>
+                <span class="home-meteo-reading-time" id="home-meteo-wind-time">Rilevazione in caricamento</span>
+              </span>
+              <span class="home-meteo-reading-value" id="home-meteo-wind-value">— km/h</span>
+            </span>
+          </span>
+        </button>
         <button class="home-panel surface" type="button" data-open-view="flotta"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-boat"/></svg> Discussioni imbarcazioni</span><strong>Flotta</strong><span id="home-fleet" class="home-panel-data">Caricamento imbarcazioni…</span><span id="home-fleet-future" class="home-panel-foot">Segnalazioni in caricamento</span></button>
         <button class="home-panel surface home-panel-schedule" type="button" data-open-view="orari"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-clock"/></svg> Linee e fermate</span><strong>Orari</strong><span id="home-transit-alert" class="home-panel-data" role="status">Verifica transiti in corso…</span><span id="home-transit-places" class="home-transit-places">Tronchetto · Guglie</span><span id="home-transit-detail" class="home-panel-foot">Corse e trasferimenti stimati</span></button>
         <button class="home-panel surface home-panel-shifts" type="button" data-open-view="turni"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg> Organizzazione</span><strong>Turni</strong><span class="home-shifts" aria-live="polite"><span class="home-shift-row"><span class="home-shift-day">Oggi</span><span id="home-shift-today">Caricamento…</span></span><span class="home-shift-row"><span class="home-shift-day">Domani</span><span id="home-shift-tomorrow">Caricamento…</span></span></span><span class="home-panel-foot">Apri il calendario personale</span></button>
@@ -43,8 +65,66 @@
           </span>
           <span class="tpl-panel-copy"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-ship"/></svg> Mobilità a Venezia</span><strong>Venezia TPL</strong><span class="tpl-panel-description">Fermate, corse e mezzi ACTV</span><span class="tpl-panel-cta">Apri la mappa <svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-external"/></svg></span><span class="tpl-preview-caption">Ripresa · © OpenStreetMap · dati ACTV: stime</span></span>
         </a>
+
       </div>
       <div id="view-toolbar" class="view-toolbar" hidden><button id="btn-back" class="btn btn-secondary" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-back"/></svg> Indietro</button><h1 id="view-title"></h1></div>
+      <section class="card surface app-view meteo-view" data-view="visibilita" hidden>
+        <div class="card-h">
+          <h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-weather"/></svg> Meteo lagunare</h2>
+          <span class="muted">Misure strumentali · Laguna di Venezia</span>
+        </div>
+        <div class="schedule-tabs meteo-tabs" role="tablist" aria-label="Sezioni Meteo lagunare">
+          <button id="meteo-tab-visibilita" class="schedule-tab" type="button" role="tab" aria-selected="true" aria-controls="meteo-panel-visibilita">Visibilità</button>
+          <button id="meteo-tab-vento" class="schedule-tab" type="button" role="tab" aria-selected="false" aria-controls="meteo-panel-vento" tabindex="-1">Vento</button>
+          <button id="meteo-tab-altri" class="schedule-tab" type="button" role="tab" aria-selected="false" aria-controls="meteo-panel-altri" tabindex="-1">Altri dati</button>
+        </div>
+        <section id="meteo-panel-visibilita" class="meteo-tab-panel" role="tabpanel" aria-labelledby="meteo-tab-visibilita">
+          <div class="meteo-source">
+            <div class="meteo-source-head">
+              <div class="meteo-source-heading">
+                
+                <h3>Visibilità</h3>
+                <p class="muted">San Servolo · Marittima · Sant’Andrea · LIPZ (Marco Polo)</p>
+              </div>
+              <p id="visibility-status" class="source-state" data-state="loading" role="status" aria-live="polite">Verifica misure…</p>
+            </div>
+            <ul id="visibility-list" class="meteo-reading-grid" aria-label="Letture dei visibilimetri"></ul>
+            <p class="meteo-source-foot">Fonti: <a href="https://veporto.it/VePorto/weather" target="_blank" rel="noopener noreferrer">vePORTO</a> (laguna) e <a href="https://aviationweather.gov/" target="_blank" rel="noopener noreferrer">NOAA Aviation Weather Center</a> (METAR LIPZ, aeroporto Marco Polo). Il METAR è rappresentativo dell'aeroporto e non sostituisce le misure lagunari. <strong>≥ 10.000 m</strong> indica una soglia, non una misura esatta.</p>
+          </div>
+          <section id="meteo-history-visibilita" class="meteo-history" aria-label="Storico della visibilità"></section>
+        </section>
+        <section id="meteo-panel-vento" class="meteo-tab-panel" role="tabpanel" aria-labelledby="meteo-tab-vento" hidden>
+          <div class="meteo-source">
+            <div class="meteo-source-head">
+              <div class="meteo-source-heading">
+                
+                <h3>Vento</h3>
+                <p class="muted">San Giorgio · Misericordia · Marittima · Sant’Andrea · LIPZ (Marco Polo)</p>
+              </div>
+              <p id="cpsm-status" class="source-state" data-state="loading" role="status" aria-live="polite">Verifica misure…</p>
+            </div>
+            <div id="cpsm-wind-cards" class="meteo-categories-grid" aria-label="Letture degli anemometri del Comune"></div>
+            <p class="meteo-source-foot">Fonti: <a href="https://dati.venezia.it/?q=content/cpsm-dati-meteomarini-laguna-e-litorale-veneziano" target="_blank" rel="noopener noreferrer">Open Data CPSM – Comune di Venezia</a> e <a href="https://aviationweather.gov/" target="_blank" rel="noopener noreferrer">NOAA Aviation Weather Center</a> (METAR LIPZ). Velocità e raffiche convertite in km/h; la direzione variabile è indicata come VRB.</p>
+          </div>
+          <section id="meteo-history-vento" class="meteo-history" aria-label="Storico del vento"></section>
+        </section>
+        <section id="meteo-panel-altri" class="meteo-tab-panel" role="tabpanel" aria-labelledby="meteo-tab-altri" hidden>
+          <div class="meteo-source">
+            <div class="meteo-source-head">
+              <div class="meteo-source-heading">
+                <span class="meteo-kicker">Centro Maree · Comune di Venezia</span>
+                <h3>Altri dati</h3>
+                <p class="muted">Temperatura, umidità, pressione e temperatura dell’acqua</p>
+              </div>
+              <p id="cpsm-other-status" class="source-state" data-state="loading" role="status" aria-live="polite">Verifica misure…</p>
+            </div>
+            <div id="cpsm-other-cards" class="meteo-categories-grid" aria-label="Altre misure meteorologiche del Comune"></div>
+            <p class="meteo-source-foot">Fonte: <a href="https://dati.venezia.it/?q=content/cpsm-dati-meteomarini-laguna-e-litorale-veneziano" target="_blank" rel="noopener noreferrer">Open Data CPSM – Comune di Venezia</a>. Orari pubblicati in ora solare fissa UTC+1; misure automatiche non necessariamente validate.</p>
+          </div>
+          <section id="meteo-history-altri" class="meteo-history" aria-label="Storico di altre misure meteorologiche"></section>
+        </section>
+        <p class="meteo-disclaimer">Dati informativi: controlla data e ora di ogni sensore. Non sostituiscono gli avvisi e le disposizioni ufficiali per la sicurezza della navigazione.</p>
+      </section>
       <section class="card surface tide-card app-view" data-view="marea" hidden>
         <div class="card-h">
           <h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-tide"/></svg> Marea Venezia (Centro Maree)</h2>

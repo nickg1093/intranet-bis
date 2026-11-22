@@ -12,7 +12,7 @@
     "gtfs:apply": "node scripts/prepare-gtfs.mjs --apply",
     "shifts:check": "node scripts/validate-shifts.mjs",
     "backup:verify": "node scripts/verify-backup.mjs",
-    "test": "node --test"
+    "test": "node --import ./scripts/isolated-env.mjs --test"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
