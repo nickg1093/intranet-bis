@@ -9,13 +9,18 @@ import { getVisibility } from './visibility.service.js';
 import { getCpsmData } from './cpsm-meteo.service.js';
 
 export const METEO_HISTORY_HOURS = 48;
-const COLLECT_MS = 5 * 60_000;
-const SAVE_MS = 30 * 60_000;
+// Controlla la cache ogni minuto, senza forzare download dalle fonti.
+// La chiave SQLite usa il timestamp di misura: valori uguali con orari diversi si salvano.
+const COLLECT_MS = 60_000;
+// Consolida sullo storage cifrato al massimo una volta per 5 minuti
+// quando ci sono nuove letture o dati da eliminare.
+const SAVE_MS = 5 * 60_000;
 const MAX_AGE_MS = 25 * 60_000;
 const METRICS = new Set(['visibilita', 'vento', 'pressione', 'tempacqua', 'umidita', 'temparia']);
 let collectorStarted = false;
 let lastSaved = 0;
 let inFlight = null;
+let pendingStoreWrite = false;
 
 export function historyRowsFromSources(visibility, cpsm, now = Date.now()) {
   const rows = [];
@@ -82,11 +87,16 @@ export async function collectMeteoHistory(now = Date.now()) {
     const [visibility, cpsm] = await Promise.all([getVisibility(), getCpsmData()]);
     const readings = historyRowsFromSources(visibility, cpsm, now);
     const changes = saveMeteoObservations(readings, now);
-    if ((changes.inserted || changes.removed) && now - lastSaved >= SAVE_MS) {
+    // La persistenza resta distinta dalla raccolta: se una misura nuova è
+    // arrivata durante la finestra di batching, il successivo controllo la
+    // consolida comunque, anche quando la fonte non ha nuove letture.
+    if ((changes.inserted || changes.removed)) pendingStoreWrite = true;
+    if (pendingStoreWrite && now - lastSaved >= SAVE_MS) {
       // In staging persistPendingWrites è un no-op: nessuna credenziale
       // o archivio della produzione coinvolti.
       await persistPendingWrites();
       lastSaved = now;
+      pendingStoreWrite = false;
     }
     return changes.inserted;
   })().finally(() => { inFlight = null; });
