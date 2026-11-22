@@ -1,6 +1,8 @@
 import { askConfirm, showNotice, beginAction } from './ui-feedback.js';
+import { markBoatNotificationsRead } from './notifications-ui.js';
 let user, boat = '', reply = null, before = null, messages = [], request = 0, initialized = false, sending = false;
 let snapshot = '', timer;
+const noticeWatermarks=new Map();
 const node = (tag, text, cls) => { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; };
 const $ = id => document.getElementById(id);
 async function api(path, options) {
@@ -27,7 +29,12 @@ function notifyChange() {
 }
 function markRead() {
   if (!messages.length || !boat) return;
-  try { localStorage.setItem(`discussion.read.${user.id}.${boat}`, String(Math.max(...messages.map(m => m.id)))); } catch { /* Nessun dato di lettura persistente. */ }
+  const latest=Math.max(...messages.map(m=>m.id));
+  try { localStorage.setItem(`discussion.read.${user.id}.${boat}`, String(latest)); } catch { /* Nessun dato di lettura persistente. */ }
+  if(noticeWatermarks.get(boat)!==latest){
+    noticeWatermarks.set(boat,latest);
+    void markBoatNotificationsRead(boat);
+  }
 }
 async function load(older = false) {
   if (!boat || !user) return;
@@ -104,7 +111,7 @@ export async function activateDiscussion() {
     initialized = true;
     const host = $('fleet-reports'); for (const child of [...host.children]) child.hidden = true;
     const shell = node('section', '', 'discussion-surface');
-    shell.innerHTML = `<div class="field"><label for="discussion-boat">Discussione imbarcazione</label><select id="discussion-boat"><option value="">Scegli un’imbarcazione</option></select></div><p id="discussion-status" class="muted" role="status">Scegli un’imbarcazione</p><button id="discussion-older" class="btn btn-secondary btn-sm" type="button" hidden>Messaggi precedenti</button><div id="discussion-log" class="discussion-log" role="log" aria-label="Messaggi della discussione" aria-live="polite"></div><button id="discussion-new" class="btn btn-secondary btn-sm" type="button" hidden>Nuovi messaggi</button><form id="discussion-compose"><div id="discussion-reply" class="discussion-reply" hidden><span id="discussion-reply-text"></span><button id="discussion-reply-cancel" type="button" aria-label="Annulla risposta">×</button></div><label for="discussion-text" class="muted">Messaggio</label><textarea id="discussion-text" rows="2" minlength="2" maxlength="2000" required disabled placeholder="Scrivi ai colleghi…"></textarea><button id="discussion-send" class="btn btn-primary" type="submit" disabled>Invia</button></form><p class="muted">Non sostituisce i canali ufficiali. Nessuna notifica esterna. Conservazione: 30 giorni dopo la risposta più recente della catena. Ogni risposta rinnova la durata della catena.</p>`;
+    shell.innerHTML = `<div class="field"><label for="discussion-boat">Discussione imbarcazione</label><select id="discussion-boat"><option value="">Scegli un’imbarcazione</option></select></div><p id="discussion-status" class="muted" role="status">Scegli un’imbarcazione</p><button id="discussion-older" class="btn btn-secondary btn-sm" type="button" hidden>Messaggi precedenti</button><div id="discussion-log" class="discussion-log" role="log" aria-label="Messaggi della discussione" aria-live="polite"></div><button id="discussion-new" class="btn btn-secondary btn-sm" type="button" hidden>Nuovi messaggi</button><form id="discussion-compose"><div id="discussion-reply" class="discussion-reply" hidden><span id="discussion-reply-text"></span><button id="discussion-reply-cancel" type="button" aria-label="Annulla risposta">×</button></div><label for="discussion-text" class="muted">Messaggio</label><textarea id="discussion-text" rows="2" minlength="2" maxlength="2000" required disabled placeholder="Scrivi ai colleghi…"></textarea><button id="discussion-send" class="btn btn-primary" type="submit" disabled>Invia</button></form><p class="muted">Non sostituisce i canali ufficiali. Notifiche personali attivabili dalla campanella. Conservazione: 30 giorni dopo la risposta più recente della catena. Ogni risposta rinnova la durata della catena.</p>`;
     host.append(shell);
     const history = node('div', '', 'discussion-history');
     for (const id of ['discussion-older','discussion-log','discussion-new']) history.append($(id));
