@@ -12,8 +12,11 @@ router.use((req,res,next) => {
   next();
 });
 // Il catalogo e versionato nel codice; nessun nominativo del prospetto viene importato.
-router.get('/catalog', (req, res) => res.json({ items: shiftCatalog,
-  validity: 'Prospetti dal 28/10 al 15/11/2026 e dal 16/11/2026 al 30/04/2027. Orari, mezzi e cambi si riferiscono ai rispettivi prospetti: verificare le date nei CSV.',
+const catalogPeriods = [...new Set(shiftCatalog.map(item => item.valido_dal + '/' + item.valido_al))].sort().map(period => {
+  const [from,to]=period.split('/');return {from,to};
+});
+router.get('/catalog', (_req, res) => res.json({ items: shiftCatalog, periods:catalogPeriods,
+  validity: 'Le date di validità sono lette dai CSV. Orari, mezzi e cambi si riferiscono al prospetto valido per la data scelta.',
   unmatchedTrips: shiftCatalogWarnings.length }));
 router.get('/detail', (req, res) => {
   const code = String(req.query.code || ''), date = String(req.query.date || '');
@@ -107,7 +110,9 @@ router.get('/', (req, res) => {
       const dayTotals = sumTotals(entries);
       for (const key of extraKeys) dayTotals[key] = Number(entries.some(item => item.extras[key]));
       const causals = [...new Set(entries.map(item => item.kind === 'work' ? item.code : ABSENCE_KINDS[item.kind] || item.code))];
-      return { date, totals: dayTotals, causals };
+      // Solo note del calendario personale autenticato, senza accesso amministrativo.
+      const notes = entries.filter(item => item.note).map(item => ({ code:item.code, text:item.note }));
+      return { date, totals: dayTotals, causals, notes };
     });
   }
   const special_days = {};

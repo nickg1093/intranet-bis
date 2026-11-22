@@ -1,5 +1,6 @@
 // Calendario personale: tutte le richieste sono limitate all'utente della sessione sul server.
 import { formatDate, setupShiftPickers, toIsoDate } from './shift-pickers.js';
+import { repeatExamples } from './shift-repeat.js';
 import { showNotice, beginAction } from './ui-feedback.js';
 const el = id => document.getElementById(id);
 const dateValue = id => toIsoDate(el(id).value);
@@ -55,6 +56,10 @@ function showSummaryDetail(key, label, type, daily, totals) {
     const date = document.createElement('strong'); date.textContent = formatDate(day.date);
     const causals = document.createElement('small'); causals.textContent = day.causals.join(' · ');
     context.append(date, causals);
+    for(const note of day.notes || []) {
+      const text=document.createElement('p');text.className='shift-private-note';
+      text.textContent=day.notes.length>1?note.code+': '+note.text:note.text;context.append(text);
+    }
     const amount = document.createElement('div'); amount.className = 'shift-summary-dialog-amount';
     const number = document.createElement('strong'); number.textContent = type === 'counts' ? String(value) : decimalHours(value);
     amount.append(number);
@@ -175,6 +180,11 @@ function render(from, to) {
       button.dataset.color = item.color || 'blue';
       button.textContent = view === 'month' || !['work', 'missed_rest'].includes(item.kind) ? item.code : `${item.code} · ${item.start_time}–${item.end_time} · ${durationLabel(item.paid_minutes)}`;
       button.setAttribute('aria-label', ['work', 'missed_rest'].includes(item.kind) ? `${item.code}, ${dateLabel(item.shift_date)}, ${item.start_time}–${item.end_time}, ${durationLabel(item.paid_minutes)} retribuite. Apri anteprima` : `${item.code}, ${dateLabel(item.shift_date)}. Apri anteprima`);
+      if(item.series_id) {
+        const mark=document.createElementNS('http://www.w3.org/2000/svg','svg');mark.classList.add('ic','sm','shift-repeat-icon');mark.setAttribute('aria-hidden','true');
+        const use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href','/icons/sprite.svg#i-repeat');mark.append(use);button.prepend(mark);
+        button.setAttribute('aria-label',`${button.getAttribute('aria-label')}. Turno di una serie ripetuta`);
+      }
       button.addEventListener('click', () => preview(item)); day.append(button);
     }
     if (view !== 'month') {
@@ -270,6 +280,7 @@ async function showShiftDetail(item) {
   } catch (error) {
     if (request === detailRequest) host.replaceChildren(detailNode('p', error.message === 'Dettaglio non presente nel catalogo per questa data.'
       ? 'Questo codice è personale: non è presente una scheda nel prospetto per la data scelta.' : error.message, 'muted'));
+    if(request===detailRequest && item.note)host.append(detailNode('p',item.note,'shift-private-note'));
   }
 }
 async function preview(item) {
@@ -284,6 +295,8 @@ async function preview(item) {
   remove.addEventListener('click', () => { edit(item); el('shift-delete').click(); });
   const close = detailNode('button', 'Chiudi anteprima', 'btn btn-secondary'); close.type = 'button';
   close.addEventListener('click', () => { detailRequest++; el('shift-detail').hidden = true; });
+  const series=detailNode('p',item.series_id ? 'Questo turno fa parte di una serie. In modifica puoi scegliere solo questa data oppure questa e le successive della stessa serie.' : 'Questo turno è singolo: modificarlo non cambia altre date.','shift-series-info');
+  el('shift-detail').append(series);
   actions.append(change, remove, close); el('shift-detail').append(actions);
   el('shift-detail').scrollIntoView({ block: 'nearest' });
 }
@@ -370,7 +383,8 @@ function init() {
   initialized = true;
   setupShiftPickers();
   for (const id of ['shift-review-close', 'shift-review-cancel']) el(id).addEventListener('click', () => { el('shift-review-modal').hidden = true; pendingShiftSave = null; });
-  el('shift-forever').addEventListener('change', () => { el('shift-review-until-wrap').hidden = el('shift-forever').checked; });
+  el('shift-forever').addEventListener('change', () => { el('shift-review-until-wrap').hidden = el('shift-forever').checked; updateRepeatPreview(); });
+  for(const id of ['shift-interval','shift-until']) for(const event of ['input','change']) el(id).addEventListener(event,updateRepeatPreview);
   el('shift-review-confirm').addEventListener('click', commitReviewedShift);
   const summaryModal = el('shift-summary-modal');
   el('shift-summary-dialog-close').addEventListener('click', closeSummaryDetail);
@@ -424,11 +438,11 @@ function init() {
       follow_catalog: el('shift-follow-catalog').checked };
     pendingShiftSave = { id, input };
     const details = el('shift-review-data'); details.replaceChildren();
+    const working = ['work','missed_rest'].includes(input.kind);
     for (const [label, value] of [['Data', formatDate(input.shift_date)], ['Giornata', el('shift-kind').selectedOptions[0].textContent],
-      ['Turno', input.code || 'Turno libero'], ['Orario', ['work', 'missed_rest'].includes(input.kind) ? `${input.start_time}–${input.end_time}` : '—'],
-      ['Retribuite', ['work', 'missed_rest'].includes(input.kind) ? durationLabel(input.paid_minutes ?? span()) : '—'],
+      ...(working ? [['Turno', input.code || 'Turno libero']] : []), ...(working ? [['Orario', `${input.start_time}–${input.end_time}`], ['Retribuite', durationLabel(input.paid_minutes ?? span())]] : []),
       ['Serie', id ? el('shift-id').dataset.series ? 'Turno ripetuto' : 'Turno singolo' : 'Da scegliere qui sotto'],
-      ['Colore', el('shift-color').selectedOptions[0].textContent], ['Nota privata', input.note || 'Nessuna']]) {
+      ['Colore', el('shift-color').selectedOptions[0].textContent], ...(input.note ? [['Nota privata', input.note]] : [])]) {
       const row = document.createElement('div'); const title = document.createElement('span'); title.textContent = label;
       const content = document.createElement('strong'); content.textContent = value; row.append(title, content); details.append(row);
     }
@@ -441,11 +455,28 @@ function init() {
       setDate('shift-until', suggested);
       el('shift-review-suggestion').textContent = template ? `Data finale suggerita dal prospetto: ${formatDate(template.valido_al)}. Puoi scegliere un’altra data o una serie senza scadenza.` : 'Data finale suggerita: un anno. Puoi scegliere una serie senza scadenza.';
     }
+    updateRepeatPreview();
     el('shift-review-error').hidden = true;
-    el('shift-review-modal').hidden = false; el('shift-review-confirm').focus();
+    el('shift-review-modal').hidden = false; el('shift-review-title').tabIndex=-1; el('shift-review-title').focus({preventScroll:true});
+    el('shift-review-modal').querySelector('.modal-body').scrollTop=0;
   });
 }
 
+function updateRepeatPreview() {
+  if(!pendingShiftSave || pendingShiftSave.id)return;
+  const {input}=pendingShiftSave, host=el('shift-repeat-preview'), step=Number(el('shift-interval').value);
+  host.replaceChildren();
+  if(!el('shift-interval').value) {
+    host.append(detailNode('strong',`Solo ${formatDate(input.shift_date)}`),detailNode('p','Lascia vuoto per salvare una sola giornata. Esempio: inserisci 4 per ripetere lavoro, riposo o assenza ogni quattro giorni.'));return;
+  }
+  const end=el('shift-forever').checked?null:dateValue('shift-until');
+  const dates=repeatExamples(input.shift_date,step,end);
+  if(!dates.length) { host.append(detailNode('p','Inserisci un intervallo da 1 a 366 giorni e una data finale successiva o uguale alla prima.')); return; }
+  const name=el('shift-kind').selectedOptions[0].textContent;
+  host.append(detailNode('strong',`${name} · ogni ${step} ${step===1?'giorno':'giorni'}`));
+  const row=detailNode('div','','shift-repeat-dates');for(const date of dates)row.append(detailNode('span',formatDate(date)));host.append(row);
+  host.append(detailNode('p',end?`Si ripete fino al ${formatDate(end)}, solo nelle date della sequenza.`:'La serie prosegue senza scadenza. Puoi interromperla da una data con “Questo e i successivi della serie”.'));
+}
 async function commitReviewedShift() {
   if (!pendingShiftSave) return;
   const { id, input } = pendingShiftSave;

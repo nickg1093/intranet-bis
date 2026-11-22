@@ -10,6 +10,7 @@ import { initOnboarding } from './onboarding.js';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';
 import { activateDiscussion, setDiscussionUser, openDiscussion } from './discussion.js';
 import { initPrivacy, ensurePrivacy } from './privacy-ui.js';
+import { initReminders, showReminder } from './reminders.js';
 import { initContentGuard } from './content-guard.js';
 
 function syncReportProtection() {
@@ -22,6 +23,7 @@ function syncReportProtection() {
 document.addEventListener('DOMContentLoaded', () => {
   initContentGuard();
   initPrivacy();
+  initReminders();
   try {
     const notice = sessionStorage.getItem('intranet.privacy-notice');
     sessionStorage.removeItem('intranet.privacy-notice');
@@ -67,7 +69,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!view && Date.now() - homeShiftsLoadedAt > 2 * 60_000) loadHomeShifts();
     refreshSession();
     if (!document.getElementById('fleet-reports').hidden && !document.querySelector('[data-view="flotta"]').hidden) loadAllReports();
-    if (currentUser?.role === 'admin' && document.getElementById('modal-admin').hidden) loadAdminUsers();
+    if (currentUser?.role === 'admin') loadAdminUsers();
     refreshScheduleIfNeeded();
     refreshTransitAlerts(view === 'orari');
     if (view === 'turni') refreshActiveShifts();
@@ -102,7 +104,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const modalProfile = document.getElementById('modal-profile');
   const modalAdmin = document.getElementById('modal-admin');
   const modalFavorites = document.getElementById('modal-favorites');
-  document.getElementById('access-notice-ok').addEventListener('click', () => { document.getElementById('access-notice').hidden = true; });
+
 
   document.querySelectorAll('.modal-close-rep, .modal-close-prof, .modal-close-admin, .modal-close-favorites').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -152,7 +154,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (tideData && !document.querySelector('[data-view="marea"]').hidden) renderTideSVG(tideData.punti, selectedBoat());
   });
   showView(new URL(location.href).searchParams.get('view'));
-  document.getElementById('btn-admin').addEventListener('click', async () => { if(!await ensurePrivacy('administrative'))return; modalAdmin.hidden = false; loadAdminUsers(); loadAdminUsage(); });
+  document.getElementById('btn-admin').addEventListener('click', async () => { if(!await ensurePrivacy('administrative'))return; modalAdmin.hidden = false; await loadAdminUsers(); selectAdminTab(adminUsers.some(isPendingUser) ? 'pending' : 'users'); loadAdminUsage(); });
   document.getElementById('admin-download-backup').addEventListener('click', async event => {
     const finish = beginAction(event.currentTarget, 'Preparazione…'); if (!finish) return;
     try {
@@ -164,6 +166,12 @@ document.addEventListener('DOMContentLoaded', () => {
       showNotice('Backup cifrato scaricato. Conserva separatamente la chiave di cifratura.');
     } catch (error) { showNotice(error.message, 'error'); }
     finally { finish(); }
+  });
+  document.querySelectorAll('[data-admin-tab]').forEach(button => button.addEventListener('click',()=>selectAdminTab(button.dataset.adminTab)));
+  document.getElementById('admin-tabs').addEventListener('keydown',event=>{
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+    event.preventDefault(); selectAdminTab(event.key==='Home'?'pending':event.key==='End'?'users':adminTab==='pending'?'users':'pending');
+    document.querySelector(`[data-admin-tab="${adminTab}"]`).focus();
   });
   document.getElementById('admin-search').addEventListener('input', renderAdminUsers);
   document.getElementById('admin-show-inactive').addEventListener('change', renderAdminUsers);
@@ -180,9 +188,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btn-global-new-report').addEventListener('click', () => {
     if (!reportsReadOnly()) openChatComposer();
   });
-  document.getElementById('chat-guidance-ok').addEventListener('click', () => {
-    document.getElementById('chat-guidance').hidden = true;
-  });
+
   document.getElementById('all-reports-query').addEventListener('input', filterChatCards);
   document.getElementById('all-reports-more').addEventListener('click', () => loadAllReports(true));
   const vesselQuery = document.getElementById('vessel-query');
@@ -293,9 +299,7 @@ async function showFleetTab(name, focusSearch = false) {
 }
 
 function showChatGuidance() {
-  const modal = document.getElementById('chat-guidance');
-  modal.hidden = false;
-  document.getElementById('chat-guidance-ok').focus();
+  showReminder('discussion');
 }
 
 function tideCategory(level) {
@@ -798,8 +802,7 @@ async function loadUser({ announce = true } = {}) {
   renderBoatSummary();
   syncReportProtection();
   if (announce) {
-    document.getElementById('access-notice').hidden = false;
-    document.getElementById('access-notice-ok').focus();
+    showReminder('access');
   }
   setAssignmentRole(u.role);
   document.getElementById('btn-admin').hidden = u.role !== 'admin';
@@ -828,6 +831,7 @@ async function loadAdminUsers() {
     const users = await response.json();
     if (request !== adminLoadRequest) return false;
     adminUsers = users;
+    document.getElementById('admin-tab-count').textContent=users.filter(isPendingUser).length;
     const pending = users.filter(user => user.active && user.verified && !user.approved_at).length;
     const badge = document.getElementById('admin-pending-count');
     badge.hidden = pending === 0; badge.textContent = pending;
@@ -850,13 +854,25 @@ async function loadAdminUsage() {
   } catch { host.textContent = 'Traffico non disponibile.'; }
 }
 
+const isPendingUser = user => Boolean(user.active && user.verified && !user.approved_at);
+let adminTab = 'users';
+function selectAdminTab(tab) {
+  if(adminMutationPending)return;
+  adminTab=tab;
+  document.querySelectorAll('[data-admin-tab]').forEach(button=>{
+    const active=button.dataset.adminTab===tab;button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;
+  });
+  document.getElementById('admin-show-inactive').closest('label').hidden=tab==='pending';
+  document.getElementById('admin-users').setAttribute('aria-labelledby',`admin-tab-${tab}`);
+  renderAdminUsers();
+}
 function renderAdminUsers() {
   if (adminMutationPending) return;
   const query = document.getElementById('admin-search').value.trim().toLocaleLowerCase('it');
   const showInactive = document.getElementById('admin-show-inactive').checked;
-  const users = adminUsers.map(user => ({ ...user, ...adminDrafts.get(String(user.id)) })).filter(user => (showInactive || user.active) && [user.nome, user.cognome, user.matricola, user.email, user.group_name]
+  const users = adminUsers.map(user => ({ ...user, ...adminDrafts.get(String(user.id)) })).filter(user => (adminTab === 'pending' ? isPendingUser(user) : !isPendingUser(user) && (showInactive || user.active)) && [user.nome, user.cognome, user.matricola, user.email, user.group_name]
     .some(value => String(value || '').toLocaleLowerCase('it').includes(query)));
-  document.getElementById('admin-count').textContent = `${users.length} utenti visualizzati`;
+  document.getElementById('admin-count').textContent = users.length ? `${users.length} ${adminTab === 'pending' ? users.length===1?'richiesta da approvare':'richieste da approvare' : users.length===1?'utente visualizzato':'utenti visualizzati'}` : adminTab === 'pending' ? 'Nessuna richiesta in attesa di approvazione.' : 'Nessun utente corrisponde alla ricerca.';
   const list = document.getElementById('admin-users');
   list.innerHTML = users.map(user => `<article class="admin-user" data-user-id="${user.id}">
     <div><strong>${escapeHtml(user.nome)} ${escapeHtml(user.cognome)}</strong><small>Matricola ${escapeHtml(user.matricola)} · ${escapeHtml(user.email)} · ${!user.active ? 'Disattivato' : !user.approved_at ? 'In attesa di approvazione' : 'Attivo'}</small></div>

@@ -335,11 +335,15 @@ if (!nativeDb.prepare("SELECT 1 FROM app_settings WHERE key = 'chat_import_v1'")
   })();
   chatImported = true;
 }
+nativeDb.exec(`CREATE TABLE IF NOT EXISTS user_notice_preferences (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  notice_id TEXT NOT NULL, version TEXT NOT NULL, PRIMARY KEY(user_id,notice_id)
+)`);
 nativeDb.exec(`CREATE TABLE IF NOT EXISTS privacy_notice_documents (
   hash TEXT PRIMARY KEY, version TEXT NOT NULL, html TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 )`);
-let dirtyVersion = !existingSchemaObjects.has('privacy_notice_documents') || absenceMigrated || schemaNeedsMigration || boatSchemaNeedsMigration || boatFieldsAdded || userSchemaNeedsMigration || adminBootstrapped ||
+let dirtyVersion = !existingSchemaObjects.has('user_notice_preferences') || !existingSchemaObjects.has('privacy_notice_documents') || absenceMigrated || schemaNeedsMigration || boatSchemaNeedsMigration || boatFieldsAdded || userSchemaNeedsMigration || adminBootstrapped ||
   !existingSchemaObjects.has('privacy_erasure_jobs') || !existingSchemaObjects.has('privacy_events') || !existingSchemaObjects.has('personal_shifts') || shiftKindAdded || shiftExtrasAdded || shiftColorAdded || chatRepliesAdded || !existingSchemaObjects.has('boat_chat_messages') || !existingSchemaObjects.has('shift_recurrence_rules') || chatImported ? 1 : 0;
 let persistedVersion = 0;
 const persistedRef = { current: persistedVersion };

@@ -36,6 +36,7 @@ router.post('/', (req,res) => {
 router.get('/export', (req,res) => {
   res.set('Cache-Control','no-store').attachment('miei-dati.json').json({
     account:db.prepare('SELECT matricola,nome,cognome,email,professional_role FROM users WHERE id=?').get(req.user.id),
+    reminders:db.prepare('SELECT notice_id,version FROM user_notice_preferences WHERE user_id=?').all(req.user.id),
     calendar:db.prepare('SELECT * FROM personal_shifts WHERE user_id=?').all(req.user.id),
     recurrence:db.prepare('SELECT * FROM shift_recurrence_rules WHERE user_id=?').all(req.user.id),
     messages:db.prepare('SELECT id,boat_id,body,created_at,reply_to,deleted_at FROM boat_chat_messages WHERE user_id=?').all(req.user.id),

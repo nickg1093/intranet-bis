@@ -10,7 +10,19 @@ import { persistPendingWrites } from '../config/database.js';
 import { validateRegistration } from '../services/registration-validation.js';
 import { passwordPolicyError } from '../services/password-policy.js';
 
+import { reminderPreferences, saveReminderPreference } from '../services/reminder-preferences.js';
 const router = Router();
+// Preferenze personali, comprese nel backup cifrato; mai usate come consensi.
+router.get('/reminders', requireAuth, (req,res) => res.set('Cache-Control','no-store').json(reminderPreferences(req.user.id)));
+router.put('/reminders', requireAuth, (req,res) => {
+  const { id, version, hidden } = req.body;
+  if (!saveReminderPreference(req.user.id,id,version,hidden)) return res.status(400).json({error:'Promemoria non valido. Riapri la pagina.'});
+  res.json(reminderPreferences(req.user.id));
+});
+router.delete('/reminders', requireAuth, (req,res) => {
+  db.prepare('DELETE FROM user_notice_preferences WHERE user_id=?').run(req.user.id);
+  res.json(reminderPreferences(req.user.id));
+});
 
 function issueSession(res, user) {
   const token = jwt.sign(

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Login - Intranet Aziendale Navigazione</title>
+  <title>Login - Intranet Navigazione</title>
   <script src="/js/theme-init.js"></script>
   <link rel="stylesheet" href="/css/app.css">
   <link rel="manifest" href="/manifest.webmanifest">
@@ -13,14 +13,14 @@
     <div class="auth-header">
       <svg class="ic hero-ic" aria-hidden="true"><use href="/icons/sprite.svg#i-ship"/></svg>
       <h2>Intranet Navigazione</h2>
-      <p class="muted">Accesso riservato al personale aziendale</p>
+      <p class="muted">Accesso riservato agli utenti approvati</p>
       <p class="legal-notice">Progetto indipendente, non ufficiale e senza collegamenti con l’azienda. Dati di imbarcazioni e transiti sono riferimenti raccolti dal personale: verifica sempre le fonti e le procedure ufficiali. <a href="/legal.html">Informativa, avvertenze e crediti</a>.</p>
     </div>
 
     <form id="form-login" class="auth-form">
       <div class="field">
-        <label for="login-matricola">Matricola Dipendente</label>
-        <input type="text" id="login-matricola" required placeholder="Es. M-10492" autocomplete="username">
+        <label for="login-matricola">Matricola aziendale</label>
+        <input type="text" id="login-matricola" required placeholder="Inserisci la tua matricola" autocomplete="username">
       </div>
       <div class="field">
         <label for="login-password">Password</label>
@@ -34,8 +34,8 @@
 
     <form id="form-register" class="auth-form" hidden>
       <div class="field">
-        <label for="reg-matricola">Matricola Aziendale</label>
-        <input type="text" id="reg-matricola" required maxlength="20" placeholder="Es. 745 o M-10492">
+        <label for="reg-matricola">Matricola aziendale</label>
+        <input type="text" id="reg-matricola" required maxlength="20" placeholder="Inserisci la tua matricola">
       </div>
       <div class="field">
         <label for="reg-nome">Nome</label>
@@ -46,8 +46,8 @@
         <input type="text" id="reg-cognome" required placeholder="Cognome">
       </div>
       <div class="field">
-        <label for="reg-email">Email Aziendale</label>
-        <input type="email" id="reg-email" required placeholder="dipendente@azienda.it">
+        <label for="reg-email">Indirizzo email personale</label>
+        <input type="email" id="reg-email" required placeholder="Il tuo indirizzo email">
       </div>
       <div class="field">
         <label for="reg-password">Password</label>
