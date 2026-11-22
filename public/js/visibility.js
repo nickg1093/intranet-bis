@@ -1,10 +1,19 @@
 // Meteo lagunare: presentazione delle letture, senza interpolazioni o classificazioni operative.
 import { initializeMeteoHistory, showMeteoHistory, openMeteoHistory, refreshMeteoHistory } from './meteo-history-ui.js';
 import { windDirectionLabel } from './meteo-history-stats.js';
+const FORCE_REFRESH_MS = 5 * 60_000;
 let lastLoad = 0;
 let inflight = null;
 let lastMeasurementsSignature = null;
 let lastObservationSignature = null;
+let lastCardsDrawnAt = 0;
+let lastHistoryDrawnAt = 0;
+// Un nuovo dato aggiorna subito alla prima rilevazione del polling;
+// in assenza di variazioni le viste sono comunque riallineate ogni 5 min.
+export function shouldRefreshMeteoView(signature, previous, lastDrawnAt, now) {
+  return previous === null || signature !== previous ||
+    !lastDrawnAt || now - lastDrawnAt >= FORCE_REFRESH_MS;
+}
 const timeFormat = new Intl.DateTimeFormat('it-IT', {
   timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', year: 'numeric',
   hour: '2-digit', minute: '2-digit'
@@ -270,8 +279,8 @@ export async function loadVisibility(force = false) {
         otherFresh ? otherFresh + ' su 6 misure aggiornate' : 'Misure non disponibili o non aggiornate',
         otherFresh === 6 ? 'current' : otherFresh ? 'partial' : 'unavailable');
 
-      // Il polling consulta la fonte, ma non ricostruisce schede, grafici
-      // e tabelle quando l'ultima misurazione di ogni sensore è invariata.
+      // Il polling consulta la fonte; il frontend aggiorna quando cambia
+      // una misura o scadono i cinque minuti dall'ultimo aggiornamento.
       // Includi "stale" per segnalare correttamente letture diventate vecchie.
       const signature = JSON.stringify([
         ...vis.map(r => [r.nome, r.ultimoDato, r.visibilita, r.stale]),
@@ -279,21 +288,24 @@ export async function loadVisibility(force = false) {
           rows.map(r => [metric, r.nome, r.ultimoDato, r.valore,
             r.velocitaKmh, r.rafficaKmh, r.direzione, r.stale]))
       ]);
-      if (signature !== lastMeasurementsSignature) {
+      const checkedAt = Date.now();
+      if (shouldRefreshMeteoView(signature, lastMeasurementsSignature, lastCardsDrawnAt, checkedAt)) {
         lastMeasurementsSignature = signature;
+        lastCardsDrawnAt = checkedAt;
         renderVisibility(vis);
         renderCpsm(cpsm);
         refreshMeteoPreview(vis, cpsm?.categorie?.vento || []);
       }
-      // Il grafico è ricaricato soltanto se una fonte pubblica un timestamp
-      // diverso. La sola scadenza dello stato fresco non ricrea lo storico.
+      // Ricarica gli storici alla comparsa di nuovi timestamp o, comunque,
+      // almeno ogni cinque minuti per aggiornare la finestra mobile.
       const observationSignature = JSON.stringify([
         ...vis.map(r => [r.nome, r.ultimoDato]),
         ...Object.entries(cpsm?.categorie || {}).flatMap(([metric, rows]) =>
           rows.map(r => [metric, r.nome, r.ultimoDato]))
       ]);
-      if (observationSignature !== lastObservationSignature) {
+      if (shouldRefreshMeteoView(observationSignature, lastObservationSignature, lastHistoryDrawnAt, checkedAt)) {
         lastObservationSignature = observationSignature;
+        lastHistoryDrawnAt = checkedAt;
         refreshMeteoHistory(true);
       }
     } catch {
