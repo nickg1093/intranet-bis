@@ -4,7 +4,7 @@ import { historyExtrema, windDirectionLabel } from './meteo-history-stats.js';
 const NS = 'http://www.w3.org/2000/svg';
 const hoursAvailable = [6, 12, 24, 48];
 const config = {
-  visibilita: { metric: 'visibilita', stations: ['San Servolo', 'Marittima', "Sant'Andrea"] },
+  visibilita: { metric: 'visibilita', stations: ['San Servolo', 'Marittima', "Sant'Andrea", 'LIPZ · Marco Polo'] },
   vento: { metric: 'vento', stations: ['San Giorgio', 'Misericordia', 'Marittima', "Sant'Andrea"] },
   altri: { metric: 'temparia', stations: ['Palazzo Cavalli', 'San Giorgio'] }
 };
@@ -84,13 +84,17 @@ function renderExtrema(container, data) {
     box.append(card);
   }
   container.append(box);
+  if (data.station === 'LIPZ · Marco Polo') {
+    container.append(node('p', 'meteo-history-note',
+      'Gli estremi includono soltanto misure esatte: 9999/CAVOK significa ≥10 km, 0000 significa <50 m.'));
+  }
 }
 function drawChart(container, data) {
   container.replaceChildren();
   renderExtrema(container, data);
   const raw = Array.isArray(data.points) ? data.points : [];
   const points = raw.map(p => ({ t: Date.parse(p.time), time: p.time, value: p.value,
-    gust: p.gust, direction: p.direction }))
+    gust: p.gust, direction: p.direction, lowerBound: p.lowerBound, upperBound: p.upperBound }))
     .filter(p => Number.isFinite(p.t) && typeof p.value === 'number' && Number.isFinite(p.value))
     .sort((a, b) => a.t - b.t);
   if (!points.length) {
@@ -137,7 +141,9 @@ function drawChart(container, data) {
       segment = [];
     };
     for (const p of points) {
-      if (!Number.isFinite(p[field])) { flush(); previous = null; continue; }
+      if (!Number.isFinite(p[field]) || (field === 'value' && (p.lowerBound || p.upperBound))) {
+        flush(); previous = null; continue;
+      }
       if (previous && p.t - previous.t > 20 * 60_000) flush();
       segment.push(p);
       previous = p;
@@ -172,8 +178,8 @@ function drawChart(container, data) {
   for (const [i, p] of points.entries()) {
     const marker = svgNode('circle', { cx: X(p.t), cy: Y(p.value), r: 5,
       tabindex: 0, role: 'button', 'data-point-index': i, class: 'meteo-history-point',
-      'aria-label': `Rilevazione ${dateLabel(p.time)}, ${fmt(p.value)} ${data.unit}` });
-    marker.append(svgNode('title', {}, `${dateLabel(p.time)}: ${fmt(p.value)} ${data.unit}`));
+      'aria-label': `Rilevazione ${dateLabel(p.time)}, ${p.lowerBound ? 'almeno ' : p.upperBound ? 'meno di ' : ''}${fmt(p.value)} ${data.unit}` });
+    marker.append(svgNode('title', {}, `${dateLabel(p.time)}: ${p.lowerBound ? '≥ ' : p.upperBound ? '< ' : ''}${fmt(p.value)} ${data.unit}`));
     svg.append(marker);
   }
   wrap.append(svg);
@@ -199,7 +205,8 @@ function drawChart(container, data) {
     detailText.replaceChildren();
     detailText.append(node('strong', null, dateLabel(sample.time)));
     detailText.append(node('span', null,
-      (data.metric === 'vento' ? 'Media ' : 'Misura ') + fmt(sample.value) + ' ' + data.unit));
+      (data.metric === 'vento' ? 'Media ' : 'Misura ') +
+      (sample.lowerBound ? '≥ ' : sample.upperBound ? '< ' : '') + fmt(sample.value) + ' ' + data.unit));
     if (data.metric === 'vento') {
       detailText.append(node('span', null, 'Raffica ' +
         (Number.isFinite(sample.gust) ? fmt(sample.gust) + ' km/h' : '—')));
@@ -277,7 +284,7 @@ function drawTable(container, data) {
     if (minTimes.has(point.time)) line.classList.add('meteo-history-row-min');
     if (maxTimes.has(point.time)) line.classList.add('meteo-history-row-max');
     line.append(node('td', null, dateLabel(point.time)));
-    line.append(node('td', null, fmt(point.value)));
+    line.append(node('td', null, (point.lowerBound ? '≥ ' : point.upperBound ? '< ' : '') + fmt(point.value)));
     if (data.metric === 'vento') {
       line.append(node('td', null, point.gust == null ? '—' : fmt(point.gust)));
       line.append(node('td', null, windDirectionLabel(point.direction)));
