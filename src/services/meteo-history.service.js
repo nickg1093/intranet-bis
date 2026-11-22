@@ -80,7 +80,7 @@ export function saveMeteoObservations(readings, now = Date.now()) {
 
 export function getMeteoHistory({ metric, station, hours = 48, now = Date.now() }) {
   if (!METRICS.has(metric) || typeof station !== 'string' || !station.trim() ||
-      station.length > 100 || ![6, 12, 24, 48].includes(hours)) {
+      station.length > 100 || ![3, 6, 12, 24, 48].includes(hours)) {
     return null;
   }
   const after = new Date(now - hours * 3600_000).toISOString();
