@@ -92,11 +92,23 @@ function readingCard({ station, value, unit, observedAt, stale, valid, extra = [
   timestamp.append(el('time', null, safeTime(observedAt)));
   card.append(timestamp);
   if (metric) {
-    const history = el('button', 'meteo-history-open', 'Storico');
-    history.type = 'button';
-    history.setAttribute('aria-label', 'Visualizza storico ' + station);
-    history.addEventListener('click', () => openMeteoHistory(metric, station));
-    card.append(history);
+    // La scheda intera è il controllo: niente bottone annidato o spazio sprecato.
+    // Accessibile anche con Tab + Invio/Spazio.
+    card.classList.add('meteo-reading-interactive');
+    card.setAttribute('role', 'button');
+    card.tabIndex = 0;
+    card.setAttribute('aria-label', 'Apri storico ' + station + ' · ' +
+      (metric === 'visibilita' ? 'Visibilità' : metric === 'vento' ? 'Vento' : metric));
+    const open = () => openMeteoHistory(metric, station);
+    card.addEventListener('click', open);
+    card.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      open();
+    });
+    const cue = el('span', 'meteo-reading-hint', 'Visualizza storico ›');
+    cue.setAttribute('aria-hidden', 'true');
+    card.append(cue);
   }
   return card;
 }
