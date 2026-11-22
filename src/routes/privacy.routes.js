@@ -25,6 +25,8 @@ router.post('/', (req,res) => {
         db.prepare("UPDATE boat_chat_messages SET body='', deleted_at=COALESCE(deleted_at,CURRENT_TIMESTAMP) WHERE user_id=?").run(req.user.id);
         db.prepare("UPDATE reports SET ambitos='Rimosso',descrizione_std='Contenuto rimosso',dettaglio='' WHERE user_id=?").run(req.user.id);
         db.prepare("UPDATE report_updates SET commento='' WHERE user_id=?").run(req.user.id);
+        db.prepare("DELETE FROM user_notifications WHERE user_id=? AND event_type IN ('chat','reply')").run(req.user.id);
+        db.prepare("UPDATE notification_preferences SET chat_scope='none',chat_replies=0 WHERE user_id=?").run(req.user.id);
       }
       if(['calendar','discussion'].includes(purpose)) db.prepare('INSERT INTO privacy_erasure_jobs(user_id,purpose) VALUES(?,?)').run(req.user.id,purpose);
     }
@@ -40,6 +42,9 @@ router.get('/export', (req,res) => {
     calendar:db.prepare('SELECT * FROM personal_shifts WHERE user_id=?').all(req.user.id),
     recurrence:db.prepare('SELECT * FROM shift_recurrence_rules WHERE user_id=?').all(req.user.id),
     messages:db.prepare('SELECT id,boat_id,body,created_at,reply_to,deleted_at FROM boat_chat_messages WHERE user_id=?').all(req.user.id),
+    notification_preferences:db.prepare('SELECT chat_replies,chat_scope,machine_changes,admin_registrations FROM notification_preferences WHERE user_id=?').get(req.user.id)||null,
+    notifications:db.prepare('SELECT id,boat_id,service_date,event_type,title,body,created_at,read_at FROM user_notifications WHERE user_id=? ORDER BY id DESC LIMIT 200').all(req.user.id),
+    push_devices:db.prepare('SELECT created_at,last_seen_at FROM push_subscriptions WHERE user_id=?').all(req.user.id),
     privacy:db.prepare('SELECT purpose,choice,version,policy_hash,policy_text,created_at FROM privacy_events WHERE user_id=? ORDER BY id').all(req.user.id)
     ,notices:db.prepare(`SELECT hash,version,html FROM privacy_notice_documents WHERE hash IN (
       SELECT json_extract(policy_text,'$.notice_hash') FROM privacy_events WHERE user_id=?)`).all(req.user.id)
