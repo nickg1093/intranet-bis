@@ -60,3 +60,18 @@ test('visibilità e vento METAR LIPZ presenti nelle scelte per storico', () => {
   assert.match(config, /visibilita:[^\n]+LIPZ · Marco Polo/);
   assert.match(config, /vento:[^\n]+LIPZ · Marco Polo/);
 });
+
+test('home order: Marea immediately followed by Meteo lagunare', () => {
+  const html = readFileSync(join(process.cwd(), 'public', 'index.html'), 'utf8');
+  const home = html.slice(html.indexOf('<div id="dashboard"'), html.indexOf('<div id="view-toolbar"'));
+  const order = [...home.matchAll(/data-open-view="([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(order.slice(0, 2), ['marea', 'visibilita']);
+  assert.equal(order.filter(value => value === 'visibilita').length, 1);
+});
+
+test('historical meteo opens with 6 hour chart without reducing 48 hour retention', () => {
+  const script = readFileSync(join(process.cwd(), 'public', 'js', 'meteo-history-ui.js'), 'utf8');
+  assert.match(script, /const hoursAvailable = \[6, 12, 24, 48\]/);
+  assert.match(script, /hours: 6,\s*mode: 'chart'/);
+  assert.match(script, /hoursAvailable\.map\(n => \[String\(n\), String\(n\) \+ ' ore'\]\), '6'/);
+});
