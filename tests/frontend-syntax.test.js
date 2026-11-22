@@ -69,7 +69,7 @@ test('home order: Marea immediately followed by Meteo lagunare', () => {
   assert.equal(order.filter(value => value === 'visibilita').length, 1);
 });
 
-test('historical meteo opens with 6 hour chart without reducing 48 hour retention', () => {
+test('historical meteo opens with 3 hour chart without reducing 48 hour retention', () => {
   const script = readFileSync(join(process.cwd(), 'public', 'js', 'meteo-history-ui.js'), 'utf8');
   assert.match(script, /const hoursAvailable = \[6, 12, 24, 48\]/);
   assert.match(script, /hours: 6,\s*mode: 'chart'/);
