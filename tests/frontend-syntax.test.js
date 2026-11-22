@@ -44,3 +44,19 @@ test('meteo updates on new samples or at least once every five minutes', () => {
   assert.match(script, /now - lastDrawnAt >= FORCE_REFRESH_MS/);
   assert.match(script, /refreshMeteoHistory\(true\)/);
 });
+
+test('le schede sensore aprono lo storico senza pulsanti annidati', () => {
+  const script = readFileSync(join(process.cwd(), 'public', 'js', 'visibility.js'), 'utf8');
+  assert.match(script, /card\.setAttribute\('role', 'button'\)/);
+  assert.match(script, /card\.tabIndex = 0/);
+  assert.match(script, /card\.addEventListener\('click', open\)/);
+  assert.match(script, /event\.key !== 'Enter' && event\.key !== ' '/);
+  assert.doesNotMatch(script, /el\('button', 'meteo-history-open'/);
+});
+
+test('visibilità e vento METAR LIPZ presenti nelle scelte per storico', () => {
+  const script = readFileSync(join(process.cwd(), 'public', 'js', 'meteo-history-ui.js'), 'utf8');
+  const config = script.slice(script.indexOf('const config = '), script.indexOf('const measures = '));
+  assert.match(config, /visibilita:[^\n]+LIPZ · Marco Polo/);
+  assert.match(config, /vento:[^\n]+LIPZ · Marco Polo/);
+});
