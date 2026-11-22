@@ -106,9 +106,6 @@ function readingCard({ station, value, unit, observedAt, stale, valid, extra = [
       event.preventDefault();
       open();
     });
-    const cue = el('span', 'meteo-reading-hint', 'Visualizza storico ›');
-    cue.setAttribute('aria-hidden', 'true');
-    card.append(cue);
   }
   return card;
 }
