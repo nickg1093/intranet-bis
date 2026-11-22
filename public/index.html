@@ -29,20 +29,6 @@
     <main class="main-content">
       <div id="dashboard" class="dashboard-grid" aria-label="Sezioni principali">
         <button class="home-panel surface" type="button" data-open-view="marea"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-tide"/></svg> Centro Maree</span><strong>Marea</strong><span id="home-tide" class="home-panel-data">Caricamento livello…</span><span id="home-trend" class="tide-trend"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-trend-steady"/></svg><span id="home-trend-text">Tendenza in caricamento…</span></span><span id="home-peak" class="home-panel-foot">Previsione in caricamento</span><span id="home-mose" class="home-mose" data-colore="grigio"><i class="mose-dot" aria-hidden="true"></i><span id="home-mose-text">MOSE: caricamento…</span></span></button>
-        <button class="home-panel surface" type="button" data-open-view="flotta"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-boat"/></svg> Discussioni imbarcazioni</span><strong>Flotta</strong><span id="home-fleet" class="home-panel-data">Caricamento imbarcazioni…</span><span id="home-fleet-future" class="home-panel-foot">Segnalazioni in caricamento</span></button>
-        <button class="home-panel surface home-panel-schedule" type="button" data-open-view="orari"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-clock"/></svg> Linee e fermate</span><strong>Orari</strong><span id="home-transit-alert" class="home-panel-data" role="status">Verifica transiti in corso…</span><span id="home-transit-places" class="home-transit-places">Tronchetto · Guglie</span><span id="home-transit-detail" class="home-panel-foot">Corse e trasferimenti stimati</span></button>
-        <button class="home-panel surface home-panel-shifts" type="button" data-open-view="turni"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg> Organizzazione</span><strong>Turni</strong><span class="home-shifts" aria-live="polite"><span class="home-shift-row"><span class="home-shift-day">Oggi</span><span id="home-shift-today">Caricamento…</span></span><span class="home-shift-row"><span class="home-shift-day">Domani</span><span id="home-shift-tomorrow">Caricamento…</span></span></span><span class="home-panel-foot">Apri il calendario personale</span></button>
-        <a class="home-panel surface home-panel-tpl" href="https://veneziatpl.onrender.com/" target="_blank" rel="noopener noreferrer" aria-label="Apri Venezia TPL in una nuova scheda. L’anteprima registrata mostra la ricerca di Zattere, le partenze e una corsa tracciata; i dati aggiornati sono nell’altra app.">
-          <span class="tpl-preview" aria-hidden="true">
-            <img class="tpl-frame tpl-frame-search" src="/media/tpl-20261117-search.jpg" alt="" loading="lazy" decoding="async">
-            <img class="tpl-frame tpl-frame-stop" src="/media/tpl-20261117-zattere.jpg" alt="" loading="lazy" decoding="async">
-            <img class="tpl-frame tpl-frame-trip" src="/media/tpl-20261117-trip.jpg" alt="" loading="lazy" decoding="async">
-            <span class="tpl-preview-stage tpl-stage-search">Cerca Zattere</span>
-            <span class="tpl-preview-stage tpl-stage-stop">Partenze e stato</span>
-            <span class="tpl-preview-stage tpl-stage-trip">Segui il mezzo</span>
-          </span>
-          <span class="tpl-panel-copy"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-ship"/></svg> Mobilità a Venezia</span><strong>Venezia TPL</strong><span class="tpl-panel-description">Fermate, corse e mezzi ACTV</span><span class="tpl-panel-cta">Apri la mappa <svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-external"/></svg></span><span class="tpl-preview-caption">Ripresa · © OpenStreetMap · dati ACTV: stime</span></span>
-        </a>
         <button class="home-panel surface home-panel-meteo" type="button" data-open-view="visibilita" aria-label="Apri Meteo lagunare">
           <span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-weather"/></svg> Meteo laguna</span>
           <strong>Visibilità · Vento</strong>
@@ -65,6 +51,21 @@
             </span>
           </span>
         </button>
+        <button class="home-panel surface" type="button" data-open-view="flotta"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-boat"/></svg> Discussioni imbarcazioni</span><strong>Flotta</strong><span id="home-fleet" class="home-panel-data">Caricamento imbarcazioni…</span><span id="home-fleet-future" class="home-panel-foot">Segnalazioni in caricamento</span></button>
+        <button class="home-panel surface home-panel-schedule" type="button" data-open-view="orari"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-clock"/></svg> Linee e fermate</span><strong>Orari</strong><span id="home-transit-alert" class="home-panel-data" role="status">Verifica transiti in corso…</span><span id="home-transit-places" class="home-transit-places">Tronchetto · Guglie</span><span id="home-transit-detail" class="home-panel-foot">Corse e trasferimenti stimati</span></button>
+        <button class="home-panel surface home-panel-shifts" type="button" data-open-view="turni"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg> Organizzazione</span><strong>Turni</strong><span class="home-shifts" aria-live="polite"><span class="home-shift-row"><span class="home-shift-day">Oggi</span><span id="home-shift-today">Caricamento…</span></span><span class="home-shift-row"><span class="home-shift-day">Domani</span><span id="home-shift-tomorrow">Caricamento…</span></span></span><span class="home-panel-foot">Apri il calendario personale</span></button>
+        <a class="home-panel surface home-panel-tpl" href="https://veneziatpl.onrender.com/" target="_blank" rel="noopener noreferrer" aria-label="Apri Venezia TPL in una nuova scheda. L’anteprima registrata mostra la ricerca di Zattere, le partenze e una corsa tracciata; i dati aggiornati sono nell’altra app.">
+          <span class="tpl-preview" aria-hidden="true">
+            <img class="tpl-frame tpl-frame-search" src="/media/tpl-20261117-search.jpg" alt="" loading="lazy" decoding="async">
+            <img class="tpl-frame tpl-frame-stop" src="/media/tpl-20261117-zattere.jpg" alt="" loading="lazy" decoding="async">
+            <img class="tpl-frame tpl-frame-trip" src="/media/tpl-20261117-trip.jpg" alt="" loading="lazy" decoding="async">
+            <span class="tpl-preview-stage tpl-stage-search">Cerca Zattere</span>
+            <span class="tpl-preview-stage tpl-stage-stop">Partenze e stato</span>
+            <span class="tpl-preview-stage tpl-stage-trip">Segui il mezzo</span>
+          </span>
+          <span class="tpl-panel-copy"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-ship"/></svg> Mobilità a Venezia</span><strong>Venezia TPL</strong><span class="tpl-panel-description">Fermate, corse e mezzi ACTV</span><span class="tpl-panel-cta">Apri la mappa <svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-external"/></svg></span><span class="tpl-preview-caption">Ripresa · © OpenStreetMap · dati ACTV: stime</span></span>
+        </a>
+
       </div>
       <div id="view-toolbar" class="view-toolbar" hidden><button id="btn-back" class="btn btn-secondary" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-back"/></svg> Indietro</button><h1 id="view-title"></h1></div>
       <section class="card surface app-view meteo-view" data-view="visibilita" hidden>
