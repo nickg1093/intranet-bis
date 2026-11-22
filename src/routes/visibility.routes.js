@@ -1,13 +1,16 @@
 import { Router } from 'express';
 import { getVisibility } from '../services/visibility.service.js';
 import { getCpsmData } from '../services/cpsm-meteo.service.js';
+import { getMetarVisibility } from '../services/metar-visibility.service.js';
 import { getMeteoHistory } from '../services/meteo-history.service.js';
 
 const router = Router();
 router.get('/', async (_req, res) => {
-  // Due fonti indipendenti: il guasto di vePORTO non blocca il Comune.
-  const [visibility, cpsm] = await Promise.all([getVisibility(), getCpsmData()]);
-  res.set('Cache-Control', 'no-store, private').json({ ...visibility, cpsm });
+  // Tre fonti indipendenti: un guasto non blocca gli altri sensori.
+  const [visibility, cpsm, metar] = await Promise.all([
+    getVisibility(), getCpsmData(), getMetarVisibility()
+  ]);
+  res.set('Cache-Control', 'no-store, private').json({ ...visibility, cpsm, metar });
 });
 router.get('/history', (req, res) => {
   const history = getMeteoHistory({
