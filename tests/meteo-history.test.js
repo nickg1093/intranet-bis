@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { historyExtrema, extremaFor } from '../public/js/meteo-history-stats.js';
 import assert from 'node:assert/strict';
 import {
   METEO_HISTORY_HOURS, historyRowsFromSources,
@@ -60,4 +61,33 @@ test('una lettura di 24 ore resta consultabile nello storico di 48 ore', () => {
   assert.equal(result.inserted, 1);
   assert.equal(getMeteoHistory({ metric: 'visibilita', station, hours: 48, now }).points.length, 1);
   assert.equal(getMeteoHistory({ metric: 'visibilita', station, hours: 12, now }).points.length, 0);
+});
+
+test('minimi e massimi ogni misura con timestamp originali, esclusi null e valori mancanti', () => {
+  const t1 = '2026-11-21T10:00:00Z';
+  const t2 = '2026-11-21T11:00:00Z';
+  const t3 = '2026-11-21T12:00:00Z';
+  const records = [
+    { time: t1, value: 4, gust: 12, direction: 280 },
+    { time: t2, value: 2, gust: null, direction: 95 },
+    { time: t3, value: 9, gust: 18, direction: 340 }
+  ];
+  const stats = historyExtrema({ metric: 'vento', unit: 'km/h', points: records });
+  assert.deepEqual(stats.map(s => s.label), ['Velocità media', 'Raffica', 'Direzione']);
+  assert.deepEqual(stats.map(s => [s.min?.value, s.max?.value]), [[2, 9], [12, 18], [95, 340]]);
+  assert.equal(stats[0].min.time, t2);
+  assert.equal(stats[1].min.time, t1);
+  assert.equal(stats[2].max.time, t3);
+  assert.equal(extremaFor([{ time: t1, gust: null }], 'gust').count, 0);
+  assert.equal(extremaFor([], 'value').max, null);
+});
+
+test('visibilità: anche 0 metri è un minimo valido', () => {
+  const stats = historyExtrema({ metric: 'visibilita', unit: 'm', points: [
+    { time: '2026-11-21T10:00:00Z', value: 0 },
+    { time: '2026-11-21T11:00:00Z', value: 1300 }
+  ] });
+  assert.equal(stats.length, 1);
+  assert.equal(stats[0].min.value, 0);
+  assert.equal(stats[0].max.value, 1300);
 });
