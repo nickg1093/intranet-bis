@@ -27,8 +27,9 @@ export function loadVapid(env = process.env) {
   try {
     const key = crypto.createPrivateKey({ format: 'jwk',
       key: { kty:'EC',crv:'P-256',d:b64u(priv),x:b64u(pub.subarray(1,33)),y:b64u(pub.subarray(33)) } });
-    if (!crypto.timingSafeEqual(Buffer.from(crypto.createPublicKey(key).export({ format:'jwk' }).x,'base64url'),
-      pub.subarray(1,33))) return null;
+    const derived=crypto.createPublicKey(key).export({ format:'jwk' });
+    if (!crypto.timingSafeEqual(Buffer.from(derived.x,'base64url'),pub.subarray(1,33)) ||
+        !crypto.timingSafeEqual(Buffer.from(derived.y,'base64url'),pub.subarray(33))) return null;
     const subject = [env.PUSH_CONTACT, env.RENDER_EXTERNAL_URL].map(x => String(x || '').trim())
       .map(x => /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}/i.test(x) ? x.replace(/\/+$/,'')
         : /^mailto:[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x) ? x : null).find(Boolean);
@@ -63,7 +64,7 @@ export async function sendWebPush(vapid, sub, message, fetchFn=fetch) {
   if (Buffer.byteLength(payload)>1800) throw Error('Messaggio push troppo lungo');
   const body=encrypt(payload,sub);
   try {
-    const response=await fetchFn(sub.endpoint,{method:'POST',body,signal:AbortSignal.timeout(9000),
+    const response=await fetchFn(sub.endpoint,{method:'POST',body,redirect:'error',signal:AbortSignal.timeout(9000),
       headers:{'Content-Type':'application/octet-stream','Content-Encoding':'aes128gcm',
         'Content-Length':String(body.length),'TTL':'3600','Urgency':'normal',
         'Authorization':vapidAuth(vapid,sub.endpoint)}});
