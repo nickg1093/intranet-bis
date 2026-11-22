@@ -5,7 +5,7 @@ import { evaluateTransit } from './transit.js';
 import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded } from './schedule-ui.js';
 import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-ui.js';
 import { activateShifts, refreshActiveShifts } from './shifts-ui.js';
-import { askConfirm, showNotice } from './ui-feedback.js';
+import { askConfirm, showNotice, beginAction } from './ui-feedback.js';
 import { initOnboarding } from './onboarding.js';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';
 import { activateDiscussion, setDiscussionUser, openDiscussion } from './discussion.js';
@@ -20,8 +20,16 @@ function syncReportProtection() {
 
 document.addEventListener('DOMContentLoaded', () => {
   initPrivacy();
+  try {
+    const notice = sessionStorage.getItem('intranet.privacy-notice');
+    sessionStorage.removeItem('intranet.privacy-notice');
+    if (notice) showNotice(notice);
+  } catch { /* Le scelte restano registrate sul server anche senza storage locale. */ }
   document.addEventListener('privacychange', event => {
-    if(event.detail.choice==='revoke') window.location.reload();
+    if(event.detail.choice==='revoke') {
+      try { sessionStorage.setItem('intranet.privacy-notice', 'Revoca registrata. Dati rimossi dall’archivio attivo; verifica lo stato delle copie nella sezione Privacy.'); } catch { /* Storage non disponibile. */ }
+      window.location.reload();
+    }
   });
   initOnboarding();
   if ('serviceWorker' in navigator) {
@@ -83,6 +91,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (view === 'turni') refreshActiveShifts();
   });
   document.addEventListener('personalshiftschange', loadHomeShifts);
+  document.addEventListener('discussionchange', () => {
+    discussionSummaryCache = null; discussionSummaryTime = 0;
+    loadReportSummary(); renderBoatSummary();
+  });
 
   const modalNewReport = document.getElementById('modal-new-report');
   const modalProfile = document.getElementById('modal-profile');
@@ -107,8 +119,13 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('btn-logout').addEventListener('click', async () => {
-    await fetch('/api/auth/logout', { method: 'POST' });
-    window.location.href = '/login.html';
+    const finish = beginAction(document.getElementById('btn-logout'), 'Uscita…'); if (!finish) return;
+    try {
+      const response = await fetch('/api/auth/logout', { method: 'POST' });
+      if (!response.ok) throw new Error('Uscita non riuscita. Riprova.');
+      window.location.href = '/login.html';
+    } catch (error) { showNotice(error.message, 'error'); }
+    finally { finish(); }
   });
 
   document.getElementById('btn-profile').addEventListener('click', () => {
@@ -135,7 +152,7 @@ document.addEventListener('DOMContentLoaded', () => {
   showView(new URL(location.href).searchParams.get('view'));
   document.getElementById('btn-admin').addEventListener('click', async () => { if(!await ensurePrivacy('administrative'))return; modalAdmin.hidden = false; loadAdminUsers(); loadAdminUsage(); });
   document.getElementById('admin-download-backup').addEventListener('click', async event => {
-    const button = event.currentTarget; button.disabled = true;
+    const finish = beginAction(event.currentTarget, 'Preparazione…'); if (!finish) return;
     try {
       const response = await fetch('/api/admin/backup', { cache: 'no-store' });
       if (!response.ok) throw new Error((await response.json()).error || 'Backup non disponibile.');
@@ -144,7 +161,7 @@ document.addEventListener('DOMContentLoaded', () => {
       link.click(); setTimeout(() => URL.revokeObjectURL(url), 60_000);
       showNotice('Backup cifrato scaricato. Conserva separatamente la chiave di cifratura.');
     } catch (error) { showNotice(error.message, 'error'); }
-    finally { button.disabled = false; }
+    finally { finish(); }
   });
   document.getElementById('admin-search').addEventListener('input', renderAdminUsers);
   document.getElementById('admin-show-inactive').addEventListener('change', renderAdminUsers);
@@ -647,16 +664,21 @@ function renderBoatSummary() {
     <dl class="boat-facts"><div class="boat-capacity"><dt>Portata passeggeri</dt><dd>${escapeHtml(boat.portata_passeggeri)}</dd></div><div><dt>Equipaggio</dt><dd>${boat.equipaggio == null ? 'Non indicato' : escapeHtml(boat.equipaggio)}</dd></div><div><dt>Targa</dt><dd>${boat.targa ? escapeHtml(boat.targa) : 'Non indicata'}</dd></div></dl>
     <div class="boat-summary-grid">${thresholdCards}</div>`;
   if (!reportsReadOnly()) appendBoatDiscussion(container, boat.id);
-  container.querySelector('#btn-boat-favorite').addEventListener('click', async () => {
+  container.querySelector('#btn-boat-favorite').addEventListener('click', async event => {
     const wasFavorite = favoriteBoatIds.has(Number(boat.id));
     if (!await askConfirm(`${wasFavorite ? 'Rimuovere' : 'Aggiungere'} ${boat.nome} ${wasFavorite ? 'dalle' : 'alle'} preferite?`, wasFavorite ? 'Rimuovi' : 'Aggiungi')) return;
-    const response = await fetch(`/api/favorites/${boat.id}`, { method: wasFavorite ? 'DELETE' : 'PUT' });
-    if (!response.ok) return;
-    if (wasFavorite) favoriteBoatIds.delete(Number(boat.id)); else favoriteBoatIds.add(Number(boat.id));
-    renderBoatSummary();
-    if (!document.getElementById('vessel-suggestions').hidden) renderVesselSuggestions('vessel');
-    if (!document.getElementById('tide-vessel-suggestions').hidden) renderVesselSuggestions('tide-vessel');
-    renderFavorites();
+    const finish = beginAction(event.currentTarget, 'Salvataggio…'); if (!finish) return;
+    try {
+      const response = await fetch(`/api/favorites/${boat.id}`, { method: wasFavorite ? 'DELETE' : 'PUT' });
+      if (!response.ok) throw new Error((await response.json()).error || 'Preferiti non aggiornati.');
+      if (wasFavorite) favoriteBoatIds.delete(Number(boat.id)); else favoriteBoatIds.add(Number(boat.id));
+      renderBoatSummary();
+      if (!document.getElementById('vessel-suggestions').hidden) renderVesselSuggestions('vessel');
+      if (!document.getElementById('tide-vessel-suggestions').hidden) renderVesselSuggestions('tide-vessel');
+      renderFavorites();
+      showNotice(`${boat.nome} ${wasFavorite ? 'rimossa dalle' : 'aggiunta alle'} preferite.`);
+    } catch (error) { showNotice(error.message || 'Preferiti non aggiornati.', 'error'); }
+    finally { finish(); }
   });
 }
 
@@ -695,12 +717,14 @@ function chatMessageCard(message) {
     remove.textContent = 'Rimuovi messaggio';
     remove.addEventListener('click', async () => {
       if (!await askConfirm('Rimuovere questo messaggio dalla vista dei colleghi? La traccia resta nell’archivio.', 'Rimuovi')) return;
+      const finish = beginAction(remove, 'Rimozione…'); if (!finish) return;
       try {
         const response = await fetch(`/api/chat/messages/${message.id}`, { method: 'DELETE' });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error);
-        card.remove(); loadReportSummary(); showNotice('Messaggio rimosso.');
+        card.remove(); document.dispatchEvent(new Event('discussionchange')); showNotice('Messaggio rimosso.');
       } catch (error) { showNotice(error.message || 'Rimozione non riuscita.', 'error'); }
+      finally { finish(); }
     });
     card.append(remove);
   }
@@ -748,7 +772,7 @@ document.getElementById('form-create-report').addEventListener('submit', async e
   const boatId = document.getElementById('rep-boat-id').value;
   const body = document.getElementById('rep-dettaglio').value.trim();
   if (!await askConfirm(`Pubblicare il messaggio per ${document.getElementById('rep-boat-id').selectedOptions[0].textContent}? Sarà visibile ai colleghi autorizzati.`, 'Pubblica')) return;
-  button.disabled = true;
+  const finish = beginAction(button, 'Pubblicazione…'); if (!finish) return;
   try {
     const response = await fetch('/api/chat/messages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ boat_id: boatId, body }) });
     const result = await response.json();
@@ -758,19 +782,21 @@ document.getElementById('form-create-report').addEventListener('submit', async e
     await Promise.all([loadAllReports(), loadReportSummary()]);
     showNotice('Messaggio pubblicato.');
   } catch (error) { showNotice(error.message || 'Pubblicazione non riuscita.', 'error'); }
-  finally { button.disabled = false; }
+  finally { finish(); }
 });
 
-async function loadUser() {
-  const res = await fetch('/api/auth/me');
+async function loadUser({ announce = true } = {}) {
+  const res = await fetch('/api/auth/me', { cache: 'no-store' });
   if (!res.ok) { location.href = '/login.html'; return; }
   const u = await res.json();
   currentUser = u;
   setDiscussionUser(u);
   renderBoatSummary();
   syncReportProtection();
-  document.getElementById('access-notice').hidden = false;
-  document.getElementById('access-notice-ok').focus();
+  if (announce) {
+    document.getElementById('access-notice').hidden = false;
+    document.getElementById('access-notice-ok').focus();
+  }
   setAssignmentRole(u.role);
   document.getElementById('btn-admin').hidden = u.role !== 'admin';
   document.getElementById('fleet-tab-reports').hidden = reportsReadOnly();
@@ -778,7 +804,7 @@ async function loadUser() {
   if (reportsReadOnly()) showFleetTab('vessel');
   document.getElementById('btn-new-report').hidden = reportsReadOnly();
   document.getElementById('btn-global-new-report').hidden = reportsReadOnly();
-  if (u.role === 'admin') loadAdminUsers();
+  if (u.role === 'admin' && announce) loadAdminUsers();
   loadReportSummary();
   if (currentBoatId) loadSelectedReports();
   if (!document.getElementById('fleet-reports').hidden) loadAllReports();
@@ -787,16 +813,27 @@ async function loadUser() {
   document.getElementById('prof-cog').textContent = u.cognome;
 }
 
+// Conserva le bozze delle altre righe e scarta le risposte ormai superate.
+let adminLoadRequest = 0, adminMutationPending = false;
+const adminDrafts = new Map();
 async function loadAdminUsers() {
-  const status = document.getElementById('admin-status');
-  const response = await fetch('/api/admin/users');
-  if (!response.ok) { status.textContent = 'Elenco utenti non disponibile.'; return; }
-  adminUsers = await response.json();
-  const pending = adminUsers.filter(user => user.active && user.verified && !user.approved_at).length;
-  const badge = document.getElementById('admin-pending-count');
-  badge.hidden = pending === 0; badge.textContent = pending;
-  document.getElementById('btn-admin').setAttribute('aria-label', pending ? `Gestione utenti: ${pending} in attesa di approvazione` : 'Gestione utenti');
-  renderAdminUsers();
+  const request = ++adminLoadRequest;
+  try {
+    const response = await fetch('/api/admin/users', { cache: 'no-store' });
+    if (!response.ok) throw new Error('Elenco utenti non disponibile.');
+    const users = await response.json();
+    if (request !== adminLoadRequest) return false;
+    adminUsers = users;
+    const pending = users.filter(user => user.active && user.verified && !user.approved_at).length;
+    const badge = document.getElementById('admin-pending-count');
+    badge.hidden = pending === 0; badge.textContent = pending;
+    document.getElementById('btn-admin').setAttribute('aria-label', pending ? `Gestione utenti: ${pending} in attesa di approvazione` : 'Gestione utenti');
+    if (!adminMutationPending) renderAdminUsers();
+    return true;
+  } catch (error) {
+    if (request === adminLoadRequest) document.getElementById('admin-status').textContent = error.message;
+    return false;
+  }
 }
 
 async function loadAdminUsage() {
@@ -810,67 +847,100 @@ async function loadAdminUsage() {
 }
 
 function renderAdminUsers() {
+  if (adminMutationPending) return;
   const query = document.getElementById('admin-search').value.trim().toLocaleLowerCase('it');
   const showInactive = document.getElementById('admin-show-inactive').checked;
-  const users = adminUsers.filter(user => (showInactive || user.active) && [user.nome, user.cognome, user.matricola, user.email, user.group_name]
+  const users = adminUsers.map(user => ({ ...user, ...adminDrafts.get(String(user.id)) })).filter(user => (showInactive || user.active) && [user.nome, user.cognome, user.matricola, user.email, user.group_name]
     .some(value => String(value || '').toLocaleLowerCase('it').includes(query)));
   document.getElementById('admin-count').textContent = `${users.length} utenti visualizzati`;
   const list = document.getElementById('admin-users');
-  list.innerHTML = users.map(user => `<article class="admin-user">
+  list.innerHTML = users.map(user => `<article class="admin-user" data-user-id="${user.id}">
     <div><strong>${escapeHtml(user.nome)} ${escapeHtml(user.cognome)}</strong><small>Matricola ${escapeHtml(user.matricola)} · ${escapeHtml(user.email)} · ${!user.active ? 'Disattivato' : !user.approved_at ? 'In attesa di approvazione' : 'Attivo'}</small></div>
     <label>Gruppo<input data-field="group" data-id="${user.id}" value="${escapeHtml(user.group_name)}" maxlength="50"></label>
     <label>Qualifica<select data-field="professional_role" data-id="${user.id}"><option value="sailor" ${user.professional_role === 'sailor' ? 'selected' : ''}>Marinaio</option><option value="captain" ${user.professional_role === 'captain' ? 'selected' : ''}>Comandante</option><option value="inspector" ${user.professional_role === 'inspector' ? 'selected' : ''}>Ispettore</option></select></label>
     <label>Accesso<select data-field="role" data-id="${user.id}"><option value="member" ${user.role === 'member' ? 'selected' : ''}>Utente</option><option value="admin" ${user.role === 'admin' ? 'selected' : ''}>Amministratore</option></select></label>
     <div class="admin-user-actions">${user.active && user.verified && !user.approved_at ? `<button class="btn btn-primary btn-sm" data-action="approve" data-id="${user.id}" type="button">Approva accesso</button>` : `<button class="btn btn-primary btn-sm" data-action="save" data-id="${user.id}" type="button">Salva</button>`}${user.id !== currentUser?.id ? `<button class="btn btn-secondary btn-sm" data-action="reset" data-id="${user.id}" type="button">Reset account</button><button class="btn btn-secondary btn-sm" data-action="delete" data-id="${user.id}" type="button">Elimina se senza cronologia</button>` : ''}</div>
   </article>`).join('');
+  list.querySelectorAll('[data-field]').forEach(control => control.addEventListener('input', () => {
+    const id = control.dataset.id, field = control.dataset.field === 'group' ? 'group_name' : control.dataset.field;
+    adminDrafts.set(id, { ...adminDrafts.get(id), [field]: control.value });
+  }));
   list.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', async () => {
+    if (adminMutationPending) return;
+    adminMutationPending = true;
     const id = button.dataset.id;
     const action = button.dataset.action;
+    const status = document.getElementById('admin-status');
     const role = list.querySelector(`[data-field="role"][data-id="${id}"]`).value;
     const professional_role = list.querySelector(`[data-field="professional_role"][data-id="${id}"]`).value;
     const group_name = list.querySelector(`[data-field="group"][data-id="${id}"]`).value.trim();
-    const message = action === 'approve' ? `Approvare l’accesso a questo account come ${professional_role}?` : action === 'save' ? 'Salvare qualifica, accesso e gruppo di questo account?' : action === 'reset' ? 'Disattivare questo account? Potrà registrarsi di nuovo con la stessa matricola ed email.' : 'Eliminare questo account solo se privo di cronologia?';
-    if (!await askConfirm(message, action === 'approve' ? 'Approva' : action === 'save' ? 'Salva' : action === 'reset' ? 'Disattiva' : 'Elimina')) return;
+    const qualification = { sailor: 'Marinaio', captain: 'Comandante', inspector: 'Ispettore' }[professional_role];
+    const message = action === 'approve' ? `Approvare l’accesso a questo account come ${qualification}?` : action === 'save' ? 'Salvare qualifica, accesso e gruppo di questo account?' : action === 'reset' ? 'Disattivare questo account? Potrà registrarsi di nuovo con la stessa matricola ed email.' : 'Eliminare questo account solo se privo di cronologia?';
+    const success = { save: 'Modifiche utente salvate.', approve: 'Accesso approvato.', reset: 'Account disattivato.', delete: 'Account eliminato.' }[action];
+    let finish;
     try {
+      if (!await askConfirm(message, action === 'approve' ? 'Approva' : action === 'save' ? 'Salva' : action === 'reset' ? 'Disattiva' : 'Elimina')) return;
+      finish = beginAction(button, action === 'delete' ? 'Eliminazione…' : action === 'reset' ? 'Disattivazione…' : 'Salvataggio…', [...list.querySelectorAll('button,input,select'), document.getElementById('admin-search'), document.getElementById('admin-show-inactive')]);
+      if (!finish) return;
+      status.textContent = 'Operazione in corso…';
       const result = await fetch(`/api/admin/users/${id}${action === 'reset' ? '/reset' : action === 'approve' ? '/approve' : ''}`, {
         method: action === 'save' ? 'PATCH' : action === 'reset' || action === 'approve' ? 'POST' : 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: action === 'save' ? JSON.stringify({ role, professional_role, group_name }) : action === 'approve' ? JSON.stringify({ professional_role }) : undefined
+        body: ['save', 'approve'].includes(action) ? JSON.stringify({ role, professional_role, group_name }) : undefined
       });
       const data = await result.json().catch(() => ({}));
-      status.textContent = result.ok ? 'Modifica salvata.' : data.error || 'Operazione non riuscita.';
-      showNotice(status.textContent, result.ok ? 'success' : 'error');
-      if (result.ok) await loadAdminUsers();
-    } catch { status.textContent = 'Connessione non disponibile.'; showNotice(status.textContent, 'error'); }
+      if (!result.ok) throw new Error(data.error || 'Operazione non riuscita.');
+      adminDrafts.delete(id);
+      // Esito immediato anche se il successivo aggiornamento di rete fallisce.
+      if (action === 'delete') adminUsers = adminUsers.filter(user => String(user.id) !== id);
+      else adminUsers = adminUsers.map(user => String(user.id) !== id ? user : action === 'reset'
+        ? { ...user, active: 0, verified: 0, approved_at: null, role: 'member' }
+        : { ...user, role, professional_role, group_name, ...(action === 'approve' ? { approved_at: new Date().toISOString() } : {}) });
+      const refreshed = await loadAdminUsers();
+      if (Number(id) === currentUser?.id) await loadUser({ announce: false }).catch(() => {});
+      status.textContent = success + (refreshed ? ' Elenco aggiornato.' : ' Sincronizzazione dell’elenco temporaneamente non disponibile.');
+      showNotice(status.textContent, refreshed ? 'success' : 'warning');
+    } catch (error) {
+      status.textContent = error.message || 'Connessione non disponibile. Riprova.';
+      showNotice(status.textContent, 'error');
+    } finally { adminMutationPending = false; finish?.(); renderAdminUsers(); }
   }));
 }
 
-document.getElementById('btn-req-otp-prof').addEventListener('click', async () => {
-  const response = await fetch('/api/auth/request-update-otp', { method: 'POST' });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) { showNotice(result.error || 'Invio del codice non riuscito.', 'error'); return; }
-  document.getElementById('otp-sec-wrap').hidden = false;
-  showNotice('Codice OTP di sicurezza inviato via mail.');
+document.getElementById('btn-req-otp-prof').addEventListener('click', async event => {
+  const finish = beginAction(event.currentTarget, 'Invio codice…'); if (!finish) return;
+  try {
+    const response = await fetch('/api/auth/request-update-otp', { method: 'POST' });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || 'Invio del codice non riuscito.');
+    document.getElementById('otp-sec-wrap').hidden = false;
+    document.getElementById('prof-otp').focus();
+    showNotice('Codice OTP di sicurezza inviato via email.');
+  } catch (error) { showNotice(error.message, 'error'); }
+  finally { finish(); }
 });
 
 document.getElementById('form-update-profile').addEventListener('submit', async (e) => {
   e.preventDefault();
+  const form = e.currentTarget, button = form.querySelector('[type="submit"]');
+  if (button.disabled) return;
   const newEmail = document.getElementById('prof-email').value;
   const newPassword = document.getElementById('prof-pass').value;
   const otp = document.getElementById('prof-otp').value;
   if (!await askConfirm('Salvare la modifica di email o password dopo la verifica del codice?', 'Salva profilo')) return;
-
-  const res = await fetch('/api/auth/update-profile', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ otp, newEmail, newPassword })
-  });
-
-  if (res.ok) {
+  const finish = beginAction(button, 'Salvataggio…', form.querySelectorAll('input,button')); if (!finish) return;
+  try {
+    const res = await fetch('/api/auth/update-profile', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ otp, newEmail, newPassword })
+    });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Profilo non aggiornato. Verifica il codice OTP.');
+    form.reset(); document.getElementById('otp-sec-wrap').hidden = true;
+    await loadUser({ announce: false }).catch(() => {});
+    if (currentUser?.role === 'admin') await loadAdminUsers();
     showNotice('Profilo aggiornato con successo.');
     document.getElementById('modal-profile').hidden = true;
-  } else {
-    const result = await res.json().catch(() => ({}));
-    showNotice(result.error || 'Errore aggiornamento profilo. Verificare OTP.', 'error');
-  }
+  } catch (error) { showNotice(error.message || 'Profilo non aggiornato. Riprova.', 'error'); }
+  finally { finish(); }
 });

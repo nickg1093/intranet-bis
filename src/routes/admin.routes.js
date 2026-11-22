@@ -27,16 +27,20 @@ router.get('/backup', async (req, res) => {
 });
 
 router.get('/users', (req, res) => {
-  res.json(db.prepare('SELECT id, matricola, nome, cognome, email, role, professional_role, group_name, active, verified, approved_at, created_at FROM users ORDER BY CASE WHEN active = 1 AND verified = 1 AND approved_at IS NULL THEN 0 ELSE 1 END, cognome, nome').all());
+  res.set('Cache-Control', 'no-store, private').json(db.prepare('SELECT id, matricola, nome, cognome, email, role, professional_role, group_name, active, verified, approved_at, created_at FROM users ORDER BY CASE WHEN active = 1 AND verified = 1 AND approved_at IS NULL THEN 0 ELSE 1 END, cognome, nome').all());
 });
 
 router.post('/users/:id/approve', (req, res) => {
   const id = Number(req.params.id);
   const professionalRole = req.body.professional_role;
-  if (!Number.isSafeInteger(id) || id < 1 || !['sailor', 'captain', 'inspector'].includes(professionalRole))
-    return res.status(400).json({ error: 'Seleziona una qualifica valida.' });
-  const result = db.prepare("UPDATE users SET professional_role = ?, approved_at = CURRENT_TIMESTAMP, approved_by = ? WHERE id = ? AND active = 1 AND verified = 1 AND approved_at IS NULL")
-    .run(professionalRole, req.user.id, id);
+  const role = req.body.role ?? 'member', group = req.body.group_name;
+  if (!Number.isSafeInteger(id) || id < 1 || !['sailor', 'captain', 'inspector'].includes(professionalRole) ||
+      !['member', 'admin'].includes(role) || (group != null && (typeof group !== 'string' || group.trim().length < 2 || group.trim().length > 50)))
+    return res.status(400).json({ error: 'Seleziona qualifica, accesso e gruppo validi.' });
+  // Anche gruppo e livello di accesso scelti nella riga devono essere salvati:
+  // l'approvazione non deve ignorare silenziosamente due campi del modulo.
+  const result = db.prepare("UPDATE users SET professional_role = ?, role = ?, group_name = COALESCE(?, group_name), approved_at = CURRENT_TIMESTAMP, approved_by = ? WHERE id = ? AND active = 1 AND verified = 1 AND approved_at IS NULL")
+    .run(professionalRole, role, group?.trim() ?? null, req.user.id, id);
   if (!result.changes) return res.status(409).json({ error: 'Account non in attesa di approvazione.' });
   res.json({ success: true, message: 'Accesso approvato.' });
 });

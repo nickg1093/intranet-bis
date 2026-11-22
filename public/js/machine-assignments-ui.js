@@ -1,7 +1,7 @@
 import { formatDate, setupShiftPickers, toIsoDate } from './shift-pickers.js';
 import { veniceClock } from './schedule-motion.js';
 import { transitAlertCopy } from './transit-alert-copy.js';
-import { askConfirm, showNotice } from './ui-feedback.js';
+import { askConfirm, showNotice, beginAction } from './ui-feedback.js';
 
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char =>
@@ -114,36 +114,43 @@ export function initMachineAssignments(callback) {
   $('machine-assignments-form').addEventListener('submit', async event => {
     event.preventDefault();
     if (role !== 'admin') return;
-    const button = event.submitter, date = toIsoDate($('machine-service-date').value), code = $('machine-code').value;
+    const button = event.submitter || event.currentTarget.querySelector('[type="submit"]'), date = toIsoDate($('machine-service-date').value), code = $('machine-code').value;
+    if (button.disabled) return;
+    const boatId = Number($('machine-boat').value);
     const boatName = $('machine-boat').selectedOptions[0]?.textContent || 'imbarcazione selezionata';
     if (!await askConfirm(`Associare ${boatName} al turno macchina ${code} del ${dateLabel(date)}?`, 'Salva assegnazione')) return;
-    button.disabled = true;
+    const finish = beginAction(button, 'Salvataggio…', document.querySelectorAll('#machine-assignments-form input,#machine-assignments-form select,#machine-assignments-form button')); if (!finish) return;
+    let saved = false;
     try {
       const response = await fetch(`/api/machine-boats/${encodeURIComponent(code)}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ service_date: date, boat_id: Number($('machine-boat').value) })
+        body: JSON.stringify({ service_date: date, boat_id: boatId })
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Salvataggio non riuscito.');
+      saved = true;
       await loadMachineAssignments(date); await refreshTransitAlerts();
       $('machine-code').value = code; $('machine-code').dispatchEvent(new Event('change'));
       showNotice('Imbarcazione assegnata al turno macchina.');
-    } catch (error) { $('machine-assignments-status').textContent = error.message; showNotice(error.message, 'error'); }
-    finally { button.disabled = false; }
+    } catch (error) { const message = saved ? 'Assegnazione salvata. Aggiornamento della vista temporaneamente non disponibile.' : error.message; $('machine-assignments-status').textContent = message; showNotice(message, saved ? 'warning' : 'error'); }
+    finally { finish(); $('machine-clear').disabled = !current?.assignments.some(item => item.machine_code === $('machine-code').value); }
   });
   $('machine-clear').addEventListener('click', async () => {
     if (role !== 'admin') return;
     const date = toIsoDate($('machine-service-date').value), code = $('machine-code').value;
     if (!code || !await askConfirm(`Rimuovere l’imbarcazione dal turno ${code} del ${dateLabel(date)}?`, 'Rimuovi assegnazione')) return;
-    $('machine-clear').disabled = true;
+    const finish = beginAction($('machine-clear'), 'Rimozione…', document.querySelectorAll('#machine-assignments-form input,#machine-assignments-form select,#machine-assignments-form button')); if (!finish) return;
+    let saved = false;
     try {
       const response = await fetch(`/api/machine-boats/${encodeURIComponent(code)}?date=${encodeURIComponent(date)}`, { method: 'DELETE' });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Rimozione non riuscita.');
+      saved = true;
       await loadMachineAssignments(date); await refreshTransitAlerts();
       $('machine-code').value = code; $('machine-code').dispatchEvent(new Event('change'));
       showNotice('Assegnazione rimossa.');
-    } catch (error) { $('machine-assignments-status').textContent = error.message; showNotice(error.message, 'error'); }
+    } catch (error) { const message = saved ? 'Assegnazione rimossa. Aggiornamento della vista temporaneamente non disponibile.' : error.message; $('machine-assignments-status').textContent = message; showNotice(message, saved ? 'warning' : 'error'); }
+    finally { finish(); $('machine-clear').disabled = !current?.assignments.some(item => item.machine_code === $('machine-code').value); }
   });
   loadMachineAssignments().catch(error => { $('machine-assignments-status').textContent = error.message; });
   refreshTransitAlerts();

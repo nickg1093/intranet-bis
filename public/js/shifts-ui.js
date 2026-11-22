@@ -1,6 +1,6 @@
 // Calendario personale: tutte le richieste sono limitate all'utente della sessione sul server.
 import { formatDate, setupShiftPickers, toIsoDate } from './shift-pickers.js';
-import { showNotice } from './ui-feedback.js';
+import { showNotice, beginAction } from './ui-feedback.js';
 const el = id => document.getElementById(id);
 const dateValue = id => toIsoDate(el(id).value);
 const setDate = (id, value) => { el(id).value = formatDate(value); };
@@ -94,10 +94,10 @@ async function load({ silent = false } = {}) {
     const summaryVisible = !el('shift-pane-summary').hidden;
     const [data, monthData] = await Promise.all([api(`?from=${from}&to=${to}${summaryVisible && from === monthFrom && to === monthTo ? '&detail=1' : ''}`),
       from === monthFrom && to === monthTo || !summaryVisible ? Promise.resolve(null) : api(`?from=${monthFrom}&to=${monthTo}&detail=1`)]);
-    if (request !== loadRequest) return;
+    if (request !== loadRequest) return false;
     const monthly = monthData || data;
     const snapshot = JSON.stringify([from, to, view, data.items, monthly.totals, monthly.daily_totals, data.special_days]);
-    if (silent && snapshot === lastSnapshot) return;
+    if (silent && snapshot === lastSnapshot) return true;
     lastSnapshot = snapshot;
     items = data.items;
     specialDays = data.special_days || {};
@@ -136,7 +136,8 @@ async function load({ silent = false } = {}) {
     const count = summaryActive ? monthly.items.length : items.length;
     el('shift-status').textContent = `${count} ${count === 1 ? 'voce' : 'voci'} ${summaryActive ? 'nel mese' : 'nel periodo'}. Il turno oltre mezzanotte resta nel giorno di servizio in cui inizia.`;
     render(from, to);
-  } catch (error) { if (!silent && request === loadRequest) el('shift-status').textContent = error.message; }
+    return true;
+  } catch (error) { if (!silent && request === loadRequest) el('shift-status').textContent = error.message; return false; }
 }
 function render(from, to) {
   const host = el('shift-calendar'); host.replaceChildren(); host.className = `shift-calendar ${view}`;
@@ -322,9 +323,15 @@ function edit(item) {
     confirmation.hidden = false; approve.focus();
   });
   approve.addEventListener('click', async () => {
-    approve.disabled = true;
-    try { await api(`/${item.id}?scope=${deleteScope}`, { method: 'DELETE' }); reset(); setPane('calendar'); await load(); el('shift-status').textContent = 'Turno eliminato dal calendario.'; showNotice('Turno eliminato dal calendario.'); document.dispatchEvent(new Event('personalshiftschange')); }
-    catch (error) { el('shift-status').textContent = error.message; approve.disabled = false; }
+    const finish = beginAction(approve, 'Eliminazione…', [...confirmation.querySelectorAll('button,select'), remove]); if (!finish) return;
+    try {
+      await api(`/${item.id}?scope=${deleteScope}`, { method: 'DELETE' }); reset(); setPane('calendar');
+      const refreshed = await load();
+      el('shift-status').textContent = refreshed ? 'Turno eliminato. Calendario aggiornato.' : 'Turno eliminato. Aggiornamento del calendario temporaneamente non disponibile.';
+      showNotice(el('shift-status').textContent, refreshed ? 'success' : 'warning');
+      document.dispatchEvent(new Event('personalshiftschange'));
+    } catch (error) { el('shift-status').textContent = error.message; showNotice(error.message, 'error'); }
+    finally { finish(); }
   });
   confirmation.append(message, approve, cancelDelete);
   el('shift-form').append(remove, confirmation); el('shift-editor').scrollIntoView({ block: 'nearest' });
@@ -449,12 +456,14 @@ async function commitReviewedShift() {
   input.until = id || !interval || forever ? input.shift_date : dateValue('shift-until');
   input.scope = id ? el('shift-review-scope').value : 'single';
   if (!id && interval && !forever && !input.until) { el('shift-review-error').textContent = 'Scegli fino a quando ripetere il turno.'; el('shift-review-error').hidden = false; return; }
-  const button = el('shift-review-confirm'); button.disabled = true;
+  const button = el('shift-review-confirm');
+  const finish = beginAction(button, 'Salvataggio…', el('shift-review-modal').querySelectorAll('button,input,select')); if (!finish) return;
   try {
     await api(id ? `/${id}` : '/', { method: id ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
-    selected = input.shift_date; reset(); setPane('calendar'); await load();
-    el('shift-status').textContent = 'Turno salvato nel calendario.'; showNotice('Turno salvato nel calendario.');
+    selected = input.shift_date; reset(); setPane('calendar'); const refreshed = await load();
+    el('shift-status').textContent = refreshed ? 'Turno salvato. Calendario aggiornato.' : 'Turno salvato. Aggiornamento del calendario temporaneamente non disponibile.';
+    showNotice(el('shift-status').textContent, refreshed ? 'success' : 'warning');
     document.dispatchEvent(new Event('personalshiftschange'));
-  } catch (error) { el('shift-review-error').textContent = error.message; el('shift-review-error').hidden = false; }
-  finally { button.disabled = false; }
+  } catch (error) { el('shift-review-error').textContent = error.message; el('shift-review-error').hidden = false; showNotice(error.message, 'error'); }
+  finally { finish(); }
 }

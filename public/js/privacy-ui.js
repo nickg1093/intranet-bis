@@ -1,5 +1,6 @@
 // Scelte granulari, mai preselezionate. La stessa autorizzazione è verificata
 // sul server: nascondere il dialogo non abilita le API.
+import { beginAction, showNotice } from './ui-feedback.js';
 const originalFetch = window.fetch.bind(window);
 let data = null, active = null;
 const denied = new Set();
@@ -37,28 +38,34 @@ async function choose(key, managing = false) {
     const cancel=element('button','Chiudi','btn btn-secondary');cancel.type='button';
     const status=element('p','','muted');status.setAttribute('role','status');
     const finish=value=>{overlay.remove();active=null;previous?.focus?.();resolve(value);};
-    const save=async choice=>{
-      accept.disabled=true;reject.disabled=true;
+    let saving = false;
+    const save=async (choice, button)=>{
+      if (saving) return;
+      const release = beginAction(button, choice === 'revoke' ? 'Cancellazione…' : 'Salvataggio…', actions.querySelectorAll('button'));
+      if (!release) return;
+      saving = true; status.textContent = 'Registrazione della scelta in corso…';
       try {
         const r=await originalFetch('/api/privacy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({purpose:key,choice,version:policy.version})});
         const result=await r.json();if(!r.ok)throw Error(result.error);
         data.state=result.state;if(choice==='accept')denied.delete(key);else denied.add(key);
+        showNotice(choice === 'revoke' ? 'Revoca registrata. Dati rimossi dall’archivio attivo; verifica lo stato delle copie nella sezione Privacy.' : choice === 'accept' ? 'Scelta registrata. Funzione disponibile.' : 'Scelta registrata. Funzione non attivata.');
         document.dispatchEvent(new CustomEvent('privacychange',{detail:{purpose:key,choice}}));finish(choice==='accept');
-      }catch(e){status.textContent=e.message;accept.disabled=false;reject.disabled=false;}
+      }catch(e){status.textContent=e.message;showNotice(e.message,'error');}
+      finally { saving = false; release(); }
     };
-    accept.addEventListener('click',()=>save('accept'));
-    reject.addEventListener('click',()=>save('deny'));
-    cancel.addEventListener('click',()=>finish(false));
+    accept.addEventListener('click',()=>save('accept', accept));
+    reject.addEventListener('click',()=>save('deny', reject));
+    cancel.addEventListener('click',()=>{ if (!saving) finish(false); });
     if (managing && data.state[key]?.choice==='accept' && policy.kind!=='acknowledgement') {
       const revoke=element('button','Revoca e cancella i dati della funzione','btn btn-secondary');revoke.type='button';
       revoke.addEventListener('click',()=>{
         warning.textContent=key==='calendar'?'Confermi la revoca e la cancellazione di tutti i tuoi turni e serie dall’archivio attivo? Le copie cifrate GitHub pregresse richiedono gestione separata.':key==='health'?'Confermi la revoca e la cancellazione di Malattia, Infortunio e L.104 dall’archivio attivo? Le copie pregresse richiedono gestione separata.':'Confermi la revoca e la rimozione dei tuoi testi dalle discussioni nell’archivio attivo? Restano i riferimenti minimi e le copie cifrate pregresse.';
-        const confirm=element('button','Conferma revoca e cancellazione','btn btn-primary');confirm.type='button';confirm.addEventListener('click',()=>save('revoke'));actions.replaceChildren(confirm,cancel);
+        const confirm=element('button','Conferma revoca e cancellazione','btn btn-primary');confirm.type='button';confirm.addEventListener('click',()=>save('revoke',confirm));actions.replaceChildren(confirm,cancel);
       });actions.append(revoke);
     } else actions.append(accept,reject);
     actions.append(cancel);dialog.append(icon,kind,title,text,warning,link,status,actions);overlay.append(dialog);document.body.append(overlay);
     overlay.addEventListener('keydown',event=>{
-      if(event.key==='Escape'){event.preventDefault();event.stopPropagation();finish(false);}
+      if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(!saving)finish(false);}
       if(event.key==='Tab'){
         const focusable=[...dialog.querySelectorAll('a,button:not(:disabled)')];const first=focusable[0],last=focusable.at(-1);
         if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
@@ -91,7 +98,7 @@ export function initPrivacy() {
       }
       const download=element('a','Scarica i miei dati','btn btn-secondary');download.href='/api/privacy/export';dialog.append(download);
       const close=element('button','Chiudi','btn btn-primary');close.type='button';close.addEventListener('click',()=>host.remove());dialog.append(close);host.append(dialog);document.body.append(host);close.focus();
-    }catch(e){button.title=e.message;}
+    }catch(e){showNotice(e.message,'error');}
   });document.querySelector('.nav-actions').prepend(button);
 }
 export async function ensurePrivacy(key) {
