@@ -85,6 +85,14 @@ test('assegnazioni condivise per data di servizio, modificabili solo da admin', 
       { service_date: '2026-11-17', boat_id: Number(otherBoat) }, admin)).status, 200);
     assert.equal(db.prepare('SELECT boat_id FROM machine_boats WHERE service_date = ? AND machine_code = ?')
       .get('2026-11-17', common[0]).boat_id, Number(otherBoat));
+    assert.equal((await call('/api/machine-boats/changes?date=2026-11-17','GET',null,member)).status,403);
+    const historyRes=await call('/api/machine-boats/changes?date=2026-11-17','GET',null,admin);
+    assert.equal(historyRes.status,200);
+    const history=await historyRes.json();
+    assert.ok(history.items.some(item=>item.source==='copy'&&item.machine_code===common[0]));
+    assert.ok(history.items.some(item=>item.source==='manual'&&item.new_boat==='Barca già assegnata'));
+    assert.equal(history.items.every(item=>item.editor_name==='Test'),true);
+
 
   } finally {
     await new Promise(resolve => server.close(resolve));
