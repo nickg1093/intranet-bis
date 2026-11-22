@@ -5,6 +5,7 @@ import { getDepartures } from '../services/gtfs.service.js';
 import { addDays, validDate } from '../services/shift-math.js';
 import { getTideData } from '../services/tide.service.js';
 import { transitAlerts } from '../services/schedule-transit.service.js';
+import { notifyMachineChanged } from '../services/notification.service.js';
 
 const router = Router();
 const list = db.prepare(`SELECT mb.service_date, mb.machine_code, mb.boat_id, mb.updated_at,
@@ -79,6 +80,20 @@ function previousDayPreview(date) {
     unmatchedCount: previous.length - matching.length, eligible, status: 200 };
 }
 
+router.get('/changes', requireAdmin, (req,res)=>{
+  const date=dateOrError(req);
+  if(!validDate(date))return res.status(400).json({error:'Data non valida.'});
+  const items=db.prepare(`SELECT e.id,e.machine_code,e.service_date,e.created_at,e.source,
+    before.nome old_boat,after.nome new_boat,
+    u.nome editor_name,u.cognome editor_surname
+    FROM machine_assignment_events e
+    LEFT JOIN boats before ON before.id=e.old_boat_id
+    LEFT JOIN boats after ON after.id=e.new_boat_id
+    JOIN users u ON u.id=e.changed_by
+    WHERE e.service_date=? ORDER BY e.id DESC LIMIT 100`).all(date);
+  res.set('Cache-Control','no-store,private').json({items});
+});
+
 router.get('/copy-previous', requireAdmin, (req, res) => {
   const date = dateOrError(req);
   if (!validDate(date)) return res.status(400).json({ error: 'Data di servizio non valida.' });
@@ -102,14 +117,21 @@ router.post('/copy-previous', requireAdmin, (req, res) => {
     if (preview.error) return { error: preview.error, status: preview.status };
     let copied = 0;
     for (const row of preview.eligible) {
-      copied += copyInsert.run(date, row.machine_code, row.boat_id, req.user.id).changes;
+      const changed=copyInsert.run(date, row.machine_code, row.boat_id, req.user.id).changes;
+      copied += changed;
+      if(changed)db.prepare("INSERT INTO machine_assignment_events (service_date,machine_code,old_boat_id,new_boat_id,changed_by,source) VALUES (?,?,NULL,?,?,'copy')")
+        .run(date,row.machine_code,row.boat_id,req.user.id);
     }
     return { success: true, serviceDate: date, previousDate: preview.previousDate,
       copied, preservedCount: preview.preservedCount,
       unmatchedCount: preview.unmatchedCount, previousCount: preview.previousCount };
   })();
   if (copy.error) return res.status(copy.status).json({ error: copy.error });
-  if (copy.copied) alertCache = null;
+  if (copy.copied){
+    alertCache = null;
+    const last=db.prepare("SELECT MAX(id) id FROM machine_assignment_events WHERE service_date=? AND source='copy'").get(date).id;
+    notifyMachineChanged({actorId:req.user.id,date,eventKey:'machine-copy:'+last});
+  }
   res.set('Cache-Control', 'no-store, private').json(copy);
 });
 
@@ -123,11 +145,18 @@ router.put('/:machine', requireAdmin, (req, res) => {
     return res.status(400).json({ error: 'Turno macchina assente nel servizio scelto.' });
   if (!db.prepare('SELECT 1 FROM boats WHERE id = ?').get(boatId))
     return res.status(404).json({ error: 'Imbarcazione non trovata.' });
-  db.prepare(`INSERT INTO machine_boats(service_date, machine_code, boat_id, updated_by)
-    VALUES (?, ?, ?, ?) ON CONFLICT(service_date, machine_code) DO UPDATE SET
-    boat_id = excluded.boat_id, updated_by = excluded.updated_by, updated_at = CURRENT_TIMESTAMP`)
-    .run(date, machine, boatId, req.user.id);
+  const oldAssignment=db.prepare('SELECT boat_id FROM machine_boats WHERE service_date=? AND machine_code=?').get(date,machine);
+  if(oldAssignment?.boat_id===boatId)return res.json({success:true,unchanged:true});
+  const eventId=db.transaction(()=>{
+    db.prepare(`INSERT INTO machine_boats(service_date, machine_code, boat_id, updated_by)
+      VALUES (?, ?, ?, ?) ON CONFLICT(service_date, machine_code) DO UPDATE SET
+      boat_id = excluded.boat_id, updated_by = excluded.updated_by, updated_at = CURRENT_TIMESTAMP`)
+      .run(date, machine, boatId, req.user.id);
+    return db.prepare("INSERT INTO machine_assignment_events (service_date,machine_code,old_boat_id,new_boat_id,changed_by,source) VALUES (?,?,?,?,?,'manual')")
+      .run(date,machine,oldAssignment?.boat_id??null,boatId,req.user.id).lastInsertRowid;
+  })();
   alertCache = null;
+  notifyMachineChanged({actorId:req.user.id,date,eventKey:'machine:'+eventId});
   res.json({ success: true });
 });
 
@@ -135,10 +164,16 @@ router.delete('/:machine', requireAdmin, (req, res) => {
   const date = dateOrError(req), machine = String(req.params.machine || '');
   if (!validDate(date) || !/^[A-Z0-9]{2,20}$/.test(machine))
     return res.status(400).json({ error: 'Data o turno macchina non validi.' });
-  const result = db.prepare('DELETE FROM machine_boats WHERE service_date = ? AND machine_code = ?').run(date, machine);
-  if (!result.changes) return res.status(404).json({ error: 'Assegnazione non trovata.' });
-  alertCache = null;
-  res.json({ success: true });
+  const old=db.prepare('SELECT boat_id FROM machine_boats WHERE service_date=? AND machine_code=?').get(date,machine);
+  if(!old)return res.status(404).json({error:'Assegnazione non trovata.'});
+  const id=db.transaction(()=>{
+    db.prepare('DELETE FROM machine_boats WHERE service_date = ? AND machine_code = ?').run(date,machine);
+    return db.prepare("INSERT INTO machine_assignment_events (service_date,machine_code,old_boat_id,new_boat_id,changed_by,source) VALUES (?,?,?,NULL,?,'manual')")
+      .run(date,machine,old.boat_id,req.user.id).lastInsertRowid;
+  })();
+  alertCache=null;
+  notifyMachineChanged({actorId:req.user.id,date,eventKey:'machine:'+id});
+  res.json({success:true});
 });
 
 export default router;
