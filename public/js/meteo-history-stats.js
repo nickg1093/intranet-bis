@@ -3,6 +3,7 @@
 // del minimo/massimo della velocità media o della raffica.
 const hasValue = (reading, key) =>
   typeof reading?.[key] === 'number' && Number.isFinite(reading[key]) &&
+  !(key === 'value' && (reading.lowerBound || reading.upperBound)) &&
   Number.isFinite(Date.parse(reading.time));
 
 const COMPASS_16 = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE',
