@@ -1,5 +1,6 @@
 // Grafico marea: sei ore osservate, 18 ore future e mirino accessibile.
 import { MOSE_REFERENCE_CM, moseEventTime } from './mose-event.js';
+import { bindChartPointer, clearChartPointer } from './chart-pointer.js';
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
 let chosenTime = null;
@@ -60,6 +61,7 @@ function between(points, time, maxGap = Infinity) {
 
 export function renderTideChart(data, boat = null, mose = null) {
   const svg = document.getElementById('tide-chart-svg');
+  if (svg) clearChartPointer(svg);
   const readout = document.getElementById('tide-cursor-value');
   const historyNote = document.getElementById('tide-history-note');
   const markerList = document.getElementById('tide-chart-markers');
@@ -185,18 +187,7 @@ export function renderTideChart(data, boat = null, mose = null) {
     const rect = svg.getBoundingClientRect();
     return from + ((event.clientX - rect.left) / rect.width * width - L) / (width - L - R) * (to - from);
   };
-  svg.onpointerdown = event => {
-    event.preventDefault();
-    svg.focus({ preventScroll: true });
-    if (event.pointerType === 'touch') svg.setPointerCapture?.(event.pointerId);
-    setCursor(pointerTime(event));
-  };
-  svg.onpointermove = event => {
-    if (event.pointerType !== 'touch' || event.buttons) setCursor(pointerTime(event));
-  };
-  svg.onpointerup = event => {
-    if (svg.hasPointerCapture?.(event.pointerId)) svg.releasePointerCapture(event.pointerId);
-  };
+  bindChartPointer(svg, event => setCursor(pointerTime(event)));
   svg.onselectstart = event => event.preventDefault();
   setCursor(chosenTime ?? now);
 }

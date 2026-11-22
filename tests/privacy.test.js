@@ -15,7 +15,7 @@ test('scelte privacy versionate, rifiuto parziale, revoca e calendario generico'
   const server=createServer(app);await new Promise(r=>server.listen(0,'127.0.0.1',r));
   const base=`http://127.0.0.1:${server.address().port}`;let cookie='';
   const call=(url,method='GET',body)=>fetch(base+url,{method,headers:{'Content-Type':'application/json',Cookie:cookie},body:body?JSON.stringify(body):undefined});
-  const decide=(purpose,choice)=>call('/api/privacy','POST',{purpose,choice,version:policies[purpose].version});
+  const decide=(purpose,choice)=>call('/api/privacy','POST',{purpose,choice,version:policies[purpose].version,policy_hash:policyHash(purpose)});
   try{
     const login=await call('/api/auth/login','POST',{matricola:'PRIVATE',password:'Password!8'});cookie=login.headers.get('set-cookie').split(';')[0];
     assert.equal((await call('/api/shifts?from=2026-11-01&to=2026-11-30')).status,403);

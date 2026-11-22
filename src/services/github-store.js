@@ -5,7 +5,7 @@
  */
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { getDataEncryptionKey } from '../config/master-key.js';
 
@@ -15,6 +15,7 @@ const BRANCH = 'intranet-encrypted-data';
 const FILE_PATH = 'state/database.enc';
 const MAGIC = Buffer.from('BISENC01');
 const MAX_ARCHIVE_BYTES = 25 * 1024 * 1024;
+const MAX_DATABASE_BYTES = 64 * 1024 * 1024;
 
 function readKey() {
   return getDataEncryptionKey();
@@ -30,6 +31,7 @@ function credentials() {
 }
 
 export function encodeArchive(sqliteBytes) {
+  if (sqliteBytes.length > MAX_DATABASE_BYTES) throw new Error('Database oltre il limite di sicurezza di 64 MB.');
   const compressed = gzipSync(sqliteBytes, { level: 9 });
   const nonce = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', readKey(), nonce);
@@ -49,7 +51,7 @@ export function decodeArchive(archive) {
   const tag = archive.subarray(20, 36);
   const decipher = createDecipheriv('aes-256-gcm', readKey(), nonce);
   decipher.setAuthTag(tag);
-  return gunzipSync(Buffer.concat([decipher.update(archive.subarray(36)), decipher.final()]));
+  return gunzipSync(Buffer.concat([decipher.update(archive.subarray(36)), decipher.final()]), { maxOutputLength:MAX_DATABASE_BYTES });
 }
 
 export function isGitHubStoreConfigured() {
@@ -61,6 +63,7 @@ export function createGitHubStore() {
   readKey();
   const base = `/repos/${repo}`;
   let contentSha = null;
+  let versionKnown = false;
   let branchReady = false;
   let queue = Promise.resolve();
 
@@ -110,21 +113,21 @@ export function createGitHubStore() {
     branchReady = true;
   }
 
-  async function getCurrentFile() {
+  async function getCurrentFile({ restoring = false } = {}) {
     const metadata = await request(`${base}/contents/${FILE_PATH}?ref=${encodeURIComponent(BRANCH)}`, { allow404: true });
+    if (restoring) { contentSha=metadata?.sha || null;versionKnown=true; }
     if (!metadata) {
-      contentSha = null;
       return null;
     }
+    if (metadata.size > MAX_ARCHIVE_BYTES) throw new Error('Archivio remoto oltre il limite di sicurezza.');
     // Git Blob API evita i limiti di risposta dell'endpoint Contents sui file >1 MB.
     const blob = await request(`${base}/git/blobs/${metadata.sha}`);
-    contentSha = metadata.sha;
     return Buffer.from(blob.content, 'base64');
   }
 
   async function restore(databasePath) {
     await ensureBranch();
-    const archive = await getCurrentFile();
+    const archive = await getCurrentFile({ restoring:true });
     if (!archive) return false;
     const sqliteBytes = decodeArchive(archive);
     await mkdir(path.dirname(databasePath), { recursive: true });
@@ -138,9 +141,15 @@ export function createGitHubStore() {
 
   async function writeArchive(archive) {
     await ensureBranch();
-    // Rileggi lo SHA per risolvere deploy concorrenti o un commit remoto manuale.
+    // Il blob letto al ripristino è la base di confronto. Non adottare
+    // silenziosamente uno SHA nuovo: il DB locale potrebbe essere più vecchio.
     const current = await request(`${base}/contents/${FILE_PATH}?ref=${encodeURIComponent(BRANCH)}`, { allow404: true });
-    contentSha = current?.sha || null;
+    const remoteSha=current?.sha || null;
+    if (versionKnown && contentSha !== remoteSha) {
+      const conflict=new Error('Archivio remoto modificato da un’altra istanza. Scrittura sospesa: ripristinare la versione corrente prima di riprovare.');
+      conflict.status=409;throw conflict;
+    }
+    if (!versionKnown) { contentSha=remoteSha;versionKnown=true; }
     const payload = {
       message: 'Aggiorna archivio cifrato intranet',
       content: archive.toString('base64'),
@@ -151,9 +160,8 @@ export function createGitHubStore() {
       const saved = await request(`${base}/contents/${FILE_PATH}`, { method: 'PUT', body: payload });
       contentSha = saved.content?.sha || null;
     } catch (error) {
-      // Una modifica contemporanea del blob può produrre un conflitto SHA; il
-      // chiamante riproverà l'intero snapshot in coda, mantenendo il DB locale.
-      if (error.status === 409 || error.status === 422) contentSha = null;
+      // Non adottare lo SHA concorrente dopo un conflitto: un riavvio deve
+      // ripristinare la versione corrente prima di poter salvare di nuovo.
       throw error;
     }
   }
@@ -165,6 +173,7 @@ export function createGitHubStore() {
         const tempPath = `${databasePath}.snapshot-${randomBytes(6).toString('hex')}`;
         try {
           await database.backup(tempPath);
+          if ((await stat(tempPath)).size > MAX_DATABASE_BYTES) throw new Error('Snapshot SQLite oltre il limite di sicurezza di 64 MB.');
           const bytes = await readFile(tempPath);
           await writeArchive(encodeArchive(bytes));
           const jobs = database.prepare("SELECT id FROM privacy_erasure_jobs WHERE state='pending'").all();
@@ -200,7 +209,7 @@ export function createGitHubStore() {
     await request(`${base}/git/refs/heads/${BRANCH}`,{method:'PATCH',body:{sha:root.sha,force:true}});
     const verify = await request(`${base}/git/ref/heads/${BRANCH}`);
     if(verify.object.sha!==root.sha)throw new Error('Bonifica del ramo dati non confermata.');
-    contentSha=null;
+    // Il cambio della sola cronologia non cambia il blob dello snapshot.
   }
 
   return { restore, persistDatabase, getEncryptedArchive: getCurrentFile };

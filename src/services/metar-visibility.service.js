@@ -163,4 +163,5 @@ export async function getMetarVisibility({ fetchFn = fetch, now = Date.now() } =
   return flight;
 }
 export function resetMetarForTest() { cache = null; lastAttempt = 0; flight = null; }
+export { MAX_AGE_MS as METAR_MAX_AGE_MS };
 

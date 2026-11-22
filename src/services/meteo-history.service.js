@@ -22,6 +22,7 @@ let collectorStarted = false;
 let lastSaved = 0;
 let inFlight = null;
 let pendingStoreWrite = false;
+let collector = null;
 
 export function historyRowsFromSources(visibility, cpsm, now = Date.now()) {
   const rows = [];
@@ -60,15 +61,17 @@ export function saveMeteoObservations(readings, now = Date.now()) {
   const transaction = db.transaction(() => {
     let inserted = 0;
     for (const row of readings) {
-      if (!METRICS.has(row.metric) || !Number.isFinite(row.value)) continue;
+      const timestamp=Date.parse(row.observedAt);
+      if (!METRICS.has(row.metric) || !Number.isFinite(row.value) || !Number.isFinite(timestamp) || timestamp > now+5*60_000) continue;
+      const observedAt=new Date(timestamp).toISOString();
       if (row.source === 'metar') {
         if (!['visibilita', 'vento'].includes(row.metric) || row.station !== LIPZ_STATION) continue;
-        inserted += metarInsert.run(row.source, row.metric, row.station, row.observedAt,
+        inserted += metarInsert.run(row.source, row.metric, row.station, observedAt,
           row.value, row.gust ?? null, row.direction ?? null,
           row.qualifier || 'exact', row.code ?? null).changes;
       } else if (row.source === 'veporto' || row.source === 'cpsm') {
         inserted += insert.run(row.source, row.metric, row.station,
-          row.observedAt, row.value, row.gust, row.direction).changes;
+          observedAt, row.value, row.gust ?? null, row.direction ?? null).changes;
       }
     }
     const cutoff = new Date(now - METEO_HISTORY_HOURS * 3600_000).toISOString();
@@ -86,8 +89,8 @@ export function getMeteoHistory({ metric, station, hours = 48, now = Date.now() 
   const after = new Date(now - hours * 3600_000).toISOString();
   const points = db.prepare(`SELECT observed_at AS time, value, gust, direction,
       qualifier, code FROM meteo_observations
-      WHERE metric = ? AND station = ? AND observed_at >= ?
-      ORDER BY observed_at ASC LIMIT 2200`).all(metric, station, after)
+      WHERE metric = ? AND station = ? AND observed_at >= ? AND observed_at <= ?
+      ORDER BY observed_at ASC LIMIT 2200`).all(metric, station, after, new Date(now+5*60_000).toISOString())
       .map(row => ({ ...row,
         lowerBound: row.qualifier === 'lower', upperBound: row.qualifier === 'upper' }));
   return { metric, station, hours, points,
@@ -140,6 +143,7 @@ export function startMeteoCollector() {
   const run = () => collectMeteoHistory().catch(error =>
     console.warn('Raccolta storico meteo:', error.message));
   run();
-  setInterval(run, COLLECT_MS).unref();
+  collector=setInterval(run, COLLECT_MS); collector.unref();
 }
+export async function stopMeteoCollector() { clearInterval(collector);collector=null;collectorStarted=false;await inFlight; }
 

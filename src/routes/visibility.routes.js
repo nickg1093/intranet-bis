@@ -1,17 +1,12 @@
 import { Router } from 'express';
 import { createHash } from 'node:crypto';
-import { getVisibility } from '../services/visibility.service.js';
-import { getCpsmData } from '../services/cpsm-meteo.service.js';
-import { getMetarVisibility } from '../services/metar-visibility.service.js';
+import { getMeteoSnapshot } from '../services/meteo-snapshot.service.js';
 import { getMeteoHistory } from '../services/meteo-history.service.js';
 
 const router = Router();
 router.get('/', async (_req, res) => {
   // Tre fonti indipendenti: un guasto non blocca gli altri sensori.
-  const [visibility, cpsm, metar] = await Promise.all([
-    getVisibility(), getCpsmData(), getMetarVisibility()
-  ]);
-  const payload = JSON.stringify({ ...visibility, cpsm, metar });
+  const payload = JSON.stringify(await getMeteoSnapshot());
   const etag = '"' + createHash('sha256').update(payload).digest('hex').slice(0,24) + '"';
   res.set('Cache-Control','no-store, private').set('ETag',etag);
   if(_req.get('If-None-Match')===etag)return res.status(304).end();

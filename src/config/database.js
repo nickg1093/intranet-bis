@@ -29,6 +29,7 @@ const nativeDb = new Database(databasePath);
 nativeDb.pragma('journal_mode = WAL');
 nativeDb.pragma('foreign_keys = ON');
 nativeDb.pragma('secure_delete = ON');
+nativeDb.pragma('cache_size = -8192');
 const requiredSchemaObjects = new Set([
   'users', 'otps', 'boats', 'reports', 'report_updates', 'boat_favorites', 'user_notifications', 'tide_observations', 'app_settings',
   'machine_boats', 'meteo_observations',
@@ -334,7 +335,11 @@ if (!nativeDb.prepare("SELECT 1 FROM app_settings WHERE key = 'chat_import_v1'")
   })();
   chatImported = true;
 }
-let dirtyVersion = absenceMigrated || schemaNeedsMigration || boatSchemaNeedsMigration || boatFieldsAdded || userSchemaNeedsMigration || adminBootstrapped ||
+nativeDb.exec(`CREATE TABLE IF NOT EXISTS privacy_notice_documents (
+  hash TEXT PRIMARY KEY, version TEXT NOT NULL, html TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+)`);
+let dirtyVersion = !existingSchemaObjects.has('privacy_notice_documents') || absenceMigrated || schemaNeedsMigration || boatSchemaNeedsMigration || boatFieldsAdded || userSchemaNeedsMigration || adminBootstrapped ||
   !existingSchemaObjects.has('privacy_erasure_jobs') || !existingSchemaObjects.has('privacy_events') || !existingSchemaObjects.has('personal_shifts') || shiftKindAdded || shiftExtrasAdded || shiftColorAdded || chatRepliesAdded || !existingSchemaObjects.has('boat_chat_messages') || !existingSchemaObjects.has('shift_recurrence_rules') || chatImported ? 1 : 0;
 let persistedVersion = 0;
 const persistedRef = { current: persistedVersion };

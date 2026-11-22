@@ -7,22 +7,28 @@ export async function fingerprint(value) {
 export function paintWatermark(ctx, width, height, identity, bytes, dark = false) {
   ctx.save();
   ctx.fillStyle = dark ? '#92bce8' : '#315d87';
-  ctx.globalAlpha = 0.17;
+  ctx.globalAlpha = 0.13;
   ctx.font = '11px system-ui, sans-serif';
   // Bande sfalsate ripetute anche su schede lunghe: un ritaglio può mantenere
   // un'identità leggibile. Nessuna animazione continua o richieste periodiche.
   const labels = [`${identity.nome} ${identity.cognome} · ${identity.matricola || ''}`, identity.email, `${identity.code} · ${identity.issued}`];
-  for (let y = 15, row = 0; y < height + 45; y += 32, row++) {
+  let tile = 0;
+  for (let y = 36, row = 0; y < height + 45; y += 32, row++) {
     for (let x = -100 + (row % 2) * 35; x < width; x += 120) {
-      ctx.save(); ctx.translate(x, y); ctx.rotate(-0.22);
+      const seed = bytes[tile++ % bytes.length];
+      ctx.save(); ctx.translate(x + seed % 13 - 6, y + seed % 7 - 3);
+      ctx.rotate(-0.22 + (seed % 9 - 4) * .018);
+      ctx.globalAlpha = .10 + (seed % 5) * .014;
+      ctx.font = `${10 + seed % 3}px system-ui, sans-serif`;
       labels.forEach((label, i) => ctx.fillText(label, 0, i * 13, 255));
       ctx.restore();
     }
   }
-  ctx.globalAlpha = 0.11;
+  ctx.globalAlpha = 0.09;
   ctx.font = '600 15px system-ui, sans-serif';
   for (let y = -35; y < height + 80; y += 55) for (let x = -90; x < width; x += 140) {
-    ctx.save(); ctx.translate(x, y); ctx.rotate(0.35);
+    const seed = bytes[(Math.abs(x+y) | 0) % bytes.length];
+    ctx.save(); ctx.translate(x, y); ctx.rotate(0.28 + seed % 8 * .022);
     ctx.fillText(`${identity.matricola || ''} · ${identity.nome} ${identity.cognome}`, 0, 0, 270); ctx.restore();
   }
   // Ogni tessera 80x48 ripete 64 bit con doppietti sinistra/destra.
@@ -35,6 +41,14 @@ export function paintWatermark(ctx, width, height, identity, bytes, dark = false
       ctx.fillRect(x + (one ? 2 : 0), y, 1, 2);
     }
   }
+  // Riferimento leggibile riservato in alto, oltre ai livelli incrociati.
+  // Non lo chiamiamo prova forense: anche questo può essere ritoccato.
+  ctx.globalAlpha = .96; ctx.fillStyle = dark ? '#121a28' : '#ffffff';
+  ctx.fillRect(0,0,width,26); ctx.fillRect(0,height-26,width,26);
+  ctx.globalAlpha = 1; ctx.fillStyle = dark ? '#c7dcf5' : '#244563';
+  ctx.font = '600 11px system-ui, sans-serif';
+  ctx.fillText(`Intranet · Mat. ${identity.matricola || '—'} · ${identity.code.slice(0, 12)}`, 8, 17, width - 16);
+  ctx.fillText(`Intranet · Mat. ${identity.matricola || '—'} · ${identity.code.slice(0, 12)}`, 8, height-9, width-16);
   ctx.restore();
 }
 
@@ -80,7 +94,9 @@ export async function activateReportWatermarks(roots) {
       if (canvas.parentNode !== card) card.append(canvas);
       if (canvas.className !== 'report-watermark') canvas.className = 'report-watermark';
       if (canvas.hasAttribute('style')) canvas.removeAttribute('style');
-      const w = card.clientWidth, h = card.clientHeight, ratio = Math.min(devicePixelRatio || 1, 2);
+      if (canvas.hidden) canvas.hidden = false;
+      const w = card.clientWidth, h = card.clientHeight;
+      const ratio = Math.min(devicePixelRatio || 1, 2, Math.sqrt(3_000_000 / Math.max(1,w*h)));
       if (!w || !h) continue;
       canvas.width = Math.ceil(w * ratio); canvas.height = Math.ceil(h * ratio);
       const ctx = canvas.getContext('2d'); ctx.scale(ratio, ratio);
@@ -94,7 +110,7 @@ export async function activateReportWatermarks(roots) {
     // Ignora le modifiche prodotte dal ridisegno per evitare cicli.
     if (records.length) schedule();
   });
-  for (const root of roots) { root.classList.add('reports-protected'); observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] }); }
+  for (const root of roots) { root.classList.add('reports-protected'); observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'hidden'] }); }
   const theme = new MutationObserver(schedule); theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   const editable = target => target instanceof Element && target.closest('input,textarea,[contenteditable="true"]');
   const prevent = event => { if (!editable(event.target)) event.preventDefault(); };

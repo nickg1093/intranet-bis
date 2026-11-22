@@ -1,4 +1,8 @@
-# Gestione privacy — 19/11/2026
+# Gestione privacy — 22/11/2026
+
+## Aggiornamento di informative e prova delle scelte
+
+Le nuove decisioni collegano la sintesi per finalità all'hash dell'informativa completa. `privacy_notice_documents` conserva una copia per hash, esportabile con le prove dell'interessato. I dialoghi mostrano riferimenti normativi e testo completo prima della scelta; il server rifiuta hash o versioni non correnti. Non vengono alterate le prove anteriori per attribuire retroattivamente testi nuovi. Dopo un aggiornamento, l'utente può revocare il consenso precedente e i dati associati anche senza accettare la nuova versione; la perdita della qualifica professionale non blocca la revoca della Discussione. Le istruzioni complete di audit, continuità e verifica sono in `SECURITY-CONTINUITY.md`.
 
 ## Implementato
 
@@ -10,7 +14,7 @@ Scelte per finalità con testo/versione/hash e data nel database cifrato, nessun
 - Validare le basi indicate per il servizio richiesto, i consensi liberi e il bilanciamento sicurezza. L'indipendenza dall'azienda deve essere reale; non usare l'app per controllo dei lavoratori.
 - Verificare per gli account effettivi DPA/condizioni di Render, GitHub e Google. Un Gmail personale non equivale automaticamente a un contratto Workspace. Controllare regioni, trasferimenti, subprocessori e garanzie applicabili; non assumere conformità dalla sola cifratura.
 - Stabilire e attuare tempi documentati per account disattivati, OTP scaduti, prove di scelta e log. Le prove non devono essere conservate senza limite: motivare il periodo necessario per accountability/difesa diritti con consulenza adeguata.
-- Definire una finestra massima per backup e cronologia GitHub. Ogni snapshot cifrato è ancora un dato personale per chi possiede la chiave. La pulizia del database attivo NON cancella blob/commit precedenti. Prima di promettere oblio completo, predisporre rotazione/smaltimento verificato, anche con supporto GitHub ove necessario. Non riscrivere automaticamente la cronologia durante l'uso: rischia di perdere persistenza e backup.
+- Definire una finestra massima per backup e cronologia GitHub. Ogni snapshot cifrato è ancora un dato personale per chi possiede la chiave. La pulizia del database attivo NON cancella blob/commit precedenti. Il distacco della cronologia su revoca è stato autorizzato dal titolare ed è serializzato con la persistenza; non estenderlo ad altri rami. Il distacco non sostituisce la verifica degli oggetti rimasti e delle copie esterne, anche con supporto GitHub ove necessario.
 - Tenere registro dei trattamenti proporzionato, inventario accessi e chiavi, procedura per richieste degli interessati e incidenti. Valutare obblighi di notifica all'autorità entro 72 ore da conoscenza di un data breach ove dovuta; documentare anche la valutazione di non notifica.
 - Valutare necessità di DPIA/DPO in base ai trattamenti effettivi; non dedurla dal solo numero di utenti. Fare verificare documenti e trattamento da un professionista privacy: nessuna schermata elimina responsabilità di legge.
 
@@ -24,7 +28,9 @@ La revoca registra la decisione e rimuove dati attivi per la funzione. Esportare
 
 - GDPR: https://eur-lex.europa.eu/eli/reg/2016/679/oj/?locale=it — articoli 5, 6, 7, 9, 12–22, 28, 30, 32–35 e 44 e seguenti.
 - Garante: https://www.garanteprivacy.it/web/guest/home/docweb/-/docweb-display/docweb/8981258
-- EDPB: https://www.edpb.europa.eu/system/files/2026-04/edpb-summary-consent_en.pdf
+- EDPB: https://www.edpb.europa.eu/documents/guideline/guidelines-052020-on-consent-under-regulation-2016679_en
+- Codice Privacy: https://www.garanteprivacy.it/codice — D.Lgs. 196/2003, modificato dal D.Lgs. 101/2018; artt. 2-quaterdecies e 122.
+- Cookie e strumenti di tracciamento: https://www.garanteprivacy.it/home/docweb/-/docweb-display/docweb/9677876 — Linee guida 10 giugno 2021.
 - Render DPA: https://render.com/dpa
 - GitHub privacy: https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement
 - Google privacy: https://policies.google.com/privacy?hl=it

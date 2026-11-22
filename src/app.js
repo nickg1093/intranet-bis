@@ -35,8 +35,11 @@ app.use((req, res, next) => {
   // non vengono inviati a domini esterni.
   res.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.set('X-Frame-Options', 'DENY');
-  res.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
-  res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+  res.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; font-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
+  // Limita getDisplayMedia di questa origine; non impedisce le catture dell'OS.
+  res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), display-capture=()');
+  if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store, private');
+  if (process.env.NODE_ENV === 'production' && req.secure) res.set('Strict-Transport-Security', 'max-age=15552000');
   next();
 });
 // Render termina HTTPS sul proprio proxy. L'IP client serve ai limiti per
@@ -69,8 +72,8 @@ app.get('/healthz', (req, res) => {
   res.set('Cache-Control', 'no-store').status(200).send('OK');
 });
 app.use(['/api/auth/login', '/api/auth/register', '/api/auth/verify-otp', '/api/auth/request-update-otp'], authLimiter);
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '32kb', strict: true }));
+app.use(express.urlencoded({ extended: false, limit: '16kb', parameterLimit: 40 }));
 app.use(cookieParser());
 // Le richieste che modificano dati devono provenire dalla stessa origine.
 // SameSite protegge il cookie, ma non sostituisce questa verifica lato server.
@@ -130,6 +133,15 @@ app.use('/api/favorites', favoritesRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/shifts', requirePrivacy('calendar'), shiftsRoutes);
 app.use('/api/machine-boats', requirePrivacy('operational'), machineBoatsRoutes);
+
+app.use('/api', (_req, res) => res.status(404).json({ error: 'Funzione non disponibile.' }));
+// Non inviare stack, query SQL o dettagli dei fornitori al browser.
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+  const status = error.type === 'entity.too.large' ? 413 : error.type === 'entity.parse.failed' || error.status === 400 ? 400 : 500;
+  if (status === 500) console.error('Errore applicativo non gestito.');
+  res.status(status).json({ error: status === 413 ? 'Richiesta troppo grande.' : status === 400 ? 'Richiesta non valida.' : 'Operazione temporaneamente non disponibile.' });
+});
 
 export default app;
 

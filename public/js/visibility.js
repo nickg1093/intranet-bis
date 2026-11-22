@@ -42,7 +42,7 @@ function sourceStatus(id, text, state) {
 function emptyMessage(text) {
   return el('p', 'meteo-empty', text);
 }
-function readingCard({ station, value, unit, observedAt, stale, valid, extra = [], metric, lowerBound = false, upperBound = false, source = null }) {
+function readingCard({ station, value, unit, observedAt, stale, valid, extra = [], metric, lowerBound = false, upperBound = false, source = null, restored = false }) {
   const card = el('article', 'meteo-reading');
   card.dataset.state = !valid ? 'missing' : stale ? 'stale' : 'current';
 
@@ -75,6 +75,7 @@ function readingCard({ station, value, unit, observedAt, stale, valid, extra = [
   if (valid) metricDisplay.append(el('span', 'meteo-reading-unit', unit));
   card.append(metricDisplay);
   if (source) card.append(el('p', 'meteo-reading-source', source));
+  if (restored) card.append(el('small', 'meteo-reading-source', 'Misura ripristinata dall’archivio'));
   if (lowerBound) card.append(el('small', 'meteo-reading-bound', 'Soglia minima indicata dal METAR, non valore esatto.'));
   if (upperBound) card.append(el('small', 'meteo-reading-bound', 'Visibilità inferiore al limite riportato, non valore esatto.'));
 
@@ -130,7 +131,7 @@ function renderVisibility(items) {
       stale: reading.stale,
       observedAt: reading.ultimoDato, metric: 'visibilita',
       lowerBound: reading.limiteInferiore, upperBound: reading.limiteSuperiore,
-      source: reading.nome.startsWith('LIPZ') ? 'NOAA · METAR aeroportuale, non visibilità lagunare' : null
+      source: reading.nome.startsWith('LIPZ') ? 'NOAA · METAR aeroportuale, non visibilità lagunare' : null, restored:reading.restored
     }));
     list.append(item);
   }
@@ -174,7 +175,7 @@ function renderCpsm(data) {
       ] : [];
       grid.append(readingCard({
         station: reading.nome, value, unit: units, valid, stale: reading.stale,
-        observedAt: reading.ultimoDato, extra, metric: category.key
+        observedAt: reading.ultimoDato, extra, metric: category.key, restored:reading.restored
       }));
     }
     if (!readings.length) grid.append(emptyMessage('Nessuna misura pubblicata dalla fonte.'));
@@ -232,7 +233,7 @@ function paintPreviewRow(kind) {
   const qualifier = isVisibility && selected ? (selected.limiteInferiore ? '≥ ' : selected.limiteSuperiore ? '< ' : '') : '';
   setPreviewText(id + '-value', (valid ? qualifier + format(value, isVisibility ? 0 : 1) : '—') + ' ' + unit);
   setPreviewText(id + '-time',
-    time ? 'Rilevazione ' + safeTime(time) + (selected.stale ? ' · Non aggiornata' : '')
+    time ? 'Rilevazione ' + safeTime(time) + (selected.stale ? ' · Non aggiornata' : selected.restored ? ' · Archivio' : '')
       : 'Rilevazione non disponibile');
 }
 function refreshMeteoPreview(visibility, wind) {
@@ -324,7 +325,7 @@ export async function loadVisibility(force = false) {
 
       if (!data.enabled) sourceStatus('visibility-status', 'Fonte vePORTO disattivata nel server', 'unavailable');
       else if (!freshVis) sourceStatus('visibility-status', 'Misure non disponibili o non aggiornate', 'unavailable');
-      else sourceStatus('visibility-status', freshVis + ' su 4 stazioni aggiornate', freshVis === 4 ? 'current' : 'partial');
+      else sourceStatus('visibility-status', (data.restored ? 'Archivio · ' : '') + freshVis + ' su 4 stazioni aggiornate', freshVis === 4 ? 'current' : 'partial');
 
       const lipzWind = data.metar?.stazioni?.[0];
       const windRows = [
@@ -336,6 +337,7 @@ export async function loadVisibility(force = false) {
           direzione: lipzWind.direzione,
           direzioneVariabile: lipzWind.direzioneVariabile,
           ultimoDato: lipzWind.ultimoDato,
+          restored:lipzWind.restored,
           stale: lipzWind.stale || !Number.isFinite(lipzWind.velocitaKmh)
         }] : [])
       ];

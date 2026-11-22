@@ -1,6 +1,7 @@
 // Grafico e tabella delle misure reali degli ultimi 48h. Nessuna interpolazione.
 // La cronologia è letta dal server (SQLite), non dalla cache del browser.
 import { historyExtrema, windDirectionLabel } from './meteo-history-stats.js';
+import { bindChartPointer } from './chart-pointer.js';
 const NS = 'http://www.w3.org/2000/svg';
 const hoursAvailable = [3, 6, 12, 24, 48];
 const config = {
@@ -108,12 +109,15 @@ function drawChart(container, data) {
   const pad = Math.max((hi - lo) * .12, data.unit === 'm' ? 20 : .5);
   lo -= pad; hi += pad;
   if (hi === lo) hi = lo + 1;
-  const W = 720, H = 270, L = 54, R = 18, T = 18, B = 43;
+  // Unità SVG proporzionate ai pixel disponibili: assi leggibili su telefono.
+  const W = Math.max(220, Math.min(960, container.clientWidth - 2 || 360));
+  const H = W < 480 ? 260 : 300, L = W < 480 ? 48 : 60, R = 16, T = 20, B = data.hours >= 24 ? 52 : 36;
+  if (['visibilita','vento','umidita'].includes(data.metric)) lo = Math.max(0, lo);
   const X = time => L + (Math.max(from, Math.min(now, time)) - from) / (now - from) * (W - L - R);
   const Y = value => T + (hi - value) / (hi - lo) * (H - T - B);
   const wrap = node('div', 'meteo-history-chart-wrap');
   const svg = svgNode('svg', {
-    class: 'meteo-history-svg', viewBox: `0 0 ${W} ${H}`, role: 'group',
+    class: 'meteo-history-svg', viewBox: `0 0 ${W} ${H}`, role: 'group', tabindex:0,
     'aria-label': `Grafico interattivo ${data.metric}, ${data.station}, ultime ${data.hours} ore.`
   });
   svg.append(svgNode('title', {}, `Andamento ${data.metric} – ${data.station}`));
@@ -123,12 +127,16 @@ function drawChart(container, data) {
     svg.append(svgNode('line', { x1: L, y1: y, x2: W - R, y2: y, class: 'meteo-history-gridline' }));
     svg.append(svgNode('text', { x: L - 7, y: y + 4, class: 'meteo-history-axis', 'text-anchor': 'end' }, fmt(value)));
   }
-  const steps = data.hours >= 24 ? 3 : 4;
+  const steps = W < 480 ? 2 : data.hours >= 24 ? 3 : 4;
   for (let index = 0; index <= steps; index++) {
     const time = from + (now - from) * index / steps;
-    svg.append(svgNode('text', { x: X(time), y: H - 12, class: 'meteo-history-axis',
-      'text-anchor': index === 0 ? 'start' : index === steps ? 'end' : 'middle' },
-      (data.hours >= 24 ? dateTime : shortTime).format(new Date(time))));
+    const label = svgNode('text', { x:X(time), y:H - (data.hours >= 24 ? 28 : 12), class:'meteo-history-axis',
+      'text-anchor':index === 0 ? 'start' : index === steps ? 'end' : 'middle' });
+    if (data.hours >= 24) {
+      label.append(svgNode('tspan', {x:X(time)}, new Date(time).toLocaleDateString('it-IT',{timeZone:'Europe/Rome',day:'2-digit',month:'2-digit'})),
+        svgNode('tspan', {x:X(time),dy:16}, shortTime.format(new Date(time))));
+    } else label.textContent=shortTime.format(new Date(time));
+    svg.append(label);
   }
   // Non collegare punti che distano più di 20 minuti: niente dati inventati.
   const paths = (field, cls) => {
@@ -176,8 +184,8 @@ function drawChart(container, data) {
     y2: H - B, class: 'meteo-history-cursor', 'pointer-events': 'none' });
   svg.append(selected);
   for (const [i, p] of points.entries()) {
-    const marker = svgNode('circle', { cx: X(p.t), cy: Y(p.value), r: 5,
-      tabindex: 0, role: 'button', 'data-point-index': i, class: 'meteo-history-point',
+    const marker = svgNode('circle', { cx: X(p.t), cy: Y(p.value), r: 2.5,
+      tabindex: -1, role: 'img', 'data-point-index': i, class: 'meteo-history-point',
       'aria-label': `Rilevazione ${dateLabel(p.time)}, ${p.lowerBound ? 'almeno ' : p.upperBound ? 'meno di ' : ''}${fmt(p.value)} ${data.unit}` });
     marker.append(svgNode('title', {}, `${dateLabel(p.time)}: ${p.lowerBound ? '≥ ' : p.upperBound ? '< ' : ''}${fmt(p.value)} ${data.unit}`));
     svg.append(marker);
@@ -229,19 +237,18 @@ function drawChart(container, data) {
   });
   svg.addEventListener('keydown', event => {
     const mark = event.target.closest('[data-point-index]');
-    if (!mark) return;
     if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault(); choose(Number(mark.dataset.pointIndex));
+      event.preventDefault(); choose(mark ? Number(mark.dataset.pointIndex) : chosen);
     } else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
       event.preventDefault();
-      choose(Number(mark.dataset.pointIndex) + (event.key === 'ArrowRight' ? 1 : -1));
-      svg.querySelector('[data-point-index="' + chosen + '"]')?.focus();
+      choose(chosen + (event.key === 'ArrowRight' ? 1 : -1));
+    } else if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault(); choose(event.key === 'Home' ? 0 : points.length-1);
     }
   });
   // Consultazione su touch: un tocco in qualunque posizione del grafico
   // seleziona il campione più vicino sull'asse temporale.
-  svg.addEventListener('pointerdown', event => {
-    if (event.target.closest('[data-point-index]')) return;
+  bindChartPointer(svg, event => {
     const rect = svg.getBoundingClientRect();
     if (!rect.width) return;
     const svgX = (event.clientX - rect.left) * W / rect.width;
@@ -317,9 +324,14 @@ async function fetchHistory(key, force = false) {
     renderHistory(key);
   } catch {
     if (request !== item.request) return;
-    item.data = null;
-    status.textContent = 'Impossibile recuperare lo storico.';
-    root.querySelector('[data-history-visual]').replaceChildren();
+    const previous=item.data;
+    if (previous && previous.metric===item.metric && previous.station===item.station && previous.hours===item.hours) {
+      status.textContent='Aggiornamento non disponibile. Restano visibili le ultime misurazioni caricate.';
+      renderHistory(key);
+    } else {
+      item.data = null; status.textContent = 'Impossibile recuperare lo storico.';
+      root.querySelector('[data-history-visual]').replaceChildren();
+    }
   }
 }
 function renderHistory(key) {

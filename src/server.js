@@ -1,8 +1,9 @@
 import app from './app.js';
-import db, { persistInitialDatabase } from './config/database.js';
+import db, { persistInitialDatabase, persistPendingWrites } from './config/database.js';
 import { syncBoatsFromCsv } from './services/boats-csv.js';
-import { startTideCollector } from './services/tide.service.js';
-import { startMeteoCollector } from './services/meteo-history.service.js';
+import { startTideCollector, stopTideCollector } from './services/tide.service.js';
+import { startMeteoCollector, stopMeteoCollector } from './services/meteo-history.service.js';
+import { drainAndPersist } from './services/graceful-shutdown.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -32,10 +33,17 @@ if (process.env.NODE_ENV === 'production') {
   }, 10 * 60 * 1000).unref();
 }
 
-function closeGracefully(signal) {
+let closing=false;
+async function closeGracefully(signal) {
+  if (closing) return; closing=true;
   console.log(`Ricevuto ${signal}; chiusura ordinata.`);
-  server.close(() => process.exit(0));
-  setTimeout(() => process.exit(1), 10_000).unref();
+  const deadline=setTimeout(()=>{console.error('Tempo di chiusura esaurito: ultimo consolidamento non confermato.');process.exit(1);},25_000);
+  deadline.unref();
+  try {
+    await drainAndPersist(server,[stopTideCollector,stopMeteoCollector],persistPendingWrites);
+    db.pragma('wal_checkpoint(TRUNCATE)');db.close();clearTimeout(deadline);
+    console.log('Archivio consolidato; chiusura completata.');process.exit(0);
+  } catch { console.error('Consolidamento in chiusura non confermato.');process.exit(1); }
 }
 
 process.on('SIGTERM', () => closeGracefully('SIGTERM'));

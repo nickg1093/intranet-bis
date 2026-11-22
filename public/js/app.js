@@ -10,6 +10,7 @@ import { initOnboarding } from './onboarding.js';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';
 import { activateDiscussion, setDiscussionUser, openDiscussion } from './discussion.js';
 import { initPrivacy, ensurePrivacy } from './privacy-ui.js';
+import { initContentGuard } from './content-guard.js';
 
 function syncReportProtection() {
   deactivateReportWatermarks();
@@ -19,6 +20,7 @@ function syncReportProtection() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  initContentGuard();
   initPrivacy();
   try {
     const notice = sessionStorage.getItem('intranet.privacy-notice');
@@ -368,6 +370,7 @@ async function loadTide() {
     const forecastNotice = tide.forecast_cached && tide.forecast_updated_at
       ? `Ultimo bollettino ufficiale salvato, emesso il ${new Date(tide.forecast_updated_at).toLocaleString('it-IT', { timeZone: 'Europe/Rome', dateStyle: 'short', timeStyle: 'short' })}.`
       : '';
+    const restoreNotice=tide.restored ? tide.error ? 'Fonti temporaneamente indisponibili: dati archiviati. ' : 'Dati ripristinati dall’archivio; aggiornamento in corso. ' : '';
     document.getElementById('tide-message').textContent = !tide.available
       ? 'Dato attuale non disponibile: il transito non è determinabile.'
       : !tide.forecast_available
@@ -375,6 +378,7 @@ async function loadTide() {
         : tide.forecast_covered_until && new Date(tide.forecast_covered_until).getTime() < Date.now() + 18 * 60 * 60 * 1000
           ? `${forecastNotice} Previsione ufficiale disponibile fino alle ${new Date(tide.forecast_covered_until).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}.`.trim()
           : forecastNotice;
+    document.getElementById('tide-message').textContent=restoreNotice+document.getElementById('tide-message').textContent;
     renderTideExtrema(tide.estremi || []);
     renderTideSVG(tide.punti, selectedBoat());
     renderBoatSummary();
