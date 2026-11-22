@@ -15,7 +15,7 @@ const measures = {
   tempacqua: { label: 'Temperatura acqua', stations: ['Punta Salute'] }
 };
 const state = Object.fromEntries(Object.entries(config).map(([key, value]) =>
-  [key, { metric: value.metric, station: value.stations[0], hours: 48,
+  [key, { metric: value.metric, station: value.stations[0], hours: 6,
     mode: 'chart', lastLoad: 0, data: null, request: 0 }]));
 const dateTime = new Intl.DateTimeFormat('it-IT', {
   timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
@@ -352,7 +352,7 @@ function initRoot(key) {
   const hours = node('label', 'meteo-history-field', 'Intervallo');
   const hourSelect = node('select');
   hourSelect.dataset.field = 'hours';
-  choices(hourSelect, hoursAvailable.map(n => [String(n), String(n) + ' ore']), '48');
+  choices(hourSelect, hoursAvailable.map(n => [String(n), String(n) + ' ore']), '6');
   hours.append(hourSelect); controls.append(hours);
   root.append(controls);
   const modes = node('div', 'meteo-history-modes');
