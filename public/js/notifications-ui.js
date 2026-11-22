@@ -145,6 +145,11 @@ async function disablePush(){
     await pushHealth();
   }catch(error){pushStatus('Disattivazione non completata: '+error.message);}
 }
+export async function markBoatNotificationsRead(boatId){
+  if(!Number.isSafeInteger(Number(boatId))||Number(boatId)<1)return;
+  try{await send('/boat/'+Number(boatId)+'/read',{});await refreshNotifications(true);}
+  catch{/* Il messaggio resta leggibile anche se la notifica non si aggiorna. */}
+}
 export async function unregisterPushDeviceForLogout(){
   if(!('serviceWorker' in navigator)||!('PushManager' in window))return true;
   try{
