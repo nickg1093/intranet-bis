@@ -1,8 +1,9 @@
-const CACHE_NAME = 'intranet-nav-v42';
+const CACHE_NAME = 'intranet-nav-v43';
 const STATIC_ASSETS = [
   '/login.html',
   '/legal.html',
   '/css/app.css',
+  '/css/unified-ui.css',
   '/js/login.js',
   '/js/password-controls.js',
   '/js/theme-init.js',
@@ -36,7 +37,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin ||
       !(url.pathname === '/login.html' || url.pathname === '/legal.html' || url.pathname === '/js/login.js' || url.pathname === '/js/password-controls.js' || url.pathname === '/js/theme-init.js' ||
-        url.pathname === '/css/app.css' || url.pathname.startsWith('/icons/') ||
+        (url.pathname === '/css/app.css' || url.pathname === '/css/unified-ui.css') || url.pathname.startsWith('/icons/') ||
         url.pathname === '/manifest.webmanifest')) return;
   event.respondWith(
     fetch(event.request).catch(() => caches.match(event.request))
