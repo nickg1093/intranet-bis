@@ -1,6 +1,6 @@
 // Grafico e tabella delle misure reali degli ultimi 48h. Nessuna interpolazione.
 // La cronologia è letta dal server (SQLite), non dalla cache del browser.
-import { historyExtrema } from './meteo-history-stats.js';
+import { historyExtrema, windDirectionLabel } from './meteo-history-stats.js';
 const NS = 'http://www.w3.org/2000/svg';
 const hoursAvailable = [6, 12, 24, 48];
 const config = {
@@ -74,7 +74,9 @@ function renderExtrema(container, data) {
       const line = node('div', 'meteo-history-extrema-line');
       line.append(node('span', null, label));
       line.append(node('strong', null, sample
-        ? fmt(sample.value, stat.unit === '°' ? 0 : 1) + ' ' + stat.unit
+        ? fmt(sample.value, 1) + ' ' + stat.unit +
+          (data.metric === 'vento' && Number.isFinite(sample.direction)
+            ? ' · ' + windDirectionLabel(sample.direction) : '')
         : '—'));
       line.append(node('time', null, sample ? dateLabel(sample.time) : 'Nessuna misura'));
       card.append(line);
@@ -157,7 +159,9 @@ function drawChart(container, data) {
         'pointer-events': 'none'
       });
       dot.append(svgNode('title', {}, kind.toUpperCase() + ' ' + stat.label + ': ' +
-        fmt(reading.value) + ' ' + stat.unit + ' · ' + dateLabel(reading.time)));
+        fmt(reading.value) + ' ' + stat.unit +
+        (data.metric === 'vento' && Number.isFinite(reading.direction) ?
+          ' · ' + windDirectionLabel(reading.direction) : '') + ' · ' + dateLabel(reading.time)));
       svg.append(dot);
     }
   }
@@ -194,11 +198,14 @@ function drawChart(container, data) {
     selected.setAttribute('x2', x);
     detailText.replaceChildren();
     detailText.append(node('strong', null, dateLabel(sample.time)));
-    detailText.append(node('span', null, 'Misura ' + fmt(sample.value) + ' ' + data.unit));
+    detailText.append(node('span', null, (data.metric === 'vento' ? 'Media ' : 'Misura ') +
+      fmt(sample.value) + ' ' + data.unit + (data.metric === 'vento' && Number.isFinite(sample.direction) ?
+        ' · ' + windDirectionLabel(sample.direction) : '')));
     if (data.metric === 'vento') {
       detailText.append(node('span', null, 'Raffica ' + (Number.isFinite(sample.gust) ?
-        fmt(sample.gust) + ' km/h' : '—') + ' · Direzione ' +
-        (Number.isFinite(sample.direction) ? fmt(sample.direction, 0) + '°' : '—')));
+        fmt(sample.gust) + ' km/h' : '—') +
+        (Number.isFinite(sample.gust) && Number.isFinite(sample.direction) ?
+          ' · ' + windDirectionLabel(sample.direction) : '')));
     }
     prev.disabled = chosen === 0;
     next.disabled = chosen === points.length - 1;
@@ -259,7 +266,7 @@ function drawTable(container, data) {
   const table = node('table', 'meteo-history-table');
   const head = node('thead'); const tr = node('tr');
   const titles = data.metric === 'vento'
-    ? ['Rilevazione', 'Media (km/h)', 'Raffica (km/h)', 'Direzione (°)']
+    ? ['Rilevazione', 'Media · direzione', 'Raffica · direzione']
     : ['Rilevazione', 'Misura (' + data.unit + ')'];
   for (const title of titles) tr.append(node('th', null, title));
   head.append(tr); table.append(head);
@@ -272,10 +279,11 @@ function drawTable(container, data) {
     if (minTimes.has(point.time)) line.classList.add('meteo-history-row-min');
     if (maxTimes.has(point.time)) line.classList.add('meteo-history-row-max');
     line.append(node('td', null, dateLabel(point.time)));
-    line.append(node('td', null, fmt(point.value)));
+    line.append(node('td', null, data.metric === 'vento' ?
+      fmt(point.value) + ' km/h · ' + windDirectionLabel(point.direction) : fmt(point.value)));
     if (data.metric === 'vento') {
-      line.append(node('td', null, point.gust == null ? '—' : fmt(point.gust)));
-      line.append(node('td', null, point.direction == null ? '—' : fmt(point.direction, 0)));
+      line.append(node('td', null, point.gust == null ? '—' :
+        fmt(point.gust) + ' km/h · ' + windDirectionLabel(point.direction)));
     }
     body.append(line);
   }
