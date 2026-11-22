@@ -97,20 +97,53 @@ export function setAssignmentRole(nextRole) {
   role = nextRole;
   $('machine-assignments-form').hidden = role !== 'admin';
   $('machine-copy-previous').hidden = role !== 'admin';
+  $('machine-changes-details').hidden = role !== 'admin';
+}
+
+
+async function loadMachineChanges(){
+  if(role!=='admin')return;
+  const date=toIsoDate($('machine-service-date').value);
+  const list=$('machine-changes-list');
+  list.replaceChildren();
+  const note=document.createElement('p');note.className='muted';note.textContent='Caricamento modifiche…';list.append(note);
+  try{
+    const response=await fetch('/api/machine-boats/changes?date='+encodeURIComponent(date),{cache:'no-store'});
+    const data=await response.json();
+    if(!response.ok)throw Error(data.error||'Storico non disponibile.');
+    list.replaceChildren();
+    if(!data.items?.length){note.textContent='Nessuna modifica registrata per questa data.';list.append(note);return;}
+    for(const item of data.items){
+      const row=document.createElement('div');row.className='machine-change-entry';
+      const title=document.createElement('strong');
+      title.textContent=item.machine_code+' · '+(item.old_boat||'Non assegnata')+' → '+(item.new_boat||'Non assegnata');
+      const detail=document.createElement('small');
+      detail.textContent=(item.source==='copy'?'Copia':'Modifica')+' · '+
+        item.editor_name+' '+item.editor_surname+' · '+item.created_at;
+      row.append(title,detail);list.append(row);
+    }
+  }catch(error){note.textContent=error.message;list.append(note);}
 }
 
 export function initMachineAssignments(callback) {
   onUpdate = callback;
   setupShiftPickers([['machine-service-date', 'date']]);
   $('machine-service-date').value = formatDate(veniceClock().date);
-  $('machine-service-date').addEventListener('change', () => loadMachineAssignments().catch(error => {
+  $('machine-service-date').addEventListener('change', () => {
+    if($('machine-changes-details').open)void loadMachineChanges();
+    loadMachineAssignments().catch(error => {
     $('machine-assignments-status').textContent = error.message;
     $('machine-assignments-list').replaceChildren();
-  }));
+    });
+  });
   $('machine-code').addEventListener('change', () => {
     const item = current?.assignments.find(row => row.machine_code === $('machine-code').value);
     $('machine-boat').value = item ? String(item.boat_id) : '';
     $('machine-clear').disabled = !item;
+  });
+
+  $('machine-changes-details').addEventListener('toggle',()=>{
+    if($('machine-changes-details').open)void loadMachineChanges();
   });
   $('machine-copy-previous').addEventListener('click', async () => {
     if (role !== 'admin') return;
