@@ -138,7 +138,19 @@ function drawChart(container, data) {
     } else label.textContent=shortTime.format(new Date(time));
     svg.append(label);
   }
-  // Non collegare punti che distano più di 20 minuti: niente dati inventati.
+  // Lo storico dei sensori lagunari è atteso ogni 5 minuti.
+  // La linea si interrompe se un campione intermedio manca.
+  // LIPZ è un METAR aeronautico, con frequenza diversa.
+  const nominalPeriod=data.station==='LIPZ · Marco Polo'?60*60_000:5*60_000;
+  const breakThreshold=data.station==='LIPZ · Marco Polo'?75*60_000:7.5*60_000;
+  const gaps=points.slice(1).reduce((sum,p,i)=>{
+    const delta=p.t-points[i].t;
+    return sum+(delta>breakThreshold&&nominalPeriod===5*60_000?
+      Math.max(1,Math.round(delta/nominalPeriod)-1):0);
+  },0);
+  if(gaps)container.append(node('p','meteo-history-note',
+    gaps+' rilevazioni da 5 minuti non presenti nella fonte o non ancora acquisite. Nessuna interpolazione.'));
+
   const paths = (field, cls) => {
     let segment = [], previous = null;
     const flush = () => {
@@ -152,7 +164,7 @@ function drawChart(container, data) {
       if (!Number.isFinite(p[field]) || (field === 'value' && (p.lowerBound || p.upperBound))) {
         flush(); previous = null; continue;
       }
-      if (previous && p.t - previous.t > 20 * 60_000) flush();
+      if (previous && p.t - previous.t > breakThreshold) flush();
       segment.push(p);
       previous = p;
     }

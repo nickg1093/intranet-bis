@@ -15,8 +15,8 @@ const SOURCES = Object.freeze({
   umidita: 'umidita.json',
   temparia: 'temparia.json'
 });
-const CACHE_MS = 60_000;
-const RETRY_MS = 60_000;
+const CACHE_MS = 45_000;
+const RETRY_MS = 45_000;
 const MAX_AGE_MS = 25 * 60_000;
 const MAX_BYTES = 200_000;
 const WIND_STATIONS = Object.freeze([
@@ -109,9 +109,9 @@ export function parseCpsmData(data, now = Date.now()) {
 }
 async function fetchJson(url, fetchFn) {
   const prior=validators.get(url);
-  const response = await fetchFn(url, { headers: { Accept: 'application/json', 'User-Agent': 'Intranet-BIS/1.0',
+  const response = await fetchFn(url, { headers: { Accept: 'application/json', 'User-Agent': 'Intranet-BIS/1.0', 'Cache-Control':'no-cache',
     ...(prior?.etag ? {'If-None-Match':prior.etag} : {}), ...(prior?.modified ? {'If-Modified-Since':prior.modified} : {}) },
-    signal: AbortSignal.timeout(12_000) });
+    cache: 'no-store', signal: AbortSignal.timeout(12_000) });
   if(response.status===304 && prior)return prior.rows;
   if (!response.ok) throw new Error('CPSM HTTP ' + response.status);
   if (Number(response.headers.get('content-length')) > MAX_BYTES) throw new Error('CPSM risposta eccessiva');

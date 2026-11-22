@@ -71,3 +71,16 @@ test('autenticazione JWT, singola lettura condivisa e cache visibilità', async 
   resetVisibilityForTest();
 });
 
+
+test('vePORTO: stesso sensore duplicato non fa perdere il nuovo timestamp', () => {
+  const samples = [
+    row('SAN SERVOLO','VISIBILIMETER',{visibilita:200},'2026-11-21T14:50:00Z'),
+    row('SAN SERVOLO','VISIBILIMETER',{visibilita:200},'2026-11-21T14:55:00Z'),
+    row('SAN SERVOLO','VISIBILIMETER',{visibilita:200},validTime)
+  ];
+  const readings=parseVisibility(samples,now);
+  assert.equal(readings[0].visibilita,200);
+  assert.equal(readings[0].ultimoDato,'2026-11-21T15:00:00.000Z');
+  assert.equal(readings[0].stale,false);
+  assert.equal(parseVisibility(samples.reverse(),now)[0].ultimoDato,readings[0].ultimoDato);
+});
