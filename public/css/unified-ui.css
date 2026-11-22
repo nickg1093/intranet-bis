@@ -318,3 +318,12 @@ body { line-height: 1.48; }
  .notification-entry { grid-template-columns:1fr;gap:3px; }
  .notification-entry time { grid-column:1;grid-row:auto; }
 }
+
+.machine-changes-details { margin:8px 0 12px;border-top:1px solid var(--line); }
+.machine-changes-details summary {
+  min-height:44px;display:flex;align-items:center;cursor:pointer;
+  color:var(--accent);font-weight:700;
+}
+.machine-change-entry { display:grid;gap:2px;border-bottom:1px solid var(--line);padding:9px 2px; }
+.machine-change-entry strong { font-size:var(--fs-sm);font-weight:650;overflow-wrap:anywhere; }
+.machine-change-entry small { color:var(--muted);font-size:var(--fs-xs); }
