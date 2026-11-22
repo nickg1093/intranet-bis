@@ -76,3 +76,13 @@ test('historical meteo opens with 3 hour chart without reducing 48 hour retentio
   assert.ok(script.includes("choices(hourSelect, hoursAvailable.map(n => [String(n), String(n) + ' ore']), '3');"));
 });
 
+
+test('admin assignment panel provides preview-and-copy action', () => {
+  const html = readFileSync(join(process.cwd(), 'public', 'index.html'), 'utf8');
+  const script = readFileSync(join(process.cwd(), 'public', 'js', 'machine-assignments-ui.js'), 'utf8');
+  assert.match(html, /id="machine-copy-previous"[^>]+hidden/);
+  assert.match(script, /\/api\/machine-boats\/copy-previous/);
+  assert.match(script, /preview\.eligibleCount/);
+  assert.match(script, /role !== 'admin'/);
+  assert.match(script, /askConfirm\(explanation, 'Copia assegnazioni'\)/);
+});
