@@ -160,7 +160,8 @@ function renderCpsm(data) {
       const extra = wind ? [
         { label: 'Raffica', value: Number.isFinite(reading.rafficaKmh) ?
           format(reading.rafficaKmh) + ' km/h' : '—' },
-        { label: 'Direzione', value: windDirectionLabel(reading.direzione) }
+        { label: 'Direzione', value: reading.direzioneVariabile
+          ? 'Variabile (VRB)' : windDirectionLabel(reading.direzione) }
       ] : [];
       grid.append(readingCard({
         station: reading.nome, value, unit: units, valid, stale: reading.stale,
@@ -313,14 +314,26 @@ export async function loadVisibility(force = false) {
       else if (!freshVis) sourceStatus('visibility-status', 'Misure non disponibili o non aggiornate', 'unavailable');
       else sourceStatus('visibility-status', freshVis + ' su 4 stazioni aggiornate', freshVis === 4 ? 'current' : 'partial');
 
-      const windRows = cpsm?.categorie?.vento || [];
+      const lipzWind = data.metar?.stazioni?.[0];
+      const windRows = [
+        ...(cpsm?.categorie?.vento || []),
+        ...(lipzWind ? [{
+          nome: lipzWind.nome,
+          velocitaKmh: lipzWind.velocitaKmh,
+          rafficaKmh: lipzWind.rafficaKmh,
+          direzione: lipzWind.direzione,
+          direzioneVariabile: lipzWind.direzioneVariabile,
+          ultimoDato: lipzWind.ultimoDato,
+          stale: lipzWind.stale || !Number.isFinite(lipzWind.velocitaKmh)
+        }] : [])
+      ];
       const otherRows = Object.entries(cpsm?.categorie || {})
         .filter(([name]) => name !== 'vento').flatMap(([, rows]) => rows);
-      const windFresh = windRows.filter(row => !row.stale).length;
+      const windFresh = windRows.filter(row => !row.stale && Number.isFinite(row.velocitaKmh)).length;
       const otherFresh = otherRows.filter(row => !row.stale).length;
       sourceStatus('cpsm-status',
-        windFresh ? windFresh + ' su 4 stazioni aggiornate' : 'Vento non disponibile o non aggiornato',
-        windFresh === 4 ? 'current' : windFresh ? 'partial' : 'unavailable');
+        windFresh ? windFresh + ' su 5 stazioni aggiornate' : 'Vento non disponibile o non aggiornato',
+        windFresh === 5 ? 'current' : windFresh ? 'partial' : 'unavailable');
       sourceStatus('cpsm-other-status',
         otherFresh ? otherFresh + ' su 6 misure aggiornate' : 'Misure non disponibili o non aggiornate',
         otherFresh === 6 ? 'current' : otherFresh ? 'partial' : 'unavailable');
@@ -330,6 +343,8 @@ export async function loadVisibility(force = false) {
       // Includi "stale" per segnalare correttamente letture diventate vecchie.
       const signature = JSON.stringify([
         ...vis.map(r => [r.nome, r.ultimoDato, r.visibilita, r.stale, r.limiteInferiore, r.limiteSuperiore]),
+        ...windRows.filter(r => r.nome.startsWith('LIPZ')).map(r =>
+          ['metar-vento', r.nome, r.ultimoDato, r.velocitaKmh, r.rafficaKmh, r.direzione, r.stale]),
         ...Object.entries(cpsm?.categorie || {}).flatMap(([metric, rows]) =>
           rows.map(r => [metric, r.nome, r.ultimoDato, r.valore,
             r.velocitaKmh, r.rafficaKmh, r.direzione, r.stale]))
@@ -339,13 +354,14 @@ export async function loadVisibility(force = false) {
         lastMeasurementsSignature = signature;
         lastCardsDrawnAt = checkedAt;
         renderVisibility(vis);
-        renderCpsm(cpsm);
-        refreshMeteoPreview(vis, cpsm?.categorie?.vento || []);
+        renderCpsm({ ...cpsm, categorie: { ...cpsm?.categorie, vento: windRows } });
+        refreshMeteoPreview(vis, windRows);
       }
       // Ricarica gli storici alla comparsa di nuovi timestamp o, comunque,
       // almeno ogni cinque minuti per aggiornare la finestra mobile.
       const observationSignature = JSON.stringify([
         ...vis.map(r => [r.nome, r.ultimoDato]),
+        ...windRows.filter(r => r.nome.startsWith('LIPZ')).map(r => ['metar-vento', r.nome, r.ultimoDato]),
         ...Object.entries(cpsm?.categorie || {}).flatMap(([metric, rows]) =>
           rows.map(r => [metric, r.nome, r.ultimoDato]))
       ]);
