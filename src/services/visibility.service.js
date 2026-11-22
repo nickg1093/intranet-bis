@@ -129,7 +129,7 @@ function snapshot(now, available, error = null) {
 async function download(fetchFn, now) {
   let jwt = await authenticate(fetchFn, now);
   let response = await fetchFn(ROOT + '/meteo-station?limit=1000', {
-    headers: { Accept: 'application/json', Authorization: 'Bearer ' + jwt },
+    headers: { Accept: 'application/json', 'Cache-Control': 'no-cache', Authorization: 'Bearer ' + jwt },
     signal: AbortSignal.timeout(TIMEOUT_MS)
   });
   if (response.status === 401) {
@@ -137,7 +137,7 @@ async function download(fetchFn, now) {
     tokenExpiresAt = 0;
     jwt = await authenticate(fetchFn, now);
     response = await fetchFn(ROOT + '/meteo-station?limit=1000', {
-      headers: { Accept: 'application/json', Authorization: 'Bearer ' + jwt },
+      headers: { Accept: 'application/json', 'Cache-Control': 'no-cache', Authorization: 'Bearer ' + jwt },
       signal: AbortSignal.timeout(TIMEOUT_MS)
     });
   }
