@@ -1,5 +1,6 @@
 // Grafico e tabella delle misure reali degli ultimi 48h. Nessuna interpolazione.
 // La cronologia è letta dal server (SQLite), non dalla cache del browser.
+import { historyExtrema } from './meteo-history-stats.js';
 const NS = 'http://www.w3.org/2000/svg';
 const hoursAvailable = [6, 12, 24, 48];
 const config = {
@@ -64,12 +65,31 @@ function refreshControls(key) {
     button.setAttribute('aria-pressed', String(button.dataset.mode === item.mode));
   }
 }
+function renderExtrema(container, data) {
+  const box = node('div', 'meteo-history-extrema');
+  for (const stat of historyExtrema(data)) {
+    const card = node('div', 'meteo-history-extrema-card');
+    card.append(node('strong', 'meteo-history-extrema-title', stat.label));
+    for (const [label, sample] of [['Min', stat.min], ['Max', stat.max]]) {
+      const line = node('div', 'meteo-history-extrema-line');
+      line.append(node('span', null, label));
+      line.append(node('strong', null, sample
+        ? fmt(sample.value, stat.unit === '°' ? 0 : 1) + ' ' + stat.unit
+        : '—'));
+      line.append(node('time', null, sample ? dateLabel(sample.time) : 'Nessuna misura'));
+      card.append(line);
+    }
+    box.append(card);
+  }
+  container.append(box);
+}
 function drawChart(container, data) {
   container.replaceChildren();
+  renderExtrema(container, data);
   const raw = Array.isArray(data.points) ? data.points : [];
-  const points = raw.map(p => ({ t: Date.parse(p.time), value: Number(p.value),
-    gust: p.gust == null ? null : Number(p.gust) }))
-    .filter(p => Number.isFinite(p.t) && Number.isFinite(p.value))
+  const points = raw.map(p => ({ t: Date.parse(p.time), time: p.time, value: p.value,
+    gust: p.gust, direction: p.direction }))
+    .filter(p => Number.isFinite(p.t) && typeof p.value === 'number' && Number.isFinite(p.value))
     .sort((a, b) => a.t - b.t);
   if (!points.length) {
     container.append(node('p', 'meteo-history-empty',
@@ -85,17 +105,17 @@ function drawChart(container, data) {
   const W = 720, H = 270, L = 54, R = 18, T = 18, B = 43;
   const X = time => L + (Math.max(from, Math.min(now, time)) - from) / (now - from) * (W - L - R);
   const Y = value => T + (hi - value) / (hi - lo) * (H - T - B);
+  const wrap = node('div', 'meteo-history-chart-wrap');
   const svg = svgNode('svg', {
-    class: 'meteo-history-svg', viewBox: `0 0 ${W} ${H}`, role: 'img',
-    'aria-label': `Grafico osservazioni ${data.metric}, ${data.station}, ultime ${data.hours} ore.`
+    class: 'meteo-history-svg', viewBox: `0 0 ${W} ${H}`, role: 'group',
+    'aria-label': `Grafico interattivo ${data.metric}, ${data.station}, ultime ${data.hours} ore.`
   });
   svg.append(svgNode('title', {}, `Andamento ${data.metric} – ${data.station}`));
   for (let index = 0; index <= 4; index++) {
     const value = lo + (hi - lo) * index / 4;
     const y = Y(value);
     svg.append(svgNode('line', { x1: L, y1: y, x2: W - R, y2: y, class: 'meteo-history-gridline' }));
-    svg.append(svgNode('text', { x: L - 7, y: y + 4, class: 'meteo-history-axis', 'text-anchor': 'end' },
-      fmt(value)));
+    svg.append(svgNode('text', { x: L - 7, y: y + 4, class: 'meteo-history-axis', 'text-anchor': 'end' }, fmt(value)));
   }
   const steps = data.hours >= 24 ? 3 : 4;
   for (let index = 0; index <= steps; index++) {
@@ -104,19 +124,14 @@ function drawChart(container, data) {
       'text-anchor': index === 0 ? 'start' : index === steps ? 'end' : 'middle' },
       (data.hours >= 24 ? dateTime : shortTime).format(new Date(time))));
   }
-  // Non collegare punti che distano più di 20 minuti.
+  // Non collegare punti che distano più di 20 minuti: niente dati inventati.
   const paths = (field, cls) => {
     let segment = [], previous = null;
     const flush = () => {
-      if (segment.length < 2) {
-        for (const p of segment) svg.append(svgNode('circle',
-          { cx: X(p.t), cy: Y(p[field]), r: 3.5, class: cls + '-dot' }));
-      } else {
-        svg.append(svgNode('path', {
-          d: segment.map((p, i) => `${i ? 'L' : 'M'}${X(p.t).toFixed(1)} ${Y(p[field]).toFixed(1)}`).join(' '),
-          class: cls
-        }));
-      }
+      if (segment.length >= 2) svg.append(svgNode('path', {
+        d: segment.map((p, i) => `${i ? 'L' : 'M'}${X(p.t).toFixed(1)} ${Y(p[field]).toFixed(1)}`).join(' '),
+        class: cls
+      }));
       segment = [];
     };
     for (const p of points) {
@@ -129,16 +144,95 @@ function drawChart(container, data) {
   };
   paths('value', 'meteo-history-line');
   if (data.metric === 'vento') paths('gust', 'meteo-history-gust');
-  container.append(svg);
-  const explanation = node('p', 'meteo-history-note',
-    points.length + ' rilevazioni · Eventuali intervalli senza dati restano vuoti.');
-  container.append(explanation);
-  if (data.metric === 'vento') {
-    container.append(node('p', 'meteo-history-legend', 'Linea continua: velocità media · Linea tratteggiata: raffica'));
+
+  const selected = svgNode('line', { x1: X(points[0].t), y1: T, x2: X(points[0].t),
+    y2: H - B, class: 'meteo-history-cursor', 'pointer-events': 'none' });
+  svg.append(selected);
+  for (const [i, p] of points.entries()) {
+    const marker = svgNode('circle', { cx: X(p.t), cy: Y(p.value), r: 5,
+      tabindex: 0, role: 'button', 'data-point-index': i, class: 'meteo-history-point',
+      'aria-label': `Rilevazione ${dateLabel(p.time)}, ${fmt(p.value)} ${data.unit}` });
+    marker.append(svgNode('title', {}, `${dateLabel(p.time)}: ${fmt(p.value)} ${data.unit}`));
+    svg.append(marker);
   }
+  wrap.append(svg);
+  const detail = node('div', 'meteo-history-selection');
+  detail.setAttribute('role', 'status');
+  detail.setAttribute('aria-live', 'polite');
+  const prev = node('button', 'btn btn-secondary btn-sm', '← Precedente');
+  prev.type = 'button';
+  const next = node('button', 'btn btn-secondary btn-sm', 'Successiva →');
+  next.type = 'button';
+  const controls = node('div', 'meteo-history-point-controls');
+  controls.append(prev, next);
+  const detailText = node('div', 'meteo-history-selection-text');
+  detail.append(detailText, controls);
+  wrap.append(detail);
+  let chosen = points.length - 1;
+  function choose(index) {
+    chosen = Math.max(0, Math.min(index, points.length - 1));
+    const sample = points[chosen];
+    const x = X(sample.t);
+    selected.setAttribute('x1', x);
+    selected.setAttribute('x2', x);
+    detailText.replaceChildren();
+    detailText.append(node('strong', null, dateLabel(sample.time)));
+    detailText.append(node('span', null, 'Misura ' + fmt(sample.value) + ' ' + data.unit));
+    if (data.metric === 'vento') {
+      detailText.append(node('span', null, 'Raffica ' + (Number.isFinite(sample.gust) ?
+        fmt(sample.gust) + ' km/h' : '—') + ' · Direzione ' +
+        (Number.isFinite(sample.direction) ? fmt(sample.direction, 0) + '°' : '—')));
+    }
+    prev.disabled = chosen === 0;
+    next.disabled = chosen === points.length - 1;
+    svg.querySelectorAll('.meteo-history-point').forEach((mark, i) =>
+      mark.classList.toggle('is-selected', i === chosen));
+  }
+  prev.addEventListener('click', () => choose(chosen - 1));
+  next.addEventListener('click', () => choose(chosen + 1));
+  svg.addEventListener('click', event => {
+    const mark = event.target.closest('[data-point-index]');
+    if (mark) choose(Number(mark.dataset.pointIndex));
+  });
+  svg.addEventListener('focusin', event => {
+    const mark = event.target.closest('[data-point-index]');
+    if (mark) choose(Number(mark.dataset.pointIndex));
+  });
+  svg.addEventListener('keydown', event => {
+    const mark = event.target.closest('[data-point-index]');
+    if (!mark) return;
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault(); choose(Number(mark.dataset.pointIndex));
+    } else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+      event.preventDefault();
+      choose(Number(mark.dataset.pointIndex) + (event.key === 'ArrowRight' ? 1 : -1));
+      svg.querySelector('[data-point-index="' + chosen + '"]')?.focus();
+    }
+  });
+  // Consultazione su touch: un tocco in qualunque posizione del grafico
+  // seleziona il campione più vicino sull'asse temporale.
+  svg.addEventListener('pointerdown', event => {
+    if (event.target.closest('[data-point-index]')) return;
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width) return;
+    const svgX = (event.clientX - rect.left) * W / rect.width;
+    let closest = 0, distance = Infinity;
+    for (const [i, p] of points.entries()) {
+      const delta = Math.abs(X(p.t) - svgX);
+      if (delta < distance) { distance = delta; closest = i; }
+    }
+    choose(closest);
+  });
+  choose(chosen);
+  container.append(wrap);
+  container.append(node('p', 'meteo-history-note',
+    points.length + ' rilevazioni · Tocca un punto, usa le frecce o seleziona una posizione del grafico.'));
+  if (data.metric === 'vento') container.append(node('p', 'meteo-history-legend',
+    'Linea continua: velocità media · Linea tratteggiata: raffica'));
 }
 function drawTable(container, data) {
   container.replaceChildren();
+  renderExtrema(container, data);
   const raw = Array.isArray(data.points) ? data.points : [];
   if (!raw.length) {
     container.append(node('p', 'meteo-history-empty', 'Nessuna misurazione salvata.'));
@@ -152,9 +246,14 @@ function drawTable(container, data) {
     : ['Rilevazione', 'Misura (' + data.unit + ')'];
   for (const title of titles) tr.append(node('th', null, title));
   head.append(tr); table.append(head);
+  const extremes = historyExtrema(data);
+  const minTimes = new Set(extremes.flatMap(s => s.min ? [s.min.time] : []));
+  const maxTimes = new Set(extremes.flatMap(s => s.max ? [s.max.time] : []));
   const body = node('tbody');
   for (const point of [...raw].reverse()) {
     const line = node('tr');
+    if (minTimes.has(point.time)) line.classList.add('meteo-history-row-min');
+    if (maxTimes.has(point.time)) line.classList.add('meteo-history-row-max');
     line.append(node('td', null, dateLabel(point.time)));
     line.append(node('td', null, fmt(point.value)));
     if (data.metric === 'vento') {
@@ -164,6 +263,8 @@ function drawTable(container, data) {
     body.append(line);
   }
   table.append(body); tableWrap.append(table); container.append(tableWrap);
+  container.append(node('p', 'meteo-history-note',
+    'Le righe con estremi sono evidenziate; i minimi e massimi per grandezza sono riepilogati sopra.'));
 }
 async function fetchHistory(key, force = false) {
   const item = state[key];
