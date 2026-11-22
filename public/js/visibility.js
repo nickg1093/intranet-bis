@@ -1,6 +1,7 @@
 // Meteo lagunare: presentazione delle letture, senza interpolazioni o classificazioni operative.
 import { initializeMeteoHistory, showMeteoHistory, openMeteoHistory, refreshMeteoHistory } from './meteo-history-ui.js';
 import { windDirectionLabel } from './meteo-history-stats.js';
+import { meteoAlert } from './meteo-alerts.js';
 const FORCE_REFRESH_MS = 5 * 60_000;
 let lastLoad = 0;
 let inflight = null;
@@ -50,6 +51,22 @@ function readingCard({ station, value, unit, observedAt, stale, valid, extra = [
   const state = el('span', 'meteo-reading-state',
     !valid ? 'Non disponibile' : stale ? 'Non aggiornato' : 'Aggiornato');
   heading.append(state);
+  const alert = valid ? meteoAlert(metric, value) : null;
+  if (alert) {
+    card.dataset.alert = 'warning';
+    const warning = el('span', 'meteo-warning');
+    warning.setAttribute('role', 'img');
+    warning.setAttribute('aria-label', alert.label);
+    warning.title = alert.label;
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    icon.classList.add('ic');
+    icon.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', '/icons/sprite.svg#i-alert');
+    icon.append(use);
+    warning.append(icon);
+    heading.append(warning);
+  }
   card.append(heading);
 
   const metricDisplay = el('div', 'meteo-reading-main');
@@ -178,7 +195,29 @@ function paintPreviewRow(kind) {
   const value = selected && (isVisibility ? selected.visibilita : selected.velocitaKmh);
   const valid = Number.isFinite(value);
   const time = selected?.ultimoDato;
-  if (row) row.dataset.state = !valid ? 'missing' : selected.stale ? 'stale' : 'current';
+  if (row) {
+    row.dataset.state = !valid ? 'missing' : selected.stale ? 'stale' : 'current';
+    const warning = valid && meteoAlert(isVisibility ? 'visibilita' : 'vento', value);
+    row.dataset.alert = warning ? 'warning' : 'none';
+    let mark = row.querySelector('.home-meteo-alert');
+    if (warning && !mark) {
+      mark = document.createElement('span');
+      mark.className = 'home-meteo-alert';
+      mark.setAttribute('role', 'img');
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.classList.add('ic');
+      svg.setAttribute('aria-hidden', 'true');
+      const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+      use.setAttribute('href', '/icons/sprite.svg#i-alert');
+      svg.append(use);
+      mark.append(svg);
+      row.append(mark);
+    }
+    if (mark) {
+      mark.hidden = !warning;
+      if (warning) { mark.setAttribute('aria-label', warning.label); mark.title = warning.label; }
+    }
+  }
   setPreviewText(id + '-station', selected?.nome || 'Nessuna stazione');
   const qualifier = isVisibility && selected ? (selected.limiteInferiore ? '≥ ' : selected.limiteSuperiore ? '< ' : '') : '';
   setPreviewText(id + '-value', (valid ? qualifier + format(value, isVisibility ? 0 : 1) : '—') + ' ' + unit);
