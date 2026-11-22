@@ -109,7 +109,7 @@ export function parseCpsmData(data, now = Date.now()) {
 }
 async function fetchJson(url, fetchFn) {
   const prior=validators.get(url);
-  const response = await fetchFn(url, { headers: { Accept: 'application/json', 'User-Agent': 'Intranet-BIS/1.0',
+  const response = await fetchFn(url, { headers: { Accept: 'application/json', 'User-Agent': 'Intranet-BIS/1.0', 'Cache-Control': 'no-cache',
     ...(prior?.etag ? {'If-None-Match':prior.etag} : {}), ...(prior?.modified ? {'If-Modified-Since':prior.modified} : {}) },
     signal: AbortSignal.timeout(12_000) });
   if(response.status===304 && prior)return prior.rows;
