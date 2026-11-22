@@ -2,13 +2,13 @@
  * Cronologia meteo raccolta dal server, come lo storico delle osservazioni marea.
  * Tutti i punti sono letture reali della fonte; nessuna interpolazione.
  * SQLite locale nello staging è effimero, in produzione segue lo storage
- * cifrato GitHub già presente. Finestra mobile di 12 ore.
+ * cifrato GitHub già presente. Finestra mobile di 48 ore.
  */
 import db, { persistPendingWrites } from '../config/database.js';
 import { getVisibility } from './visibility.service.js';
 import { getCpsmData } from './cpsm-meteo.service.js';
 
-export const METEO_HISTORY_HOURS = 12;
+export const METEO_HISTORY_HOURS = 48;
 const COLLECT_MS = 5 * 60_000;
 const SAVE_MS = 30 * 60_000;
 const MAX_AGE_MS = 25 * 60_000;
@@ -62,9 +62,9 @@ export function saveMeteoObservations(readings, now = Date.now()) {
   return transaction();
 }
 
-export function getMeteoHistory({ metric, station, hours = 12, now = Date.now() }) {
+export function getMeteoHistory({ metric, station, hours = 48, now = Date.now() }) {
   if (!METRICS.has(metric) || typeof station !== 'string' || !station.trim() ||
-      station.length > 100 || ![3, 6, 12].includes(hours)) {
+      station.length > 100 || ![6, 12, 24, 48].includes(hours)) {
     return null;
   }
   const after = new Date(now - hours * 3600_000).toISOString();
