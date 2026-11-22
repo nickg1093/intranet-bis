@@ -83,6 +83,19 @@ export function saveMeteoObservations(readings, now = Date.now()) {
   return transaction();
 }
 
+// Segnala i vuoti reali delle serie CPSM a cadenza nominale di 5 minuti.
+// Non considera l'intervallo corrente, che può attendere la pubblicazione.
+export function findFiveMinuteGaps(points) {
+  const gaps = [];
+  for (let index = 1; index < points.length; index++) {
+    const delta = Date.parse(points[index].time) - Date.parse(points[index - 1].time);
+    if (!Number.isFinite(delta) || delta < 7.5 * 60_000) continue;
+    gaps.push({ from: points[index - 1].time, to: points[index].time,
+      missing: Math.max(1, Math.round(delta / 300_000) - 1) });
+  }
+  return gaps;
+}
+
 export function getMeteoHistory({ metric, station, hours = 48, now = Date.now() }) {
   if (!METRICS.has(metric) || typeof station !== 'string' || !station.trim() ||
       station.length > 100 || ![3, 6, 12, 24, 48].includes(hours)) {
@@ -95,7 +108,10 @@ export function getMeteoHistory({ metric, station, hours = 48, now = Date.now() 
       ORDER BY observed_at ASC LIMIT 2200`).all(metric, station, after, new Date(now+5*60_000).toISOString())
       .map(row => ({ ...row,
         lowerBound: row.qualifier === 'lower', upperBound: row.qualifier === 'upper' }));
-  return { metric, station, hours, points,
+  const cpsmSeries = metric !== 'visibilita' && station !== LIPZ_STATION;
+  const gaps = cpsmSeries ? findFiveMinuteGaps(points) : [];
+  return { metric, station, hours, points, gaps,
+    expectedCadenceMinutes: cpsmSeries ? 5 : null,
     unit: metric === 'visibilita' ? 'm' : metric === 'vento' ? 'km/h' :
       metric === 'pressione' ? 'hPa' : metric === 'umidita' ? '%' : '°C' };
 }
