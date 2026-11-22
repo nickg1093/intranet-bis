@@ -71,7 +71,7 @@ export async function activateReportWatermarks(roots) {
   const cards = new Map(); let frame = 0, stopped = false;
   const draw = () => {
     frame = 0; if (stopped) return;
-    for (const root of roots) for (const card of root.querySelectorAll('.discussion-surface')) {
+    for (const root of roots) for (const card of root.querySelectorAll('.discussion-history')) {
       let canvas = cards.get(card);
       if (!canvas) {
         canvas = document.createElement('canvas'); canvas.className = 'report-watermark'; canvas.setAttribute('aria-hidden', 'true');

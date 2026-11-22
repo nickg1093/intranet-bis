@@ -114,6 +114,7 @@ test('turni personali isolati, serie futura e catalogo protetto', async () => {
   const hash = bcrypt.hashSync('TestPass12345!', 10);
   for (const n of [1, 2]) db.prepare('INSERT INTO users (matricola,nome,cognome,email,password_hash,verified,approved_at) VALUES (?,?,?,?,?,1,CURRENT_TIMESTAMP)').run(`SHIFT${n}`, 'Test', String(n), `shift${n}@example.invalid`, hash);
   const server = createServer(app);
+  const { grantFixturePrivacy } = await import('../scripts/privacy-test-fixture.mjs'); grantFixturePrivacy(db);
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   const request = (url, method = 'GET', body, cookie = '') => fetch(base + url, { method, headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: body && JSON.stringify(body) });
@@ -144,11 +145,12 @@ test('turni personali isolati, serie futura e catalogo protetto', async () => {
     const autoItems = (await (await request('/api/shifts/?from=2026-12-01&to=2026-12-01', 'GET', null, cookies[0])).json()).items;
     assert.deepEqual(autoItems[0].extras, { agent10: 0, agent15: 1, cash: 1, meal: 1 });
     assert.equal((await request('/api/shifts/', 'POST', { shift_date: '2026-12-02', kind: 'missed_rest', start_time: '07:00', end_time: '14:00' }, cookies[0])).status, 201);
-    assert.equal((await request('/api/shifts/', 'POST', { shift_date: '2026-12-03', kind: 'law104' }, cookies[0])).status, 201);
+    assert.equal((await request('/api/shifts/', 'POST', { shift_date: '2026-12-03', kind: 'law104' }, cookies[0])).status, 400);
+    assert.equal((await request('/api/shifts/', 'POST', { shift_date: '2026-12-03', kind: 'absence' }, cookies[0])).status, 201);
     const newKinds = await (await request('/api/shifts/?from=2026-12-01&to=2026-12-03', 'GET', null, cookies[0])).json();
     assert.equal(newKinds.totals.missed_rest, 420);
     assert.equal(newKinds.totals.missed_rest_days, 1);
-    assert.equal(newKinds.totals.law104_days, 1);
+    assert.equal(newKinds.totals.absence_days, 1);
     assert.equal(newKinds.totals.overtime, 0);
     assert.equal((await request('/api/shifts/', 'POST', { ...body, extras: { agent10: -1 } }, cookies[0])).status, 400);
     assert.equal((await request('/api/shifts/', 'POST', { ...body, extras: { agent10: 2 } }, cookies[0])).status, 400);

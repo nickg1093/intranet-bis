@@ -4,9 +4,14 @@ import bcrypt from 'bcryptjs';
 import db, { downloadEncryptedBackup } from '../config/database.js';
 import { requireAdmin } from '../middleware/auth.js';
 import { usageSnapshot } from '../services/usage.js';
+import { requirePrivacy } from '../services/privacy.js';
 
 const router = Router();
 router.use(requireAdmin);
+router.use(requirePrivacy('administrative'));
+router.get('/privacy-erasures', (req,res) => {
+  res.set('Cache-Control','no-store').json(db.prepare('SELECT id,user_id,purpose,state,created_at,updated_at FROM privacy_erasure_jobs ORDER BY id DESC LIMIT 100').all());
+});
 router.get('/usage', (req, res) => res.set('Cache-Control', 'no-store, private').json(usageSnapshot()));
 
 router.get('/backup', async (req, res) => {

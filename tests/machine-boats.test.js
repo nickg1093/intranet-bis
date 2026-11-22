@@ -21,6 +21,7 @@ test('assegnazioni condivise per data di servizio, modificabili solo da admin', 
   const boat = db.prepare('INSERT INTO boats (nome,portata_passeggeri,soglia_tronchetto) VALUES (?,?,?)')
     .run('Barca di prova', 100, 80).lastInsertRowid;
   const server = createServer(app);
+  const { grantFixturePrivacy } = await import('../scripts/privacy-test-fixture.mjs'); grantFixturePrivacy(db);
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   const call = (url, method = 'GET', body, cookie = '') => fetch(base + url, {

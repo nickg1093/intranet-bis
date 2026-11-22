@@ -28,6 +28,7 @@ if (store) await store.restore(databasePath);
 const nativeDb = new Database(databasePath);
 nativeDb.pragma('journal_mode = WAL');
 nativeDb.pragma('foreign_keys = ON');
+nativeDb.pragma('secure_delete = ON');
 const requiredSchemaObjects = new Set([
   'users', 'otps', 'boats', 'reports', 'report_updates', 'boat_favorites', 'user_notifications', 'tide_observations', 'app_settings',
   'machine_boats',
@@ -122,6 +123,22 @@ nativeDb.exec(`
     value_cm REAL NOT NULL
   );
   CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS privacy_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    purpose TEXT NOT NULL, choice TEXT NOT NULL, version TEXT NOT NULL,
+    policy_hash TEXT NOT NULL, policy_text TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE INDEX IF NOT EXISTS idx_privacy_user_purpose ON privacy_events(user_id,purpose,id DESC);
+  CREATE TABLE IF NOT EXISTS privacy_erasure_jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    purpose TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'pending',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
   CREATE TABLE IF NOT EXISTS personal_shifts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -278,6 +295,16 @@ const chatColumns = new Set(nativeDb.prepare('PRAGMA table_info(boat_chat_messag
 const chatRepliesAdded = !chatColumns.has('reply_to');
 if (chatRepliesAdded) nativeDb.exec('ALTER TABLE boat_chat_messages ADD COLUMN reply_to INTEGER REFERENCES boat_chat_messages(id) ON DELETE SET NULL');
 if (shiftColorAdded) nativeDb.exec("ALTER TABLE personal_shifts ADD COLUMN color TEXT NOT NULL DEFAULT 'blue'");
+let absenceMigrated = false;
+if (!nativeDb.prepare("SELECT 1 FROM app_settings WHERE key='generic_absence_v1'").get()) {
+  nativeDb.transaction(() => {
+    nativeDb.prepare("UPDATE personal_shifts SET kind='absence',code='Assenza generica' WHERE kind IN ('leave','sickness','injury','law104')").run();
+    nativeDb.prepare(`UPDATE shift_recurrence_rules SET template_json=json_set(template_json,'$.kind','absence','$.code','Assenza generica')
+      WHERE json_extract(template_json,'$.kind') IN ('leave','sickness','injury','law104')`).run();
+    nativeDb.prepare("INSERT INTO app_settings(key,value) VALUES ('generic_absence_v1','1')").run();
+  })();
+  absenceMigrated = true;
+}
 let chatImported = false;
 if (!nativeDb.prepare("SELECT 1 FROM app_settings WHERE key = 'chat_import_v1'").get()) {
   nativeDb.transaction(() => {
@@ -298,8 +325,8 @@ if (!nativeDb.prepare("SELECT 1 FROM app_settings WHERE key = 'chat_import_v1'")
   })();
   chatImported = true;
 }
-let dirtyVersion = schemaNeedsMigration || boatSchemaNeedsMigration || boatFieldsAdded || userSchemaNeedsMigration || adminBootstrapped ||
-  !existingSchemaObjects.has('personal_shifts') || shiftKindAdded || shiftExtrasAdded || shiftColorAdded || chatRepliesAdded || !existingSchemaObjects.has('boat_chat_messages') || !existingSchemaObjects.has('shift_recurrence_rules') || chatImported ? 1 : 0;
+let dirtyVersion = absenceMigrated || schemaNeedsMigration || boatSchemaNeedsMigration || boatFieldsAdded || userSchemaNeedsMigration || adminBootstrapped ||
+  !existingSchemaObjects.has('privacy_erasure_jobs') || !existingSchemaObjects.has('privacy_events') || !existingSchemaObjects.has('personal_shifts') || shiftKindAdded || shiftExtrasAdded || shiftColorAdded || chatRepliesAdded || !existingSchemaObjects.has('boat_chat_messages') || !existingSchemaObjects.has('shift_recurrence_rules') || chatImported ? 1 : 0;
 let persistedVersion = 0;
 const persistedRef = { current: persistedVersion };
 const trackedDb = new Proxy(nativeDb, {

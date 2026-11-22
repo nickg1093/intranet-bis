@@ -167,6 +167,16 @@ export function createGitHubStore() {
           await database.backup(tempPath);
           const bytes = await readFile(tempPath);
           await writeArchive(encodeArchive(bytes));
+          const jobs = database.prepare("SELECT id FROM privacy_erasure_jobs WHERE state='pending'").all();
+          if(jobs.length) {
+            // Autorizzato dal titolare: mantiene lo snapshot corrente ma stacca
+            // la storia del SOLO ramo dati. Gli oggetti remoti non sono GC API.
+            await detachManagedHistory();
+            for(const job of jobs) database.prepare("UPDATE privacy_erasure_jobs SET state='provider_cleanup_required',updated_at=CURRENT_TIMESTAMP WHERE id=?").run(job.id);
+            await rm(tempPath,{force:true});
+            await database.backup(tempPath);
+            await writeArchive(encodeArchive(await readFile(tempPath)));
+          }
           markPersisted(version);
         } finally {
           await rm(tempPath, { force: true });
@@ -177,6 +187,20 @@ export function createGitHubStore() {
     });
     queue = operation.catch(() => {});
     return operation;
+  }
+
+  async function detachManagedHistory() {
+    const ref = await request(`${base}/git/ref/heads/${BRANCH}`);
+    const head = await request(`${base}/git/commits/${ref.object.sha}`);
+    const root = await request(`${base}/git/commits`,{method:'POST',body:{
+      message:'Archivio corrente dopo richiesta privacy; storia gestita distaccata',tree:head.tree.sha,parents:[]
+    }});
+    const check = await request(`${base}/git/ref/heads/${BRANCH}`);
+    if(check.object.sha!==ref.object.sha) throw new Error('Archivio modificato durante bonifica: riprovare.');
+    await request(`${base}/git/refs/heads/${BRANCH}`,{method:'PATCH',body:{sha:root.sha,force:true}});
+    const verify = await request(`${base}/git/ref/heads/${BRANCH}`);
+    if(verify.object.sha!==root.sha)throw new Error('Bonifica del ramo dati non confermata.');
+    contentSha=null;
   }
 
   return { restore, persistDatabase, getEncryptedArchive: getCurrentFile };

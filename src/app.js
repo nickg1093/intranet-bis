@@ -19,6 +19,8 @@ import favoritesRoutes from './routes/favorites.routes.js';
 import adminRoutes from './routes/admin.routes.js';
 import shiftsRoutes from './routes/shifts.routes.js';
 import machineBoatsRoutes from './routes/machine-boats.routes.js';
+import privacyRoutes from './routes/privacy.routes.js';
+import { requirePrivacy } from './services/privacy.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -116,15 +118,16 @@ app.use('/api', (req, res, next) => req.user ? apiLimiter(req, res, next) : next
 app.use('/media', express.static(path.join(__dirname, '../public/media'), { maxAge: '30d', immutable: true }));
 app.use(express.static(path.join(__dirname, '../public')));
 
-app.use('/api/boats', boatsRoutes);
+app.use('/api/privacy', privacyRoutes);
+app.use('/api/boats', requirePrivacy('operational'), boatsRoutes);
 app.use('/api/chat', chatRoutes);
-app.use('/api/gtfs', gtfsRoutes);
-app.use('/api/tide', tideRoutes);
-app.use('/api/mose', moseRoutes);
+app.use('/api/gtfs', requirePrivacy('operational'), gtfsRoutes);
+app.use('/api/tide', requirePrivacy('operational'), tideRoutes);
+app.use('/api/mose', requirePrivacy('operational'), moseRoutes);
 app.use('/api/favorites', favoritesRoutes);
 app.use('/api/admin', adminRoutes);
-app.use('/api/shifts', shiftsRoutes);
-app.use('/api/machine-boats', machineBoatsRoutes);
+app.use('/api/shifts', requirePrivacy('calendar'), shiftsRoutes);
+app.use('/api/machine-boats', requirePrivacy('operational'), machineBoatsRoutes);
 
 export default app;
 

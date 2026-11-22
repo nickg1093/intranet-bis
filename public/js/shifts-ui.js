@@ -18,7 +18,7 @@ const summaryGroups = [
   { title: 'Giornate', type: 'counts', fields: [['rests', 'Riposi'], ['comp_rests', 'Riposi compensativi'], ['holiday_not_enjoyed', 'Festività non goduta'], ['non_worked_days', 'Giorni non lavorati'], ['sunday_work_days', 'Lavoro domenicale']] },
   { title: 'Ore particolari', fields: [['missed_rest', 'Mancato riposo', 'missed_rest_days'], ['festive_work', 'Lavoro festivo', 'festive_work_days'], ['overtime_ferial', 'Straordinario feriale'], ['overtime_festive', 'Straordinario festivo'], ['night_ferial', 'Notturno feriale'], ['festive_night', 'Notturno festivo']] },
   { title: 'Indennità e buoni pasto', type: 'counts', fields: [['agent15', 'A.U. 15'], ['agent10', 'A.U. 10'], ['cash', 'Indennità cassa'], ['meal', 'Buoni pasto']] },
-  { title: 'Dettaglio giorni non lavorati', type: 'counts', fields: [['vacation_days', 'Ferie'], ['sickness_days', 'Malattia'], ['injury_days', 'Infortunio'], ['leave_days', 'Congedo'], ['law104_days', 'Permesso L.104']] }
+  { title: 'Dettaglio giorni non lavorati', type: 'counts', fields: [['vacation_days', 'Ferie'], ['absence_days', 'Assenze generiche']] }
 ];
 let selected = todayInVenice(), view = 'month', items = [], catalog = [], specialDays = {}, initialized = false, detailRequest = 0, professionalRole = 'sailor';
 let loadRequest = 0, lastSnapshot = '';

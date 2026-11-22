@@ -3,6 +3,7 @@ import db from '../config/database.js';
 import jwt from 'jsonwebtoken';
 import { createHmac } from 'node:crypto';
 import { getJwtSecret } from '../config/security.js';
+import { requirePrivacy } from '../services/privacy.js';
 
 const router = Router();
 let cleanedAt = 0;
@@ -13,6 +14,7 @@ router.use((req, res, next) => {
     return res.status(403).json({ error: 'Messaggi delle imbarcazioni riservati a comandanti e ispettori.' });
   next();
 });
+router.use(requirePrivacy('discussion'));
 
 // Una risposta rinnova l'intera catena, non soltanto il singolo messaggio.
 // I record minimi restano come riferimenti; il contenuto scaduto viene svuotato.

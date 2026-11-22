@@ -23,6 +23,16 @@
 .chat-message { position:relative; isolation:isolate; }
 .report-watermark { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1; border-radius:inherit; }
 .discussion-surface { position:relative; isolation:isolate; padding:10px; border:1px solid var(--line); border-radius:var(--r-sm); overflow:hidden; }
+.discussion-history { position:relative; isolation:isolate; overflow:hidden; }
+.privacy-screen { position:fixed; inset:0; z-index:5000; background:var(--bg); display:grid; place-items:center; padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom)); overflow:auto; }
+.privacy-dialog { width:min(100%,760px); max-height:calc(100dvh - 24px); padding:clamp(18px,4vw,30px); overflow:auto; display:flex; flex-direction:column; gap:14px; }
+.privacy-dialog h2 { margin:0; font-size:clamp(1.25rem,4vw,1.7rem); }
+.privacy-kind { color:var(--accent); font-size:var(--fs-sm); margin:0; font-weight:700; }
+.privacy-copy { line-height:1.65; margin:0; }
+svg.privacy-hero { width:42px; height:42px; color:var(--accent); }
+.privacy-actions { display:flex; gap:8px; flex-wrap:wrap; padding-top:10px; border-top:1px solid var(--line); }
+.privacy-dialog a { color:var(--accent); }
+@media(max-width:600px) { .privacy-dialog { max-height:100%; border-radius:12px; } .privacy-actions .btn { width:100%; } }
 .boat-facts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:12px 0; }
 .boat-facts > div { padding:10px; border:1px solid var(--line); border-radius:var(--r-sm); background:var(--surface); min-width:0; }
 .boat-facts dt { font-size:var(--fs-xs); color:var(--muted); }

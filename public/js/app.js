@@ -8,6 +8,7 @@ import { askConfirm, showNotice } from './ui-feedback.js';
 import { initOnboarding } from './onboarding.js';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';
 import { activateDiscussion, setDiscussionUser, openDiscussion } from './discussion.js';
+import { initPrivacy, ensurePrivacy } from './privacy-ui.js';
 
 function syncReportProtection() {
   deactivateReportWatermarks();
@@ -17,6 +18,10 @@ function syncReportProtection() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  initPrivacy();
+  document.addEventListener('privacychange', event => {
+    if(event.detail.choice==='revoke') window.location.reload();
+  });
   initOnboarding();
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -124,7 +129,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (tideData && !document.querySelector('[data-view="marea"]').hidden) renderTideSVG(tideData.punti, selectedBoat());
   });
   showView(new URL(location.href).searchParams.get('view'));
-  document.getElementById('btn-admin').addEventListener('click', () => { modalAdmin.hidden = false; loadAdminUsers(); loadAdminUsage(); });
+  document.getElementById('btn-admin').addEventListener('click', async () => { if(!await ensurePrivacy('administrative'))return; modalAdmin.hidden = false; loadAdminUsers(); loadAdminUsage(); });
   document.getElementById('admin-download-backup').addEventListener('click', async event => {
     const button = event.currentTarget; button.disabled = true;
     try {
@@ -219,7 +224,8 @@ async function refreshSession() {
 }
 
 const views = new Set(['marea', 'flotta', 'orari', 'turni']);
-function showView(name) {
+async function showView(name) {
+  if(name==='turni' && !await ensurePrivacy('calendar')) { showView(null); return; }
   deactivateReportWatermarks();
   const active = views.has(name) ? name : null;
   document.getElementById('dashboard').hidden = Boolean(active);
@@ -247,8 +253,9 @@ function openView(name) {
   showView(name);
 }
 
-function showFleetTab(name, focusSearch = false) {
+async function showFleetTab(name, focusSearch = false) {
   if (name === 'reports' && reportsReadOnly()) return;
+  if (name === 'reports' && !await ensurePrivacy('discussion')) return;
   for (const key of ['vessel', 'reports']) {
     const active = key === name;
     const tab = document.getElementById(`fleet-tab-${key}`);

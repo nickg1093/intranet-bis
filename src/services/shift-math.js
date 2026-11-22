@@ -5,7 +5,7 @@
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 export const minutes = value => TIME.test(value) ? Number(value.slice(0, 2)) * 60 + Number(value.slice(3)) : null;
-export const ABSENCE_KINDS = Object.freeze({ rest: 'Riposo', comp_rest: 'Riposo compensativo', vacation: 'Ferie', leave: 'Congedo', sickness: 'Malattia', injury: 'Infortunio', law104: 'Permesso L.104' });
+export const ABSENCE_KINDS = Object.freeze({ rest: 'Riposo', comp_rest: 'Riposo compensativo', vacation: 'Ferie', absence: 'Assenza generica', leave: 'Congedo', sickness: 'Malattia', injury: 'Infortunio', law104: 'Permesso L.104' });
 export function validDate(value) {
   if (!DATE.test(value)) return false;
   const day = new Date(`${value}T12:00:00Z`);
@@ -104,7 +104,7 @@ export function sumTotals(shifts, regularMinutes = 390) {
   const result = { worked: 0, worked_actual: 0, paid_total: 0, night: 0, night_ferial: 0, overtime: 0, overtime_gross: 0, shortfall: 0,
     compensatory: 0, overtime_ferial: 0, overtime_festive: 0, festive_night: 0,
     rests: 0, comp_rests: 0, holiday_not_enjoyed: 0, non_worked_days: 0,
-    vacation_days: 0, leave_days: 0, sickness_days: 0, injury_days: 0, law104_days: 0,
+    vacation_days: 0, absence_days: 0, leave_days: 0, sickness_days: 0, injury_days: 0, law104_days: 0,
     missed_rest: 0, missed_rest_days: 0, festive_work: 0, festive_work_days: 0, sunday_work_days: 0 };
   const daily = new Map();
   const days = new Map();
@@ -135,9 +135,9 @@ export function sumTotals(shifts, regularMinutes = 390) {
     if (kinds.has('rest')) result.rests++;
     if (kinds.has('comp_rest')) result.comp_rests++;
     if (isFestive(date) && entries.some(entry => Object.hasOwn(ABSENCE_KINDS, entry.kind))) result.holiday_not_enjoyed++;
-    const absence = ['vacation', 'leave', 'sickness', 'injury', 'law104'];
+    const absence = ['vacation', 'absence', 'leave', 'sickness', 'injury', 'law104'];
     if (absence.some(kind => kinds.has(kind))) result.non_worked_days++;
-    for (const [kind, key] of [['vacation', 'vacation_days'], ['leave', 'leave_days'], ['sickness', 'sickness_days'], ['injury', 'injury_days'], ['law104', 'law104_days']])
+    for (const [kind, key] of [['vacation', 'vacation_days'], ['absence', 'absence_days'], ['leave', 'leave_days'], ['sickness', 'sickness_days'], ['injury', 'injury_days'], ['law104', 'law104_days']])
       if (kinds.has(kind)) result[key]++;
     if (kinds.has('missed_rest')) result.missed_rest_days++;
     const work = entries.filter(entry => !entry.kind || entry.kind === 'work');

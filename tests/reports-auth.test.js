@@ -24,6 +24,7 @@ test('approvazione dopo OTP, accesso chat per qualifica e reset della sessione',
   addUser('SAILOR1', 'sailor');
   const pending = addUser('PENDING1', 'sailor', 'member', false);
   const boat = db.prepare("INSERT INTO boats (nome,portata_passeggeri) VALUES ('Prova',20)").run().lastInsertRowid;
+  const { grantFixturePrivacy } = await import('../scripts/privacy-test-fixture.mjs'); grantFixturePrivacy(db);
   const server = createServer(app);
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
