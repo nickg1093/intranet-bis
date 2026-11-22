@@ -72,14 +72,17 @@ function queuePush(ids,{eventType,eventKey,boatId,date}) {
 }
 export function notifyChatMessage({id,boatId,actorId,replyTo=null}) {
   const parent=replyTo?db.prepare('SELECT user_id FROM boat_chat_messages WHERE id=? AND boat_id=?').get(replyTo,boatId):null;
-  const recipients=users.all().filter(u=>{
-    if(!['captain','inspector'].includes(u.professional_role) || consent.get(u.id)?.choice!=='accept')return false;
-    if(parent?.user_id===u.id && u.chat_replies)return true;
-    return u.chat_scope==='all' || (u.chat_scope==='favorites' && Boolean(favorite.get(u.id,boatId)));
-  });
-  return emitTo(recipients,{actorId,boatId,eventType:parent?'reply':'chat',eventKey:'chat:'+id,
-    title:parent?'Risposta nella discussione':'Nuovo messaggio su una barca seguita',
-    body:'Apri la discussione dell’imbarcazione per leggere il messaggio.'});
+  const eligible=users.all().filter(u=>['captain','inspector'].includes(u.professional_role) &&
+    consent.get(u.id)?.choice==='accept' && u.id!==actorId);
+  const direct=parent?eligible.filter(u=>u.id===parent.user_id && u.chat_replies):[];
+  const directIds=new Set(direct.map(u=>u.id));
+  const watchers=eligible.filter(u=>!directIds.has(u.id) &&
+    (u.chat_scope==='all' || (u.chat_scope==='favorites' && Boolean(favorite.get(u.id,boatId)))));
+  const base={actorId,boatId,eventKey:'chat:'+id,
+    body:'Apri la discussione dell’imbarcazione per leggere il messaggio.'};
+  const replies=emitTo(direct,{...base,eventType:'reply',title:'Risposta a un tuo messaggio'});
+  const updates=emitTo(watchers,{...base,eventType:'chat',title:'Nuovo messaggio su una barca seguita'});
+  return replies+updates;
 }
 export function notifyPendingRegistration({userId}) {
   const admins=users.all().filter(u=>u.role==='admin' && u.admin_registrations);
