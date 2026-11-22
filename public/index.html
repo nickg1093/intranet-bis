@@ -12,7 +12,7 @@
   <div id="app-root">
     <header class="top-nav surface">
       <div class="nav-brand" aria-label="Intranet Navigazione">
-        <svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-ship"/></svg>
+        <svg class="ic brand-mark" aria-hidden="true"><use href="/icons/sprite.svg#i-brand"/></svg>
         <span>Intranet Navigazione</span>
       </div>
       <div class="nav-actions">
@@ -74,9 +74,9 @@
           <span class="muted">Misure strumentali · Laguna di Venezia</span>
         </div>
         <div class="schedule-tabs meteo-tabs" role="tablist" aria-label="Sezioni Meteo lagunare">
-          <button id="meteo-tab-visibilita" class="schedule-tab" type="button" role="tab" aria-selected="true" aria-controls="meteo-panel-visibilita">Visibilità</button>
-          <button id="meteo-tab-vento" class="schedule-tab" type="button" role="tab" aria-selected="false" aria-controls="meteo-panel-vento" tabindex="-1">Vento</button>
-          <button id="meteo-tab-altri" class="schedule-tab" type="button" role="tab" aria-selected="false" aria-controls="meteo-panel-altri" tabindex="-1">Altri dati</button>
+          <button id="meteo-tab-visibilita" class="schedule-tab" type="button" role="tab" aria-selected="true" aria-controls="meteo-panel-visibilita"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-meteo-visibility"/></svg>Visibilità</button>
+          <button id="meteo-tab-vento" class="schedule-tab" type="button" role="tab" aria-selected="false" aria-controls="meteo-panel-vento" tabindex="-1"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-meteo-wind"/></svg>Vento</button>
+          <button id="meteo-tab-altri" class="schedule-tab" type="button" role="tab" aria-selected="false" aria-controls="meteo-panel-altri" tabindex="-1"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-weather"/></svg>Altri dati</button>
         </div>
         <section id="meteo-panel-visibilita" class="meteo-tab-panel" role="tabpanel" aria-labelledby="meteo-tab-visibilita">
           <div class="meteo-source">
@@ -164,8 +164,8 @@
           <h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-boat"/></svg> Flotta e discussioni</h2>
         </div>
         <div class="fleet-tabs" role="tablist" aria-label="Sezioni flotta">
-          <button id="fleet-tab-vessel" class="fleet-tab" role="tab" type="button" aria-selected="true" aria-controls="fleet-vessel">Scheda imbarcazione</button>
-          <button id="fleet-tab-reports" class="fleet-tab" role="tab" type="button" aria-selected="false" aria-controls="fleet-reports" tabindex="-1">Discussione</button>
+          <button id="fleet-tab-vessel" class="fleet-tab" role="tab" type="button" aria-selected="true" aria-controls="fleet-vessel"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-boat"/></svg>Scheda imbarcazione</button>
+          <button id="fleet-tab-reports" class="fleet-tab" role="tab" type="button" aria-selected="false" aria-controls="fleet-reports" tabindex="-1"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-chat"/></svg>Discussione</button>
         </div>
         <div id="fleet-vessel" role="tabpanel" aria-labelledby="fleet-tab-vessel">
           <div class="field vessel-search">
@@ -186,15 +186,15 @@
         </div>
         <div class="schedule-toolbar">
           <div class="schedule-tabs" role="tablist" aria-label="Visualizzazione orari">
-            <button id="schedule-tab-transit" class="schedule-tab" role="tab" type="button" aria-selected="true" aria-controls="schedule-transit-panel">Transiti</button>
-            <button id="schedule-tab-map" class="schedule-tab" role="tab" type="button" aria-selected="false" aria-controls="schedule-map-panel" tabindex="-1">Mappa</button>
-            <button id="schedule-tab-list" class="schedule-tab" role="tab" type="button" aria-selected="false" aria-controls="schedule-list-panel" tabindex="-1">Elenco</button>
-            <button id="schedule-tab-assignments" class="schedule-tab" role="tab" type="button" aria-selected="false" aria-controls="schedule-assignments-panel" tabindex="-1">Barche</button>
+            <button id="schedule-tab-transit" class="schedule-tab" role="tab" type="button" aria-selected="true" aria-controls="schedule-transit-panel"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-alert"/></svg>Transiti</button>
+            <button id="schedule-tab-map" class="schedule-tab" role="tab" type="button" aria-selected="false" aria-controls="schedule-map-panel" tabindex="-1"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-map"/></svg>Mappa</button>
+            <button id="schedule-tab-list" class="schedule-tab" role="tab" type="button" aria-selected="false" aria-controls="schedule-list-panel" tabindex="-1"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-list"/></svg>Elenco</button>
+            <button id="schedule-tab-assignments" class="schedule-tab" role="tab" type="button" aria-selected="false" aria-controls="schedule-assignments-panel" tabindex="-1"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-boat"/></svg>Barche</button>
           </div>
         </div>
         <p id="gtfs-source-state" class="source-state" data-state="loading" role="status">Verifica validità GTFS…</p>
         <section id="schedule-transit-panel" class="schedule-transit-panel" role="tabpanel" aria-labelledby="schedule-tab-transit"><h3 id="schedule-transit-title">Transiti da verificare</h3><p class="muted">Avvisi nelle prossime 3 ore. Tronchetto e Guglie, in entrambi i sensi; gli orari dei passaggi a vuoto sono stimati.</p><div id="schedule-transit-alerts" class="schedule-transit-alerts" aria-live="polite">Verifica in corso…</div></section>
-        <section id="schedule-assignments-panel" role="tabpanel" aria-labelledby="schedule-tab-assignments" hidden><div class="schedule-assignments"><h3>Barche assegnate ai turni macchina</h3><div class="field"><label for="machine-service-date">Data di servizio</label><input id="machine-service-date" type="date" required></div><button id="machine-copy-previous" class="btn btn-secondary" type="button" hidden>Ripeti assegnazioni del giorno precedente</button><p id="machine-assignments-status" class="muted" role="status"></p><div id="machine-assignments-list" class="machine-assignments-list"></div><form id="machine-assignments-form" class="machine-assignments-form" hidden><div class="field"><label for="machine-code">Turno macchina</label><select id="machine-code" required></select></div><div class="field"><label for="machine-boat">Imbarcazione</label><select id="machine-boat" required></select></div><button class="btn btn-primary" type="submit">Salva assegnazione</button><button id="machine-clear" class="btn btn-secondary" type="button">Rimuovi</button></form><p class="muted">La data copre il servizio fino all’ultima corsa, anche oltre mezzanotte. Solo gli amministratori modificano le assegnazioni.</p></div></section>
+        <section id="schedule-assignments-panel" role="tabpanel" aria-labelledby="schedule-tab-assignments" hidden><div class="schedule-assignments"><h3>Barche assegnate ai turni macchina</h3><div class="field"><label for="machine-service-date">Data di servizio</label><input id="machine-service-date" type="date" required></div><button id="machine-copy-previous" class="btn btn-secondary" type="button" hidden><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-copy"/></svg> Ripeti assegnazioni del giorno precedente</button><p id="machine-assignments-status" class="muted" role="status"></p><div id="machine-assignments-list" class="machine-assignments-list"></div><form id="machine-assignments-form" class="machine-assignments-form" hidden><div class="field"><label for="machine-code">Turno macchina</label><select id="machine-code" required></select></div><div class="field"><label for="machine-boat">Imbarcazione</label><select id="machine-boat" required></select></div><button class="btn btn-primary" type="submit">Salva assegnazione</button><button id="machine-clear" class="btn btn-secondary" type="button">Rimuovi</button></form><p class="muted">La data copre il servizio fino all’ultima corsa, anche oltre mezzanotte. Solo gli amministratori modificano le assegnazioni.</p></div></section>
         <div id="schedule-map-panel" role="tabpanel" aria-labelledby="schedule-tab-map" hidden>
           <p id="gtfs-status" class="muted" aria-live="polite"></p>
           <p class="schedule-disclaimer">Posizioni simulate dagli orari GTFS: non rappresentano la posizione reale delle imbarcazioni.</p>
@@ -217,7 +217,7 @@
       <section class="card surface app-view" data-view="turni" hidden>
         <div class="card-h"><h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg> Il mio calendario turni</h2></div>
         <p class="muted">Visibile soltanto con il tuo account. Ore ordinarie: 6 ore e 30 minuti al giorno.</p>
-        <nav class="shift-panes" aria-label="Sezioni turni"><button type="button" data-shift-pane="calendar" aria-pressed="true">Calendario</button><button type="button" data-shift-pane="summary" aria-pressed="false">Riepilogo ore</button><button type="button" data-shift-pane="editor" aria-pressed="false">Inserisci turno</button></nav>
+        <nav class="shift-panes" aria-label="Sezioni turni"><button type="button" data-shift-pane="calendar" aria-pressed="true"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg>Calendario</button><button type="button" data-shift-pane="summary" aria-pressed="false"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-chart"/></svg>Riepilogo ore</button><button type="button" data-shift-pane="editor" aria-pressed="false"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-edit"/></svg>Inserisci turno</button></nav>
         <section id="shift-pane-calendar" class="shift-pane" aria-label="Calendario turni">
         <div class="shift-toolbar"><div class="shift-period-buttons"><button id="shift-prev" class="btn btn-secondary" type="button" aria-label="Periodo precedente"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-back"/></svg></button><button id="shift-today" class="btn btn-secondary" type="button">Oggi</button><button id="shift-next" class="btn btn-secondary" type="button" aria-label="Periodo successivo"><svg class="ic sm shift-picker-next-icon" aria-hidden="true"><use href="/icons/sprite.svg#i-back"/></svg></button></div><strong id="shift-period"></strong><div class="shift-view-switch" role="group" aria-label="Vista del calendario"><button type="button" data-shift-view="month" aria-pressed="true">Mese</button><button type="button" data-shift-view="week" aria-pressed="false">Settimana</button><button type="button" data-shift-view="day" aria-pressed="false">Giorno</button></div></div>
         <div class="shift-calendar-key"><span><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-repeat"/></svg> Turno in serie</span><span class="calendar-key-today">Oggi</span><span class="calendar-key-rest">Riposo</span><span class="calendar-key-holiday">Festività</span></div><div id="shift-calendar" class="shift-calendar"></div>
