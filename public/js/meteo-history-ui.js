@@ -198,14 +198,12 @@ function drawChart(container, data) {
     selected.setAttribute('x2', x);
     detailText.replaceChildren();
     detailText.append(node('strong', null, dateLabel(sample.time)));
-    detailText.append(node('span', null, (data.metric === 'vento' ? 'Media ' : 'Misura ') +
-      fmt(sample.value) + ' ' + data.unit + (data.metric === 'vento' && Number.isFinite(sample.direction) ?
-        ' · ' + windDirectionLabel(sample.direction) : '')));
+    detailText.append(node('span', null,
+      (data.metric === 'vento' ? 'Media ' : 'Misura ') + fmt(sample.value) + ' ' + data.unit));
     if (data.metric === 'vento') {
-      detailText.append(node('span', null, 'Raffica ' + (Number.isFinite(sample.gust) ?
-        fmt(sample.gust) + ' km/h' : '—') +
-        (Number.isFinite(sample.gust) && Number.isFinite(sample.direction) ?
-          ' · ' + windDirectionLabel(sample.direction) : '')));
+      detailText.append(node('span', null, 'Raffica ' +
+        (Number.isFinite(sample.gust) ? fmt(sample.gust) + ' km/h' : '—')));
+      detailText.append(node('span', null, 'Direzione ' + windDirectionLabel(sample.direction)));
     }
     prev.disabled = chosen === 0;
     next.disabled = chosen === points.length - 1;
@@ -266,7 +264,7 @@ function drawTable(container, data) {
   const table = node('table', 'meteo-history-table');
   const head = node('thead'); const tr = node('tr');
   const titles = data.metric === 'vento'
-    ? ['Rilevazione', 'Media · direzione', 'Raffica · direzione']
+    ? ['Rilevazione', 'Media (km/h)', 'Raffica (km/h)', 'Direzione']
     : ['Rilevazione', 'Misura (' + data.unit + ')'];
   for (const title of titles) tr.append(node('th', null, title));
   head.append(tr); table.append(head);
@@ -279,11 +277,10 @@ function drawTable(container, data) {
     if (minTimes.has(point.time)) line.classList.add('meteo-history-row-min');
     if (maxTimes.has(point.time)) line.classList.add('meteo-history-row-max');
     line.append(node('td', null, dateLabel(point.time)));
-    line.append(node('td', null, data.metric === 'vento' ?
-      fmt(point.value) + ' km/h · ' + windDirectionLabel(point.direction) : fmt(point.value)));
+    line.append(node('td', null, fmt(point.value)));
     if (data.metric === 'vento') {
-      line.append(node('td', null, point.gust == null ? '—' :
-        fmt(point.gust) + ' km/h · ' + windDirectionLabel(point.direction)));
+      line.append(node('td', null, point.gust == null ? '—' : fmt(point.gust)));
+      line.append(node('td', null, windDirectionLabel(point.direction)));
     }
     body.append(line);
   }
