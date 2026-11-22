@@ -947,3 +947,7 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
   .meteo-history-point-controls { width:100%; }
   .meteo-history-point-controls button { flex:1; }
 }
+
+.meteo-history-extreme-marker { fill:var(--surface); stroke-width:2.5; }
+.meteo-history-extreme-min { stroke:var(--accent); }
+.meteo-history-extreme-max { stroke:var(--warn); }
