@@ -107,6 +107,13 @@ function readingCard({ station, value, unit, observedAt, stale, valid, extra = [
       event.preventDefault();
       open();
     });
+    const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    chevron.classList.add('ic', 'meteo-reading-chevron');
+    chevron.setAttribute('aria-hidden', 'true');
+    const chevronUse = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    chevronUse.setAttribute('href', '/icons/sprite.svg#i-chevron-right');
+    chevron.append(chevronUse);
+    card.append(chevron);
   }
   return card;
 }
