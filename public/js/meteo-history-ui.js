@@ -5,7 +5,7 @@ const NS = 'http://www.w3.org/2000/svg';
 const hoursAvailable = [6, 12, 24, 48];
 const config = {
   visibilita: { metric: 'visibilita', stations: ['San Servolo', 'Marittima', "Sant'Andrea", 'LIPZ · Marco Polo'] },
-  vento: { metric: 'vento', stations: ['San Giorgio', 'Misericordia', 'Marittima', "Sant'Andrea"] },
+  vento: { metric: 'vento', stations: ['San Giorgio', 'Misericordia', 'Marittima', "Sant'Andrea", 'LIPZ · Marco Polo'] },
   altri: { metric: 'temparia', stations: ['Palazzo Cavalli', 'San Giorgio'] }
 };
 const measures = {
