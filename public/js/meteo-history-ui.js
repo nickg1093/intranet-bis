@@ -2,7 +2,7 @@
 // La cronologia è letta dal server (SQLite), non dalla cache del browser.
 import { historyExtrema, windDirectionLabel } from './meteo-history-stats.js';
 const NS = 'http://www.w3.org/2000/svg';
-const hoursAvailable = [6, 12, 24, 48];
+const hoursAvailable = [3, 6, 12, 24, 48];
 const config = {
   visibilita: { metric: 'visibilita', stations: ['San Servolo', 'Marittima', "Sant'Andrea", 'LIPZ · Marco Polo'] },
   vento: { metric: 'vento', stations: ['San Giorgio', 'Misericordia', 'Marittima', "Sant'Andrea", 'LIPZ · Marco Polo'] },
@@ -15,7 +15,7 @@ const measures = {
   tempacqua: { label: 'Temperatura acqua', stations: ['Punta Salute'] }
 };
 const state = Object.fromEntries(Object.entries(config).map(([key, value]) =>
-  [key, { metric: value.metric, station: value.stations[0], hours: 6,
+  [key, { metric: value.metric, station: value.stations[0], hours: 3,
     mode: 'chart', lastLoad: 0, data: null, request: 0 }]));
 const dateTime = new Intl.DateTimeFormat('it-IT', {
   timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
@@ -352,7 +352,7 @@ function initRoot(key) {
   const hours = node('label', 'meteo-history-field', 'Intervallo');
   const hourSelect = node('select');
   hourSelect.dataset.field = 'hours';
-  choices(hourSelect, hoursAvailable.map(n => [String(n), String(n) + ' ore']), '6');
+  choices(hourSelect, hoursAvailable.map(n => [String(n), String(n) + ' ore']), '3');
   hours.append(hourSelect); controls.append(hours);
   root.append(controls);
   const modes = node('div', 'meteo-history-modes');
