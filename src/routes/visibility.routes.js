@@ -13,7 +13,7 @@ router.get('/history', (req, res) => {
   const history = getMeteoHistory({
     metric: req.query.metric,
     station: req.query.station,
-    hours: Number(req.query.hours || 12)
+    hours: Number(req.query.hours || 48)
   });
   if (!history) return res.status(400).json({ error: 'Parametri storico non validi' });
   res.set('Cache-Control', 'no-store, private').json(history);
