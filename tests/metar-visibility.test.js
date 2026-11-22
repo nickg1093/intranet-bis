@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  decodeMetarVisibility, parseLipzMetar,
+  decodeMetarVisibility, decodeMetarWind, parseLipzMetar,
   getMetarVisibility, resetMetarForTest, LIPZ_STATION
 } from '../src/services/metar-visibility.service.js';
 import { meteoAlert } from '../public/js/meteo-alerts.js';
@@ -92,4 +92,52 @@ test('METAR 9999/CAVOK: i limiti non producono falsi estremi esatti', () => {
     points: [...points, { time: '2026-11-22T11:40:00Z', value: 250 }] });
   assert.equal(withExact[0].min.value, 250);
   assert.equal(withExact[0].max.value, 250);
+});
+
+test('METAR LIPZ: vento medio, raffica e direzione convertiti da nodi a km/h', () => {
+  const reading = decodeMetarWind('METAR LIPZ 221150Z 27015G28KT 9999 FEW020 12/08 Q1020');
+  assert.deepEqual(reading, {
+    velocitaKmh: 27.8,
+    rafficaKmh: 51.9,
+    direzione: 270,
+    direzioneVariabile: false,
+    codiceVento: '27015G28KT'
+  });
+  const inMs = decodeMetarWind('LIPZ 221150Z 09005G10MPS 4000 BR');
+  assert.equal(inMs.velocitaKmh, 18);
+  assert.equal(inMs.rafficaKmh, 36);
+  assert.equal(inMs.direzione, 90);
+});
+
+test('METAR: AUTO, vento variabile, calma e valori mancanti', () => {
+  const variable = decodeMetarWind('METAR LIPZ 221150Z AUTO VRB03G07KT 3500 BR');
+  assert.equal(variable.direzione, null);
+  assert.equal(variable.direzioneVariabile, true);
+  assert.equal(variable.velocitaKmh, 5.6);
+  assert.equal(variable.rafficaKmh, 13);
+  const calm = decodeMetarWind('LIPZ 221150Z 00000KT CAVOK');
+  assert.equal(calm.velocitaKmh, 0);
+  assert.equal(calm.rafficaKmh, null);
+  assert.equal(calm.direzione, 0);
+  assert.equal(decodeMetarWind('LIPZ 221150Z /////KT 9999'), null);
+  assert.equal(decodeMetarWind('LIPH 221150Z 27010KT 9999'), null);
+});
+
+test('storico unificato: visibilità e vento LIPZ stessi timestamp, senza duplicati', () => {
+  const observedAt = new Date(now - 13 * 60_000).toISOString();
+  const vis = {
+    source: 'metar', metric: 'visibilita', station: LIPZ_STATION,
+    observedAt, value: 10_000, qualifier: 'lower', code: 'CAVOK'
+  };
+  const wind = {
+    source: 'metar', metric: 'vento', station: LIPZ_STATION,
+    observedAt, value: 27.8, gust: 51.9, direction: 270, code: '27015G28KT'
+  };
+  saveMeteoObservations([vis, wind], now);
+  assert.equal(saveMeteoObservations([vis, wind], now).inserted, 0);
+  const visibility = getMeteoHistory({ metric: 'visibilita', station: LIPZ_STATION, hours: 6, now });
+  const vento = getMeteoHistory({ metric: 'vento', station: LIPZ_STATION, hours: 6, now });
+  assert.ok(visibility.points.some(x => x.time === observedAt && x.lowerBound && x.value === 10_000));
+  assert.ok(vento.points.some(x => x.time === observedAt &&
+    x.value === 27.8 && x.gust === 51.9 && x.direction === 270));
 });
