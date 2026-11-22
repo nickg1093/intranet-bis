@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  decodeMetarVisibility, parseLipzMetar,
+  getMetarVisibility, resetMetarForTest, LIPZ_STATION
+} from '../src/services/metar-visibility.service.js';
+import { meteoAlert } from '../public/js/meteo-alerts.js';
+import { saveMeteoObservations, getMeteoHistory } from '../src/services/meteo-history.service.js';
+
+const now = Date.parse('2026-11-22T12:00:00Z');
+const metar = (rawOb, obsTime = '2026-11-22T11:50:00Z') =>
+  ({ icaoId: 'LIPZ', rawOb, obsTime });
+
+test('METAR LIPZ: distingue 9999 e CAVOK da visibilità esatta', () => {
+  for (const term of ['9999', 'CAVOK']) {
+    const result = decodeMetarVisibility('METAR LIPZ 221150Z 05006KT ' + term + ' NSC 12/08 Q1020=');
+    assert.equal(result.visibilita, 10000);
+    assert.equal(result.limiteInferiore, true);
+    assert.equal(result.codice, term);
+  }
+  assert.deepEqual(decodeMetarVisibility('LIPZ 221150Z VRB02KT 0350 BR BKN002 11/10 Q1015'),
+    { visibilita: 350, limiteInferiore: false, codice: '0350' });
+  assert.deepEqual(decodeMetarVisibility('LIPZ 221150Z 00000KT 0000 FG VV001 03/03 Q1018'),
+    { visibilita: 50, limiteSuperiore: true, codice: '0000' });
+  assert.equal(decodeMetarVisibility('LIPZ 221150Z 05006KT //// NSC'), null);
+  assert.equal(decodeMetarVisibility('LIPZ 221150Z 05006KT NSC 12/08 Q1020'), null);
+});
+
+test('nessuna lettura METAR di aeroporto diverso, vecchia o con timestamp futuro', () => {
+  const data = parseLipzMetar([metar('LIPZ 221150Z 05006KT 9999', '2026-11-22T11:50:00Z')], now);
+  assert.equal(data.nome, LIPZ_STATION);
+  assert.equal(data.visibilita, 10000);
+  assert.equal(data.stale, false);
+  assert.equal(parseLipzMetar([metar('LIPZ 221000Z 05006KT 9999', '2026-11-22T10:00:00Z')], now).stale, true);
+  assert.equal(parseLipzMetar([{ icaoId: 'LIPH', rawOb: 'LIPH 221150Z 05006KT 9999', obsTime: '2026-11-22T11:50:00Z' }], now).visibilita, null);
+});
+
+test('cache METAR: una interrogazione per ciclo di 5 minuti', async () => {
+  resetMetarForTest();
+  let calls = 0;
+  const fetchFn = async () => {
+    calls++;
+    return new Response(JSON.stringify([metar('LIPZ 221150Z 05006KT CAVOK')]), { status: 200 });
+  };
+  const [a,b] = await Promise.all([
+    getMetarVisibility({ fetchFn, now }), getMetarVisibility({ fetchFn, now })
+  ]);
+  assert.equal(calls, 1);
+  assert.equal(a.stazioni[0].visibilita, 10000);
+  assert.deepEqual(a.stazioni, b.stazioni);
+  await getMetarVisibility({ fetchFn, now: now + 60_000 });
+  assert.equal(calls, 1);
+  resetMetarForTest();
+});
+
+test('storico METAR: stesso valore con nuovi timestamp è conservato e qualificato', () => {
+  const first = new Date(now - 20 * 60_000).toISOString();
+  const second = new Date(now - 15 * 60_000).toISOString();
+  const reading = time => ({
+    source: 'metar', metric: 'visibilita', station: LIPZ_STATION,
+    observedAt: time, value: 10000, qualifier: 'lower', code: '9999'
+  });
+  saveMeteoObservations([reading(first)], now);
+  saveMeteoObservations([reading(second)], now);
+  assert.equal(saveMeteoObservations([reading(second)], now).inserted, 0);
+  const data = getMeteoHistory({ metric: 'visibilita', station: LIPZ_STATION, hours: 6, now });
+  const latest = data.points.filter(p => p.time === first || p.time === second);
+  assert.equal(latest.length, 2);
+  assert.ok(latest.every(p => p.lowerBound && !p.upperBound && p.value === 10000));
+});
+
+test('soglie warning: visibilità ≤150 m, vento >50 km/h', () => {
+  assert.equal(meteoAlert('visibilita', 151), null);
+  assert.ok(meteoAlert('visibilita', 150));
+  assert.ok(meteoAlert('visibilita', 0));
+  assert.equal(meteoAlert('vento', 50), null);
+  assert.ok(meteoAlert('vento', 50.1));
+  assert.equal(meteoAlert('visibilita', null), null);
+  assert.equal(meteoAlert('vento', NaN), null);
+});
