@@ -961,3 +961,12 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 .home-meteo-reading[data-alert="warning"] { border-color:var(--warn); }
 .home-meteo-alert { position:absolute; top:-8px; right:-6px; background:var(--surface); border-radius:50%; width:25px; height:25px; }
 .home-meteo-alert[hidden] { display:none !important; }
+
+/* Intera scheda sensore cliccabile: gesto uniforme touch, mouse e tastiera. */
+.meteo-reading-interactive { cursor:pointer; transition:border-color .16s ease,box-shadow .16s ease; }
+.meteo-reading-interactive:hover { border-color:var(--accent); box-shadow:0 2px 10px rgba(0,0,0,.08); }
+.meteo-reading-interactive:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+.meteo-reading-interactive:active { transform:translateY(1px); }
+.meteo-reading-hint { display:block; margin-top:auto; padding-top:7px; border-top:1px solid var(--line);
+  color:var(--accent); font-size:var(--fs-xs); font-weight:700; }
+@media(prefers-reduced-motion:reduce) { .meteo-reading-interactive { transition:none; } }
