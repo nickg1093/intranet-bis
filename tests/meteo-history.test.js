@@ -13,7 +13,6 @@ const old = new Date(now - 49 * 3600_000).toISOString();
 test('storico meteo: finestra mobile di quarantotto ore', () => {
   assert.equal(METEO_HISTORY_HOURS, 48);
   assert.equal(getMeteoHistory({ metric: 'vento', station: 'San Giorgio', hours: 3 })?.hours, 3);
-  assert.equal(getMeteoHistory({ metric: 'vento', station: 'San Giorgio', hours: 3 }), null);
   assert.equal(getMeteoHistory({ metric: 'vento', station: 'San Giorgio', hours: 48 })?.hours, 48);
 });
 
