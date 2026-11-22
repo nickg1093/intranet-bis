@@ -86,3 +86,28 @@ test('admin assignment panel provides preview-and-copy action', () => {
   assert.match(script, /role !== 'admin'/);
   assert.match(script, /askConfirm\(explanation, 'Copia assegnazioni'\)/);
 });
+
+test('design system condiviso senza cambiare le viste e con SVG navigazione', () => {
+  const html = readFileSync(join(process.cwd(), 'public', 'index.html'), 'utf8');
+  const css = readFileSync(join(process.cwd(), 'public', 'css', 'unified-ui.css'), 'utf8');
+  const sprite = readFileSync(join(process.cwd(), 'public', 'icons', 'sprite.svg'), 'utf8');
+  const sw = readFileSync(join(process.cwd(), 'public', 'sw.js'), 'utf8');
+  assert.match(html, /\/css\/unified-ui\.css/);
+  assert.match(html, /class="ic brand-mark"[^>]*><use href="\/icons\/sprite\.svg#i-brand"/);
+  for (const id of ['i-brand', 'i-chat', 'i-map', 'i-list', 'i-chart', 'i-edit', 'i-copy']) {
+    assert.ok(sprite.includes('id="' + id + '"'), 'SVG simbolo mancante ' + id);
+  }
+  for (const marker of ['.top-nav .nav-brand', '.app-view.surface',
+    '.app-view .schedule-tabs', '.app-view .fleet-tabs', '.app-view .shift-panes']) {
+    assert.ok(css.includes(marker), 'Stile condiviso mancante ' + marker);
+  }
+  assert.match(css, /min-height:\s*44px/);
+  assert.match(css, /focus-visible/);
+  assert.match(sw, /unified-ui\.css/);
+  assert.equal((html.match(/class="meteo-sources-details"/g) || []).length, 3);
+  // I controlli esistenti devono conservare tutti i loro identificativi.
+  for (const id of ['meteo-tab-visibilita','meteo-tab-vento','meteo-tab-altri',
+    'schedule-tab-map','fleet-tab-reports','machine-copy-previous','btn-back']) {
+    assert.ok(html.includes('id="' + id + '"'));
+  }
+});
