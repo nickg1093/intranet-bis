@@ -12,6 +12,7 @@ import { activateDiscussion, setDiscussionUser, openDiscussion } from './discuss
 import { initPrivacy, ensurePrivacy } from './privacy-ui.js';
 import { initReminders, showReminder } from './reminders.js';
 import { initContentGuard } from './content-guard.js';
+import { initNotifications, setNotificationUser, refreshNotifications, unregisterPushDeviceForLogout } from './notifications-ui.js';
 
 function syncReportProtection() {
   deactivateReportWatermarks();
@@ -24,6 +25,21 @@ document.addEventListener('DOMContentLoaded', () => {
   initContentGuard();
   initPrivacy();
   initReminders();
+  initNotifications({onNavigate:async item=>{
+    if(item.event_type==='registration'){
+      document.getElementById('btn-admin')?.click();
+    }else if(item.event_type==='machine'){
+      openView('orari');
+      document.getElementById('schedule-tab-assignments')?.click();
+    }else if(['chat','reply'].includes(item.event_type)){
+      openView('flotta');
+      await showFleetTab('reports');
+      if(item.boat_id&&!document.getElementById('fleet-reports').hidden){
+        openDiscussion(item.boat_id);
+      }
+    }
+  }});
+
   try {
     const notice = sessionStorage.getItem('intranet.privacy-notice');
     sessionStorage.removeItem('intranet.privacy-notice');
@@ -125,6 +141,8 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btn-logout').addEventListener('click', async () => {
     const finish = beginAction(document.getElementById('btn-logout'), 'Uscita…'); if (!finish) return;
     try {
+      // Il dispositivo condiviso non deve ricevere più avvisi dell'account uscito.
+      if(!await unregisterPushDeviceForLogout())throw Error('Non è stato possibile disattivare le notifiche push su questo dispositivo. Riprova per uscire in sicurezza.');
       const response = await fetch('/api/auth/logout', { method: 'POST' });
       if (!response.ok) throw new Error('Uscita non riuscita. Riprova.');
       window.location.href = '/login.html';
@@ -799,6 +817,7 @@ async function loadUser({ announce = true } = {}) {
   const u = await res.json();
   currentUser = u;
   setDiscussionUser(u);
+  setNotificationUser(u);
   renderBoatSummary();
   syncReportProtection();
   if (announce) {
