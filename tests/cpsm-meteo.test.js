@@ -52,14 +52,29 @@ test('vento: varianti della fonte e nessuna confusione tra media e raffica', () 
   assert.equal(parseCpsmWind([row(1039, 'non disponibile')], now).velocitaKmh, null);
 });
 
-test('ripetizioni stazione: scelta del campione più recente con valore disponibile', () => {
+test('CPSM: due letture uguali con orari diversi, conta il timestamp più recente', () => {
   const result = parseCpsmWind([
-    row(1039, '20 gradi, 1 m/s, 2 m/s'),
-    row(1039, '76 gradi, 5.5 m/s, 7.6 m/s'),
-    { ID_stazione: '1039', data: instant }
+    row(1039, '76 gradi, 5.5 m/s, 7.6 m/s', '2026-11-21 15:55:00'),
+    row(1039, '76 gradi, 5.5 m/s, 7.6 m/s', instant)
   ], now);
   assert.equal(result.velocitaKmh, 19.8);
   assert.equal(result.rafficaKmh, 27.4);
+  assert.equal(result.ultimoDato, '2026-11-21T15:00:00.000Z');
+  const reordered = parseCpsmWind([
+    row(1039, '76 gradi, 5.5 m/s, 7.6 m/s', instant),
+    row(1039, '20 gradi, 1 m/s, 2 m/s', '2026-11-21 15:55:00')
+  ], now);
+  assert.equal(reordered.velocitaKmh, 19.8);
+  assert.equal(reordered.ultimoDato, result.ultimoDato);
+});
+
+test('CPSM: un timestamp nuovo senza dato non riprende erroneamente la vecchia misura', () => {
+  const result = parseCpsmWind([
+    row(1039, '76 gradi, 5.5 m/s, 7.6 m/s', '2026-11-21 15:55:00'),
+    { ID_stazione: '1039', data: instant }
+  ], now);
+  assert.equal(result.velocitaKmh, null);
+  assert.equal(result.ultimoDato, '2026-11-21T15:00:00.000Z');
 });
 
 test('categorie e stazioni: quattro vento, una pressione, una acqua, due umidità, due aria', () => {
