@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { historyExtrema, extremaFor } from '../public/js/meteo-history-stats.js';
+import { historyExtrema, extremaFor, cardinalPoint, windDirectionLabel } from '../public/js/meteo-history-stats.js';
 import assert from 'node:assert/strict';
 import {
   METEO_HISTORY_HOURS, historyRowsFromSources,
@@ -73,11 +73,14 @@ test('minimi e massimi ogni misura con timestamp originali, esclusi null e valor
     { time: t3, value: 9, gust: 18, direction: 340 }
   ];
   const stats = historyExtrema({ metric: 'vento', unit: 'km/h', points: records });
-  assert.deepEqual(stats.map(s => s.label), ['Velocità media', 'Raffica', 'Direzione']);
-  assert.deepEqual(stats.map(s => [s.min?.value, s.max?.value]), [[2, 9], [12, 18], [95, 340]]);
+  assert.deepEqual(stats.map(s => s.label), ['Velocità media', 'Raffica']);
+  assert.deepEqual(stats.map(s => [s.min?.value, s.max?.value]), [[2, 9], [12, 18]]);
   assert.equal(stats[0].min.time, t2);
+  assert.equal(stats[0].min.direction, 95);
+  assert.equal(stats[0].max.direction, 340);
   assert.equal(stats[1].min.time, t1);
-  assert.equal(stats[2].max.time, t3);
+  assert.equal(stats[1].min.direction, 280);
+  assert.equal(stats[1].max.direction, 340);
   assert.equal(extremaFor([{ time: t1, gust: null }], 'gust').count, 0);
   assert.equal(extremaFor([], 'value').max, null);
 });
@@ -90,4 +93,17 @@ test('visibilità: anche 0 metri è un minimo valido', () => {
   assert.equal(stats.length, 1);
   assert.equal(stats[0].min.value, 0);
   assert.equal(stats[0].max.value, 1300);
+});
+
+test('punto cardinale a 16 direzioni e angoli limite', () => {
+  const cases = [
+    [0, 'N'], [11.24, 'N'], [11.25, 'NNE'], [45, 'NE'],
+    [90, 'E'], [135, 'SE'], [180, 'S'], [225, 'SO'],
+    [270, 'O'], [315, 'NO'], [348.75, 'N'], [360, 'N']
+  ];
+  for (const [degrees, point] of cases) assert.equal(cardinalPoint(degrees), point);
+  assert.equal(windDirectionLabel(270), '270° (O)');
+  assert.equal(windDirectionLabel(95), '95° (E)');
+  assert.equal(windDirectionLabel(null), '—');
+  assert.equal(cardinalPoint(-1), null);
 });
