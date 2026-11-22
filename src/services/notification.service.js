@@ -40,6 +40,13 @@ function queuePush(ids,{eventType,eventKey,boatId,date}) {
     try {
       await persistPendingWrites();
       for(const item of ids){
+        const account=users.all().find(u=>u.id===item.userId);
+        if(!account)continue; // account eliminato o disattivato
+        if(['chat','reply'].includes(eventType) &&
+          (!['captain','inspector'].includes(account.professional_role) ||
+            consent.get(item.userId)?.choice!=='accept'))continue;
+        if(eventType==='machine'&&!account.machine_changes)continue;
+        if(eventType==='registration'&&(account.role!=='admin'||!account.admin_registrations))continue;
         const subs=subsByUser.all(item.userId);
         for(const record of subs){
           const sub={endpoint:record.endpoint,keys:{p256dh:record.p256dh,auth:record.auth}};
