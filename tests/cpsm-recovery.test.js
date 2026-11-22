@@ -63,7 +63,7 @@ test('recupero tabella ritardata inserisce tutti i campioni veri, stesso valore 
   const third=saveMeteoObservations(readings,now);
   assert.equal(third.inserted,0);
   const points=getMeteoHistory({metric:'vento',station:'San Giorgio',hours:3,now}).points
-    .filter(p=>p.time.startsWith('2026-11-23T12:0'));
+    .filter(p=>p.time.startsWith('2026-11-23T12:'));
   assert.deepEqual(points.map(p=>p.time),[
     '2026-11-23T12:00:00.000Z','2026-11-23T12:05:00.000Z',
     '2026-11-23T12:10:00.000Z'
