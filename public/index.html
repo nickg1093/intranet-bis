@@ -6,6 +6,7 @@
   <title>Intranet Navigazione - Gestione Imbarcazioni</title>
   <script src="/js/theme-init.js"></script>
   <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/unified-ui.css">
   <link rel="manifest" href="/manifest.webmanifest">
 </head>
 <body>
@@ -89,7 +90,7 @@
               <p id="visibility-status" class="source-state" data-state="loading" role="status" aria-live="polite">Verifica misure…</p>
             </div>
             <ul id="visibility-list" class="meteo-reading-grid" aria-label="Letture dei visibilimetri"></ul>
-            <p class="meteo-source-foot">Fonti: <a href="https://veporto.it/VePorto/weather" target="_blank" rel="noopener noreferrer">vePORTO</a> (laguna) e <a href="https://aviationweather.gov/" target="_blank" rel="noopener noreferrer">NOAA Aviation Weather Center</a> (METAR LIPZ, aeroporto Marco Polo). Il METAR è rappresentativo dell'aeroporto e non sostituisce le misure lagunari. <strong>≥ 10.000 m</strong> indica una soglia, non una misura esatta.</p>
+            <details class="meteo-sources-details"><summary>Fonti e note sui dati</summary><p class="meteo-source-foot">Fonti: <a href="https://veporto.it/VePorto/weather" target="_blank" rel="noopener noreferrer">vePORTO</a> (laguna) e <a href="https://aviationweather.gov/" target="_blank" rel="noopener noreferrer">NOAA Aviation Weather Center</a> (METAR LIPZ, aeroporto Marco Polo). Il METAR è rappresentativo dell'aeroporto e non sostituisce le misure lagunari. <strong>≥ 10.000 m</strong> indica una soglia, non una misura esatta.</p></details>
           </div>
           <section id="meteo-history-visibilita" class="meteo-history" aria-label="Storico della visibilità"></section>
         </section>
@@ -104,7 +105,7 @@
               <p id="cpsm-status" class="source-state" data-state="loading" role="status" aria-live="polite">Verifica misure…</p>
             </div>
             <div id="cpsm-wind-cards" class="meteo-categories-grid" aria-label="Letture degli anemometri del Comune"></div>
-            <p class="meteo-source-foot">Fonti: <a href="https://dati.venezia.it/?q=content/cpsm-dati-meteomarini-laguna-e-litorale-veneziano" target="_blank" rel="noopener noreferrer">Open Data CPSM – Comune di Venezia</a> e <a href="https://aviationweather.gov/" target="_blank" rel="noopener noreferrer">NOAA Aviation Weather Center</a> (METAR LIPZ). Velocità e raffiche convertite in km/h; la direzione variabile è indicata come VRB.</p>
+            <details class="meteo-sources-details"><summary>Fonti e note sui dati</summary><p class="meteo-source-foot">Fonti: <a href="https://dati.venezia.it/?q=content/cpsm-dati-meteomarini-laguna-e-litorale-veneziano" target="_blank" rel="noopener noreferrer">Open Data CPSM – Comune di Venezia</a> e <a href="https://aviationweather.gov/" target="_blank" rel="noopener noreferrer">NOAA Aviation Weather Center</a> (METAR LIPZ). Velocità e raffiche convertite in km/h; la direzione variabile è indicata come VRB.</p></details>
           </div>
           <section id="meteo-history-vento" class="meteo-history" aria-label="Storico del vento"></section>
         </section>
@@ -119,7 +120,7 @@
               <p id="cpsm-other-status" class="source-state" data-state="loading" role="status" aria-live="polite">Verifica misure…</p>
             </div>
             <div id="cpsm-other-cards" class="meteo-categories-grid" aria-label="Altre misure meteorologiche del Comune"></div>
-            <p class="meteo-source-foot">Fonte: <a href="https://dati.venezia.it/?q=content/cpsm-dati-meteomarini-laguna-e-litorale-veneziano" target="_blank" rel="noopener noreferrer">Open Data CPSM – Comune di Venezia</a>. Orari pubblicati in ora solare fissa UTC+1; misure automatiche non necessariamente validate.</p>
+            <details class="meteo-sources-details"><summary>Fonti e note sui dati</summary><p class="meteo-source-foot">Fonte: <a href="https://dati.venezia.it/?q=content/cpsm-dati-meteomarini-laguna-e-litorale-veneziano" target="_blank" rel="noopener noreferrer">Open Data CPSM – Comune di Venezia</a>. Orari pubblicati in ora solare fissa UTC+1; misure automatiche non necessariamente validate.</p></details>
           </div>
           <section id="meteo-history-altri" class="meteo-history" aria-label="Storico di altre misure meteorologiche"></section>
         </section>
