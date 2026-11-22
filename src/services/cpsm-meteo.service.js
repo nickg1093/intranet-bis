@@ -58,11 +58,17 @@ function stale(time, now) {
 }
 function rowFor(rows, id) {
   if (!Array.isArray(rows)) return null;
-  // L'ID è l'identificativo ufficiale della stazione, più stabile del nome.
-  // Se il feed contiene più campioni, preferisci l'ultimo con una lettura.
+  // Stesso sensore: scegli la rilevazione realmente più recente dal timestamp,
+  // indipendentemente dall'ordine delle righe restituito dall'Open Data.
+  // Non rimpiazzare una lettura nuova senza valore con una vecchia spacciata
+  // per attuale: la mancanza deve essere segnalata.
   const matching = rows.filter(x => String(x?.ID_stazione ?? '').trim() === id);
-  return matching.findLast(x => x?.valore !== undefined && x?.valore !== null &&
-    String(x.valore).trim() !== '') || matching.at(-1) || null;
+  return matching.reduce((latest, item) => {
+    const timestamp = parseCpsmTime(item?.data);
+    if (!timestamp) return latest;
+    const ms = Date.parse(timestamp);
+    return !latest || ms > latest.ms ? { row: item, ms } : latest;
+  }, null)?.row || matching.at(-1) || null;
 }
 function scalar(rows, id, min, max, now) {
   const row = rowFor(rows, id);
