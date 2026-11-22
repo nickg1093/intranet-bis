@@ -5,6 +5,7 @@ import {
   getMetarVisibility, resetMetarForTest, LIPZ_STATION
 } from '../src/services/metar-visibility.service.js';
 import { meteoAlert } from '../public/js/meteo-alerts.js';
+import { historyExtrema } from '../public/js/meteo-history-stats.js';
 import { saveMeteoObservations, getMeteoHistory } from '../src/services/meteo-history.service.js';
 
 const now = Date.parse('2026-11-22T12:00:00Z');
@@ -77,4 +78,18 @@ test('soglie warning: visibilità ≤150 m, vento >50 km/h', () => {
   assert.ok(meteoAlert('vento', 50.1));
   assert.equal(meteoAlert('visibilita', null), null);
   assert.equal(meteoAlert('vento', NaN), null);
+});
+
+test('METAR 9999/CAVOK: i limiti non producono falsi estremi esatti', () => {
+  const points = [
+    { time: '2026-11-22T11:30:00Z', value: 10000, lowerBound: true },
+    { time: '2026-11-22T11:35:00Z', value: 10000, lowerBound: true }
+  ];
+  const limitsOnly = historyExtrema({ metric: 'visibilita', unit: 'm', points });
+  assert.equal(limitsOnly[0].min, null);
+  assert.equal(limitsOnly[0].max, null);
+  const withExact = historyExtrema({ metric: 'visibilita', unit: 'm',
+    points: [...points, { time: '2026-11-22T11:40:00Z', value: 250 }] });
+  assert.equal(withExact[0].min.value, 250);
+  assert.equal(withExact[0].max.value, 250);
 });
