@@ -2,6 +2,7 @@
 import { initializeMeteoHistory, showMeteoHistory, openMeteoHistory, refreshMeteoHistory } from './meteo-history-ui.js';
 let lastLoad = 0;
 let inflight = null;
+let lastMeasurementsSignature = null;
 const timeFormat = new Intl.DateTimeFormat('it-IT', {
   timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', year: 'numeric',
   hour: '2-digit', minute: '2-digit'
@@ -263,10 +264,22 @@ export async function loadVisibility(force = false) {
         otherFresh ? otherFresh + ' su 6 misure aggiornate' : 'Misure non disponibili o non aggiornate',
         otherFresh === 6 ? 'current' : otherFresh ? 'partial' : 'unavailable');
 
-      renderVisibility(vis);
-      renderCpsm(cpsm);
-      refreshMeteoPreview(vis, cpsm?.categorie?.vento || []);
-      refreshMeteoHistory();
+      // Il polling consulta la fonte, ma non ricostruisce schede, grafici
+      // e tabelle quando l'ultima misurazione di ogni sensore è invariata.
+      // Includi "stale" per segnalare correttamente letture diventate vecchie.
+      const signature = JSON.stringify([
+        ...vis.map(r => [r.nome, r.ultimoDato, r.visibilita, r.stale]),
+        ...Object.entries(cpsm?.categorie || {}).flatMap(([metric, rows]) =>
+          rows.map(r => [metric, r.nome, r.ultimoDato, r.valore,
+            r.velocitaKmh, r.rafficaKmh, r.direzione, r.stale]))
+      ]);
+      if (signature !== lastMeasurementsSignature) {
+        lastMeasurementsSignature = signature;
+        renderVisibility(vis);
+        renderCpsm(cpsm);
+        refreshMeteoPreview(vis, cpsm?.categorie?.vento || []);
+        refreshMeteoHistory();
+      }
     } catch {
       refreshMeteoPreview([], []);
       sourceStatus('visibility-status', 'Impossibile recuperare la visibilità', 'unavailable');
