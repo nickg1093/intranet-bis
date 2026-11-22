@@ -407,8 +407,8 @@ export function showMeteoHistory(key) {
   initializeMeteoHistory();
   if (!state[key].data || Date.now() - state[key].lastLoad >= 5 * 60_000) fetchHistory(key);
 }
-export function refreshMeteoHistory() {
+export function refreshMeteoHistory(force = false) {
   for (const [key, item] of Object.entries(state)) {
-    if (item.data && Date.now() - item.lastLoad >= 5 * 60_000) fetchHistory(key, true);
+    if (item.data && (force || Date.now() - item.lastLoad >= 5 * 60_000)) fetchHistory(key, true);
   }
 }
