@@ -921,3 +921,29 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
   .meteo-history-field { min-width:0; }
   .home-panel-meteo .home-panel-foot { margin-top:auto; }
 }
+
+
+/* Consultazione grafici e riepilogo min/max per ogni grandezza misurata. */
+.meteo-history-extrema { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:8px; margin:0 0 14px; }
+.meteo-history-extrema-card { min-width:0; padding:11px; border:1px solid var(--line); background:var(--surface-2); border-radius:var(--r-sm); }
+.meteo-history-extrema-title { display:block; font-size:var(--fs-sm); margin-bottom:9px; }
+.meteo-history-extrema-line { display:grid; grid-template-columns:30px 1fr; gap:2px 8px; align-items:baseline; font-size:var(--fs-xs); margin:5px 0; }
+.meteo-history-extrema-line > span { color:var(--muted); font-weight:750; }
+.meteo-history-extrema-line > strong { font-variant-numeric:tabular-nums; }
+.meteo-history-extrema-line > time { grid-column:2; color:var(--muted); font-variant-numeric:tabular-nums; line-height:1.3; }
+.meteo-history-chart-wrap { min-width:0; }
+.meteo-history-point { fill:var(--accent); stroke:var(--surface); stroke-width:1.5; cursor:pointer; opacity:.8; }
+.meteo-history-point:hover,.meteo-history-point:focus-visible,.meteo-history-point.is-selected { stroke:var(--accent); stroke-width:3; fill:var(--surface); r:7; opacity:1; outline:none; }
+.meteo-history-cursor { stroke:var(--fg); stroke-width:1.3; stroke-dasharray:4 3; opacity:.65; }
+.meteo-history-selection { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin:0 7px 7px; padding:9px 10px; background:var(--surface-2); border:1px solid var(--line); border-radius:var(--r-sm); }
+.meteo-history-selection-text { display:flex; gap:4px 14px; flex-wrap:wrap; font-size:var(--fs-sm); font-variant-numeric:tabular-nums; }
+.meteo-history-point-controls { display:flex; flex-wrap:wrap; gap:5px; }
+.meteo-history-point-controls button { min-height:38px; }
+.meteo-history-row-min { border-left:3px solid var(--accent); }
+.meteo-history-row-max { border-right:3px solid var(--warn); }
+@media(max-width:460px) {
+  .meteo-history-point { stroke-width:2; }
+  .meteo-history-selection { align-items:stretch; }
+  .meteo-history-point-controls { width:100%; }
+  .meteo-history-point-controls button { flex:1; }
+}
