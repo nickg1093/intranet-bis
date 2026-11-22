@@ -255,6 +255,17 @@ body { line-height: 1.48; }
   .top-nav .nav-actions { display:flex; flex-wrap:nowrap; justify-content:flex-end; }
   .app-view .schedule-tab .ic { width:14px; height:14px; }
 }
+
+/* Icone direzionali SVG: nessun glifo testuale di navigazione. */
+.meteo-reading-interactive::after { content:none; display:none; }
+.meteo-reading-interactive .meteo-reading-chevron {
+  position:absolute; width:16px; height:16px; bottom:9px; right:9px;
+  color:var(--accent); pointer-events:none; opacity:.85;
+}
+.meteo-sources-details summary { gap:6px; list-style:none; }
+.meteo-sources-details summary::-webkit-details-marker { display:none; }
+.meteo-sources-details summary .ic { transition:transform .16s ease; }
+.meteo-sources-details[open] summary .ic { transform:rotate(180deg); }
 @media(prefers-reduced-motion:reduce) {
   .home-panel,.btn,.ibtn,.meteo-reading-interactive { animation:none; transition:none; }
   .home-panel:hover { transform:none; }
