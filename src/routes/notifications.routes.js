@@ -38,7 +38,7 @@ router.post('/push/subscription',(req,res)=>{
   const sub=req.body;
   if(!validSub(sub))return res.status(400).json({error:'Iscrizione del dispositivo non valida.'});
   db.transaction(()=>{
-    db.prepare('INSERT INTO push_subscriptions(user_id,endpoint,p256dh,auth) VALUES(?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id,p256dh=excluded.p256dh,auth=excluded.auth,last_seen_at=CURRENT_TIMESTAMP')
+    db.prepare("INSERT INTO push_subscriptions(user_id,endpoint,p256dh,auth) VALUES(?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id,p256dh=excluded.p256dh,auth=excluded.auth,last_seen_at=CURRENT_TIMESTAMP WHERE user_id<>excluded.user_id OR p256dh<>excluded.p256dh OR auth<>excluded.auth OR last_seen_at<datetime('now','-7 days')")
       .run(req.user.id,sub.endpoint,sub.keys.p256dh,sub.keys.auth);
     db.prepare('DELETE FROM push_subscriptions WHERE user_id=? AND id NOT IN (SELECT id FROM push_subscriptions WHERE user_id=? ORDER BY id DESC LIMIT 5)').run(req.user.id,req.user.id);
   })();
@@ -48,6 +48,12 @@ router.delete('/push/subscription',(req,res)=>{
   const endpoint=req.body?.endpoint;
   if(typeof endpoint!=='string'||endpoint.length>1200)return res.status(400).json({error:'Dispositivo non valido.'});
   db.prepare('DELETE FROM push_subscriptions WHERE user_id=? AND endpoint=?').run(req.user.id,endpoint);
+  res.json({success:true});
+});
+router.post('/boat/:id/read',(req,res)=>{
+  const boatId=Number(req.params.id);
+  if(!Number.isSafeInteger(boatId)||boatId<1)return res.status(400).json({error:'Imbarcazione non valida.'});
+  db.prepare("UPDATE user_notifications SET read_at=CURRENT_TIMESTAMP WHERE user_id=? AND boat_id=? AND read_at IS NULL AND event_type IN ('chat','reply')").run(req.user.id,boatId);
   res.json({success:true});
 });
 router.post('/read-all',(req,res)=>{
