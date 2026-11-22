@@ -47,6 +47,31 @@ export function decodeMetarVisibility(raw) {
   }
   return null;
 }
+// Le velocità METAR sono espresse in nodi (KT) o m/s (MPS).
+// Non attribuire una direzione numerica se il vento è variabile (VRB).
+export function decodeMetarWind(raw) {
+  if (typeof raw !== 'string') return null;
+  const tokens = raw.trim().replace(/=$/, '').split(/\s+/);
+  const station = tokens.indexOf('LIPZ');
+  if (station < 0 || !/^\d{6}Z$/.test(tokens[station + 1] || '')) return null;
+  // La velocità del vento segue immediatamente la data nel METAR.
+  const token = tokens[station + 2] || '';
+  const match = /^(VRB|\d{3})(\d{2,3})(?:G(\d{2,3}))?(KT|MPS)$/.exec(token);
+  if (!match) return null;
+  const [, direction, speed, gust, unit] = match;
+  const factor = unit === 'KT' ? 1.852 : 3.6;
+  const kmh = value => Math.round(Number(value) * factor * 10) / 10;
+  const direzione = direction === 'VRB' ? null : Number(direction);
+  if (direzione !== null && direzione > 360) return null;
+  const variable = direction === 'VRB';
+  return {
+    velocitaKmh: kmh(speed),
+    rafficaKmh: gust === undefined ? null : kmh(gust),
+    direzione, direzioneVariabile: variable,
+    codiceVento: token
+  };
+}
+
 function observationTime(value) {
   let millis;
   if (typeof value === 'number') millis = value < 1e11 ? value * 1000 : value;
@@ -66,6 +91,7 @@ export function parseLipzMetar(rows, now = Date.now()) {
     .sort((a, b) => Date.parse(b.ultimoDato) - Date.parse(a.ultimoDato));
   const latest = valid[0];
   const reading = decodeMetarVisibility(latest?.row.rawOb);
+  const wind = decodeMetarWind(latest?.row.rawOb);
   const age = latest ? now - Date.parse(latest.ultimoDato) : Infinity;
   return {
     nome: LIPZ_STATION,
@@ -73,21 +99,28 @@ export function parseLipzMetar(rows, now = Date.now()) {
     limiteInferiore: Boolean(reading?.limiteInferiore),
     limiteSuperiore: Boolean(reading?.limiteSuperiore),
     codice: reading?.codice ?? null,
+    velocitaKmh: wind?.velocitaKmh ?? null,
+    rafficaKmh: wind?.rafficaKmh ?? null,
+    direzione: wind?.direzione ?? null,
+    direzioneVariabile: wind?.direzioneVariabile ?? false,
+    codiceVento: wind?.codiceVento ?? null,
     ultimoDato: latest?.ultimoDato || null,
-    stale: !reading || age < -5 * 60_000 || age > MAX_AGE_MS
+    stale: age < -5 * 60_000 || age > MAX_AGE_MS || (!reading && !wind)
   };
 }
 function snapshot(now, error = null) {
   const reading = cache?.reading || {
     nome: LIPZ_STATION, visibilita: null, limiteInferiore: false,
-    limiteSuperiore: false, codice: null, ultimoDato: null, stale: true
+    limiteSuperiore: false, codice: null,
+    velocitaKmh: null, rafficaKmh: null, direzione: null,
+    direzioneVariabile: false, codiceVento: null, ultimoDato: null, stale: true
   };
   const age = Date.parse(reading.ultimoDato || '');
   const stale = reading.stale || !Number.isFinite(age) ||
     now - age > MAX_AGE_MS || now - age < -5 * 60_000;
   return { fonte: 'NOAA Aviation Weather Center · METAR LIPZ',
     updatedAt: cache?.updatedAt || null,
-    available: reading.visibilita !== null && !stale,
+    available: (reading.visibilita !== null || Number.isFinite(reading.velocitaKmh)) && !stale,
     stazioni: [{ ...reading, stale }],
     ...(error ? { error } : {}) };
 }
