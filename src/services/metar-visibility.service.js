@@ -55,7 +55,9 @@ export function decodeMetarWind(raw) {
   const station = tokens.indexOf('LIPZ');
   if (station < 0 || !/^\d{6}Z$/.test(tokens[station + 1] || '')) return null;
   // La velocità del vento segue immediatamente la data nel METAR.
-  const token = tokens[station + 2] || '';
+  const windStart = tokens[station + 2] === 'AUTO' || tokens[station + 2] === 'COR'
+    ? station + 3 : station + 2;
+  const token = tokens[windStart] || '';
   const match = /^(VRB|\d{3})(\d{2,3})(?:G(\d{2,3}))?(KT|MPS)$/.exec(token);
   if (!match) return null;
   const [, direction, speed, gust, unit] = match;
