@@ -6,7 +6,7 @@
  */
 import db, { persistPendingWrites } from '../config/database.js';
 import { getVisibility } from './visibility.service.js';
-import { getCpsmData } from './cpsm-meteo.service.js';
+import { getCpsmData, cpsmHistoryRows } from './cpsm-meteo.service.js';
 import { getMetarVisibility, LIPZ_STATION } from './metar-visibility.service.js';
 
 export const METEO_HISTORY_HOURS = 48;
@@ -105,6 +105,7 @@ export async function collectMeteoHistory(now = Date.now()) {
       getVisibility(), getCpsmData(), getMetarVisibility()
     ]);
     const readings = historyRowsFromSources(visibility, cpsm, now);
+    readings.push(...cpsmHistoryRows(now));
     const lipz = metar.stazioni?.[0];
     if (lipz && !lipz.stale && Number.isFinite(Date.parse(lipz.ultimoDato))) {
       if (Number.isFinite(lipz.visibilita)) {

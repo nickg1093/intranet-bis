@@ -66,7 +66,7 @@ test('autenticazione JWT, singola lettura condivisa e cache visibilità', async 
   ]);
   assert.equal(first.stazioni.length, 3);
   assert.equal(count, 2);
-  await getVisibility({ enabled: true, fetchFn, now: now + 60_000 });
+  await getVisibility({ enabled: true, fetchFn, now: now + 30_000 });
   assert.equal(count, 2);
   resetVisibilityForTest();
 });

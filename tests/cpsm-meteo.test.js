@@ -105,7 +105,7 @@ test('dati mancanti, -999 e vecchi sono segnalati senza sostituzioni', () => {
   assert.equal(data.vento[1].velocitaKmh, null);
 });
 
-test('singolo recupero condiviso con cinque endpoint e cache cinque minuti', async () => {
+test('singolo recupero condiviso con cinque endpoint e cache un minuto', async () => {
   resetCpsmForTest();
   let calls = 0;
   const fetchFn = async url => {
@@ -120,7 +120,7 @@ test('singolo recupero condiviso con cinque endpoint e cache cinque minuti', asy
   assert.equal(calls, 5);
   assert.equal(a.categorie.vento.length, 4);
   assert.equal(b.available, true);
-  await getCpsmData({ fetchFn, now: now + 60_000 });
+  await getCpsmData({ fetchFn, now: now + 30_000 });
   assert.equal(calls, 5);
   resetCpsmForTest();
 });

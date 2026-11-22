@@ -15,7 +15,7 @@ const SOURCES = Object.freeze({
   umidita: 'umidita.json',
   temparia: 'temparia.json'
 });
-const CACHE_MS = 5 * 60_000;
+const CACHE_MS = 60_000;
 const RETRY_MS = 60_000;
 const MAX_AGE_MS = 25 * 60_000;
 const MAX_BYTES = 200_000;
@@ -32,6 +32,7 @@ const AIR_STATIONS = Object.freeze([
 let cache = null;
 let lastAttempt = 0;
 let inFlight = null;
+const validators=new Map();
 
 // I timestamp ufficiali sono sempre UTC+1, non il fuso Europe/Rome.
 export function parseCpsmTime(value) {
@@ -107,8 +108,11 @@ export function parseCpsmData(data, now = Date.now()) {
   return { categorie: categories };
 }
 async function fetchJson(url, fetchFn) {
-  const response = await fetchFn(url, { headers: { Accept: 'application/json', 'User-Agent': 'Intranet-BIS/1.0' },
+  const prior=validators.get(url);
+  const response = await fetchFn(url, { headers: { Accept: 'application/json', 'User-Agent': 'Intranet-BIS/1.0',
+    ...(prior?.etag ? {'If-None-Match':prior.etag} : {}), ...(prior?.modified ? {'If-Modified-Since':prior.modified} : {}) },
     signal: AbortSignal.timeout(12_000) });
+  if(response.status===304 && prior)return prior.rows;
   if (!response.ok) throw new Error('CPSM HTTP ' + response.status);
   if (Number(response.headers.get('content-length')) > MAX_BYTES) throw new Error('CPSM risposta eccessiva');
   if (!response.body) throw new Error('CPSM risposta vuota');
@@ -130,6 +134,7 @@ async function fetchJson(url, fetchFn) {
   }
   const result = JSON.parse(Buffer.concat(chunks, bytes).toString('utf8'));
   if (!Array.isArray(result)) throw new Error('CPSM formato JSON non valido');
+  validators.set(url,{etag:response.headers.get('etag'),modified:response.headers.get('last-modified'),rows:result});
   return result;
 }
 function refreshedSnapshot(now) {
@@ -157,5 +162,23 @@ export async function getCpsmData({ fetchFn = fetch, now = Date.now() } = {}) {
   })().finally(() => { inFlight = null; });
   return inFlight;
 }
-export function resetCpsmForTest() { cache = null; lastAttempt = 0; inFlight = null; }
+export function resetCpsmForTest() { cache = null; lastAttempt = 0; inFlight = null; validators.clear(); }
+
+// Lo storico usa tutti i campioni pubblicati, non solo il più recente di
+// ciascun sensore. Il timestamp originale resta la chiave di deduplicazione.
+export function cpsmHistoryRows(now=Date.now()) {
+  const result=[];
+  for(const [metric,rows] of Object.entries(cache?.raw || {})) for(const row of rows) {
+    const time=parseCpsmTime(row?.data), timestamp=Date.parse(time);
+    if(!Number.isFinite(timestamp)||timestamp>now+5*60_000||timestamp<now-48*3600_000)continue;
+    const parsed=parseCpsmData({[metric]:[row]},timestamp).categorie[metric] || [];
+    for(const reading of parsed) {
+      const wind=metric==='vento', value=wind?reading.velocitaKmh:reading.valore;
+      if(!Number.isFinite(value)||reading.ultimoDato!==time)continue;
+      result.push({source:'cpsm',metric,station:reading.nome,observedAt:time,value,
+        gust:wind?reading.rafficaKmh:null,direction:wind?reading.direzione:null});
+    }
+  }
+  return result;
+}
 

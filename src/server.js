@@ -4,6 +4,7 @@ import { syncBoatsFromCsv } from './services/boats-csv.js';
 import { startTideCollector, stopTideCollector } from './services/tide.service.js';
 import { startMeteoCollector, stopMeteoCollector } from './services/meteo-history.service.js';
 import { drainAndPersist } from './services/graceful-shutdown.js';
+import { retryStartup } from './services/startup-retry.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -14,7 +15,8 @@ const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 // prima che il controllo di salute possa dichiarare il servizio pronto.
 const importedBoats = await syncBoatsFromCsv(db, path.join(projectRoot, 'resources', 'boats.csv'));
 console.log(`Imbarcazioni caricate dal CSV: ${importedBoats}`);
-await persistInitialDatabase();
+try { await persistInitialDatabase(); } catch(error) { await retryStartup(error,db); }
+delete process.env.INTRANET_STARTUP_RETRY;
 
 const server = app.listen(PORT, () => {
   console.log(`Server Intranet Aziendale attivo sulla porta ${PORT}`);

@@ -254,7 +254,7 @@ async function officialForecast(now) {
 
 function saveObservation(reading) {
   const last = db.prepare('SELECT observed_at FROM tide_observations ORDER BY observed_at DESC LIMIT 1').get();
-  if (last && reading.observedAt.getTime() - new Date(last.observed_at).getTime() < 5 * 60 * 1000) return;
+  if (last && reading.observedAt.getTime() <= new Date(last.observed_at).getTime()) return;
   db.prepare('INSERT OR IGNORE INTO tide_observations (observed_at, value_cm) VALUES (?, ?)')
     .run(reading.observedAt.toISOString(), reading.level);
   const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
@@ -442,7 +442,7 @@ export function startTideCollector() {
     }
   };
   collect().catch(error => console.warn('Raccolta marea:', error.message));
-  collector=setInterval(() => collect().catch(error => console.warn('Raccolta marea:', error.message)), 5 * 60 * 1000);
+  collector=setInterval(() => collect().catch(error => console.warn('Raccolta marea:', error.message)), 60_000);
   collector.unref();
 }
 export async function stopTideCollector() { clearInterval(collector); collector=null; await Promise.allSettled([inFlight,historyWork]); }

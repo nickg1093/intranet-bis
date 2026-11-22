@@ -1,5 +1,7 @@
 # Sicurezza, informative e continuità — 22/11/2026
 
+Aggiornamento continuità: acquisizione condivisa ogni minuto per CPSM, vePORTO e marea; CPSM usa ETag/Last-Modified e conserva tutti i campioni validi pubblicati nelle ultime 48 ore, non soltanto il più recente. I valori uguali con timestamp diversi restano distinti. Si tratta di polling dei feed HTTP utilizzati, non di un canale push dichiarato dalla fonte. Se la fonte non pubblica più un campione perso durante un'interruzione, il dato non può essere ricostruito come misura reale. Il consolidamento cifrato mantiene il batching già descritto. Su Render/Linux un conflitto dello snapshot prima dell'apertura HTTP riavvia l'avvio mediante Node 26 execve, al massimo cinque volte, rileggendo i dati correnti senza sovrascriverli; dopo l'apertura del servizio rimane il rifiuto delle scritture concorrenti. I test automatici sono 101.
+
 ## Audit e architettura
 
 La copia locale attuale è `D:\Downloads\intranet-bis`, branch `main` del repository privato `nickg1093/intranet-bis`. La precedente cartella sul Desktop non era più presente al momento dell'implementazione. L'app usa Express, JavaScript modulare senza framework, CSS con due temi, SQLite e snapshot compressi cifrati AES-256-GCM nel ramo `intranet-encrypted-data`. Non sono stati introdotti database, dischi a pagamento o altri servizi. I CSV in `resources` non sono stati sostituiti.

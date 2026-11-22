@@ -4,7 +4,7 @@
  * Autenticazione e JWT restano esclusivamente sul server.
  */
 const ROOT = 'https://veporto.it/pwa-api/v1';
-const CACHE_MS = 5 * 60_000;
+const CACHE_MS = 60_000;
 const ERROR_RETRY_MS = 60_000;
 const MAX_BODY_BYTES = 200_000;
 const MAX_AGE_MS = 25 * 60_000;
