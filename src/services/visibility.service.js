@@ -4,8 +4,8 @@
  * Autenticazione e JWT restano esclusivamente sul server.
  */
 const ROOT = 'https://veporto.it/pwa-api/v1';
-const CACHE_MS = 60_000;
-const ERROR_RETRY_MS = 60_000;
+const CACHE_MS = 45_000;
+const ERROR_RETRY_MS = 45_000;
 const MAX_BODY_BYTES = 200_000;
 const MAX_AGE_MS = 25 * 60_000;
 const TIMEOUT_MS = 12_000;
@@ -43,7 +43,8 @@ async function authenticate(fetchFn, now) {
   if (token && tokenExpiresAt > now + 60_000) return token;
   const response = await fetchFn(ROOT + '/auth', {
     method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'Cache-Control':'no-cache' },
+    cache:'no-store',
     body: JSON.stringify({ username: 'imbarcazione', password: null }),
     signal: AbortSignal.timeout(TIMEOUT_MS)
   });
@@ -79,13 +80,20 @@ function ageIsStale(value, now) {
   return !Number.isFinite(time) || now - time > MAX_AGE_MS || now - time < -5 * 60_000;
 }
 function reading(rows, key, type) {
-  for (const row of rows) {
-    if (stationName(row?.nome) !== key) continue;
-    const item = Array.isArray(row.meterDetails)
-      ? row.meterDetails.find(sensor => sensor?.tipo === type) : null;
-    if (item) return { row, item };
+  let selected=null, latest=-Infinity;
+  for(const row of rows){
+    if(stationName(row?.nome)!==key)continue;
+    const item=Array.isArray(row.meterDetails)?
+      row.meterDetails.find(sensor=>sensor?.tipo===type):null;
+    if(!item)continue;
+    const time=Date.parse(row.ultimoDato||'');
+    if(Number.isFinite(time)&&time>latest){
+      selected={row,item};latest=time;
+    }
   }
-  return null;
+  // Non spacciare una misura vecchia per quella nuova quando
+  // lo stesso sensore compare più volte nella risposta dell'API.
+  return selected;
 }
 function sourceTime(row) {
   const time = Date.parse(row?.ultimoDato || '');
@@ -129,7 +137,8 @@ function snapshot(now, available, error = null) {
 async function download(fetchFn, now) {
   let jwt = await authenticate(fetchFn, now);
   let response = await fetchFn(ROOT + '/meteo-station?limit=1000', {
-    headers: { Accept: 'application/json', Authorization: 'Bearer ' + jwt },
+    headers: { Accept: 'application/json', 'Cache-Control':'no-cache', Authorization: 'Bearer ' + jwt },
+    cache:'no-store',
     signal: AbortSignal.timeout(TIMEOUT_MS)
   });
   if (response.status === 401) {
