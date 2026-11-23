@@ -1,27 +1,28 @@
-// Motore dichiarativo condiviso tra browser e server (un flag per giornata).
-// Le regole CSV non contengono formule eseguibili.
-export const LEGACY_ALLOWANCES = Object.freeze([
-  { id:'agent10', label:'Agente unico 10 €' },
-  { id:'agent15', label:'Agente unico 15 €' },
-  { id:'cash', label:'Indennità cassa' },
-  { id:'meal', label:'Buono pasto' }
-]);
+// Per le indennita' le sole regole di assegnazione sono nel CSV.
+// L'unica eccezione e' il buono pasto, suggerito in base alle ore retribuite.
+export const MEAL_ALLOWANCE = Object.freeze({id:'meal',label:'Buono pasto'});
 const rank = row => (row.codice === '*' ? 0 : 4) + (row.qualifica === '*' ? 0 : 2) + (row.linea === '*' ? 0 : 1);
+
 export function allowanceDefinitions(rows) {
-  const result = new Map(LEGACY_ALLOWANCES.map(x => [x.id, x]));
-  for (const row of rows) if (!result.has(row.id)) result.set(row.id, {id:row.id,label:row.etichetta});
-  return [...result.values()];
+  const items = new Map([[MEAL_ALLOWANCE.id, MEAL_ALLOWANCE]]);
+  for (const row of rows) if (!items.has(row.id)) items.set(row.id, {id:row.id,label:row.etichetta});
+  return [...items.values()];
 }
+
 export function calculateAllowances(rows,{linea='*',codice='',qualifica='sailor',date='',paidMinutes=0}={}) {
-  const out = Object.fromEntries(allowanceDefinitions(rows).map(x => [x.id,0]));
+  const out = Object.fromEntries(allowanceDefinitions(rows).map(({id})=>[id,0]));
+  // Regola del buono pasto mantenuta nel codice e sempre modificabile manualmente.
+  out.meal = Number(paidMinutes>=390);
   for (const key of Object.keys(out)) {
-    const candidates=rows.filter(r=>r.id===key && date>=r.valido_dal && date<=r.valido_al &&
-      (r.qualifica === '*' || r.qualifica === qualifica) &&
-      (r.linea === '*' || r.linea.toLowerCase()===String(linea).toLowerCase()) &&
-      (r.codice === '*' || r.codice.toUpperCase()===String(codice).toUpperCase()));
-    candidates.sort((a,b)=>rank(b)-rank(a));
-    const rule=candidates[0];
-    out[key]=Number(Boolean(rule && rule.automatico==='1' && paidMinutes >= Number(rule.min_ore_retribuite)));
+    if (key === 'meal') continue;
+    const choices=rows.filter(row => row.id===key && date &&
+      (!row.valido_dal || date>=row.valido_dal) && (!row.valido_al || date<=row.valido_al) &&
+      (row.qualifica==='*' || row.qualifica===qualifica) &&
+      (row.linea==='*' || row.linea.toLowerCase()===String(linea).toLowerCase()) &&
+      (row.codice==='*' || row.codice.toUpperCase()===String(codice).toUpperCase()));
+    choices.sort((a,b)=>rank(b)-rank(a));
+    const chosen=choices[0];
+    out[key]=Number(Boolean(chosen && chosen.automatico==='1' && paidMinutes>=Number(chosen.min_ore_retribuite)));
   }
   return out;
 }

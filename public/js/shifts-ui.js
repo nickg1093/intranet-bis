@@ -1,7 +1,7 @@
 // Calendario personale: tutte le richieste sono limitate all'utente della sessione sul server.
 import { formatDate, setupShiftPickers, toIsoDate } from './shift-pickers.js';
 import { repeatExamples } from './shift-repeat.js';
-import { LEGACY_ALLOWANCES, calculateAllowances } from './shift-allowances.js';
+import { MEAL_ALLOWANCE, calculateAllowances } from './shift-allowances.js';
 import { showNotice, beginAction } from './ui-feedback.js';
 const el = id => document.getElementById(id);
 const dateValue = id => toIsoDate(el(id).value);
@@ -19,10 +19,10 @@ const span = () => { const start = paid(el('shift-start').value), end = paid(el(
 const summaryGroups = [
   { title: 'Giornate', type: 'counts', fields: [['rests', 'Riposi'], ['comp_rests', 'Riposi compensativi'], ['holiday_not_enjoyed', 'Festività non goduta'], ['non_worked_days', 'Giorni non lavorati'], ['sunday_work_days', 'Lavoro domenicale']] },
   { title: 'Ore particolari', fields: [['missed_rest', 'Mancato riposo', 'missed_rest_days'], ['festive_work', 'Lavoro festivo', 'festive_work_days'], ['overtime_ferial', 'Straordinario feriale'], ['overtime_festive', 'Straordinario festivo'], ['night_ferial', 'Notturno feriale'], ['festive_night', 'Notturno festivo']] },
-  { title: 'Indennità e buoni pasto', type: 'counts', fields: LEGACY_ALLOWANCES.map(x=>[x.id,x.label]) },
+  { title: 'Indennità e buoni pasto', type: 'counts', fields: [[MEAL_ALLOWANCE.id,MEAL_ALLOWANCE.label]] },
   { title: 'Dettaglio giorni non lavorati', type: 'counts', fields: [['vacation_days', 'Ferie'], ['absence_days', 'Assenze generiche']] }
 ];
-let selected = todayInVenice(), view = 'month', items = [], catalog = [], allowanceRules = [], allowanceItems = [...LEGACY_ALLOWANCES], specialDays = {}, initialized = false, detailRequest = 0, professionalRole = 'sailor', extrasAutomatic = true;
+let selected = todayInVenice(), view = 'month', items = [], catalog = [], allowanceRules = [], allowanceItems = [MEAL_ALLOWANCE], specialDays = {}, initialized = false, detailRequest = 0, professionalRole = 'sailor', extrasAutomatic = true;
 let loadRequest = 0, lastSnapshot = '';
 let activeSummaryDetail = null, summaryReturnFocus = null;
 let pendingShiftSave = null;
@@ -372,7 +372,7 @@ function showCodeOptions() {
   }
   host.hidden = matches.length === 0; el('shift-code').setAttribute('aria-expanded', String(matches.length > 0));
 }
-const baseExtraIds={agent10:'shift-agent10',agent15:'shift-agent15',cash:'shift-cash',meal:'shift-meal'};
+const baseExtraIds={meal:'shift-meal'};
 function fillAllowanceFields(flags) {
   for (const {id} of allowanceItems) {
     const input = document.querySelector('[data-extra-id="'+id+'"]');
@@ -437,7 +437,7 @@ function init() {
   api('/catalog').then(data => {
     catalog=data.items;
     allowanceRules=data.allowances||[];
-    allowanceItems=data.allowanceItems||[...LEGACY_ALLOWANCES];
+    allowanceItems=data.allowanceItems||[MEAL_ALLOWANCE];
     summaryGroups[2].fields=allowanceItems.map(x=>[x.id,x.label]);
     createDynamicAllowanceFields();
     applyTemplateFromCatalog();

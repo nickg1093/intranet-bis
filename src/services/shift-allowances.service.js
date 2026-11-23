@@ -10,12 +10,13 @@ export const allowanceRules=source.slice(1).map((raw,index)=>({raw,index:index+2
   const parts=raw.split(';');
   if (parts.length!==fields.length) throw Error('shift-allowances.csv: colonne errate alla riga '+index);
   const row=Object.fromEntries(fields.map((name,i)=>[name,parts[i].trim()]));
-  if (!/^[a-z][a-z0-9_]{0,31}$/.test(row.id) || row.id==='__auto' ||
+  if (!/^[a-z][a-z0-9_]{0,31}$/.test(row.id) || ['__auto','meal'].includes(row.id) ||
     !row.etichetta || row.etichetta.length>80 || !row.linea || !row.codice || !row.fonte ||
     !['*','captain','sailor','inspector'].includes(row.qualifica) ||
     !/^\d{1,4}$/.test(row.min_ore_retribuite) || Number(row.min_ore_retribuite)>1440 ||
-    !['0','1'].includes(row.automatico) || !validDate(row.valido_dal) ||
-    !validDate(row.valido_al) || row.valido_dal>row.valido_al) throw Error('Regola indennita non valida alla riga '+index);
+    !['0','1'].includes(row.automatico) || (row.valido_dal && !validDate(row.valido_dal)) ||
+    (row.valido_al && !validDate(row.valido_al)) ||
+    (row.valido_dal && row.valido_al && row.valido_dal>row.valido_al)) throw Error('Regola indennita non valida alla riga '+index);
   return row;
 });
 for(let i=0;i<allowanceRules.length;i++) for(let j=0;j<i;j++){
@@ -23,7 +24,8 @@ for(let i=0;i<allowanceRules.length;i++) for(let j=0;j<i;j++){
   if(a.id===b.id && a.etichetta!==b.etichetta) throw Error('Etichetta discordante: '+a.id);
   if(a.id===b.id && a.linea.toLowerCase()===b.linea.toLowerCase() &&
       a.codice.toUpperCase()===b.codice.toUpperCase() && a.qualifica===b.qualifica &&
-      a.valido_dal<=b.valido_al && b.valido_dal<=a.valido_al)
+      (!a.valido_dal || !b.valido_al || a.valido_dal<=b.valido_al) &&
+      (!b.valido_dal || !a.valido_al || b.valido_dal<=a.valido_al))
     throw Error('Regole indennita sovrapposte: '+a.id);
 }
 export const allowanceItems=allowanceDefinitions(allowanceRules);
