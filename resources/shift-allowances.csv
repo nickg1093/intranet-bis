@@ -1,0 +1,5 @@
+id;etichetta;linea;codice;qualifica;min_ore_retribuite;automatico;valido_dal;valido_al;fonte
+agent10;Agente unico 10 €;*;*;*;0;0;2026-11-16;2099-12-31;Voce manuale preesistente - condizioni da verificare
+agent15;Agente unico 15 €;Arancio;*;captain;0;1;2026-11-16;2099-12-31;Solo comandante su Arancio - indicazione utente
+cash;Indennità cassa;Arancio;*;*;0;1;2026-11-16;2099-12-31;Automatismo preesistente - verificare spettanza
+meal;Buono pasto;*;*;*;390;1;2026-11-16;2099-12-31;Automatismo preesistente >= 6h30 - verificare spettanza

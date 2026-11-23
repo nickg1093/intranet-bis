@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import db from '../config/database.js';
 import { ABSENCE_KINDS, addDays, holiday, minutes, sumTotals, validDate, validateShift } from '../services/shift-math.js';
 import { shiftCatalog, shiftCatalogWarnings, shiftDetail, shiftTemplate } from '../services/shift-catalog.service.js';
+import { allowanceRules, allowanceItems, allowanceIds, suggestedAllowances } from '../services/shift-allowances.service.js';
 import { getDepartures } from '../services/gtfs.service.js';
 
 const router = Router();
@@ -15,7 +16,7 @@ router.use((req,res,next) => {
 const catalogPeriods = [...new Set(shiftCatalog.map(item => item.valido_dal + '/' + item.valido_al))].sort().map(period => {
   const [from,to]=period.split('/');return {from,to};
 });
-router.get('/catalog', (_req, res) => res.json({ items: shiftCatalog, periods:catalogPeriods,
+router.get('/catalog', (_req, res) => res.json({ items: shiftCatalog, allowances: allowanceRules, allowanceItems, periods:catalogPeriods,
   validity: 'Le date di validità sono lette dai CSV. Orari, mezzi e cambi si riferiscono al prospetto valido per la data scelta.',
   unmatchedTrips: shiftCatalogWarnings.length }));
 router.get('/detail', (req, res) => {
@@ -29,11 +30,15 @@ const columns = 'shift_date, code, kind, start_time, end_time, paid_minutes, bre
 const list = db.prepare('SELECT * FROM personal_shifts WHERE user_id = ? AND shift_date BETWEEN ? AND ? ORDER BY shift_date, start_time, id');
 const own = db.prepare('SELECT * FROM personal_shifts WHERE id = ? AND user_id = ?');
 const insert = db.prepare(`INSERT INTO personal_shifts (user_id, ${columns}, series_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-const extraKeys = ['agent10', 'agent15', 'cash', 'meal'];
+const extraKeys = [...allowanceIds];
 const colors = new Set(['blue', 'green', 'amber', 'violet', 'rose', 'slate']);
 function extrasOf(body) {
-  const extras = Object.fromEntries(extraKeys.map(key => [key, Number(body.extras?.[key] ?? 0)]));
-  return Object.values(extras).every(value => Number.isSafeInteger(value) && (value === 0 || value === 1)) ? extras : null;
+  if (body.extras_auto != null && typeof body.extras_auto !== 'boolean') return null;
+  const supplied=body.extras;
+  if (supplied != null && (typeof supplied!=='object' || Array.isArray(supplied) ||
+      Object.keys(supplied).some(key=>!allowanceIds.has(key)))) return null;
+  const extras=Object.fromEntries(extraKeys.map(key=>[key,Number(supplied?.[key]??0)]));
+  return Object.values(extras).every(value=>Number.isSafeInteger(value)&&(value===0||value===1))?extras:null;
 }
 function buildShift(body) {
   const kind = body.kind || 'work';
@@ -68,22 +73,24 @@ function materializeRules(user, from, to) {
       for (let date = addDays(rule.start_date, count * rule.interval_days); date <= to && (!rule.until_date || date <= rule.until_date); date = addDays(date, rule.interval_days)) {
         if (exists.get(user.id, rule.series_id, date) || excepted.get(rule.series_id, date)) continue;
         const dated = rule.follow_catalog ? fromCatalog(template, date) || { ...template, shift_date: date } : { ...template, shift_date: date };
-        const adjusted = automaticExtras(dated, user, JSON.parse(dated.extras_json));
+        const adjusted = automaticExtras(dated, user, JSON.parse(dated.extras_json), JSON.parse(dated.extras_json).__auto===1);
         if (validateShift(adjusted)) insertShift(user.id, adjusted, rule.series_id);
       }
     }
   })();
 }
-function automaticExtras(shift, user, supplied = {}) {
-  if (!shift) return null;
-  if (shift.kind !== 'work') return shift;
-  const template = shiftTemplate(shift.code, shift.shift_date);
-  const orange = template?.linea?.toLowerCase() === 'arancio';
-  const suggested = { agent10: 0, agent15: Number(orange && ['captain', 'inspector'].includes(user.professional_role)),
-    cash: Number(orange), meal: Number(shift.paid_minutes >= 390) };
-  const extras = JSON.parse(shift.extras_json);
-  for (const key of extraKeys) if (supplied?.[key] == null) extras[key] = suggested[key];
-  return { ...shift, extras_json: JSON.stringify(extras) };
+function automaticExtras(shift,user,supplied=null,mode=null) {
+  if (!shift || shift.kind !== 'work') return shift;
+  const previous=JSON.parse(shift.extras_json);
+  const automatic=mode===true || (mode==null && (supplied == null || previous.__auto===1));
+  if(automatic) {
+    const flags=suggestedAllowances({code:shift.code,date:shift.shift_date,
+      qualification:user.professional_role,paidMinutes:shift.paid_minutes,
+      template:shiftTemplate(shift.code,shift.shift_date)});
+    return {...shift,extras_json:JSON.stringify({...flags,__auto:1})};
+  }
+  const flags=Object.fromEntries(extraKeys.map(key=>[key,Number(supplied?.[key]??previous[key]??0)]));
+  return {...shift,extras_json:JSON.stringify({...flags,__auto:0})};
 }
 function fromCatalog(shift, date) {
   const template = shiftTemplate(shift.code, date);
@@ -99,7 +106,7 @@ router.get('/', (req, res) => {
   const items = list.all(req.user.id, from, to);
   for (const item of items) { item.extras = JSON.parse(item.extras_json); delete item.extras_json; }
   const totals = sumTotals(items);
-  for (const key of extraKeys) totals[key] = new Set(items.filter(item => item.extras[key]).map(item => item.shift_date)).size;
+  for (const key of extraKeys) totals[key] = new Set(items.filter(item=>item.extras[key]).map(item=>item.shift_date)).size;
   // La scomposizione usa lo stesso calcolo del totale mensile: include i
   // conguagli negativi e attribuisce l'intero turno al giorno di servizio.
   let daily_totals;
@@ -137,7 +144,7 @@ router.post('/', (req, res) => {
     return res.status(400).json({ error: 'Inserisci ogni quanti giorni ripetere (1–366) e scegli una data finale entro un anno oppure senza scadenza.' });
   if (forever) {
     const series = randomUUID();
-    const adjusted = automaticExtras(shift, req.user, req.body.extras);
+    const adjusted = automaticExtras(shift, req.user, req.body.extras, req.body.extras_auto);
     db.transaction(() => {
       db.prepare('INSERT INTO shift_recurrence_rules (series_id, user_id, start_date, interval_days, template_json, follow_catalog) VALUES (?, ?, ?, ?, ?, ?)')
         .run(series, req.user.id, shift.shift_date, step, JSON.stringify(adjusted), Number(req.body.follow_catalog === true));
@@ -153,7 +160,7 @@ router.post('/', (req, res) => {
   const followCatalog = req.body.follow_catalog === true && shift.kind === 'work';
   const entries = dates.map(date => {
     const dated = followCatalog ? fromCatalog(shift, date) : { ...shift, shift_date: date };
-    return dated && automaticExtras(dated, req.user, req.body.extras);
+    return dated && automaticExtras(dated, req.user, req.body.extras, req.body.extras_auto);
   });
   const invalidDate = dates[entries.findIndex(entry => !entry || !validateShift(entry))];
   if (invalidDate) return res.status(400).json({ error: `Il catalogo non contiene un orario valido per ${invalidDate}. Correggi le date di validità o disattiva l'adattamento automatico.` });
@@ -177,7 +184,7 @@ router.put('/:id', (req, res) => {
   if (scope !== 'single' && shift.shift_date !== previous.shift_date) return res.status(400).json({ error: 'Per modificare la data di più turni, cambia le singole date.' });
   const rule = previous.series_id && db.prepare('SELECT * FROM shift_recurrence_rules WHERE series_id = ? AND user_id = ?').get(previous.series_id, req.user.id);
   if (rule && scope === 'future') {
-    const adjusted = automaticExtras(req.body.follow_catalog === true ? fromCatalog(shift, shift.shift_date) || shift : shift, req.user, req.body.extras);
+    const adjusted = automaticExtras(req.body.follow_catalog === true ? fromCatalog(shift, shift.shift_date) || shift : shift, req.user, req.body.extras, req.body.extras_auto);
     const nextSeries = randomUUID();
     db.transaction(() => {
       db.prepare('UPDATE shift_recurrence_rules SET until_date = ? WHERE series_id = ?').run(addDays(previous.shift_date, -1), rule.series_id);
@@ -195,7 +202,7 @@ router.put('/:id', (req, res) => {
   if (req.body.follow_catalog === true) {
     if (shift.kind !== 'work') return res.status(400).json({ error: 'L’adattamento al catalogo è disponibile solo per turni di lavoro.' });
     const targets = db.prepare(`SELECT id, shift_date FROM personal_shifts WHERE user_id = ? AND ${condition}`).all(req.user.id, ...params);
-    const entries = targets.map(target => ({ id: target.id, shift: automaticExtras(fromCatalog(shift, scope === 'single' ? shift.shift_date : target.shift_date), req.user, req.body.extras) }));
+    const entries = targets.map(target => ({ id: target.id, shift: automaticExtras(fromCatalog(shift, scope === 'single' ? shift.shift_date : target.shift_date), req.user, req.body.extras, req.body.extras_auto) }));
     const missing = entries.find(entry => !entry.shift || !validateShift(entry.shift));
     if (missing) return res.status(400).json({ error: `Nessun prospetto valido per ${scope === 'single' ? shift.shift_date : targets.find(target => target.id === missing.id)?.shift_date}. Nessun turno è stato modificato.` });
     const update = db.prepare('UPDATE personal_shifts SET shift_date = ?, code = ?, kind = ?, start_time = ?, end_time = ?, paid_minutes = ?, note = ?, extras_json = ?, color = ? WHERE id = ? AND user_id = ?');
@@ -205,7 +212,7 @@ router.put('/:id', (req, res) => {
     })();
     return res.json({ updated: entries.length });
   }
-  const adjusted = automaticExtras(shift, req.user, req.body.extras);
+  const adjusted = automaticExtras(shift, req.user, req.body.extras, req.body.extras_auto);
   const result = db.prepare(`UPDATE personal_shifts SET code = ?, kind = ?, start_time = ?, end_time = ?, paid_minutes = ?, break_start = ?, break_end = ?, note = ?, extras_json = ?, color = ?,
     shift_date = CASE WHEN ? = 'single' THEN ? ELSE shift_date END WHERE user_id = ? AND ${condition}`)
     .run(adjusted.code, adjusted.kind, adjusted.start_time, adjusted.end_time, adjusted.paid_minutes, adjusted.break_start, adjusted.break_end, adjusted.note, adjusted.extras_json, adjusted.color,
