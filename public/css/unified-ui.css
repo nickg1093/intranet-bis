@@ -422,3 +422,12 @@ body { line-height: 1.48; }
   .quick-action .ic { width:15px; height:15px; }
 }
 @media(prefers-reduced-motion:reduce){ .quick-action { transition:none; } }
+
+/* Le barche con novità restano immediatamente identificabili nei Preferiti. */
+.favorite-choice > span:first-of-type { flex:1; min-width:0; overflow-wrap:anywhere; }
+.favorite-unread-count {
+  flex:none; min-width:23px; height:23px; padding-inline:5px; border-radius:999px;
+  display:inline-flex; justify-content:center; align-items:center;
+  background:var(--accent); color:var(--on-accent);
+  font-size:.8rem; font-weight:800;
+}
