@@ -8,12 +8,16 @@
   <link rel="stylesheet" href="/css/app.css">
   <link rel="stylesheet" href="/css/unified-ui.css">
   <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/app-icon.svg?v=2" type="image/svg+xml">
+  <link rel="icon" href="/icons/favicon-32.png?v=2" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=2" sizes="180x180">
+  <meta name="theme-color" content="#102b46">
 </head>
 <body>
   <div id="app-root">
     <header class="top-nav surface">
       <div class="nav-brand" aria-label="Intranet Navigazione">
-        <svg class="ic brand-mark" aria-hidden="true"><use href="/icons/sprite.svg#i-brand"/></svg>
+        <img class="app-brand-icon" src="/icons/app-icon.svg?v=2" width="40" height="40" alt="" decoding="async">
         <span>Intranet Navigazione</span>
       </div>
       <div class="nav-actions">
@@ -84,7 +88,7 @@
           <div class="meteo-source">
             <div class="meteo-source-head">
               <div class="meteo-source-heading">
-                
+
                 <h3>Visibilità</h3>
                 <p class="muted">San Servolo · Marittima · Sant’Andrea · LIPZ (Marco Polo)</p>
               </div>
@@ -99,7 +103,7 @@
           <div class="meteo-source">
             <div class="meteo-source-head">
               <div class="meteo-source-heading">
-                
+
                 <h3>Vento</h3>
                 <p class="muted">San Giorgio · Misericordia · Marittima · Sant’Andrea · LIPZ (Marco Polo)</p>
               </div>
@@ -297,7 +301,7 @@
               <small id="prof-password-hint" class="field-hint">Da 8 a 128 caratteri, con almeno una lettera maiuscola e un carattere speciale.</small>
             </div>
             <button type="button" id="btn-req-otp-prof" class="btn btn-secondary">Richiedi Codice OTP via Mail</button>
-            
+
             <div id="otp-sec-wrap" hidden style="margin-top: 12px;">
               <div class="field">
                 <label for="prof-otp">Inserisci Codice OTP Ricevuto</label>

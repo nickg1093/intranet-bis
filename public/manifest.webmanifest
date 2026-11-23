@@ -1,17 +1,37 @@
 {
-  "name": "Intranet Navigazione Aziendale",
-  "short_name": "IntranetNav",
-  "description": "Gestionale imbarcazioni, marea e registro segnalazioni",
+  "id": "/",
+  "name": "Intranet Navigazione",
+  "short_name": "Navigazione",
+  "description": "Strumenti indipendenti per la navigazione, la flotta e il calendario personale",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#0a1019",
-  "theme_color": "#0b62c4",
+  "theme_color": "#102b46",
   "icons": [
     {
-      "src": "/icons/app-icon.svg",
+      "src": "/icons/app-icon.svg?v=2",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/app-icon-192.png?v=2",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/app-icon-512.png?v=2",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/app-icon-maskable-512.png?v=2",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

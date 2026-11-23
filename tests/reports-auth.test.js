@@ -47,6 +47,16 @@ test('approvazione dopo OTP, accesso chat per qualifica e reset della sessione',
     const sailorLogin = await login('SAILOR1');
     for (const entry of [adminLogin, captainLogin, sailorLogin]) assert.equal(entry.response.status, 200);
     const adminCookie = adminLogin.cookie, captainCookie = captainLogin.cookie, sailorCookie = sailorLogin.cookie;
+    const initialSummary=await call('/api/chat/boats','GET',null,captainCookie);
+    assert.equal(initialSummary.status,200);
+    const tag=initialSummary.headers.get('etag');assert.ok(tag);
+    const unchanged=await fetch(base+'/api/chat/boats',{headers:{Cookie:captainCookie,'If-None-Match':tag}});
+    assert.equal(unchanged.status,304);assert.equal(await unchanged.text(),'');
+    const forbiddenCached=await fetch(base+'/api/chat/boats',{headers:{Cookie:sailorCookie,'If-None-Match':tag}});
+    assert.equal(forbiddenCached.status,403);
+    const accountSummary=await fetch(base+'/api/chat/boats',{headers:{Cookie:adminCookie,'If-None-Match':tag}});
+    assert.equal(accountSummary.status,200);assert.notEqual(accountSummary.headers.get('etag'),tag);
+
     assert.equal((await call('/api/chat/messages', 'GET', null, sailorCookie)).status, 403);
     assert.equal((await call('/api/chat/summary', 'GET', null, sailorCookie)).status, 403);
     assert.equal((await call('/api/chat/messages', 'POST', { boat_id: boat, body: 'Verificare timoneria' }, sailorCookie)).status, 403);

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'intranet-nav-v45';
+const CACHE_NAME = 'intranet-nav-v46';
 const STATIC_ASSETS = [
   '/login.html',
   '/legal.html',
@@ -8,7 +8,12 @@ const STATIC_ASSETS = [
   '/js/password-controls.js',
   '/js/theme-init.js',
   '/icons/sprite.svg',
-  '/icons/app-icon.svg',
+  '/icons/app-icon.svg?v=2',
+  '/icons/favicon-32.png?v=2',
+  '/icons/apple-touch-icon.png?v=2',
+  '/icons/app-icon-192.png?v=2',
+  '/icons/app-icon-512.png?v=2',
+  '/icons/app-icon-maskable-512.png?v=2',
   '/manifest.webmanifest'
 ];
 
@@ -43,5 +48,3 @@ self.addEventListener('fetch', event => {
     fetch(event.request).catch(() => caches.match(event.request))
   );
 });
-
-

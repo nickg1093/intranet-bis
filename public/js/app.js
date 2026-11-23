@@ -12,6 +12,7 @@ import { activateDiscussion, setDiscussionUser, openDiscussion } from './discuss
 import { initPrivacy, ensurePrivacy } from './privacy-ui.js';
 import { initReminders, showReminder } from './reminders.js';
 import { initContentGuard } from './content-guard.js';
+import { discussionSummaryClient } from './discussion-summary.js';
 import { initDiscussionBadges, setDiscussionBadgeUser } from './discussion-badges.js';
 
 function syncReportProtection() {
@@ -703,9 +704,7 @@ async function appendBoatDiscussion(container, boatId) {
   box.textContent = 'Caricamento discussione…'; container.append(box);
   try {
     if (!discussionSummaryCache || Date.now() - discussionSummaryTime > 30000) {
-      const response = await fetch('/api/chat/boats', { cache:'no-store' });
-      if (!response.ok) throw Error();
-      discussionSummaryCache = await response.json(); discussionSummaryTime = Date.now();
+      discussionSummaryCache = await discussionSummaryClient.get(currentUser?.id); discussionSummaryTime = Date.now();
     }
     if (!box.isConnected || reportsReadOnly()) return;
     const entry = discussionSummaryCache.find(item => Number(item.id) === Number(boatId));

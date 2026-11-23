@@ -93,7 +93,7 @@ test('design system condiviso senza cambiare le viste e con SVG navigazione', ()
   const sprite = readFileSync(join(process.cwd(), 'public', 'icons', 'sprite.svg'), 'utf8');
   const sw = readFileSync(join(process.cwd(), 'public', 'sw.js'), 'utf8');
   assert.match(html, /\/css\/unified-ui\.css/);
-  assert.match(html, /class="ic brand-mark"[^>]*><use href="\/icons\/sprite\.svg#i-brand"/);
+  assert.match(html, /class="app-brand-icon"[^>]*src="\/icons\/app-icon\.svg\?v=2"/);
   for (const id of ['i-brand', 'i-chat', 'i-map', 'i-list', 'i-chart', 'i-edit', 'i-copy']) {
     assert.ok(sprite.includes('id="' + id + '"'), 'SVG simbolo mancante ' + id);
   }
@@ -112,3 +112,14 @@ test('design system condiviso senza cambiare le viste e con SVG navigazione', ()
   }
 });
 
+
+test('icone PWA locali con PNG correttamente dimensionati e variante maskable distinta',()=>{
+  const manifest=JSON.parse(readFileSync(join(process.cwd(),'public/manifest.webmanifest'),'utf8'));
+  assert.equal(manifest.id,manifest.start_url);
+  for(const icon of manifest.icons) {
+    const bytes=readFileSync(join(process.cwd(),'public',icon.src.split('?')[0]));
+    if(icon.type==='image/png')assert.equal(bytes.readUInt32BE(16)+'x'+bytes.readUInt32BE(20),icon.sizes);
+    assert.doesNotMatch(icon.src,/^https?:/);
+  }
+  assert.ok(manifest.icons.some(icon=>icon.purpose==='maskable' && icon.type==='image/png' && icon.sizes==='512x512'));
+});

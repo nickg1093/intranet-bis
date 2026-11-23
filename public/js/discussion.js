@@ -1,4 +1,5 @@
 import { askConfirm, showNotice, beginAction } from './ui-feedback.js';
+import { discussionSummaryClient } from './discussion-summary.js';
 import { isBoatUnread } from './discussion-badges.js';
 let user, boat = '', reply = null, before = null, messages = [], request = 0, initialized = false, sending = false;
 let snapshot = '', timer;
@@ -19,7 +20,7 @@ function fitComposer() {
   input.style.height = `${input.scrollHeight + border}px`;
 }
 async function refreshBoats() {
-  const boats = await api('boats'), select = $('discussion-boat');
+  const boats = await discussionSummaryClient.get(user?.id), select = $('discussion-boat');
   select.replaceChildren(new Option('Scegli un’imbarcazione', ''), ...boats.map(b => new Option(`${b.nome}${b.message_count ? ` · ${b.message_count}` : ''}${isBoatUnread(b.id) ? ' · nuovi messaggi' : ''}`, b.id)));
   select.value = boat;
 }

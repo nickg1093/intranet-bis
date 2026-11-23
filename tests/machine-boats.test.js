@@ -92,6 +92,16 @@ test('assegnazioni condivise per data di servizio, modificabili solo da admin', 
     assert.ok(history.items.some(item=>item.source==='copy'&&item.machine_code===common[0]));
     assert.ok(history.items.some(item=>item.source==='manual'&&item.new_boat==='Barca già assegnata'));
     assert.equal(history.items.every(item=>item.editor_name==='Test'),true);
+    // Anche una sola modifica storica impedisce la cancellazione definitiva:
+    // un ex amministratore può avere già perso la qualifica o le assegnazioni.
+    const memberId=db.prepare("SELECT id FROM users WHERE matricola='MACHINEMEMBER'").get().id;
+    db.prepare("INSERT INTO machine_assignment_events(service_date,machine_code,changed_by,source) VALUES('2026-11-17','LBD0',?,'manual')").run(memberId);
+    const deletion=await call('/api/admin/users/'+memberId,'DELETE',null,admin);
+    assert.equal(deletion.status,409);
+    assert.ok(db.prepare('SELECT id FROM users WHERE id=?').get(memberId));
+    const ownExport=await (await call('/api/privacy/export','GET',null,member)).json();
+    assert.equal(ownExport.assignment_history.length,1);
+    assert.equal(ownExport.assignment_history[0].machine_code,'LBD0');
 
 
   } finally {

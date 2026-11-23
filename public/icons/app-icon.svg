@@ -1,6 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#0b62c4"/>
-  <path d="M82 286h348l-45 82c-12 22-35 36-60 36H188c-25 0-48-14-60-36l-46-82Z" fill="#fff"/>
-  <path d="M136 258h64v-72h116v72h62l31 24H104l32-24Zm84 0h76v-50h-76v50Z" fill="#dcecff"/>
-  <path d="M92 421c35-20 69-20 104 0s69 20 104 0 69-20 104 0" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="18"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>Intranet Navigazione</title>
+  <desc>Imbarcazione gialla e due onde lagunari azzurre su fondo blu notte.</desc>
+  <rect width="512" height="512" rx="112" fill="#102b46"/>
+  <rect x="9" y="9" width="494" height="494" rx="105" fill="none" stroke="#ffffff" stroke-opacity=".12" stroke-width="2"/>
+  <!-- Sagoma i-ship del progetto TPL Venezia, adattata alla griglia dell'icona. -->
+  <g transform="translate(64 40) scale(16)" stroke="#f5c84b" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M7.5 12.4V8h9v4.4M12 8V4.5" fill="none"/>
+    <path d="M3.5 15.5 5 20h14l1.5-4.5-8.5-2.8z" fill="#f5c84b"/>
+    <path d="M12 13.1v6.7" fill="none" stroke="#102b46" stroke-width=".65"/>
+  </g>
+  <!-- Richiamo originale alle onde lagunari; nessun marchio aziendale riprodotto. -->
+  <path d="M140 390c28-22 48-22 76 0s48 22 76 0 48-22 76 0" fill="none" stroke="#54d8e5" stroke-width="16" stroke-linecap="round"/>
+  <path d="M140 418c28-22 48-22 76 0s48 22 76 0 48-22 76 0" fill="none" stroke="#319bc5" stroke-width="16" stroke-linecap="round"/>
 </svg>

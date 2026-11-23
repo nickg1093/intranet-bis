@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import db from '../config/database.js';
 import jwt from 'jsonwebtoken';
-import { createHmac } from 'node:crypto';
+import { createHmac, createHash } from 'node:crypto';
 import { getJwtSecret } from '../config/security.js';
 import { requirePrivacy } from '../services/privacy.js';
 
@@ -78,11 +78,16 @@ router.get('/messages', (req, res) => {
 
 router.get('/boats', (req, res) => {
   // Solo badge interni: identifica l'ultimo messaggio scritto da un collega.
-  res.set('Cache-Control', 'no-store, private').json(db.prepare(`SELECT b.id, b.nome,
+  const items=db.prepare(`SELECT b.id, b.nome,
     MAX(m.id) AS latest_id, MAX(CASE WHEN m.user_id <> ? THEN m.id END) AS latest_other_id,
     MAX(m.created_at) AS latest_at, COUNT(m.id) AS message_count
     FROM boats b LEFT JOIN boat_chat_messages m ON m.boat_id=b.id AND m.deleted_at IS NULL
-    GROUP BY b.id ORDER BY COUNT(m.id) DESC, b.nome COLLATE NOCASE, b.id`).all(req.user.id));
+    GROUP BY b.id ORDER BY COUNT(m.id) DESC, b.nome COLLATE NOCASE, b.id`).all(req.user.id);
+  const tag='"'+createHash('sha256').update(String(req.user.id)+JSON.stringify(items)).digest('base64url')+'"';
+  res.set({'Cache-Control':'no-store, private',ETag:tag,Vary:'Cookie'});
+  // La cache rimane soltanto in RAM nel client: nessun contenuto privato in SW.
+  if(req.get('If-None-Match')===tag)return res.status(304).end();
+  res.json(items);
 });
 
 router.post('/messages', (req, res) => {

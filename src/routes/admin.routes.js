@@ -77,7 +77,7 @@ router.delete('/users/:id', (req, res) => {
   if (id === req.user.id) return res.status(400).json({ error: 'Non puoi eliminare il tuo account.' });
   const user = db.prepare('SELECT id, email FROM users WHERE id = ?').get(id);
   if (!user) return res.status(404).json({ error: 'Account non trovato.' });
-  const history = db.prepare('SELECT (SELECT COUNT(*) FROM reports WHERE user_id = ?) + (SELECT COUNT(*) FROM report_updates WHERE user_id = ?) + (SELECT COUNT(*) FROM machine_boats WHERE updated_by = ?) + (SELECT COUNT(*) FROM boat_chat_messages WHERE user_id = ?) AS n').get(id, id, id, id).n;
+  const history = db.prepare('SELECT (SELECT COUNT(*) FROM reports WHERE user_id = ?) + (SELECT COUNT(*) FROM report_updates WHERE user_id = ?) + (SELECT COUNT(*) FROM machine_boats WHERE updated_by = ?) + (SELECT COUNT(*) FROM boat_chat_messages WHERE user_id = ?) + (SELECT COUNT(*) FROM machine_assignment_events WHERE changed_by = ?) AS n').get(id, id, id, id, id).n;
   if (history) return res.status(409).json({ error: 'L’account ha una cronologia di segnalazioni o assegnazioni. Usa il reset per conservare la tracciabilità.' });
   db.transaction(() => {
     db.prepare('DELETE FROM otps WHERE email = ?').run(user.email);

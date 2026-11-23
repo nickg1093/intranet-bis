@@ -1090,3 +1090,7 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 .repeat-settings #shift-review-suggestion { font-size:.78rem; line-height:1.4; margin:9px 0; }
 .repeat-settings .shift-repeat-preview { margin-top:10px; background:var(--surface); border-color:var(--line-strong); padding:10px; }
 .repeat-until .shift-picker-wrap { width:180px; max-width:100%; } .repeat-until input { box-sizing:border-box; min-height:44px; border:1px solid var(--line-strong); border-radius:8px; padding:7px 8px; background:var(--surface); color:var(--fg); font:inherit; font-size:1rem; }
+
+/* Identità PWA: medesimo simbolo su launcher, login e barra principale. */
+.app-brand-icon { display:block; flex:none; width:40px; height:40px; border-radius:10px; }
+.auth-brand-icon { display:block; width:88px; height:88px; margin:0 auto 14px; border-radius:22px; }

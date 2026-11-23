@@ -12,7 +12,7 @@ Nel riepilogo prima del salvataggio, lasciare vuoto l’intervallo per una sola 
 ## Cambio di turnazione
 Mantenere versioni temporali del catalogo nei CSV, senza sovrascrivere i vecchi periodi; aggiornare insieme catalogo e corse e lanciare npm run shifts:check prima della pubblicazione. La spunta Usa il prospetto valido per ciascuna data applica il catalogo quando viene creata una nuova occorrenza. I record già materializzati rimangono salvati: il solo deploy di un CSV non li ricalcola. Per aggiornare una serie esistente, scegliere Modifica e l’ambito corretto, controllando il riepilogo. Senza spunta gli orari personali restano fissi, anche senza codice o GTFS.
 
-Per una manutenzione ancora più universale è consigliato un futuro importatore amministrativo con anteprima delle differenze per data, validazione e pubblicazione atomica dei due CSV, più segnalazione delle serie che oltrepassano la validità del catalogo. Non attivare riscritture automatiche dei turni passati o delle correzioni personali.
+La manutenzione strutturale avviene soltanto nei tre CSV: shift-catalog.csv, shift-trips.csv e shift-allowances.csv. Sono disponibili periodi aperti e versioni storiche; GitHub Actions valida automaticamente periodi, corse e indennità. Non sono previsti importatori OCR/IA né pannelli di modifica dei prospetti. Vedi resources/LEGGIMI-TURNI.md.
 
 ## Verifica
 Usare npm test (precaricamento dell’ambiente isolato obbligatorio). I test non aprono il database degli utenti e non inviano snapshot al ramo dati. Il calcolo ordinario di 390 minuti e tutte le formule restano invariati.

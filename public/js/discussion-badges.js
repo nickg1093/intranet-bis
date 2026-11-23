@@ -1,4 +1,5 @@
 // Badge grafici locali. Nessuna Web Push, nessun suono e nessun dato di lettura nel database.
+import { discussionSummaryClient } from './discussion-summary.js';
 const $ = id => document.getElementById(id);
 let user = null, boats = [], inFlight = null, lastFetch = 0, started = false;
 const eligible = value => Boolean(value && ['captain', 'inspector'].includes(value.professional_role));
@@ -51,9 +52,7 @@ export async function refreshDiscussionBadges(force = false) {
   const owner = user.id;
   inFlight = (async () => {
     try {
-      const response = await fetch('/api/chat/boats', { cache: 'no-store' });
-      if (!response.ok) return;
-      const data = await response.json();
+      const data = await discussionSummaryClient.get(owner);
       if (user?.id !== owner || !Array.isArray(data)) return;
       boats = data;
       try { initializeLocalReads(boats, owner, localStorage); } catch {}
@@ -67,7 +66,7 @@ export function initDiscussionBadges() {
   if (started) return;
   started = true;
   document.addEventListener('discussionread', render);
-  document.addEventListener('discussionchange', () => { void refreshDiscussionBadges(true); });
+  document.addEventListener('discussionchange', () => { discussionSummaryClient.invalidate(); void refreshDiscussionBadges(true); });
   document.addEventListener('privacychange', () => { void refreshDiscussionBadges(true); });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) void refreshDiscussionBadges(true);

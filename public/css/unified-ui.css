@@ -296,3 +296,19 @@ body { line-height: 1.48; }
 
 /* I campi delle nuove indennità seguono la stessa griglia dei quattro storici. */
 .shift-flags-grid #shift-extra-dynamic { display:contents; }
+
+/* Logo PWA condiviso; i controlli mantengono target di 44 pixel. */
+.top-nav .app-brand-icon { display:block; width:40px; height:40px; flex:none; border-radius:10px; }
+@media(max-width:700px) {
+  .top-nav .nav-brand { flex:0 0 36px; }
+  .top-nav .app-brand-icon { width:36px; height:36px; }
+}
+@media(max-width:600px) {
+  .top-nav.surface { display:grid; grid-template-columns:36px minmax(0,1fr); gap:6px; align-items:center; padding:6px; }
+  .top-nav .nav-brand { display:flex; }
+  .top-nav .nav-brand span { display:none; }
+  .top-nav .nav-actions { display:grid; grid-template-columns:repeat(5,minmax(44px,1fr)); gap:0; width:100%; min-width:0; margin:0; justify-items:center; }
+  .top-nav .ibtn { width:44px; height:44px; min-width:44px; min-height:44px; flex:none; }
+}
+@media(max-width:310px) { .top-nav .nav-actions { grid-template-columns:repeat(4,minmax(44px,1fr)); } }
+@media(max-width:700px) { .top-nav .nav-brand span { display:none; } }
