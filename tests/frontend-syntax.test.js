@@ -132,3 +132,44 @@ test('notification center is connected, private and clearly configurable', () =>
   assert.match(sw,/showNotification/);
   assert.match(sw,/addEventListener\('notificationclick'/);
 });
+
+
+test('orientamento: compiti principali accessibili senza attraversare più schede', () => {
+  const html = readFileSync(join(process.cwd(), 'public', 'index.html'), 'utf8');
+  const app = readFileSync(join(process.cwd(), 'public', 'js', 'app.js'), 'utf8');
+  for(const action of ['boat','discussion','machine','notification-settings']){
+    assert.match(html, new RegExp('data-quick-action="'+action+'"'));
+    assert.ok(app.includes("action==='"+action+"'"), 'Azione non collegata: '+action);
+  }
+  assert.match(html, /<nav id="quick-actions"[^>]+aria-label="Azioni rapide"/);
+  assert.match(html, /<strong>Turni personali<\/strong>/);
+  assert.match(html, /<strong>Imbarcazioni<\/strong>/);
+  assert.match(html, /id="schedule-tab-assignments"[^>]*>[\s\S]*?Turni macchina<\/button>/);
+  const favorites=app.slice(app.indexOf('function renderFavorites()'),app.indexOf('function selectedBoat()'));
+  assert.match(favorites, /openView\('flotta'\)/);
+  assert.doesNotMatch(favorites, /openView\('marea'\)/);
+  assert.match(app, /quick-actions'\)\.hidden=Boolean\(active\)/);
+});
+
+test('menu account: azioni secondarie non affollano la barra principale', () => {
+  const html=readFileSync(join(process.cwd(), 'public', 'index.html'), 'utf8');
+  const app=readFileSync(join(process.cwd(), 'public', 'js', 'app.js'), 'utf8');
+  const style=readFileSync(join(process.cwd(), 'public', 'css', 'unified-ui.css'), 'utf8');
+  const sprite=readFileSync(join(process.cwd(), 'public', 'icons', 'sprite.svg'), 'utf8');
+  const top=html.slice(html.indexOf('<header class="top-nav surface">'),html.indexOf('</header>'));
+  assert.match(top, /id="btn-home"/);
+  assert.match(top, /id="btn-account-menu"[^>]+aria-expanded="false"/);
+  assert.match(top, /id="account-menu"[^>]+hidden/);
+  for(const id of ['btn-guide','btn-install','btn-theme','btn-profile','btn-logout']){
+    assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1);
+    const index=top.indexOf('id="'+id+'"');
+    assert.ok(index>top.indexOf('id="account-menu"'),id+' deve essere nel menu');
+  }
+  assert.ok(sprite.includes('id="i-menu"'));
+  assert.match(style,/\.account-menu\[hidden\]/);
+  assert.match(style,/\.quick-action\s*\{/);
+  assert.match(style,/\.quick-action:focus-visible/);
+  assert.match(style,/min-height:44px/);
+  assert.match(app,/event\.key==='Escape'&&!accountMenu\.hidden/);
+  assert.match(app,/setAccountMenu\(false,true\)/);
+});
