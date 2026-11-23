@@ -28,7 +28,7 @@ test('nuove indennita arbitrarie compaiono automaticamente e sono calcolate per 
 test('elenco voci include le quattro storiche',()=>{
   for(const key of ['agent10','agent15','cash','meal'])assert.ok(allowanceItems.find(x=>x.id===key));
 });
-test('l'indicatore di calcolo automatico è distinto dalle quote mostrate all'utente', () => {
+test('il marcatore di calcolo automatico resta distinto dalle indennità', () => {
   assert.equal(Object.keys(calculateAllowances(allowanceRules,{
     linea:'Arancio',codice:'LAA1',qualifica:'captain',date,paidMinutes:390
   })).includes('__auto'),false);
