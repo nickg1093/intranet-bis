@@ -40,6 +40,55 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }});
 
+  // La barra espone soltanto le azioni frequenti; le altre sono in un
+  // menu leggero che usa gli stessi pulsanti e relativi handler esistenti.
+  const accountMenu=document.getElementById('account-menu');
+  const accountTrigger=document.getElementById('btn-account-menu');
+  const setAccountMenu=(open,focusTrigger=false)=>{
+    accountMenu.hidden=!open;
+    accountTrigger.setAttribute('aria-expanded',String(open));
+    accountTrigger.setAttribute('aria-label',open?'Chiudi menu e impostazioni':'Apri menu e impostazioni');
+    if(focusTrigger)accountTrigger.focus();
+  };
+  accountTrigger.addEventListener('click',()=>{
+    setAccountMenu(accountMenu.hidden);
+    if(!accountMenu.hidden)accountMenu.querySelector('button:not([hidden])')?.focus();
+  });
+  accountMenu.addEventListener('click',event=>{
+    if(event.target.closest('button'))setAccountMenu(false);
+  });
+  document.addEventListener('pointerdown',event=>{
+    if(!accountMenu.hidden && !event.target.closest('#account-menu, #btn-account-menu'))
+      setAccountMenu(false);
+  });
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&!accountMenu.hidden){
+      event.stopPropagation();setAccountMenu(false,true);
+    }
+  });
+  document.getElementById('btn-home').addEventListener('click',()=>{
+    setAccountMenu(false);goHome();
+  });
+  document.querySelectorAll('[data-quick-action]').forEach(button=>{
+    button.addEventListener('click',async()=>{
+      const action=button.dataset.quickAction;
+      if(action==='boat'){
+        openView('flotta');
+        await showFleetTab('vessel',true);
+      }else if(action==='discussion'){
+        if(reportsReadOnly())return;
+        openView('flotta');
+        await showFleetTab('reports');
+      }else if(action==='machine'){
+        openView('orari');
+        document.getElementById('schedule-tab-assignments').click();
+      }else if(action==='notification-settings'){
+        document.getElementById('btn-notifications').click();
+        document.getElementById('notifications-settings').open=true;
+      }
+    });
+  });
+
   try {
     const notice = sessionStorage.getItem('intranet.privacy-notice');
     sessionStorage.removeItem('intranet.privacy-notice');
@@ -276,8 +325,10 @@ async function showView(name) {
   deactivateReportWatermarks();
   const active = views.has(name) ? name : null;
   document.getElementById('dashboard').hidden = Boolean(active);
+  document.getElementById('quick-actions').hidden=Boolean(active);
   document.getElementById('view-toolbar').hidden = !active;
-  document.getElementById('view-title').textContent = active === 'visibilita' ? 'Meteo lagunare' : active ? active[0].toLocaleUpperCase('it') + active.slice(1) : '';
+  const viewLabels={marea:'Marea',flotta:'Imbarcazioni',orari:'Orari e turni macchina',turni:'Turni personali',visibilita:'Meteo lagunare'};
+  document.getElementById('view-title').textContent=active?viewLabels[active]:'';
   document.querySelectorAll('.app-view').forEach(panel => { panel.hidden = panel.dataset.view !== active; });
   if ((!active || active === 'marea' || active === 'flotta') && Date.now() - tideCheckedAt > 60_000) checkTide();
   if ((!active || active === 'marea') && Date.now() - moseLoadedAt > 4 * 60_000) loadMose();
@@ -293,6 +344,14 @@ async function showView(name) {
   window.scrollTo(0, 0);
   syncReportProtection();
 }
+function goHome(){
+  const url=new URL(location.href);
+  url.searchParams.delete('view');
+  if(!url.searchParams.has('view') && !document.getElementById('dashboard').hidden)return;
+  history.pushState({view:null},'',url);
+  void showView(null);
+}
+
 function openView(name) {
   if (!views.has(name)) return;
   const url = new URL(location.href);
@@ -652,7 +711,8 @@ function renderFavorites() {
   container.querySelectorAll('button').forEach(button => button.addEventListener('click', () => {
     selectBoat(Number(button.dataset.boatId));
     document.getElementById('modal-favorites').hidden = true;
-    openView('marea');
+    openView('flotta');
+    void showFleetTab('vessel');
   }));
 }
 
@@ -826,6 +886,7 @@ async function loadUser({ announce = true } = {}) {
   setAssignmentRole(u.role);
   document.getElementById('btn-admin').hidden = u.role !== 'admin';
   document.getElementById('fleet-tab-reports').hidden = reportsReadOnly();
+  document.querySelector('[data-quick-action="discussion"]').hidden=reportsReadOnly();
   document.querySelector('.fleet-reports-panel').hidden = true;
   if (reportsReadOnly()) showFleetTab('vessel');
   document.getElementById('btn-new-report').hidden = reportsReadOnly();
