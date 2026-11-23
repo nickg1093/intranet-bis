@@ -1,3 +1,6 @@
+import { withTideFreshness, mergeTideSnapshots } from './tide-freshness.js';
+import { initDisclosures } from './disclosures.js';
+import { initDialogFocus } from './dialog-focus.js';
 import { initAppUpdates } from './app-update.js';
 import { renderTideChart } from './tide-chart.js';
 import { loadVisibility } from './visibility.js';
@@ -25,6 +28,8 @@ function syncReportProtection() {
 
 document.addEventListener('DOMContentLoaded', () => {
   initContentGuard();
+  initDisclosures();
+  initDialogFocus();
   initPrivacy();
   initReminders();
   initDiscussionBadges();
@@ -98,6 +103,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (view === 'turni') refreshActiveShifts();
   });
   document.addEventListener('personalshiftschange', loadHomeShifts);
+  window.addEventListener('pageshow', event => { if (event.persisted) checkTide(); });
+  window.addEventListener('online', () => { checkTide(); loadMose(); loadVisibility(); });
   document.addEventListener('discussionchange', () => {
     discussionSummaryCache = null; discussionSummaryTime = 0;
     loadReportSummary(); renderBoatSummary();
@@ -111,14 +118,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.querySelectorAll('.modal-close-rep, .modal-close-prof, .modal-close-admin, .modal-close-favorites').forEach(btn => {
     btn.addEventListener('click', () => {
-      modalNewReport.hidden = true;
-      modalProfile.hidden = true;
-      modalAdmin.hidden = true;
-      modalFavorites.hidden = true;
+      btn.closest('.modal-overlay').hidden = true;
     });
   });
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape') document.querySelectorAll('.modal-overlay').forEach(modal => { modal.hidden = true; });
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    const top = [...document.querySelectorAll('.modal-overlay:not([hidden])')].at(-1);
+    // Managed confirmation/reminder dialogs must resolve their own promise.
+    const close = top?.querySelector('.modal-close-rep,.modal-close-prof,.modal-close-admin,.modal-close-favorites');
+    if (close) { event.preventDefault(); close.click(); }
   });
   document.getElementById('btn-discussions').addEventListener('click', async () => {
     openView('flotta');
@@ -186,6 +194,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('fleet-tab-reports').addEventListener('click', () => showFleetTab('reports'));
   document.querySelector('.fleet-tabs').addEventListener('keydown', event => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    if (reportsReadOnly()) return;
     event.preventDefault();
     const current = document.getElementById('fleet-tab-vessel').getAttribute('aria-selected') === 'true' ? 'vessel' : 'reports';
     const next = event.key === 'Home' ? 'vessel' : event.key === 'End' ? 'reports' : current === 'vessel' ? 'reports' : 'vessel';
@@ -346,41 +355,39 @@ function renderTideTrend(trend) {
   }
 }
 
-async function loadTide() {
-  tideCheckedAt = Date.now();
-  try {
-    const res = await fetch('/api/tide', { cache: 'no-store' });
-    if (!res.ok) throw new Error(`Servizio marea HTTP ${res.status}`);
-    const tide = await res.json();
-    if (!tide || !Array.isArray(tide.punti)) throw new Error('Formato dati marea non valido.');
-    tideData = tide;
-
+let tideRequest = null, tideCheckRequest = null;
+const formatTideTime = value => new Date(value).toLocaleString('it-IT', {timeZone:'Europe/Rome', day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'});
+function paintTide(redraw = true) {
+    const previousAvailable = tideData?.available;
+    const previousForecast = tideData?.forecast_available;
+    const tide = tideData = withTideFreshness(tideData || {livello_attuale:null, updated_at:null, punti:[], estremi:[]});
     const hasLevel = Number.isFinite(tide.livello_attuale);
     document.getElementById('tide-curr').textContent = hasLevel
-      ? `${tide.livello_attuale} cm${tide.available ? '' : ' · ultimo dato locale'}`
+      ? `${tide.livello_attuale} cm`
       : 'Non disponibile';
     const category = tideCategory(tide.available ? tide.livello_attuale : null);
     const categoryNode = document.getElementById('tide-category');
     categoryNode.textContent = category.label;
     categoryNode.className = `tide-val tide-category category-${category.css}`;
     const homeTide = document.getElementById('home-tide');
-    homeTide.textContent = tide.available ? `${Math.round(tide.livello_attuale)} cm · ${category.label}` : 'Misura non disponibile';
+    homeTide.textContent = hasLevel ? `${Math.round(tide.livello_attuale)} cm · ${tide.available ? category.label : 'Non aggiornato'}` : 'Misura non disponibile';
     homeTide.dataset.level = category.css;
     renderTideTrend(tide.available ? tide.trend : null);
     const nextPeak = tide.estremi?.[0];
     document.getElementById('home-peak').textContent = nextPeak
-      ? `Prossima ${nextPeak.tipo === 'min' ? 'minima' : 'massima'} ${Math.round(nextPeak.valore)} cm · ${new Date(nextPeak.time).toLocaleString('it-IT', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}`
+      ? `Prossima ${nextPeak.tipo === 'min' ? 'minima' : 'massima'} ${Math.round(nextPeak.valore)} cm · ${new Date(nextPeak.time).toLocaleString('it-IT', { timeZone:'Europe/Rome', weekday: 'short', hour: '2-digit', minute: '2-digit' })}`
       : 'Prossimo picco non disponibile';
-    document.getElementById('tide-source-state').dataset.state = tide.available ? tide.forecast_available ? 'current' : 'partial' : 'unavailable';
-    document.getElementById('tide-source-state').textContent = tide.available
-      ? tide.forecast_available ? 'Misura attuale e previsione disponibili' : 'Misura attuale disponibile · previsione non disponibile'
-      : 'Misura attuale non disponibile';
-    document.getElementById('tide-updated').textContent = tide.updated_at
-      ? `Misura ${new Date(tide.updated_at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })} · ${tide.source || 'Centro Maree'}`
-      : 'Centro Maree non raggiungibile';
-    const forecastNotice = tide.forecast_cached && tide.forecast_updated_at
-      ? `Ultimo bollettino ufficiale salvato, emesso il ${new Date(tide.forecast_updated_at).toLocaleString('it-IT', { timeZone: 'Europe/Rome', dateStyle: 'short', timeStyle: 'short' })}.`
-      : '';
+    const labels = {fresh:'Aggiornato', delayed:'In ritardo', stale:'Non aggiornato', unavailable:'Indisponibile'};
+    const status = document.getElementById('tide-source-state');
+    status.dataset.state = tide.freshness;
+    status.textContent = labels[tide.freshness];
+    const observed = tide.updated_at ? formatTideTime(tide.updated_at) : 'non disponibile';
+    document.getElementById('tide-updated').textContent = 'Rilevazione ' + observed;
+    document.getElementById('home-tide-time').textContent = 'Rilevazione ' + observed + ' · ' + labels[tide.freshness];
+    document.getElementById('tide-updated').dateTime = tide.updated_at || '';
+    document.getElementById('tide-check-time').textContent = tide.checked_at ? `${tide.error ? 'Ultimo tentativo fonte' : 'Ultimo controllo fonte'} ${formatTideTime(tide.checked_at)}` : 'Controllo fonte in corso';
+    document.getElementById('tide-forecast-time').textContent = tide.forecast_updated_at ? 'Bollettino ' + formatTideTime(tide.forecast_updated_at) : 'Bollettino non disponibile';
+    const forecastNotice = tide.forecast_cached ? 'Previsione ufficiale archiviata.' : '';
     const restoreNotice=tide.restored ? tide.error ? 'Fonti temporaneamente indisponibili: dati archiviati. ' : 'Dati ripristinati dall’archivio; aggiornamento in corso. ' : '';
     document.getElementById('tide-message').textContent = !tide.available
       ? 'Dato attuale non disponibile: il transito non è determinabile.'
@@ -391,45 +398,51 @@ async function loadTide() {
           : forecastNotice;
     document.getElementById('tide-message').textContent=restoreNotice+document.getElementById('tide-message').textContent;
     renderTideExtrema(tide.estremi || []);
-    renderTideSVG(tide.punti, selectedBoat());
-    renderBoatSummary();
-    renderTideTransitCards();
-  } catch (e) {
-    tideCheckedAt = 0;
-    tideData = null;
-    document.getElementById('tide-curr').textContent = 'Non disponibile';
-    document.getElementById('tide-category').textContent = 'Non disponibile';
-    document.getElementById('tide-category').className = 'tide-val tide-category category-unknown';
-    document.getElementById('home-tide').textContent = 'Misura non disponibile';
-    renderTideTrend(null);
-    document.getElementById('home-peak').textContent = 'Previsione non disponibile';
-    document.getElementById('tide-updated').textContent = 'Centro Maree non raggiungibile';
-    document.getElementById('tide-source-state').dataset.state = 'unavailable';
-    document.getElementById('tide-source-state').textContent = 'Fonte marea non raggiungibile';
-    document.getElementById('tide-message').textContent = 'Dati marea non disponibili. Gli stati di transito non possono essere valutati.';
-    document.getElementById('tide-chart-svg').replaceChildren();
-    document.getElementById('tide-chart-markers').replaceChildren();
-    renderTideExtrema([]);
-    document.getElementById('tide-cursor-value').textContent = 'Grafico non disponibile.';
-    renderTideTransitCards();
-    console.error('Errore caricamento marea:', e);
-  }
+    if (redraw || previousAvailable !== tide.available || previousForecast !== tide.forecast_available) {
+      renderTideSVG(tide.punti, selectedBoat());
+      renderBoatSummary();
+      renderTideTransitCards();
+    }
 }
-
-async function checkTide() {
+async function loadTide() {
+  if (tideRequest) return tideRequest;
   tideCheckedAt = Date.now();
-  if (!tideData) return loadTide();
-  try {
-    const response = await fetch('/api/tide/version', { cache: 'no-store' });
-    if (!response.ok) throw new Error(`Servizio marea HTTP ${response.status}`);
-    const { version } = await response.json();
-    if (version !== tideData.version) await loadTide();
-  } catch {
-    tideCheckedAt = 0;
-    // Un dato conservato sullo schermo non può continuare a indicare transito
-    // consentito se il collegamento è interrotto e la misura è ormai vecchia.
-    if (tideData?.available && Date.now() - new Date(tideData.updated_at).getTime() > 15 * 60_000) loadTide();
-  }
+  tideRequest = (async () => {
+    try {
+      const res = await fetch('/api/tide', {cache:'no-store', signal:AbortSignal.timeout(15_000)});
+      if (!res.ok) throw new Error('Servizio marea HTTP ' + res.status);
+      const tide = await res.json();
+      if (!tide || !Array.isArray(tide.punti)) throw new Error('Formato dati marea non valido');
+      // Ignore an older response even if it arrived after the newer one.
+      tideData = mergeTideSnapshots(tideData, tide);
+      paintTide();
+    } catch (error) {
+      paintTide();
+      document.getElementById('tide-message').textContent = 'Collegamento interrotto. Ultimi dati conservati: controlla l’ora di rilevazione prima di usarli.';
+      console.warn('Caricamento marea:', error.message);
+    }
+  })().finally(() => { tideRequest = null; });
+  return tideRequest;
+}
+async function checkTide() {
+  // Expire safety indications immediately, also on foreground/offline return.
+  paintTide(false);
+  if (tideCheckRequest) return tideCheckRequest;
+  if (!tideData.version) return loadTide();
+  tideCheckedAt = Date.now();
+  tideCheckRequest = (async () => {
+    try {
+      const response = await fetch('/api/tide/version', {cache:'no-store', signal:AbortSignal.timeout(15_000)});
+      if (!response.ok) throw new Error('Servizio marea HTTP ' + response.status);
+      const state = await response.json();
+      if (state.version !== tideData.version) await loadTide();
+      else { tideData.checked_at = state.checked_at; tideData.error = state.source_error ? 'Fonte non disponibile' : null; paintTide(false); }
+    } catch {
+      paintTide(false);
+      document.getElementById('tide-message').textContent = 'Aggiornamento non raggiungibile. Verifica l’ora della misura.';
+    }
+  })().finally(() => { tideCheckRequest = null; });
+  return tideCheckRequest;
 }
 
 const MOSE_LABELS = {
@@ -453,7 +466,7 @@ function renderMose(state) {
   const panel = document.querySelector('.mose-panel');
   home.dataset.colore = panel.dataset.colore = colour;
   const title = valid ? state.titolo : state?.available ? 'MOSE: ultimo stato non aggiornato' : 'MOSE: stato non disponibile';
-  document.getElementById('home-mose-text').textContent = title;
+  document.getElementById('home-mose-text').textContent = title + (state?.letto ? ` · lettura ${formatTideTime(state.letto)}` : '');
   document.getElementById('mose-title').textContent = title;
   const event = document.getElementById('mose-event');
   event.textContent = valid && state.stato === 'programmato' ? plannedMoseEvent(state.evento) : '';
@@ -559,13 +572,17 @@ async function loadBoats() {
   }
 }
 
+function transitBasis() {
+  if (!tideData?.updated_at) return 'Rilevazione marea non disponibile · transiti non determinabili';
+  return `Marea ${Math.round(tideData.livello_attuale)} cm · rilevazione ${formatTideTime(tideData.updated_at)}${tideData.available ? '' : ' · non aggiornata'}${tideData.forecast_available ? ` · bollettino ${formatTideTime(tideData.forecast_updated_at)}` : ' · previsione non disponibile'}`;
+}
 function renderTideTransitCards() {
   const container = document.getElementById('tide-transit-cards');
   const boat = selectedBoat();
   container.classList.toggle('is-empty', !boat);
   if (!boat) { container.textContent = 'Seleziona un’imbarcazione per vedere i transiti.'; return; }
   const hour = timeIT;
-  container.innerHTML = BRIDGES.map(([key, label]) => {
+  container.innerHTML = `<p class="measurement-meta transit-basis">${escapeHtml(transitBasis())}</p>` + BRIDGES.map(([key, label]) => {
     const threshold = boat[`soglia_${key}`];
     const state = evaluateTransit(tideData, Number(threshold));
     const available = threshold != null && state;
@@ -677,7 +694,7 @@ function renderBoatSummary() {
     <div class="boat-summary-head"><div><h3>${escapeHtml(boat.nome)}</h3></div>
       <button id="btn-boat-favorite" class="btn btn-secondary btn-sm" type="button" aria-pressed="${isFavorite}"><svg class="ic sm ${isFavorite ? 'is-favorite' : ''}" aria-hidden="true"><use href="/icons/sprite.svg#i-star"/></svg>${isFavorite ? 'Preferita' : 'Preferiti'}</button></div>
     <dl class="boat-facts"><div class="boat-capacity"><dt>Portata passeggeri</dt><dd>${escapeHtml(boat.portata_passeggeri)}</dd></div><div><dt>Equipaggio</dt><dd>${boat.equipaggio == null ? 'Non indicato' : escapeHtml(boat.equipaggio)}</dd></div><div><dt>Targa</dt><dd>${boat.targa ? escapeHtml(boat.targa) : 'Non indicata'}</dd></div></dl>
-    <div class="boat-summary-grid">${thresholdCards}</div>`;
+    <p class="measurement-meta transit-basis">${escapeHtml(transitBasis())}</p><div class="boat-summary-grid">${thresholdCards}</div>`;
   if (!reportsReadOnly()) appendBoatDiscussion(container, boat.id);
   container.querySelector('#btn-boat-favorite').addEventListener('click', async event => {
     const wasFavorite = favoriteBoatIds.has(Number(boat.id));

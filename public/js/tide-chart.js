@@ -5,7 +5,7 @@ const HOUR = 3_600_000;
 const MINUTE = 60_000;
 let chosenTime = null;
 
-const hhmm = time => new Date(time).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+const hhmm = time => new Date(time).toLocaleTimeString('it-IT', { timeZone:'Europe/Rome', hour: '2-digit', minute: '2-digit' });
 const signed = value => `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(Math.round(value))}`;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
@@ -172,7 +172,7 @@ export function renderTideChart(data, boat = null, mose = null) {
     const dot = svg.querySelector('#tide-cursor-dot');
     dot.hidden = value == null;
     if (value != null) { dot.setAttribute('cx', px); dot.setAttribute('cy', Y(value)); }
-    const label = new Date(t).toLocaleString('it-IT', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    const label = new Date(t).toLocaleString('it-IT', { timeZone:'Europe/Rome', weekday: 'short', hour: '2-digit', minute: '2-digit' });
     readout.textContent = `${label} · ${value == null ? 'nessun dato disponibile' : `${signed(value)} cm · ${kind}`}`;
     svg.setAttribute('aria-label', `Marea osservata e prevista. Riferimento MOSE ${MOSE_REFERENCE_CM} centimetri.${planned ? ` Sollevamento programmato alle ${hhmm(eventTime)}.` : ''} ${label}: ${value == null ? 'nessun dato' : `${signed(value)} centimetri, ${kind}`}`);
   };

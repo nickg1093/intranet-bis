@@ -6,7 +6,7 @@ const router = Router();
 // Il controllo minuto per minuto trasferisce solo un identificatore breve.
 // La curva completa parte soltanto quando misura o previsione cambiano.
 const versionOf = tide => createHash('sha256').update(JSON.stringify({
-  available: tide.available, level: tide.livello_attuale,
+  available: tide.available, freshness:tide.freshness, level: tide.livello_attuale,
   trend: tide.trend,
   observed: tide.updated_at, forecast: tide.forecast_updated_at,
   forecastCached: tide.forecast_cached, source: tide.source,
@@ -16,7 +16,7 @@ const versionOf = tide => createHash('sha256').update(JSON.stringify({
 
 router.get('/version', async (req, res) => {
   const tide = await getTideData();
-  res.set('Cache-Control', 'no-store, private').json({ version: versionOf(tide) });
+  res.set('Cache-Control', 'no-store, private').json({ version:versionOf(tide), checked_at:tide.checked_at ?? null, source_error:Boolean(tide.error) });
 });
 
 router.get('/', async (req, res) => {

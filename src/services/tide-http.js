@@ -1,0 +1,40 @@
+/** Bounded official-source cache: one request per feed, conditional HTTP,
+ * at most two hosts per attempt, exponential cooldown after failures.
+ * Validators are reapplied on 304: HTTP freshness never means sensor freshness.
+ */
+export function createTideHttp({ fetchImpl = (...args) => fetch(...args), now = Date.now, readBody } = {}) {
+  const states = new Map();
+  return function read(url, validate) {
+    let state = states.get(url);
+    if (!state) states.set(url, state = { failures:0, nextAt:0, hosts:new Map() });
+    if (state.pending) return state.pending.then(validate);
+    if (now() < state.nextAt) return Promise.reject(new Error('Fonte in attesa del prossimo tentativo'));
+    state.pending = (async () => {
+      let lastError;
+      for (const candidate of [url, url.replace('://dati.', '://www.dati.')]) {
+        const saved = state.hosts.get(candidate);
+        try {
+          const headers = { Accept:'application/json', 'User-Agent':'ALI-Utility/1.0', 'Cache-Control':'no-cache' };
+          if (saved?.etag) headers['If-None-Match'] = saved.etag;
+          if (saved?.modified) headers['If-Modified-Since'] = saved.modified;
+          const response = await fetchImpl(candidate, { headers, signal:AbortSignal.timeout(6_000) });
+          if (response.status !== 304 && !response.ok) {
+            await response.body?.cancel();
+            throw new Error(`Centro Maree HTTP ${response.status}`);
+          }
+          const rows = response.status === 304 && saved ? saved.rows : JSON.parse(await readBody(response));
+          validate(rows);
+          state.hosts.set(candidate, { rows, etag:response.headers.get('etag') || saved?.etag,
+            modified:response.headers.get('last-modified') || saved?.modified });
+          state.failures = 0;
+          state.nextAt = 0;
+          return rows;
+        } catch (error) { lastError = error; }
+      }
+      state.failures = Math.min(4, state.failures + 1);
+      state.nextAt = now() + Math.min(5 * 60_000, 30_000 * 2 ** (state.failures - 1));
+      throw lastError;
+    })().finally(() => { state.pending = null; });
+    return state.pending.then(validate);
+  };
+}

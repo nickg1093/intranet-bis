@@ -35,7 +35,7 @@ test('worker: attivazione approvata, eliminazione delle sole cache pubbliche pro
   vm.runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,URL,caches:{open:async()=>({addAll:async list=>{assert.ok(list.every(path=>!path.startsWith('/api/')));}}),keys:async()=>['intranet-nav-v46','intranet-nav-v47','altro-archivio'],delete:async key=>{deleted.push(key);}}});
   const event={waitUntil:promise=>pending.push(promise)};
   listeners.install(event);await Promise.all(pending);assert.equal(activated,0);
-  listeners.activate(event);await Promise.all(pending);assert.deepEqual(deleted,['intranet-nav-v46']);assert.equal(claimed,1);
+  listeners.activate(event);await Promise.all(pending);assert.deepEqual(deleted,['intranet-nav-v46','intranet-nav-v47']);assert.equal(claimed,1);
   listeners.message({...event,data:{type:'ALI_UTILITY_ACTIVATE_UPDATE'}});await Promise.all(pending);assert.equal(activated,1);
   assert.equal(listeners.push,undefined);
 });

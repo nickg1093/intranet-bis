@@ -5,6 +5,9 @@
  * mantenuta in SQLite e quindi inclusa nell'archivio cifrato di produzione.
  */
 import db, { persistPendingWrites } from '../config/database.js';
+import { withTideFreshness, MAX_TIDE_AGE_MS } from '../../public/js/tide-freshness.js';
+import { createTideHttp } from './tide-http.js';
+import { parseTideTime } from './tide-time.js';
 
 const LEVEL_URL = 'https://dati.venezia.it/sites/default/files/dataset/opendata/livello.json';
 const FORECAST_URL = 'https://dati.venezia.it/sites/default/files/dataset/opendata/previsione.json';
@@ -12,9 +15,8 @@ const HISTORY_URL = 'https://www.comune.venezia.it/sites/default/files/publicCPS
 const ARCHIVE_URL = 'https://www.comune.venezia.it/sites/default/files/publicCPSM2/stazioni/trimestrale/Stazione_PuntaSalute_CanalGrande.csv';
 const CACHE_MS = 60 * 1000;
 const HISTORY_MS = 6 * 60 * 60 * 1000;
-const FORECAST_MS = 18 * 60 * 60 * 1000;
 const MAX_BODY_BYTES = 1_000_000;
-const MAX_MEASUREMENT_AGE_MS = 15 * 60 * 1000;
+const MAX_MEASUREMENT_AGE_MS = MAX_TIDE_AGE_MS;
 const MAX_FORECAST_AGE_MS = 72 * 60 * 60 * 1000;
 const FORECAST_CACHE_KEY = 'tide_forecast_official_v1';
 const PREFERRED_STATIONS = ['Punta Salute Canal Grande', 'Punta Salute Canale Giudecca'];
@@ -26,21 +28,17 @@ let lastHistoryAttemptAt = 0;
 let lastArchiveAttemptAt = 0;
 let historyUnavailableUntil = 0;
 let inFlight = null;
-let collector = null, historyWork = Promise.resolve();
+let collector = null, historyWork = null;
 
 function parseSourceDate(value) {
-  if (!value) return null;
-  const text = String(value).trim();
-  // Il Centro Maree pubblica gli orari in ora solare fissa (UTC+1), anche
-  // quando in Italia è in vigore l'ora legale.
-  const normalized = text.includes('T') ? text : text.replace(' ', 'T');
-  const withZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(normalized) ? normalized : `${normalized}+01:00`;
-  const date = new Date(withZone);
-  return Number.isFinite(date.getTime()) ? date : null;
+  return parseTideTime(value);
 }
 
 async function readLimited(response, maximum) {
-  if (Number(response.headers.get('content-length')) > maximum) throw new Error('Risposta Centro Maree oltre il limite consentito');
+  if (Number(response.headers.get('content-length')) > maximum) {
+    await response.body?.cancel();
+    throw new Error('Risposta Centro Maree oltre il limite consentito');
+  }
   const reader = response.body.getReader();
   const chunks = [];
   let size = 0;
@@ -60,25 +58,7 @@ async function readLimited(response, maximum) {
   return Buffer.concat(chunks, size).toString('utf8');
 }
 
-async function fetchJson(url, validate) {
-  let lastError;
-  // I due host sono alias ufficiali dello stesso portale open data. Un JSON
-  // sintatticamente valido ma privo della stazione/degli estremi non è valido.
-  for (const candidate of [url, url.replace('://dati.', '://www.dati.')]) {
-    try {
-      const response = await fetch(candidate, {
-        headers: { Accept: 'application/json', 'User-Agent': 'Intranet-BIS/1.0' },
-        signal: AbortSignal.timeout(12_000)
-      });
-      if (!response.ok) throw new Error(`Centro Maree HTTP ${response.status}`);
-      let rows;
-      try { rows = JSON.parse(await readLimited(response, MAX_BODY_BYTES)); }
-      catch (error) { throw new Error(`Risposta Centro Maree non valida: ${error.message}`); }
-      return validate(rows);
-    } catch (error) { lastError = error; }
-  }
-  throw lastError;
-}
+const fetchJson = createTideHttp({ readBody:response => readLimited(response, MAX_BODY_BYTES) });
 
 // Quando è accessibile, la tabella ufficiale ricostruisce le ultime 24 ore.
 // Il sito del Comune può bloccare gli IP dei server: in quel caso restano
@@ -153,7 +133,7 @@ async function refreshRecentHistory(now) {
     lastArchiveAttemptAt = now;
     try {
       const response = await fetch(ARCHIVE_URL, {
-        headers: { Accept: 'text/csv,application/octet-stream', 'User-Agent': 'Mozilla/5.0 (compatible; Intranet-BIS/1.0)' },
+        headers: { Accept:'text/csv,application/octet-stream', Range:'bytes=-90000', 'User-Agent':'ALI-Utility/1.0' },
         signal: AbortSignal.timeout(20_000)
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -182,25 +162,29 @@ function valueInCentimetres(value, multiplier = 1) {
 
 function pickCurrentReading(rows, now = Date.now()) {
   if (!Array.isArray(rows)) throw new Error('Formato misure Centro Maree non riconosciuto');
-  const byName = new Map(rows.map(row => [String(row.stazione || '').trim().toLocaleLowerCase('it'), row]));
+  const readings = [];
   for (const name of PREFERRED_STATIONS) {
-    const station = byName.get(name.toLocaleLowerCase('it'));
-    if (!station) continue;
-    const observedAt = parseSourceDate(station.data);
-    const level = valueInCentimetres(station.valore, 100);
-    const age = now - observedAt?.getTime();
-    if (observedAt && level !== null && age >= -5 * 60 * 1000 && age <= MAX_MEASUREMENT_AGE_MS)
-      return { observedAt, level, station: station.stazione };
+    const candidates = rows.filter(row => String(row.stazione || '').trim().toLocaleLowerCase('it') === name.toLocaleLowerCase('it'));
+    for (const station of candidates) {
+      const observedAt = parseSourceDate(station.data);
+      const level = valueInCentimetres(station.valore, 100);
+      const age = now - observedAt?.getTime();
+      if (observedAt && level !== null && age >= -5 * 60 * 1000 && age <= MAX_MEASUREMENT_AGE_MS)
+        readings.push({ observedAt, level, station: station.stazione });
+    }
   }
+  // The newest valid station wins; input ordering and stale CDN duplicates
+  // cannot replace a more recent Punta Salute observation.
+  if (readings.length) return readings.sort((a,b) => b.observedAt - a.observedAt)[0];
   throw new Error('Misura recente di Punta della Salute non disponibile');
 }
 
 function parseForecast(rows, now) {
   if (!Array.isArray(rows)) throw new Error('Formato previsione Centro Maree non riconosciuto');
   const valid = rows.map(row => ({
-    time: parseSourceDate(row.DATA_ESTREMALE),
+    time: parseTideTime(row.DATA_ESTREMALE, true),
     value: valueInCentimetres(row.VALORE),
-    issuedAt: parseSourceDate(row.DATA_PREVISIONE),
+    issuedAt: parseTideTime(row.DATA_PREVISIONE, true),
     type: String(row.TIPO_ESTREMALE || '').trim().toLocaleLowerCase('it'),
     title: String(row.TITOLO || '').trim()
   })).filter(point => point.time && point.value !== null && point.issuedAt);
@@ -210,15 +194,6 @@ function parseForecast(rows, now) {
   return valid
     .filter(point => point.issuedAt.getTime() === latestIssue && point.time.getTime() > now)
     .sort((a, b) => a.time - b.time);
-}
-
-function latestStoredReading(now) {
-  const row = db.prepare('SELECT observed_at, value_cm FROM tide_observations ORDER BY observed_at DESC LIMIT 1').get();
-  if (!row) return null;
-  const observedAt = new Date(row.observed_at);
-  const age = now - observedAt.getTime();
-  if (!Number.isFinite(age) || age < -5 * 60 * 1000 || age > MAX_MEASUREMENT_AGE_MS) return null;
-  return { observedAt, level: row.value_cm, station: 'Punta Salute Canal Grande · misura archiviata' };
 }
 
 function storedForecast(now) {
@@ -344,7 +319,8 @@ function tidePayload(reading, forecast, forecastCached, now) {
   const chart=makePoints(available ? reading : null, forecast, now);
   const observed=chart.points.filter(point=>point.tipo==='osservazione');
   const predicted=chart.points.filter(point=>point.tipo==='previsione');
-  return { available, forecast_available:chart.hasForecast,
+  return { ...withTideFreshness({livello_attuale:reading?.level, updated_at:reading?.observedAt.toISOString()}, now),
+    available, forecast_available:chart.hasForecast,
     livello_attuale:reading ? Math.round(reading.level) : null,
     trend:available ? trendOf(observed) : null,
     max_previsione_18h:predicted.length ? Math.max(...predicted.map(point=>point.valore)) : null,
@@ -380,54 +356,44 @@ function localOnlyData(errorMessage) {
 
 async function refreshTideData() {
   const now = Date.now();
+  // History recovery never blocks the current measure or the API response.
+  if (!historyWork) historyWork = refreshRecentHistory(now).catch(error =>
+    console.warn('Recupero cronologia Centro Maree:', error.message)).finally(() => { historyWork = null; });
+  const forecastTask = officialForecast(now);
+  let reading, sourceError;
   try {
-    // La cronologia completa non trattiene le richieste della dashboard.
-    const historyTask = historyWork = refreshRecentHistory(now).catch(error =>
-      console.warn('Recupero cronologia Centro Maree:', error.message));
-    const forecastTask = officialForecast(now);
-    let reading;
-    try {
-      reading = await fetchJson(LEVEL_URL, rows => {
-        return pickCurrentReading(rows, now);
-      });
-    } catch (error) {
-      reading = latestStoredReading(now);
-      if (!reading) {
-        await historyTask;
-        reading = latestStoredReading(now);
-      }
-      if (!reading) throw error;
-    }
-
-    saveObservation(reading);
-    const { points: forecast, cached: forecastCached } = await forecastTask;
-    const result = tidePayload(reading, forecast, forecastCached, now);
-    tideCache = { timestamp: now, data: result };
-    return result;
+    reading = await fetchJson(LEVEL_URL, rows => pickCurrentReading(rows, Date.now()));
   } catch (error) {
-    console.warn('Centro Maree non raggiungibile o risposta non valida:', error.message);
-    const fallback = localOnlyData(error.message);
-    tideCache = { timestamp: now, data: fallback };
-    return fallback;
+    sourceError = error.message;
   }
+  if (reading) saveObservation(reading);
+  const { points: forecast, cached: forecastCached } = await forecastTask;
+  const completedAt = Date.now();
+  const stored = readStoredTideData(completedAt);
+  // saveObservation already protects SQLite. Apply the same monotonic rule
+  // to the response/cache (including observations recovered by history).
+  if (stored?.updated_at && (!reading || Date.parse(stored.updated_at) > +reading.observedAt))
+    reading = { observedAt:new Date(stored.updated_at), level:stored.livello_attuale, station:'Punta Salute · misura archiviata' };
+  const result = { ...tidePayload(reading, forecast, forecastCached, completedAt),
+    checked_at:new Date(completedAt).toISOString(), ...(sourceError ? { error:sourceError } : {}) };
+  tideCache = { timestamp:completedAt, data:result };
+  return result;
 }
 
 export async function getTideData({ force = false } = {}) {
-  if (!force && tideCache.data && Date.now() - tideCache.timestamp < CACHE_MS) {
-    const data=tideCache.data;
-    return data.available && Date.now()-Date.parse(data.updated_at)>MAX_MEASUREMENT_AGE_MS ? {...data,available:false,trend:null} : data;
+  const now = Date.now();
+  if (!tideCache.data) tideCache = { timestamp:0, data:readStoredTideData(now) || localOnlyData('Prima lettura in corso') };
+  if (force || now - tideCache.timestamp >= CACHE_MS) {
+    if (!inFlight) inFlight = refreshTideData().catch(error => {
+      const result = { ...localOnlyData(error.message), checked_at:new Date().toISOString() };
+      tideCache = { timestamp:Date.now(), data:result };
+      return result;
+    }).finally(() => { inFlight = null; });
+    if (force) return withTideFreshness(await inFlight);
   }
-  if (!force && !tideCache.data) {
-    const stored=readStoredTideData();
-    if (stored) {
-      tideCache={timestamp:Date.now(),data:stored};
-      if (!inFlight) inFlight=refreshTideData().finally(()=>{inFlight=null;});
-      void inFlight.catch(()=>{});
-      return stored;
-    }
-  }
-  if (!inFlight) inFlight = refreshTideData().finally(() => { inFlight = null; });
-  return inFlight;
+  // Stale-while-revalidate: Render cold starts and upstream timeouts do not
+  // stall every connected user. Age is recalculated on every API read.
+  return withTideFreshness(tideCache.data, now);
 }
 
 // Le misure arrivano anche senza utenti collegati. Ogni quarto d'ora la
@@ -448,4 +414,4 @@ export function startTideCollector() {
 export async function stopTideCollector() { clearInterval(collector); collector=null; await Promise.allSettled([inFlight,historyWork]); }
 
 // Exportate per testare parsing e interpolazione senza fare richieste esterne.
-export const tideInternals = { parseSourceDate, valueInCentimetres, interpolate, parseForecast, parseRecentHistory, parseRecentCsv, makePoints };
+export const tideInternals = { parseSourceDate, valueInCentimetres, interpolate, parseForecast, parseRecentHistory, parseRecentCsv, makePoints, pickCurrentReading };

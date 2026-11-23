@@ -20,6 +20,7 @@ test('registrazione: otto caratteri, maiuscola e simbolo; matricola normalizzata
 test('il transito individua superamento passato e rientro futuro senza inventare misure mancanti', () => {
   const now = Date.parse('2026-11-11T12:00:00Z');
   const tide = { available: true, forecast_available: true, livello_attuale: 90,
+    updated_at:'2026-11-11T11:50:00Z',
     forecast_covered_until: '2026-11-11T14:00:00Z', punti: [
       { time: '2026-11-11T11:30:00Z', valore: 70, tipo: 'osservazione' },
       { time: '2026-11-11T11:40:00Z', valore: 80, tipo: 'osservazione' },

@@ -47,8 +47,8 @@ export function paintWatermark(ctx, width, height, identity, bytes, dark = false
   ctx.fillRect(0,0,width,26); ctx.fillRect(0,height-26,width,26);
   ctx.globalAlpha = 1; ctx.fillStyle = dark ? '#c7dcf5' : '#244563';
   ctx.font = '600 11px system-ui, sans-serif';
-  ctx.fillText(`Intranet · Mat. ${identity.matricola || '—'} · ${identity.code.slice(0, 12)}`, 8, 17, width - 16);
-  ctx.fillText(`Intranet · Mat. ${identity.matricola || '—'} · ${identity.code.slice(0, 12)}`, 8, height-9, width-16);
+  ctx.fillText(`ALI Utility · Mat. ${identity.matricola || '—'} · ${identity.code.slice(0, 12)}`, 8, 17, width - 16);
+  ctx.fillText(`ALI Utility · Mat. ${identity.matricola || '—'} · ${identity.code.slice(0, 12)}`, 8, height-9, width-16);
   ctx.restore();
 }
 

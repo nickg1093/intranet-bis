@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { substantiveHash, compatibleChoice } from './privacy-policy.js';
 import db from '../config/database.js';
 import { legalNotice, legalNoticeHash, legalReferences } from './legal-notice.js';
 
@@ -13,15 +13,19 @@ const definitions = {
     text:'Acconsento alla pubblicazione dei miei messaggi con nome, cognome, qualifica e data/ora agli utenti approvati Comandante e Ispettore. Durante la consultazione una filigrana mostra il mio nome, cognome, email, matricola e codice temporale: questi dati compariranno in eventuali screenshot. Il compositore non è marcato. Il pattern è un deterrente, non una prova forense. La Discussione non sostituisce canali e procedure ufficiali: descrivo fatti utili con rispetto, senza dati sanitari, accuse personali o informazioni riservate aziendali. Ogni catena resta 30 giorni dall’ultima risposta; una risposta rinnova la durata dell’intera catena. Posso rifiutare senza perdere le altre funzioni. Revocando, l’accesso si blocca e i miei testi vengono rimossi dall’archivio attivo mantenendo riferimenti minimi per le risposte; le copie cifrate GitHub richiedono gestione separata. Titolare e diritti: Nicolò Giada, nick.giada93@gmail.com, informativa Privacy.' }
 };
 export const policies = Object.freeze(Object.fromEntries(Object.entries(definitions).map(([key, policy]) => [key, {
-  ...policy, version: legalNotice.version, notice_hash: legalNoticeHash,
+  ...policy, notice_hash: legalNoticeHash,
   notice_url: `/legal.html#${key}`, notice_version: legalNotice.version,
   references: [legalReferences.gdpr, legalReferences.code, ...(policy.kind === 'consent' ? [legalReferences.consent] : []),
     ...(key === 'operational' ? [legalReferences.open, legalReferences.cookies] : [])]
 }])));
 db.prepare('INSERT OR IGNORE INTO privacy_notice_documents(hash,version,html) VALUES(?,?,?)')
   .run(legalNoticeHash, legalNotice.version, legalNotice.html);
-export const policyHash = key => createHash('sha256').update(JSON.stringify(policies[key])).digest('hex');
-const choiceFor = (userId,key) => db.prepare('SELECT choice, created_at FROM privacy_events WHERE user_id=? AND purpose=? AND policy_hash=? ORDER BY id DESC LIMIT 1').get(userId,key,policyHash(key));
+export const policyHash = key => substantiveHash(policies[key]);
+const choiceFor = (userId,key) => {
+  const latest = db.prepare('SELECT choice, created_at, policy_hash, policy_text FROM privacy_events WHERE user_id=? AND purpose=? ORDER BY id DESC LIMIT 1').get(userId,key);
+  const event = compatibleChoice(latest, policies[key]);
+  return event ? { choice:event.choice, created_at:event.created_at } : null;
+};
 export function privacyState(userId) {
   return Object.fromEntries(Object.keys(policies).map(key => {
     const event = choiceFor(userId,key);

@@ -1,4 +1,5 @@
 /** Calcola gli attraversamenti di soglia sulla curva pubblicata dall'API marea. */
+import { tideFreshness } from './tide-freshness.js';
 const MINUTE = 60_000;
 const HOUR = 3_600_000;
 
@@ -9,7 +10,7 @@ function crossing(left, right, threshold) {
 }
 
 export function evaluateTransit(tide, threshold, now = Date.now()) {
-  if (!tide?.available || !Number.isFinite(tide.livello_attuale) || !Number.isFinite(threshold)) return null;
+  if (!tide?.available || !tideFreshness(tide.updated_at, now).available || !Number.isFinite(tide.livello_attuale) || !Number.isFinite(threshold)) return null;
   const allowed = tide.livello_attuale <= threshold;
   const points = (tide.punti || []).map(point => ({
     time: Date.parse(point.time), value: Number(point.valore), type: point.tipo

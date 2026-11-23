@@ -35,7 +35,7 @@
 
     <main class="main-content">
       <div id="dashboard" class="dashboard-grid" aria-label="Sezioni principali">
-        <button class="home-panel surface" type="button" data-open-view="marea"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-tide"/></svg> Centro Maree</span><strong>Marea</strong><span id="home-tide" class="home-panel-data">Caricamento livello…</span><span id="home-trend" class="tide-trend"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-trend-steady"/></svg><span id="home-trend-text">Tendenza in caricamento…</span></span><span id="home-peak" class="home-panel-foot">Previsione in caricamento</span><span id="home-mose" class="home-mose" data-colore="grigio"><i class="mose-dot" aria-hidden="true"></i><span id="home-mose-text">MOSE: caricamento…</span></span></button>
+        <button class="home-panel surface" type="button" data-open-view="marea"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-tide"/></svg> Centro Maree</span><strong>Marea</strong><span id="home-tide" class="home-panel-data">Caricamento livello…</span><span id="home-tide-time" class="measurement-meta">Rilevazione in caricamento</span><span id="home-trend" class="tide-trend"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-trend-steady"/></svg><span id="home-trend-text">Tendenza in caricamento…</span></span><span id="home-peak" class="home-panel-foot">Previsione in caricamento</span><span id="home-mose" class="home-mose" data-colore="grigio"><i class="mose-dot" aria-hidden="true"></i><span id="home-mose-text">MOSE: caricamento…</span></span></button>
         <button class="home-panel surface home-panel-meteo" type="button" data-open-view="visibilita" aria-label="Apri Meteo lagunare">
           <span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-weather"/></svg> Meteo laguna</span>
           <strong>Visibilità · Vento</strong>
@@ -135,9 +135,7 @@
       <section class="card surface tide-card app-view" data-view="marea" hidden>
         <div class="card-h">
           <h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-tide"/></svg> Marea Venezia (Centro Maree)</h2>
-          <span id="tide-updated" class="muted">Aggiornamento...</span>
         </div>
-        <p id="tide-source-state" class="source-state" data-state="loading" role="status">Verifica fonte marea…</p>
         <section class="tide-transit" aria-labelledby="tide-transit-title"><div class="card-h"><h3 id="tide-transit-title">Transito imbarcazione</h3><span class="muted">Misura attuale e prossime 2 ore</span></div>
           <div class="field vessel-search"><label for="tide-vessel-query">Cerca un’imbarcazione</label><input id="tide-vessel-query" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="tide-vessel-suggestions" placeholder="Nome o preferita"><div id="tide-vessel-suggestions" class="vessel-suggestions" role="listbox" hidden></div></div>
           <div id="tide-transit-cards" class="fleet-transit-summary" aria-live="polite">Seleziona un’imbarcazione per vedere i transiti.</div>
@@ -145,8 +143,8 @@
         <div class="tide-summary">
           <div class="tide-box tide-main-box">
             <span class="muted">Livello attuale</span>
-            <div class="tide-now"><div class="tide-val" id="tide-curr">-- cm</div><div class="tide-val tide-category" id="tide-category">--</div></div><div id="tide-trend" class="tide-trend"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-trend-steady"/></svg><span id="tide-trend-text">Tendenza in caricamento…</span></div>
-            <div class="tide-extrema-box"><strong>Prossimi estremi</strong><ol id="tide-extrema" class="tide-extrema" aria-live="polite"><li class="muted">Previsioni in caricamento…</li></ol></div>
+            <div class="tide-now"><div class="tide-val" id="tide-curr">-- cm</div><div class="tide-val tide-category" id="tide-category">--</div></div><div class="measurement-meta"><time id="tide-updated">Rilevazione in caricamento</time><span id="tide-source-state" class="source-state" data-state="loading" role="status">Verifica fonte…</span></div><small id="tide-check-time" class="measurement-meta">Controllo fonte in corso</small><div id="tide-trend" class="tide-trend"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-trend-steady"/></svg><span id="tide-trend-text">Tendenza in caricamento…</span></div>
+            <div class="tide-extrema-box"><strong>Prossimi estremi</strong><small id="tide-forecast-time" class="measurement-meta">Bollettino in caricamento</small><ol id="tide-extrema" class="tide-extrema" aria-live="polite"><li class="muted">Previsioni in caricamento…</li></ol></div>
           </div>
           <section class="mose-panel" aria-labelledby="mose-title" data-colore="grigio">
           <div class="mose-panel-heading"><i class="mose-dot" aria-hidden="true"></i><div><strong id="mose-title">MOSE: caricamento…</strong><p id="mose-event" class="mose-event" hidden></p></div></div>
