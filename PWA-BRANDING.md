@@ -1,4 +1,4 @@
-# Logo PWA · Intranet Navigazione
+# Logo PWA · ALI Utility
 
 Il simbolo unisce la sagoma i-ship del progetto locale TPL Venezia con due onde azzurre/blu disegnate per questa app. Il riferimento visivo al mondo Alilaguna è nelle onde; non sono inclusi il logotipo o il nome aziendale e rimangono gli avvisi di indipendenza.
 

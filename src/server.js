@@ -19,7 +19,7 @@ try { await persistInitialDatabase(); } catch(error) { await retryStartup(error,
 delete process.env.INTRANET_STARTUP_RETRY;
 
 const server = app.listen(PORT, () => {
-  console.log(`Server Intranet Aziendale attivo sulla porta ${PORT}`);
+  console.log(`Server ALI Utility attivo sulla porta ${PORT}`);
   console.log(`Ambiente: ${process.env.NODE_ENV || 'development'}`);
 });
 startTideCollector();

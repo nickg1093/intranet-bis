@@ -1,4 +1,4 @@
-# Badge locali — Intranet Navigazione
+# Badge locali — ALI Utility
 
 - La campanella e il centro notifiche sono rimossi, così come permessi, VAPID, push, avvisi esterni e preferenze.
 - L'icona Discussioni in alto e il tab Flotta mostrano il numero delle imbarcazioni con nuovi messaggi di colleghi.

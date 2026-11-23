@@ -93,7 +93,7 @@ test('design system condiviso senza cambiare le viste e con SVG navigazione', ()
   const sprite = readFileSync(join(process.cwd(), 'public', 'icons', 'sprite.svg'), 'utf8');
   const sw = readFileSync(join(process.cwd(), 'public', 'sw.js'), 'utf8');
   assert.match(html, /\/css\/unified-ui\.css/);
-  assert.match(html, /class="app-brand-icon"[^>]*src="\/icons\/app-icon\.svg\?v=2"/);
+  assert.match(html, /class="app-brand-icon"[^>]*src="\/icons\/app-icon\.svg\?v=\d+"/);
   for (const id of ['i-brand', 'i-chat', 'i-map', 'i-list', 'i-chart', 'i-edit', 'i-copy']) {
     assert.ok(sprite.includes('id="' + id + '"'), 'SVG simbolo mancante ' + id);
   }

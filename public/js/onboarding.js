@@ -32,6 +32,7 @@ export function initOnboarding() {
     ['[data-open-view="turni"]', 'Turni', 'Compila il tuo calendario personale e consulta il riepilogo del mese.'],
     ['.home-panel-tpl', 'Venezia TPL', 'Apre l’altra app in una nuova scheda. L’anteprima riproduce schermate registrate; nell’altra app trovi i dati aggiornati.'],
     ['#btn-favorites', 'Preferite', 'La stella apre le imbarcazioni che hai salvato tra le preferite.'],
+    ['#btn-update', 'Aggiorna app', 'Controlla la nuova versione e ricarica ALI Utility senza reinstallarla. Salva prima eventuali modifiche in corso.'],
     ['#btn-profile', 'Profilo', 'Qui trovi i dati del tuo account e le impostazioni personali.']
   ];
   let index = 0;

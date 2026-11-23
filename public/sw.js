@@ -1,4 +1,4 @@
-const CACHE_NAME = 'intranet-nav-v46';
+const CACHE_NAME = 'intranet-nav-v47';
 const STATIC_ASSETS = [
   '/login.html',
   '/legal.html',
@@ -7,13 +7,16 @@ const STATIC_ASSETS = [
   '/js/login.js',
   '/js/password-controls.js',
   '/js/theme-init.js',
+  '/js/app-update.js',
+  '/js/app-update-core.js',
+  '/js/ui-feedback.js',
   '/icons/sprite.svg',
-  '/icons/app-icon.svg?v=2',
-  '/icons/favicon-32.png?v=2',
-  '/icons/apple-touch-icon.png?v=2',
-  '/icons/app-icon-192.png?v=2',
-  '/icons/app-icon-512.png?v=2',
-  '/icons/app-icon-maskable-512.png?v=2',
+  '/icons/app-icon.svg?v=3',
+  '/icons/favicon-32.png?v=3',
+  '/icons/apple-touch-icon.png?v=3',
+  '/icons/app-icon-192.png?v=3',
+  '/icons/app-icon-512.png?v=3',
+  '/icons/app-icon-maskable-512.png?v=3',
   '/manifest.webmanifest'
 ];
 
@@ -21,18 +24,23 @@ self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(cache => cache.addAll(STATIC_ASSETS))
   );
-  self.skipWaiting();
+
 });
 
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys().then(keys => Promise.all(
       keys.map(key => {
-        if (key !== CACHE_NAME) return caches.delete(key);
+        if (key.startsWith('intranet-nav-') && key !== CACHE_NAME) return caches.delete(key);
       })
     ))
   );
-  self.clients.claim();
+  event.waitUntil(self.clients.claim());
+});
+
+// L'utente approva l'attivazione: nessuna navigazione forzata nelle altre schede.
+self.addEventListener('message', event => {
+  if (event.data?.type === 'ALI_UTILITY_ACTIVATE_UPDATE') event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener('fetch', event => {
@@ -41,7 +49,7 @@ self.addEventListener('fetch', event => {
   // Il service worker conserva solo l'interfaccia pubblica del login.
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin ||
-      !(url.pathname === '/login.html' || url.pathname === '/legal.html' || url.pathname === '/js/login.js' || url.pathname === '/js/password-controls.js' || url.pathname === '/js/theme-init.js' ||
+      !(url.pathname === '/login.html' || url.pathname === '/legal.html' || url.pathname === '/js/login.js' || url.pathname === '/js/password-controls.js' || url.pathname === '/js/theme-init.js' || ['/js/app-update.js','/js/app-update-core.js','/js/ui-feedback.js'].includes(url.pathname) ||
         (url.pathname === '/css/app.css' || url.pathname === '/css/unified-ui.css') || url.pathname.startsWith('/icons/') ||
         url.pathname === '/manifest.webmanifest')) return;
   event.respondWith(

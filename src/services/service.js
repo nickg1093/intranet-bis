@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { aliUtilitySender } from './mail-sender.js';
 
 const transporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST || 'smtp.ethereal.email',
@@ -14,9 +15,9 @@ const transporter = nodemailer.createTransport({
 });
 
 export async function sendOTP(toEmail, code, type) {
-  const subject = type === 'REGISTER' 
-    ? 'Codice di Conferma Registrazione Intranet Aziendale'
-    : 'Codice di Sicurezza Modifica Profilo Aziendale';
+  const subject = type === 'REGISTER'
+    ? 'Codice di Conferma Registrazione ALI Utility'
+    : 'ALI Utility — codice di sicurezza per il profilo';
 
   const text = `Il tuo codice di sicurezza OTP è: ${code}. Scade tra 10 minuti.\n\nSe non hai richiesto questo codice, ignora questa email.`;
 
@@ -65,7 +66,7 @@ export async function sendOTP(toEmail, code, type) {
 
   try {
     await transporter.sendMail({
-      from: process.env.SMTP_FROM || '"Intranet Navigazione" <no-reply@azienda.it>',
+      from: aliUtilitySender(process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@example.invalid'),
       to: toEmail,
       subject,
       text

@@ -3,26 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Intranet Navigazione - Gestione Imbarcazioni</title>
+  <title>ALI Utility - Gestione Imbarcazioni</title>
   <script src="/js/theme-init.js"></script>
   <link rel="stylesheet" href="/css/app.css">
   <link rel="stylesheet" href="/css/unified-ui.css">
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="icon" href="/icons/app-icon.svg?v=2" type="image/svg+xml">
-  <link rel="icon" href="/icons/favicon-32.png?v=2" type="image/png" sizes="32x32">
-  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=2" sizes="180x180">
+  <link rel="icon" href="/icons/app-icon.svg?v=3" type="image/svg+xml">
+  <link rel="icon" href="/icons/favicon-32.png?v=3" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=3" sizes="180x180">
   <meta name="theme-color" content="#102b46">
 </head>
 <body>
   <div id="app-root">
     <header class="top-nav surface">
-      <div class="nav-brand" aria-label="Intranet Navigazione">
-        <img class="app-brand-icon" src="/icons/app-icon.svg?v=2" width="40" height="40" alt="" decoding="async">
-        <span>Intranet Navigazione</span>
+      <div class="nav-brand" aria-label="ALI Utility">
+        <img class="app-brand-icon" src="/icons/app-icon.svg?v=3" width="40" height="40" alt="" decoding="async">
+        <span>ALI Utility</span>
       </div>
       <div class="nav-actions">
         <button id="btn-guide" class="ibtn" type="button" title="Guida rapida" aria-label="Apri la guida rapida"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-help"/></svg></button>
         <button id="btn-install" class="ibtn" type="button" title="Installa l’app" aria-label="Installa l’app" hidden><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-install"/></svg></button>
+        <button id="btn-update" class="ibtn" type="button" data-app-update title="Aggiorna app" aria-label="Aggiorna ALI Utility"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-refresh"/></svg></button>
         <button id="btn-favorites" class="ibtn" type="button" title="Imbarcazioni preferite" aria-label="Imbarcazioni preferite"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-star"/></svg></button>
         <button id="btn-discussions" class="ibtn discussion-icon-button" type="button" title="Discussioni" aria-label="Apri discussioni" hidden><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-chat"/></svg><span id="discussion-count" class="inapp-count" hidden>0</span></button>
         <button id="btn-admin" class="ibtn" type="button" title="Gestione utenti" aria-label="Gestione utenti" hidden><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-users"/></svg><span id="admin-pending-count" class="admin-pending-count" hidden></span></button>
@@ -289,6 +290,7 @@
           <hr class="divider">
 
           <button id="profile-open-shifts" class="btn btn-secondary" type="button">Apri e modifica il mio calendario turni</button><hr class="divider">
+          <h3>App sul dispositivo</h3><button class="btn btn-secondary" type="button" data-app-update><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-refresh"/></svg> Aggiorna ALI Utility</button><p class="muted">Aggiorna la PWA esistente. Nome e icona nella lista app richiedono la conferma proposta da Chrome nel menu “Verifica aggiornamento app”. Su iPhone può essere necessario aggiungere nuovamente l’app dalla schermata Home di Safari.</p><hr class="divider">
           <h3>Preferenze di lettura</h3><p class="muted">Ripristina i promemoria all’apertura dell’app e delle Discussioni. Questa scelta non modifica consensi o conferme di eliminazione.</p><button id="profile-reset-reminders" class="btn btn-secondary" type="button"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-bell"/></svg> Ripristina promemoria</button><hr class="divider"><h3>Modifica password / email personale</h3>
           <form id="form-update-profile">
             <div class="field">

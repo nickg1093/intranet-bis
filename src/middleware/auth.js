@@ -19,10 +19,11 @@ export function requireAuth(req, res, next) {
   ];
 
   if (
-    publicPaths.includes(req.path) || 
-    req.path.startsWith('/css/') || 
+    publicPaths.includes(req.path) ||
+    req.path.startsWith('/css/') ||
     req.path.startsWith('/icons/') ||
-    req.path === '/js/login.js' || req.path === '/js/theme-init.js' || req.path === '/js/password-controls.js'
+    req.path === '/js/login.js' || ['/js/app-update.js','/js/app-update-core.js','/js/ui-feedback.js'].includes(req.path) ||
+    req.path === '/js/theme-init.js' || req.path === '/js/password-controls.js'
   ) {
     return next();
   }

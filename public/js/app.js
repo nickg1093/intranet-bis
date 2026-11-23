@@ -1,3 +1,4 @@
+import { initAppUpdates } from './app-update.js';
 import { renderTideChart } from './tide-chart.js';
 import { loadVisibility } from './visibility.js';
 import { moseEventTime } from './mose-event.js';
@@ -40,9 +41,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
   initOnboarding();
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
-  }
+  initAppUpdates();
 
   const btnTheme = document.getElementById('btn-theme');
   btnTheme.addEventListener('click', () => {

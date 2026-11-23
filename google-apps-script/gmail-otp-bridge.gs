@@ -29,11 +29,11 @@ function doPost(event) {
     }
 
     const subject = type === 'REGISTER'
-      ? 'Codice di Conferma Registrazione Intranet Aziendale'
-      : 'Codice di Sicurezza Modifica Profilo Aziendale';
+      ? 'Codice di Conferma Registrazione ALI Utility'
+      : 'ALI Utility — codice di sicurezza per il profilo';
     const body = 'Il tuo codice di sicurezza OTP è: ' + code +
       '. Scade tra 10 minuti.\n\nSe non hai richiesto questo codice, ignora questa email.';
-    MailApp.sendEmail({ to: email, subject: subject, body: body, name: 'Intranet Imbarcazioni' });
+    MailApp.sendEmail({ to: email, subject: subject, body: body, name: 'ALI Utility' });
     return json({ ok: true });
   } catch (error) {
     // Do not log request bodies, OTP values, email addresses, or secrets.

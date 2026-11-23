@@ -1,7 +1,7 @@
 {
   "name": "intranet-imbarcazioni",
   "version": "1.0.0",
-  "description": "Gestionale imbarcazioni aziendali, marea in tempo reale e registro segnalazioni",
+  "description": "ALI Utility: flotta, marea, orari e calendario personale",
   "main": "src/server.js",
   "type": "module",
   "scripts": {

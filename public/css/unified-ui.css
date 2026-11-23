@@ -1,5 +1,5 @@
 /*
- * Intranet Navigazione — UI comune.
+ * ALI Utility — UI comune.
  * Secondo livello cromatico e spaziature: meno cornici, più superficie utile.
  * Non cambia la struttura di navigazione, la logica o i contenuti protetti.
  * WCAG 2.2 AA come riferimento: focus visibile, target touch >= 24 CSS px,
@@ -312,3 +312,11 @@ body { line-height: 1.48; }
 }
 @media(max-width:310px) { .top-nav .nav-actions { grid-template-columns:repeat(4,minmax(44px,1fr)); } }
 @media(max-width:700px) { .top-nav .nav-brand span { display:none; } }
+
+.app-update-banner { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin:8px clamp(8px,1.4vw,18px); padding:10px 12px; border:1px solid var(--accent); border-radius:var(--r-sm); background:var(--surface); color:var(--fg); }
+.app-update-banner[hidden] { display:none; }
+.app-update-banner p { flex:1 1 180px; margin:0; font-size:var(--fs-sm); }
+.app-update-banner .btn { min-height:44px; }
+.auth-update-button { display:flex; align-items:center; justify-content:center; gap:8px; margin:12px auto; min-height:44px; }
+
+.app-update-title { display:flex; align-items:center; gap:10px; } .app-update-title .ic { flex:none; color:var(--accent); width:28px; height:28px; } .app-update-dialog p { line-height:1.6; }

@@ -1,4 +1,4 @@
-# Intranet imbarcazioni: installazione e persistenza
+# ALI Utility: installazione e persistenza
 
 ## Aggiornamento del 19/11/2026
 
