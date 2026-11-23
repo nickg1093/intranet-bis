@@ -165,6 +165,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (view === 'turni') refreshActiveShifts();
   });
   document.addEventListener('personalshiftschange', loadHomeShifts);
+  document.addEventListener('notificationcounts',event=>{
+    unreadByBoat=new Map((event.detail?.boatUnread||[]).map(item=>
+      [Number(item.boat_id),Number(item.count)||0]));
+    if(!document.getElementById('modal-favorites').hidden)renderFavorites();
+  });
   document.addEventListener('discussionchange', () => {
     discussionSummaryCache = null; discussionSummaryTime = 0;
     loadReportSummary(); renderBoatSummary();
@@ -273,6 +278,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 let currentBoatId = null;
 let favoriteBoatIds = new Set();
+let unreadByBoat = new Map();
 let boatRecords = [];
 let selectedBoatId = null;
 let tideData = null;
@@ -711,7 +717,11 @@ function selectBoat(id) {
 function renderFavorites() {
   const favoriteBoats = boatRecords.filter(boat => favoriteBoatIds.has(Number(boat.id)));
   const container = document.getElementById('favorites-list');
-  container.innerHTML = favoriteBoats.length ? favoriteBoats.map(boat => `<button class="favorite-choice" type="button" data-boat-id="${boat.id}"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-star"/></svg>${escapeHtml(boat.nome)}</button>`).join('')
+  container.innerHTML = favoriteBoats.length ? favoriteBoats.map(boat => {
+    const unread=unreadByBoat.get(Number(boat.id))||0;
+    const badge=unread ? `<span class="favorite-unread-count" aria-label="${unread} notifiche da leggere">${unread>99?'99+':unread}</span>` : '';
+    return `<button class="favorite-choice" type="button" data-boat-id="${boat.id}" aria-label="Apri ${escapeHtml(boat.nome)}${unread ? ', '+unread+' notifiche da leggere' : ''}"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-star"/></svg><span>${escapeHtml(boat.nome)}</span>${badge}</button>`;
+  }).join('')
     : '<p class="muted">Nessuna preferita. Apri una scheda imbarcazione e seleziona la stella.</p>';
   container.querySelectorAll('button').forEach(button => button.addEventListener('click', () => {
     selectBoat(Number(button.dataset.boatId));
