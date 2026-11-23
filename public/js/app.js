@@ -84,9 +84,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if(reportsReadOnly())return;
         openView('flotta');
         await showFleetTab('reports');
+        if(!document.getElementById('fleet-reports').hidden)
+          document.getElementById('all-reports-query').focus();
       }else if(action==='machine'){
         openView('orari');
         document.getElementById('schedule-tab-assignments').click();
+        document.getElementById('machine-service-date').focus();
       }else if(action==='notification-settings'){
         document.getElementById('btn-notifications').click();
         document.getElementById('notifications-settings').open=true;
@@ -727,7 +730,9 @@ function renderFavorites() {
     selectBoat(Number(button.dataset.boatId));
     document.getElementById('modal-favorites').hidden = true;
     openView('flotta');
-    void showFleetTab('vessel');
+    void showFleetTab('vessel').then(()=>{
+      document.getElementById('boat-summary')?.focus({preventScroll:true});
+    });
   }));
 }
 
