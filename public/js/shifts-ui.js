@@ -359,11 +359,12 @@ function edit(item) {
 export function activateShifts(user) { professionalRole = user?.professional_role || 'sailor'; if (!initialized) init(); load(); }
 export function refreshActiveShifts() { if (initialized) load({ silent: true }); }
 function closeCodeOptions() { el('shift-code-options').hidden = true; el('shift-code').setAttribute('aria-expanded', 'false'); }
+const catalogValid=(item,date)=>!date || (!item.valido_dal || date>=item.valido_dal) && (!item.valido_al || date<=item.valido_al);
 function showCodeOptions() {
   const host = el('shift-code-options'); host.replaceChildren();
   const query = el('shift-code').value.trim().toUpperCase(), date = dateValue('shift-date');
   // Il menu scorre: mostra tutti i codici validi, senza tagliare dopo i primi dodici.
-  const matches = catalog.filter(item => (!date || date >= item.valido_dal && date <= item.valido_al) && item.codice.includes(query));
+  const matches = catalog.filter(item => catalogValid(item,date) && item.codice.includes(query));
   for (const item of matches) {
     const button = document.createElement('button'); button.type = 'button'; button.className = 'shift-code-option'; button.setAttribute('role', 'option');
     button.textContent = `${item.codice} · ${item.linea}${item.inizio ? ` · ${item.inizio}–${item.fine}` : ''}`;
@@ -381,7 +382,7 @@ function fillAllowanceFields(flags) {
 }
 function allowanceSuggestions() {
   const date=dateValue('shift-date'),code=el('shift-code').value.trim().toUpperCase();
-  const template=catalog.find(item=>item.codice.toUpperCase()===code && date>=item.valido_dal && date<=item.valido_al);
+  const template=catalog.find(item=>item.codice.toUpperCase()===code && catalogValid(item,date));
   return calculateAllowances(allowanceRules,{linea:template?.linea||'*',codice:code,
     qualifica:professionalRole,date,paidMinutes:Number.isFinite(paid(el('shift-paid').value))?paid(el('shift-paid').value):span()});
 }
@@ -408,7 +409,7 @@ function createDynamicAllowanceFields() {
 }
 function applyTemplateFromCatalog() {
   const date=dateValue('shift-date');
-  const template=catalog.find(item=>item.codice.toUpperCase()===el('shift-code').value.trim().toUpperCase() && date>=item.valido_dal && date<=item.valido_al);
+  const template=catalog.find(item=>item.codice.toUpperCase()===el('shift-code').value.trim().toUpperCase() && catalogValid(item,date));
   if (!template){el('shift-follow-catalog').checked=false;applyAutomaticAllowances();return;}
   for(const [field,value] of [['shift-start',template.inizio],['shift-end',template.fine],['shift-paid',template.ore_retribuite]])if(value)el(field).value=value;
   el('shift-paid').dataset.reduction=String(Math.max(0,span()-paid(el('shift-paid').value))||0);
@@ -492,10 +493,10 @@ function init() {
     el('shift-review-scope-wrap').hidden = !id || el('shift-review-scope').querySelector('[value="future"]').disabled;
     if (!id) {
       el('shift-interval').value = ''; el('shift-forever').checked = false; el('shift-review-until-wrap').hidden = false;
-      const template = catalog.find(item => item.codice.toUpperCase() === input.code && input.shift_date >= item.valido_dal && input.shift_date <= item.valido_al);
+      const template = catalog.find(item => item.codice.toUpperCase() === input.code && catalogValid(item,input.shift_date));
       const suggested = template?.valido_al || move(input.shift_date, 365);
       setDate('shift-until', suggested);
-      el('shift-review-suggestion').textContent = template ? `Data finale suggerita dal prospetto: ${formatDate(template.valido_al)}. Puoi scegliere un’altra data o una serie senza scadenza.` : 'Data finale suggerita: un anno. Puoi scegliere una serie senza scadenza.';
+      el('shift-review-suggestion').textContent = template?.valido_al ? `Data finale suggerita dal prospetto: ${formatDate(template.valido_al)}. Puoi scegliere un’altra data o una serie senza scadenza.` : 'Prospetto senza scadenza: scegli una data finale o una serie senza scadenza.';
     }
     updateRepeatPreview();
     el('shift-review-error').hidden = true;
