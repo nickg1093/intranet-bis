@@ -1,3 +1,4 @@
+import { formatInstant } from './date-format.js';
 import { askConfirm, showNotice, beginAction } from './ui-feedback.js';
 import { discussionSummaryClient } from './discussion-summary.js';
 import { isBoatUnread } from './discussion-badges.js';
@@ -66,7 +67,7 @@ function render() {
   let day = '';
   for (const m of messages) {
     const date = new Date(m.created_at.replace(' ', 'T') + (m.created_at.includes('T') ? '' : 'Z'));
-    const label = date.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome' });
+    const label = formatInstant(date,{withTime:false});
     if (day !== label) { list.append(node('div', label, 'discussion-day')); day = label; }
     const row = node('article', '', 'discussion-message'); row.dataset.id = m.id;
     if (m.user_id === user.id) row.classList.add('is-own');

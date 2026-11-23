@@ -1,3 +1,5 @@
+import { formatCivilDate,formatMonthPeriod } from './date-format.js';
+import { applyShiftColor, initShiftPalette, setShiftColorValue } from './shift-colors.js';
 // Calendario personale: tutte le richieste sono limitate all'utente della sessione sul server.
 import { formatDate, setupShiftPickers, toIsoDate } from './shift-pickers.js';
 import { repeatExamples } from './shift-repeat.js';
@@ -25,7 +27,15 @@ const summaryGroups = [
 let selected = todayInVenice(), view = 'month', items = [], catalog = [], allowanceRules = [], allowanceItems = [MEAL_ALLOWANCE], specialDays = {}, initialized = false, detailRequest = 0, professionalRole = 'sailor', extrasAutomatic = true;
 let loadRequest = 0, lastSnapshot = '';
 let activeSummaryDetail = null, summaryReturnFocus = null;
-let pendingShiftSave = null;
+let pendingShiftSave = null, refreshPalette=()=>{}, activeDate=null;
+function markSelectedDate(date){
+  activeDate=date;
+  for(const cell of el('shift-calendar').querySelectorAll('[data-date]')) {
+    const head=cell.querySelector('.shift-day-number');if(!head)continue;
+    head.dataset.selected=String(cell.dataset.date===date);
+    if(head.tagName==='BUTTON')head.setAttribute('aria-label',`Aggiungi turno il ${dateLabel(cell.dataset.date)}${cell.dataset.date===date?' · giorno selezionato':''}`);
+  }
+}
 function closeSummaryDetail() {
   const key = activeSummaryDetail?.key;
   el('shift-summary-modal').hidden = true;
@@ -76,7 +86,7 @@ function setPane(name) {
     button.setAttribute('aria-pressed', String(button.dataset.shiftPane === name));
   for (const pane of ['calendar', 'summary', 'editor']) el(`shift-pane-${pane}`).hidden = pane !== name;
 }
-const dateLabel = date => dateOf(date).toLocaleDateString('it-IT', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+const dateLabel = date => formatCivilDate(date);
 function bounds() {
   if (view === 'day') return [selected, selected];
   if (view === 'week') { const day = dateOf(selected).getUTCDay(); const start = move(selected, -(day === 0 ? 6 : day - 1)); return [start, move(start, 6)]; }
@@ -107,8 +117,8 @@ async function load({ silent = false } = {}) {
     lastSnapshot = snapshot;
     items = data.items;
     specialDays = data.special_days || {};
-    el('shift-period').textContent = view === 'month' ? dateOf(from).toLocaleDateString('it-IT', { timeZone: 'UTC', month: 'long', year: 'numeric' }) : `${dateLabel(from)}${from === to ? '' : ` – ${dateLabel(to)}`}`;
-    el('shift-summary-period').textContent = dateOf(monthFrom).toLocaleDateString('it-IT', { timeZone: 'UTC', month: 'long', year: 'numeric' });
+    el('shift-period').textContent = view === 'month' ? formatMonthPeriod(from) : `${dateLabel(from)}${from === to ? '' : ` – ${dateLabel(to)}`}`;
+    el('shift-summary-period').textContent = formatMonthPeriod(monthFrom);
     const makeGroup = group => {
       const section = document.createElement('section'); section.className = `shift-summary-block ${group.type || 'breakdown'}`;
       const heading = document.createElement('h4'); heading.textContent = group.title;
@@ -123,7 +133,8 @@ async function load({ silent = false } = {}) {
         if (daysKey) { const days = document.createElement('small'); days.textContent = String(monthly.totals[daysKey] || 0); days.setAttribute('aria-label', `${monthly.totals[daysKey] || 0} giorni`); labelBox.append(days); }
         const number = document.createElement('strong'); number.textContent = group.type === 'counts' ? String(monthly.totals[key] || 0) : decimalHours(monthly.totals[key]);
         row.append(labelBox, number);
-        if (group.type !== 'counts') { const clockValue = document.createElement('small'); clockValue.className = 'shift-total-duration'; clockValue.textContent = durationLabel(monthly.totals[key]); row.append(clockValue); }
+        row.setAttribute('aria-haspopup','dialog');
+        const hint=document.createElementNS('http://www.w3.org/2000/svg','svg');hint.classList.add('ic','summary-detail-icon');hint.setAttribute('aria-hidden','true');hint.innerHTML='<use href="/icons/sprite.svg#i-list"/>';labelBox.append(hint);
         grid.append(row);
       }
       section.append(heading, grid);
@@ -150,24 +161,28 @@ function render(from, to) {
   const grouped = new Map();
   for (const item of items) { const group = grouped.get(item.shift_date) || []; group.push(item); grouped.set(item.shift_date, group); }
   if (view === 'month') {
-    for (const label of ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom']) {
-      const heading = document.createElement('strong'); heading.className = 'shift-weekday'; heading.textContent = label; host.append(heading);
+    for (const [label,name] of [['Lu','Lunedì'],['Ma','Martedì'],['Me','Mercoledì'],['Gi','Giovedì'],['Ve','Venerdì'],['Sa','Sabato'],['Do','Domenica']]) {
+      const heading = document.createElement('strong'); heading.className = 'shift-weekday'; heading.textContent = label;heading.setAttribute('aria-label',name);host.append(heading);
     }
     const weekday = dateOf(from).getUTCDay();
     for (let i = 0; i < (weekday === 0 ? 6 : weekday - 1); i++) { const gap = document.createElement('div'); gap.className = 'shift-gap'; host.append(gap); }
   }
   for (let date = from; date <= to; date = move(date, 1)) {
-    const day = document.createElement('section'); day.className = 'shift-day';
+    const day = document.createElement('section'); day.className = 'shift-day';day.dataset.date=date;
     const special = specialDays[date];
     if (special?.holiday) day.classList.add('is-holiday', `is-${special.holiday.type}`);
-    if (view === 'month' && date === todayInVenice()) day.classList.add('is-today');
-    if (view === 'month' && (grouped.get(date) || []).some(item => ['rest', 'comp_rest'].includes(item.kind))) day.classList.add('is-rest');
+    if (date === todayInVenice()) day.classList.add('is-today');
     const head = document.createElement(view === 'month' ? 'button' : 'strong');
     head.textContent = view === 'month' ? String(Number(date.slice(-2))) : dateLabel(date);
     if (view === 'month') {
       head.type = 'button'; head.className = 'shift-day-number'; head.setAttribute('aria-label', `Aggiungi turno il ${dateLabel(date)}`);
-      head.addEventListener('click', () => { reset(); setDate('shift-date', date); setPane('editor'); el('shift-code').focus(); });
+      head.addEventListener('click', () => { selected=date;markSelectedDate(date);reset(); setDate('shift-date', date); setPane('editor'); el('shift-code').focus(); });
     }
+    if(view!=='month'){
+      head.textContent='';const number=document.createElement('span');number.className='shift-day-number';number.textContent=date.slice(-2);head.append(number,document.createTextNode(dateLabel(date).slice(2)));
+    }
+    const number=view==='month'?head:head.querySelector('.shift-day-number');
+    if(date===todayInVenice())number.setAttribute('aria-current','date');
     day.append(head);
     if (special?.holiday && view !== 'month') {
       const badge = document.createElement('small'); badge.className = 'shift-day-type';
@@ -178,7 +193,7 @@ function render(from, to) {
     }
     for (const item of grouped.get(date) || []) {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'shift-chip';
-      button.dataset.color = item.color || 'blue';
+      button.dataset.color = item.color || 'blue';applyShiftColor(button,item.color);
       button.textContent = view === 'month' || !['work', 'missed_rest'].includes(item.kind) ? item.code : `${item.code} · ${item.start_time}–${item.end_time} · ${durationLabel(item.paid_minutes)}`;
       button.setAttribute('aria-label', ['work', 'missed_rest'].includes(item.kind) ? `${item.code}, ${dateLabel(item.shift_date)}, ${item.start_time}–${item.end_time}, ${durationLabel(item.paid_minutes)} retribuite. Apri anteprima` : `${item.code}, ${dateLabel(item.shift_date)}. Apri anteprima`);
       if(item.series_id) {
@@ -194,13 +209,14 @@ function render(from, to) {
     }
     host.append(day);
   }
+  markSelectedDate(activeDate);
 }
 function reset() {
   detailRequest++;
   el('shift-detail').hidden = true; el('shift-detail').replaceChildren();
   el('shift-form').reset(); el('shift-id').value = ''; setDate('shift-date', selected);
   el('shift-id').dataset.series = '';
-  el('shift-color').value = 'blue';
+  el('shift-color').value = 'blue';refreshPalette();
   el('shift-review-scope').value = 'single';
   el('shift-delete')?.remove(); el('shift-delete-confirm')?.remove(); el('shift-paid').dataset.reduction = '0';
   el('shift-follow-catalog').checked = false;
@@ -287,6 +303,8 @@ async function showShiftDetail(item) {
   }
 }
 async function preview(item) {
+  selected=item.shift_date;
+  markSelectedDate(item.shift_date);
   reset(); setPane('calendar');
   const task = showShiftDetail(item), request = detailRequest;
   await task;
@@ -313,8 +331,9 @@ function edit(item) {
   el('shift-id').dataset.series = item.series_id || '';
   for (const [id, value] of Object.entries({ 'shift-id': item.id, 'shift-date': item.shift_date, 'shift-kind': item.kind || 'work', 'shift-code': ['work', 'missed_rest'].includes(item.kind) && !['Turno libero', 'Mancato riposo'].includes(item.code) ? item.code : '',
     'shift-start': item.start_time, 'shift-end': item.end_time, 'shift-paid': ['work', 'missed_rest'].includes(item.kind) ? fmt(item.paid_minutes) : '',
-    'shift-note': item.note, 'shift-color': item.color || 'blue' })) el(id).value = value;
-  setDate('shift-date', item.shift_date);
+    'shift-note': item.note })) el(id).value = value;
+  setShiftColorValue(el('shift-color'),item.color);
+  setDate('shift-date', item.shift_date);refreshPalette();
   for(const {id} of allowanceItems) {
     const input=document.querySelector('[data-extra-id="'+id+'"]');
     if(input) input.checked=Boolean(item.extras?.[id]);
@@ -419,6 +438,7 @@ function applyTemplateFromCatalog() {
 function init() {
   initialized = true;
   setupShiftPickers();
+  refreshPalette=initShiftPalette(el('shift-color'),el('shift-color-palette'));
   for (const id of ['shift-review-close', 'shift-review-cancel']) el(id).addEventListener('click', () => { el('shift-review-modal').hidden = true; pendingShiftSave = null; });
   el('shift-forever').addEventListener('change', () => { el('shift-review-until-wrap').hidden = el('shift-forever').checked; updateRepeatPreview(); });
   for(const id of ['shift-interval','shift-until']) for(const event of ['input','change']) el(id).addEventListener(event,updateRepeatPreview);
@@ -463,7 +483,7 @@ function init() {
     document.querySelectorAll('[data-shift-view]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
     load();
   }));
-  el('shift-today').addEventListener('click', () => { selected = todayInVenice(); load(); });
+  el('shift-today').addEventListener('click', () => { selected = todayInVenice();activeDate=selected;load(); });
   for (const [id, sign] of [['shift-prev', -1], ['shift-next', 1]]) el(id).addEventListener('click', () => {
     if (view === 'month') { const date = dateOf(selected); date.setUTCMonth(date.getUTCMonth() + sign, 1); selected = iso(date); }
     else selected = move(selected, sign * (view === 'week' ? 7 : 1));

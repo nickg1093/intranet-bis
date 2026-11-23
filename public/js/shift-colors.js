@@ -1,0 +1,107 @@
+// Palette persistita per codice: cambiare tema non riscrive i turni salvati.
+// Foreground scelto mediante luminanza WCAG, non in base al nome del colore.
+export const SHIFT_COLORS = [
+  {id:'blue',label:'Blu',hex:'#c9e2ff'},
+  {id:'green',label:'Verde',hex:'#bcebd6'},
+  {id:'amber',label:'Ambra',hex:'#ffe1a8'},
+  {id:'violet',label:'Viola',hex:'#dfd2ff'},
+  {id:'rose',label:'Rosa',hex:'#ffd1e1'},
+  {id:'slate',label:'Grigio',hex:'#dce3ed'}
+];
+export function validShiftColor(value) {
+  return typeof value==='string' && (SHIFT_COLORS.some(color=>color.id===value) || /^#[a-f\d]{6}$/i.test(value));
+}
+export function setShiftColorValue(select,value) {
+  const safe=validShiftColor(value)?value:'blue';
+  if(safe.startsWith('#')){
+    let option=select.querySelector('[data-custom-color]');
+    if(!option){option=new Option();option.dataset.customColor='true';select.append(option);}
+    option.value=safe;option.textContent='Personalizzato '+safe.toUpperCase();
+  }
+  select.value=safe;
+}
+export function luminance(hex) {
+  const channels=hex.slice(1).match(/.{2}/g).map(c=>parseInt(c,16)/255)
+    .map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
+  return channels[0]*.2126+channels[1]*.7152+channels[2]*.0722;
+}
+export function contrast(a,b) {
+  const values=[luminance(a),luminance(b)].sort((x,y)=>y-x);
+  return (values[0]+.05)/(values[1]+.05);
+}
+export function shiftColor(id) {
+  const color=typeof id==='string' && /^#[a-f\d]{6}$/i.test(id)
+    ? {id,label:'Personalizzato',hex:id.toLowerCase()} : SHIFT_COLORS.find(item=>item.id===id)||SHIFT_COLORS[0];
+  const ink='#10243a',foreground=contrast(color.hex,ink)>=4.5?ink:contrast(color.hex,'#ffffff')>=4.5?'#ffffff':'#000000';
+  return {...color,foreground};
+}
+export function applyShiftColor(node,id) {
+  const color=shiftColor(id);
+  node.style.setProperty('--shift-fill',color.hex);
+  node.style.setProperty('--shift-ink',color.foreground);
+}
+export function initShiftPalette(select,host) {
+  host.setAttribute('role','group');host.setAttribute('aria-label','Colore del turno');
+  const refresh=()=>{host.querySelectorAll('button[data-color]').forEach(button=>{
+    const checked=button.dataset.color===select.value;
+    button.setAttribute('aria-pressed',String(checked));
+    const svg=button.querySelector('svg');if(svg)svg.toggleAttribute('hidden',!checked);
+  });const label=host.querySelector('[data-custom-trigger] span');if(label)label.textContent=select.value.startsWith('#')?'Personalizzato '+select.value.toUpperCase():'Altro colore';};
+  for(const color of SHIFT_COLORS){
+    const button=document.createElement('button');button.type='button';
+    button.className='shift-color-swatch';button.dataset.color=color.id;
+    button.setAttribute('aria-label',color.label);button.title=color.label;
+    button.innerHTML='<svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-check"/></svg>';
+    applyShiftColor(button,color.id);
+    button.addEventListener('click',()=>{select.value=color.id;select.dispatchEvent(new Event('change',{bubbles:true}));});
+    host.append(button);
+  }
+  const custom=document.createElement('button');custom.type='button';custom.className='btn btn-secondary';
+  custom.dataset.customTrigger='true';
+  custom.innerHTML='<svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-palette"/></svg><span>Altro colore</span>';
+  custom.setAttribute('aria-haspopup','dialog');custom.addEventListener('click',()=>openColorDialog(select,refresh));host.append(custom);
+  select.addEventListener('change',refresh);
+  refresh();return refresh;
+}
+
+// An owned, keyboard-accessible palette: no OS-dependent color dialog, no
+// external library. Only opaque #RRGGBB values cross the server boundary.
+const STANDARD_HEX=[
+ '#ffffff','#e7e6e6','#bfbfbf','#808080','#404040','#000000',
+ '#fce4d6','#f8cbad','#f4b183','#ed7d31','#c55a11','#833c0c',
+ '#fff2cc','#ffe699','#ffd966','#ffc000','#bf9000','#7f6000',
+ '#e2f0d9','#c6e0b4','#a9d18e','#70ad47','#548235','#375623',
+ '#d9e2f3','#b4c6e7','#8ea9db','#4472c4','#2f5597','#203864',
+ '#deebf7','#bdd7ee','#9dc3e6','#5b9bd5','#2e75b6','#1f4e78',
+ '#f2d5e5','#e6b8d4','#d98aba','#c0508d','#913263','#612143',
+ '#e4dfec','#ccc0da','#b1a0c7','#8064a2','#60497a','#403151'
+];
+let colorDialog;
+function openColorDialog(select,onApplied){
+  colorDialog?.remove();
+  colorDialog=document.createElement('div');colorDialog.className='modal-overlay';colorDialog.hidden=true;
+  colorDialog.innerHTML='<section class="modal-body surface color-dialog" role="dialog" aria-modal="true" aria-labelledby="color-dialog-title"><div class="modal-header"><h2 id="color-dialog-title">Colore del turno</h2><button type="button" class="ibtn" aria-label="Chiudi scelta colore"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div><p class="muted">Scegli un colore o inserisci il codice esadecimale. Il testo si adatta automaticamente.</p><div class="standard-color-grid" role="group" aria-label="Colori standard"></div><div class="field"><label for="shift-custom-hex">Esadecimale</label><input id="shift-custom-hex" type="text" maxlength="7" spellcheck="false" autocomplete="off" placeholder="#2D6CDF" aria-describedby="color-format-help"></div><p id="color-format-help" class="muted">Formato #RRGGBB · sei cifre da 0 a 9 e da A a F</p><div class="color-preview"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-repeat"/></svg><strong>Anteprima turno</strong></div><p class="color-contrast-note muted" role="status"></p><div class="shift-form-actions"><button class="btn btn-primary" type="button" data-apply-color>Applica colore</button><button class="btn btn-secondary" type="button" data-cancel-color>Annulla</button></div></section>';
+  const field=colorDialog.querySelector('input'),preview=colorDialog.querySelector('.color-preview');
+  const apply=colorDialog.querySelector('[data-apply-color]'),note=colorDialog.querySelector('.color-contrast-note');
+  const refresh=()=>{
+    const valid=/^#[a-f\d]{6}$/i.test(field.value);
+    apply.disabled=!valid;field.setAttribute('aria-invalid',String(!valid));
+    if(valid){const color=shiftColor(field.value);applyShiftColor(preview,field.value);note.textContent='Contrasto testo/sfondo '+contrast(color.hex,color.foreground).toFixed(1)+':1 · WCAG AA';}
+    else note.textContent='Completa un codice esadecimale valido.';
+    colorDialog.querySelectorAll('[data-hex]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.hex===field.value.toLowerCase())));
+  };
+  const grid=colorDialog.querySelector('.standard-color-grid');
+  for(const hex of STANDARD_HEX){
+    const button=document.createElement('button');button.type='button';button.className='standard-color';button.dataset.hex=hex;
+    button.setAttribute('aria-label',hex.toUpperCase());button.title=hex.toUpperCase();applyShiftColor(button,hex);
+    button.addEventListener('click',()=>{field.value=hex.toUpperCase();refresh();});grid.append(button);
+  }
+  const close=()=>{colorDialog.hidden=true;};
+  colorDialog.querySelector('.ibtn').addEventListener('click',close);colorDialog.querySelector('[data-cancel-color]').addEventListener('click',close);
+  colorDialog.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();close();}if(event.key==='Enter' && event.target===field && !apply.disabled){event.preventDefault();apply.click();}});
+  apply.addEventListener('click',()=>{
+    if(apply.disabled)return;setShiftColorValue(select,field.value.toLowerCase());select.dispatchEvent(new Event('change',{bubbles:true}));onApplied();close();
+  });
+  field.addEventListener('input',refresh);field.value=shiftColor(select.value).hex.toUpperCase();refresh();
+  document.body.append(colorDialog);colorDialog.hidden=false;
+}

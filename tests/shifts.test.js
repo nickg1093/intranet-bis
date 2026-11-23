@@ -214,6 +214,14 @@ test('turni personali isolati, serie futura e catalogo protetto', async () => {
     const afterChange = await (await request('/api/shifts/?from=2027-01-01&to=2027-01-31', 'GET', null, cookies[1])).json();
     assert.equal(afterChange.items.filter(item => item.note === 'Serie personale').length, 1);
     assert.equal(afterChange.items.filter(item => item.note === 'Serie cambiata').length, 3);
+    const customColor={shift_date:'2028-02-02',code:'LIBERO',start_time:'08:00',end_time:'14:30',color:'#2d6cdf'};
+    assert.equal((await request('/api/shifts/','POST',customColor,cookies[0])).status,201);
+    const colored=(await (await request('/api/shifts/?from=2028-02-02&to=2028-02-02','GET',null,cookies[0])).json()).items[0];
+    assert.equal(colored.color,'#2d6cdf');
+    assert.equal((await request(`/api/shifts/${colored.id}`,'PUT',{...customColor,color:'#00cc88',scope:'single'},cookies[0])).status,200);
+    const reloaded=(await (await request('/api/shifts/?from=2028-02-02&to=2028-02-02','GET',null,cookies[0])).json()).items[0];
+    assert.equal(reloaded.color,'#00cc88');
+    assert.equal((await request('/api/shifts/','POST',{...customColor,color:'url(https://example.invalid)'},cookies[0])).status,400);
   } finally {
     await new Promise(resolve => server.close(resolve)); db.close(); await rm(directory, { recursive: true, force: true });
   }

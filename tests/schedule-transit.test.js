@@ -7,7 +7,7 @@ import { transitAlertCopy } from '../public/js/transit-alert-copy.js';
 const stop = (name, time) => ({ name, time, stopId: name });
 const testTrip = (id, machineShift, first, last) => ({ id, routeId: 'B', machineShift,
   duties: [{ code: 'LBA1' }], stops: [first], terminus: last, departureTime: first.time });
-const alertTide = (now, observations, forecasts) => ({ available: true, livello_attuale: 70,
+const alertTide = (now, observations, forecasts) => ({ available: true, livello_attuale: 70, updated_at:new Date(now).toISOString(),forecast_updated_at:new Date(now).toISOString(),
   forecast_available: true, forecast_covered_until: new Date(forecasts.at(-1)[0]).toISOString(),
   punti: [...observations.map(([time, value]) => ({ tipo: 'osservazione', time: new Date(time).toISOString(), valore: value })),
     ...forecasts.map(([time, value]) => ({ tipo: 'previsione', time: new Date(time).toISOString(), valore: value }))] });
@@ -102,7 +102,7 @@ test('la sequenza macchina evita vuoti duplicati e comprende Guglie in entrambi 
 test('il transito usa il massimo nella finestra e non dichiara sicura una previsione incompleta', () => {
   const now = Date.parse('2026-11-16T08:00:00Z');
   const window = { from: now + 10 * 60_000, to: now + 20 * 60_000 };
-  const tide = { available: true, livello_attuale: 60, forecast_available: true,
+  const tide = { updated_at:new Date(now).toISOString(),forecast_updated_at:new Date(now).toISOString(), available: true, livello_attuale: 60, forecast_available: true,
     forecast_covered_until: new Date(now + 30 * 60_000).toISOString(),
     punti: [{ tipo: 'previsione', time: new Date(now + 15 * 60_000).toISOString(), valore: 85 },
       { tipo: 'previsione', time: new Date(now + 30 * 60_000).toISOString(), valore: 70 }] };
@@ -113,7 +113,7 @@ test('il transito usa il massimo nella finestra e non dichiara sicura una previs
   const assigned = new Map([['2026-11-16:LBD0', { id: 1, nome: 'Barca prova', soglia_tronchetto: 80 }]]);
   const crossing = passageWindows(schedule.trips[0], schedule.serviceDate).find(item => item.kind === 'corsa');
   const before = crossing.from - 20 * 60_000;
-  const crossingTide = { ...tide, forecast_covered_until: new Date(crossing.to + 20 * 60_000).toISOString(),
+  const crossingTide = { ...tide, updated_at:new Date(before).toISOString(),forecast_updated_at:new Date(before).toISOString(), forecast_covered_until: new Date(crossing.to + 20 * 60_000).toISOString(),
     punti: [{ tipo: 'previsione', time: new Date(crossing.from).toISOString(), valore: 85 },
       { tipo: 'previsione', time: new Date(crossing.to + 20 * 60_000).toISOString(), valore: 85 }] };
   const summary = transitAlerts([schedule], assigned, crossingTide, before);
@@ -129,7 +129,7 @@ test('la soglia delle Guglie è indipendente da quella del Tronchetto', () => {
   const trip = schedule.trips.find(item => item.id === 'A_SMAR_AERO_1');
   const crossing = passageWindows(trip, schedule.serviceDate).find(item => item.location === 'Guglie');
   const now = crossing.from - 10 * 60_000;
-  const tide = { available: true, livello_attuale: 85, forecast_available: true,
+  const tide = { updated_at:new Date(now).toISOString(),forecast_updated_at:new Date(now).toISOString(), available: true, livello_attuale: 85, forecast_available: true,
     forecast_covered_until: new Date(crossing.to + 60_000).toISOString(),
     punti: [{ tipo: 'previsione', time: new Date(crossing.to + 60_000).toISOString(), valore: 85 }] };
   const assigned = new Map([['2026-11-16:LAA0', { id: 1, nome: 'Barca prova', soglia_tronchetto: 60, soglia_guglie: 90 }]]);

@@ -1,3 +1,6 @@
+import { formatInstant } from './date-format.js';
+import { signalIcon } from './transit-table.js';
+import { operationalLineState } from './operational-summary.js';
 import { formatDate, setupShiftPickers, toIsoDate } from './shift-pickers.js';
 import { veniceClock } from './schedule-motion.js';
 import { transitAlertCopy } from './transit-alert-copy.js';
@@ -20,7 +23,7 @@ export const getTripAlerts = (date, tripId) => tripAlerts.filter(item => item.se
 function renderAssignments(data) {
   current = data; loadedAt = Date.now();
   const byMachine = new Map(data.assignments.map(item => [item.machine_code, item]));
-  $('machine-assignments-status').textContent = `${data.assignments.length} ${data.assignments.length === 1 ? 'barca assegnata' : 'barche assegnate'} per il servizio ${data.serviceDate}.`;
+  $('machine-assignments-status').textContent = `${data.assignments.length} ${data.assignments.length === 1 ? 'barca assegnata' : 'barche assegnate'} per il servizio ${dateLabel(data.serviceDate)}.`;
   $('machine-assignments-list').innerHTML = data.machines.map(code => {
     const item = byMachine.get(code);
     return `<div class="machine-assignment-row"><strong>${esc(code)}</strong><span>${item ? esc(item.nome) : 'Barca non assegnata'}</span>${item ? `<small>Inserita da ${esc(item.editor_nome)} ${esc(item.editor_cognome)}</small>` : ''}</div>`;
@@ -48,25 +51,20 @@ export async function refreshTransitAlerts(detailed = false) {
     if (!response.ok) throw new Error(data.error || 'Controllo transiti non disponibile');
     tripAlerts = Array.isArray(data.tripAlerts) ? data.tripAlerts : [];
     document.dispatchEvent(new Event('transitalertschange'));
-    const home = $('home-transit-alert'), detail = $('home-transit-detail'), panel = $('schedule-transit-alerts');
-    const level = data.blocked || data.replacement ? 'blocked' : data.unknown || data.unassigned || data.unresolved || !data.forecast_available ? 'unknown' : 'clear';
-    home.dataset.alert = level;
-    home.textContent = data.blocked ? `${data.blocked} ${data.blocked === 1 ? 'transito oltre soglia' : 'transiti oltre soglia'}${data.replacement ? ` · ${data.replacement} ${data.replacement === 1 ? 'tratta con altra unità' : 'tratte con altra unità'}` : ''}`
-      : data.replacement ? `${data.replacement} ${data.replacement === 1 ? 'tratta con altra unità necessaria' : 'tratte con altra unità necessaria'}`
-      : data.unknown ? `${data.unknown} ${data.unknown === 1 ? 'transito da verificare' : 'transiti da verificare'}`
-        : data.unassigned ? `${data.unassigned} ${data.unassigned === 1 ? 'macchina senza barca' : 'macchine senza barca'}`
-        : data.unresolved ? `${data.unresolved} ${data.unresolved === 1 ? 'corsa con macchina da verificare' : 'corse con macchina da verificare'}`
-          : !data.forecast_available ? 'Previsione da verificare'
-          : 'Nessun superamento previsto';
-    const relevant=Object.entries(data.byLocation || {}).filter(([,counts])=>counts.blocked || counts.replacement || counts.unknown);
-    $('home-transit-places').textContent = relevant.length ? relevant.map(([name])=>name).join(' · ') : 'Prossime 3 ore';
-    const first = data.items[0];
-    detail.textContent = first ? `${first.boat} · ${first.machine}${first.personnel ? ` / ${first.personnel}` : ''} · ${first.location} · ${when(first.from)}`
-      : data.unassigned ? 'Assegna le barche per completare il controllo'
-        : data.unresolved ? 'Controlla le associazioni dei turni nel prospetto'
-        : 'Transiti valutati con i dati disponibili';
+    const home=$('home-transit-alert'),panel=$('schedule-transit-alerts');
+    home.replaceChildren();
+    for(const code of ['B','A']){
+      const state=operationalLineState(data.byLine?.[code]);
+      const row=document.createElement('span');row.className='home-line-status';
+      const label=document.createElement('strong');label.className='home-line-name';label.textContent=lineLabel(code);
+      const value=document.createElement('span');value.className='home-line-result';value.textContent=state.title;
+      const explanation=document.createElement('small');explanation.textContent=state.detail;
+      row.append(label,signalIcon(state,lineLabel(code)+': '+state.title),value,explanation);home.append(row);
+    }
+    $('home-transit-detail').textContent=data.updated_at?'Valutazione '+clock(data.updated_at):'Ora della valutazione non disponibile';
+    $('home-transit-detail').title='Controllo applicativo, non ora della misura di marea';
     const notes = [];
-    if (data.unassigned) notes.push(`<p class="schedule-alert-note">Barca non assegnata: ${esc(data.unassignedMachines?.join(', ') || data.unassigned)}. Il transito non è valutabile.</p>`);
+    if (data.unassigned) notes.push(`<p class="schedule-alert-note">Turni macchina non assegnati: ${esc(data.unassignedMachines?.join(', ') || data.unassigned)}. Il transito non è valutabile.</p>`);
     if (data.unresolved) notes.push(`<p class="schedule-alert-note">${data.unresolved} corse hanno una macchina non determinabile dagli orari e dai turni: verifica il prospetto prima di valutare i transiti.</p>`);
     if (!data.forecast_available) notes.push('<p class="schedule-alert-note">Previsione marea non disponibile: gli orari futuri richiedono una verifica diretta.</p>');
     const byDate = new Map();
@@ -77,16 +75,17 @@ export async function refreshTransitAlerts(detailed = false) {
         const copy = transitAlertCopy(item);
         return `<${clickable ? 'button' : 'article'} class="schedule-alert-item" data-alert="${item.status}" data-kind="${item.kind}"${clickable ? ` type="button" data-trip="${esc(item.tripId)}" data-service-date="${esc(item.serviceDate)}" aria-label="Apri sulla mappa la corsa ${esc(item.machine)} a ${esc(item.location)}"` : ''}><div class="schedule-alert-head"><strong>${clock(item.from)}–${clock(item.to)} · ${esc(item.location)}</strong><span class="schedule-alert-state">${item.status === 'replacement' ? 'Altra unità' : item.status === 'blocked' ? 'Oltre soglia' : item.threshold == null ? 'Soglia assente' : 'Da verificare'}</span></div><span>${esc(item.boat)} · ${esc(lineLabel(item.line))}</span><small>${esc(item.machine)}${item.personnel ? ` · Personale ${esc(item.personnel)}` : ''}</small><div class="schedule-alert-meta"><span class="schedule-alert-kind">${item.kind === 'vuoto_stimato' ? 'A vuoto' : 'Corsa'}</span><span>${esc(item.direction)}</span><small>${item.threshold != null ? `Soglia ${item.threshold} cm` : 'Soglia da inserire nel CSV'}</small></div><small class="schedule-alert-instruction">${esc(copy.short)}. ${esc(copy.detail)}</small>${clickable ? '<span class="schedule-alert-open">Apri sulla mappa →</span>' : ''}</${clickable ? 'button' : 'article'}>`;
       }).join('')}</div></section>`).join('')
-      : '<p class="muted">Nessun transito critico o incerto nelle prossime 3 ore per le barche assegnate.</p>');
+      : `<p class="muted">${data.unassigned||data.unresolved||!data.forecast_available?'Valutazione incompleta: verifica i dati indicati sopra.':'Nessuna criticità rilevata nei transiti valutati delle prossime 3 ore.'}</p>`);
     if (detailed && data.blocked + data.replacement + data.unknown > data.items.length)
       panel.insertAdjacentHTML('beforeend', `<p class="muted">Altri ${data.blocked + data.replacement + data.unknown - data.items.length} passaggi da verificare nel periodo.</p>`);
   } catch {
     if (request !== alertRequest) return;
     tripAlerts = [];
     document.dispatchEvent(new Event('transitalertschange'));
-    $('home-transit-alert').textContent = 'Controllo transiti non disponibile';
+    const home=$('home-transit-alert');home.replaceChildren();
+    for(const name of ['Blu','Arancio']){const row=document.createElement('span');row.className='home-line-status';const label=document.createElement('strong');label.textContent=name;const text=document.createElement('span');text.textContent='Valutazione incompleta';row.append(label,signalIcon({color:'gray'},name+': dati non disponibili'),text);home.append(row);}
     $('home-transit-alert').dataset.alert = 'unknown';
-    $('home-transit-places').textContent = 'Tronchetto e Guglie: dati non disponibili';
+
     $('home-transit-detail').textContent = 'Riprova più tardi';
     $('schedule-transit-alerts').textContent = 'Dati non disponibili. Controlla manualmente la marea.';
   }
@@ -118,7 +117,7 @@ async function loadMachineChanges(){
       title.textContent=item.machine_code+' · '+(item.old_boat||'Non assegnata')+' → '+(item.new_boat||'Non assegnata');
       const detail=document.createElement('small');
       detail.textContent=(item.source==='copy'?'Copia':'Modifica')+' · '+
-        item.editor_name+' '+item.editor_surname+' · '+item.created_at;
+        item.editor_name+' '+item.editor_surname+' · '+formatInstant(item.created_at);
       row.append(title,detail);list.append(row);
     }
   }catch(error){note.textContent=error.message;list.append(note);}

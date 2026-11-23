@@ -68,9 +68,10 @@ body { line-height: 1.48; }
 /* Card principali senza stratificazioni di ombre; bordi al solo livello
    necessario a riconoscere una superficie attivabile. */
 .dashboard-grid { gap: 10px; }
+.dashboard-grid.is-packed { grid-auto-rows:4px; grid-auto-flow:row dense; align-items:start; }
 .home-panel.surface {
   container-type: inline-size;
-  min-height: 164px;
+  min-height: 0;
   padding: var(--ui-pad);
   gap: 6px;
   border-radius: var(--ui-radius);
@@ -78,9 +79,6 @@ body { line-height: 1.48; }
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-.home-panel > strong { font-size: clamp(1.35rem, 2.7vw, 1.95rem); line-height: 1.14; }
-.home-panel-kicker { gap: 6px; font-size: var(--fs-xs); }
-.home-panel-kicker .ic { width: 19px; height: 19px; }
 .home-panel-data { font-size: clamp(1rem, 1.7vw, 1.18rem); }
 .home-meteo-reading:last-child { border-bottom: 0; }
 .home-transit-places { border:0; border-radius:0; padding:0; background:transparent; }
@@ -188,7 +186,7 @@ body { line-height: 1.48; }
 @media(max-width:700px) {
   .main-content { padding:8px; gap:8px; }
   .dashboard-grid { gap:8px; }
-  .home-panel.surface { min-height: 147px; padding: 13px; }
+  .home-panel.surface { min-height: 0; padding: 13px; }
 
 
   .view-toolbar h1 { font-size:1.13rem; }
@@ -343,16 +341,30 @@ details > summary:focus-visible { outline:3px solid var(--accent); outline-offse
 }
 
 /* Operational summaries: one dominant reading and one clear destination. */
-.home-tide-measure { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,max(9rem,calc(50% - 6px))),1fr)); align-items:center; gap:12px; width:100%; }
-.home-tide-number { display:flex; align-items:baseline; gap:5px; color:var(--accent); font-variant-numeric:tabular-nums; }
-.home-tide-number strong { font-size:clamp(3.3rem,5.3vw,4.4rem); line-height:1; letter-spacing:-.05em; }
-.home-tide-number > span { font-size:1.15rem; font-weight:650; }
-.home-tide-context { display:grid; align-content:center; gap:5px; min-width:0; }
-.home-tide-context .source-state { margin:0; padding:0; border:0; background:transparent; box-shadow:none; font-size:var(--fs-xs); }
-.home-tide-context .tide-trend { font-size:var(--fs-xs); margin:0; gap:4px; }
-.home-tide-context .tide-trend .ic { width:16px; height:16px; flex:none; }
-.home-panel-mose .home-mose { margin:0; padding:0; border:0; background:transparent; font-size:var(--fs-md); }
-.home-mose-event { color:var(--fg); font-size:var(--fs-sm); font-weight:700; }
+.home-panel-title { display:flex; align-items:center; gap:7px; color:var(--accent); font-size:1.18rem; font-weight:750; line-height:1.25; letter-spacing:-.015em; }
+.home-panel-title .ic { flex:none; width:22px; height:22px; }
+.home-tide-measure { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; width:100%; }
+.home-tide-number { display:flex; align-items:center; gap:3px; font-variant-numeric:tabular-nums; }
+.home-tide-number strong { font-size:clamp(3.6rem,5.3vw,4.8rem); line-height:1; letter-spacing:-.055em; }
+.home-tide-number > span:last-child { align-self:flex-end; font-size:1.05rem; margin-bottom:5px; font-weight:650; }
+.home-tide-direction .ic { width:29px; height:29px; color:inherit; }
+.home-tide-context { display:grid; align-content:center; gap:4px; min-width:0; flex:1 1 130px; }
+#home-tide-condition { display:flex; align-items:baseline; gap:6px; font-size:var(--fs-sm); font-weight:750; }
+#home-tide-condition .tide-level-dot { align-self:center; }
+.home-panel-foot { margin-top:8px; line-height:1.4; }
+.home-inline-detail { font-size:var(--fs-sm); line-height:1.4; color:var(--fg); }
+.home-mose-line { display:flex; flex-wrap:wrap; align-items:center; gap:3px 8px; width:100%; font-size:var(--fs-xs); }
+.home-mose-line .home-mose { display:inline-flex; align-items:center; gap:5px; margin:0; padding:0; border:0; background:transparent; font-size:inherit; }
+.home-mose-line .transit-signal { width:21px; height:21px; flex-basis:21px; }
+.home-mose-event { color:var(--fg); font-size:inherit; font-weight:650; }
+.home-mose-line .measurement-meta { font-size:.72rem; }
+.home-line-statuses { display:grid; width:100%; gap:0; }
+.home-line-status { display:grid; grid-template-columns:3.6rem 22px minmax(0,1fr); align-items:center; gap:3px 6px; padding:7px 0; }
+.home-line-status+.home-line-status { border-top:1px solid var(--line); }
+.home-line-name { font-size:var(--fs-sm); }
+.home-line-result { font-size:var(--fs-sm); font-weight:650; }
+.home-line-status > small { grid-column:3; color:var(--muted); font-size:var(--fs-xs); line-height:1.35; }
+.home-line-status .transit-signal { width:21px; height:21px; flex-basis:21px; }
 .home-panel .home-unread { font-size:var(--fs-xs); font-weight:750; color:var(--accent); }
 .home-unread[hidden] { display:none; }
 .admin-pending-count { background:var(--warn); color:var(--surface); }
@@ -401,3 +413,57 @@ details.meteo-history > summary { margin:0; padding:12px 0; }
   .home-meteo-reading-value { grid-column:2; text-align:left; white-space:normal; }
   .home-shift-row { grid-template-columns:minmax(0,1fr); gap:2px; }
 }
+@container (max-width:15rem) {
+  .home-line-status { grid-template-columns:22px minmax(0,1fr); }
+  .home-line-status > strong { grid-column:1/-1; }
+  .home-line-status > small { grid-column:2; }
+  .tpl-preview { display:none; }
+  .tpl-panel-copy { grid-column:1/-1; }
+}
+
+/* Official tide bands: separate cyan/blue lows and orange/red high waters.
+   Text uses accessible shades of the same hue in each theme. */
+:root { --tide-low-extreme:#184cb0; --tide-low:#07627e; --tide-normal:var(--ok); --tide-raised:var(--warn); --tide-high:#a64500; --tide-exceptional:var(--late); }
+:root[data-theme="dark"] { --tide-low-extreme:#89b5ff; --tide-low:#69d8ee; --tide-high:#ffac6b; }
+.category-low-extreme,[data-level="low-extreme"] { color:var(--tide-low-extreme); }
+.category-low,[data-level="low"] { color:var(--tide-low); }
+.category-normal,[data-level="normal"] { color:var(--tide-normal); }
+.category-raised,[data-level="raised"] { color:var(--tide-raised); }
+.category-high,[data-level="high"] { color:var(--tide-high); }
+.category-exceptional,[data-level="exceptional"] { color:var(--tide-exceptional); }
+.tide-level-dot { background:currentColor; }
+.tide-level-dot.category-raised { background:#e3af00; box-shadow:inset 0 0 0 1px var(--tide-raised); }
+.tide-level-dot.category-high { background:#ef7d17; }
+.tide-level-dot.category-exceptional { background:var(--late); }
+.tide-level-dot.category-low { background:#24acc7; }
+.tide-level-dot.category-low-extreme { background:#507bea; }
+.meteo-view .source-state { padding:0; border:0; background:transparent; box-shadow:none; }
+.meteo-view .source-state[data-state="current"],.meteo-reading[data-state="current"] .meteo-reading-state { display:none; }
+/* Date cells keep one neutral surface. Only the date number marks the day;
+   the shift's independent fill and ink never propagate to its parent. */
+.shift-day.is-holiday .shift-day-number { color:var(--late); }
+.shift-day.is-today .shift-day-number { outline:2px solid var(--accent); outline-offset:-2px; border-radius:50%; }
+.shift-day-number[data-selected="true"]::after { content:""; position:absolute; left:25%; right:25%; bottom:-3px; border-bottom:2px solid var(--accent); }
+.shift-chip,.shift-color-swatch { background:var(--shift-fill,var(--accent-soft)); color:var(--shift-ink,var(--fg)); }
+.shift-color-palette { display:flex; flex-wrap:wrap; gap:8px; padding:3px; }
+.shift-color-swatch { display:grid; place-items:center; width:44px; min-height:44px; border:1px solid var(--line-strong); border-radius:10px; cursor:pointer; }
+.shift-color-swatch[aria-pressed="true"] { outline:3px solid var(--accent); outline-offset:2px; }
+.shift-color-swatch svg[hidden] { display:none; }
+.color-dialog { width:min(100%,470px); }
+.standard-color-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; margin:12px 0 18px; }
+.standard-color { min-width:0; min-height:44px; border:1px solid var(--line-strong); border-radius:6px; background:var(--shift-fill); cursor:pointer; }
+.standard-color[aria-pressed="true"] { outline:3px solid var(--accent); outline-offset:1px; box-shadow:inset 0 0 0 3px var(--shift-ink); }
+.color-preview { display:flex; align-items:center; gap:8px; min-height:55px; padding:12px; margin-block:10px; border-radius:8px; background:var(--shift-fill); color:var(--shift-ink); }
+.color-contrast-note { font-size:var(--fs-xs); }
+#shift-custom-hex { width:11ch; font-variant-numeric:tabular-nums; text-transform:uppercase; }
+@media(max-width:350px) { .standard-color-grid {grid-template-columns:repeat(5,minmax(0,1fr));} }
+.summary-detail-icon { width:15px; height:15px; color:var(--accent); flex:none; }
+.shift-entry-grid { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:24px; align-items:start; }
+.shift-entry-main,.shift-entry-personal { min-width:0; }
+.shift-entry-main .shift-flags { margin-top:12px; }
+.shift-entry-personal .shift-personal-fields { grid-template-columns:1fr; }
+@media(max-width:900px) { .shift-entry-grid {grid-template-columns:1fr;gap:14px;} }
+.unread-discussions-list { display:grid; gap:0; margin-block:10px; }
+.unread-discussions-list button { width:100%; display:flex; justify-content:space-between; align-items:center; gap:10px; min-height:48px; padding:10px 2px; border:0; border-bottom:1px solid var(--line); background:transparent; color:var(--fg); text-align:left; font:inherit; cursor:pointer; }
+.unread-discussions-list button:hover { background:var(--accent-soft); }
+@media(max-width:700px) { .dashboard-grid {grid-template-columns:1fr;} }

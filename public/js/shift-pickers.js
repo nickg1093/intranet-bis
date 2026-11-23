@@ -1,3 +1,4 @@
+import { formatMonthPeriod } from './date-format.js';
 // Mostra le date italiane; l'API continua a ricevere ISO AAAA-MM-GG.
 const pad = number => String(number).padStart(2, '0');
 export const toIsoDate = value => {
@@ -60,7 +61,7 @@ export function setupShiftPickers(fields = [['shift-date', 'date'], ['shift-unti
       popup.replaceChildren();
       if (kind === 'date') {
         const header = document.createElement('div'); header.className = 'shift-picker-head';
-        const title = document.createElement('strong'); title.textContent = shown.toLocaleDateString('it-IT', { timeZone: 'UTC', month: 'long', year: 'numeric' });
+        const title = document.createElement('strong'); title.textContent = formatMonthPeriod(iso(shown));
         const move = delta => { shown.setUTCDate(1); shown.setUTCMonth(shown.getUTCMonth() + delta); render(); };
         const previous = button('', () => move(-1), 'shift-picker-arrow');
         const next = button('', () => move(1), 'shift-picker-arrow');
@@ -77,7 +78,7 @@ export function setupShiftPickers(fields = [['shift-date', 'date'], ['shift-unti
         for (let day = 1; day <= days; day++) {
           const value = `${shown.getUTCFullYear()}-${pad(shown.getUTCMonth() + 1)}-${pad(day)}`;
           const cell = button(String(day), () => commit(value), 'shift-picker-day');
-          cell.setAttribute('aria-label', new Date(`${value}T12:00:00Z`).toLocaleDateString('it-IT', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }));
+          cell.setAttribute('aria-label', formatDate(value));
           if (toIsoDate(input.value) === value) cell.setAttribute('aria-current', 'date');
           grid.append(cell);
         }

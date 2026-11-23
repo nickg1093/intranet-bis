@@ -1,3 +1,4 @@
+import { formatInstant } from './date-format.js';
 import { boatPassages } from './transit-signals.js';
 // Grafico marea: sei ore osservate, 18 ore future e mirino accessibile.
 import { MOSE_REFERENCE_CM, moseEventTime } from './mose-event.js';
@@ -175,7 +176,7 @@ export function renderTideChart(data, boat = null, mose = null, {bridgeKey = nul
     const dot = svg.querySelector('#tide-cursor-dot');
     dot.hidden = value == null;
     if (value != null) { dot.setAttribute('cx', px); dot.setAttribute('cy', Y(value)); }
-    const label = new Date(t).toLocaleString('it-IT', { timeZone:'Europe/Rome', weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    const label = formatInstant(t,{shortDate:true});
     readout.textContent = `${label} · ${value == null ? 'nessun dato disponibile' : `${signed(value)} cm · ${kind}`}`;
     svg.setAttribute('aria-label', `Marea osservata e prevista. Riferimento MOSE ${MOSE_REFERENCE_CM} centimetri.${planned ? ` Sollevamento programmato alle ${hhmm(eventTime)}.` : ''} ${label}: ${value == null ? 'nessun dato' : `${signed(value)} centimetri, ${kind}`}`);
   };

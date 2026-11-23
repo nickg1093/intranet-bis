@@ -1,4 +1,8 @@
-import { renderTransitTable } from './transit-table.js';
+import { formatInstant } from './date-format.js';
+import { tideCategory } from './tide-category.js';
+import { initDashboardLayout } from './dashboard-layout.js';
+import { initExternalLinks } from './external-links.js';
+import { renderTransitTable, signalIcon } from './transit-table.js';
 import { withTideFreshness, mergeTideSnapshots } from './tide-freshness.js';
 import { initDisclosures } from './disclosures.js';
 import { initDialogFocus } from './dialog-focus.js';
@@ -17,7 +21,7 @@ import { initPrivacy, ensurePrivacy } from './privacy-ui.js';
 import { initReminders, showReminder } from './reminders.js';
 import { initContentGuard } from './content-guard.js';
 import { discussionSummaryClient } from './discussion-summary.js';
-import { initDiscussionBadges, setDiscussionBadgeUser, isBoatUnread } from './discussion-badges.js';
+import { initDiscussionBadges, setDiscussionBadgeUser, isBoatUnread, showUnreadDiscussions } from './discussion-badges.js';
 
 function syncReportProtection() {
   deactivateReportWatermarks();
@@ -33,6 +37,12 @@ document.addEventListener('DOMContentLoaded', () => {
   initPrivacy();
   initReminders();
   initDiscussionBadges();
+  initExternalLinks();
+  initDashboardLayout();
+  document.addEventListener('opendiscussion', async event => {
+    if(reportsReadOnly())return;
+    openView('flotta');await showFleetTab('reports');openDiscussion(event.detail.boatId);
+  });
 
   try {
     const notice = sessionStorage.getItem('intranet.privacy-notice');
@@ -61,7 +71,6 @@ document.addEventListener('DOMContentLoaded', () => {
   loadVisibility();
   loadBoats();
   loadUser();
-  loadReportSummary();
   loadHomeShifts();
   refreshSession();
   initSchedule();
@@ -73,7 +82,6 @@ document.addEventListener('DOMContentLoaded', () => {
     checkTide();
     if (!view || view === 'visibilita') loadVisibility();
     if (Date.now() - boatsLoadedAt > 10 * 60_000) loadBoats();
-    if ((!view || view === 'flotta') && Date.now() - reportSummaryLoadedAt > 2 * 60_000) loadReportSummary();
     if (!view && Date.now() - homeShiftsLoadedAt > 2 * 60_000) loadHomeShifts();
     refreshSession();
     if (!document.getElementById('fleet-reports').hidden && !document.querySelector('[data-view="flotta"]').hidden) loadAllReports();
@@ -95,7 +103,6 @@ document.addEventListener('DOMContentLoaded', () => {
     loadMose();
     if (!view || view === 'visibilita') loadVisibility();
     if (Date.now() - boatsLoadedAt > 10 * 60_000) loadBoats();
-    loadReportSummary();
     loadHomeShifts();
     if (!document.getElementById('fleet-reports').hidden && !document.querySelector('[data-view="flotta"]').hidden) loadAllReports();
     refreshScheduleIfNeeded();
@@ -107,7 +114,7 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('online', () => { checkTide(); loadMose(); loadVisibility(); });
   document.addEventListener('discussionchange', () => {
     discussionSummaryCache = null; discussionSummaryTime = 0;
-    loadReportSummary(); renderBoatSummary();
+    renderBoatSummary();
   });
 
   const modalNewReport = document.getElementById('modal-new-report');
@@ -226,6 +233,7 @@ let currentUser = null;
 const reportsReadOnly = () => !['captain', 'inspector'].includes(currentUser?.professional_role);
 async function openUnreadDiscussion() {
   if(reportsReadOnly())return;
+  if(await showUnreadDiscussions())return;
   openView('flotta');
   await showFleetTab('reports');
   try {
@@ -238,7 +246,7 @@ let adminUsers = [];
 let allReportsOffset = null;
 let reportSearchTimer = null;
 let allReportsRequest = 0;
-let tideCheckedAt = 0, boatsLoadedAt = 0, reportSummaryLoadedAt = 0, homeShiftsLoadedAt = 0, homeShiftsRequest = 0, sessionRefreshedAt = 0;
+let tideCheckedAt = 0, boatsLoadedAt = 0, homeShiftsLoadedAt = 0, homeShiftsRequest = 0, sessionRefreshedAt = 0;
 let sessionRefreshAttemptAt = 0, sessionRefreshPromise = null;
 let moseLoadedAt = 0, moseInFlight = null, moseState = null;
 
@@ -292,7 +300,6 @@ async function showView(name) {
   if ((!active || active === 'marea' || active === 'flotta') && Date.now() - tideCheckedAt > 60_000) checkTide();
   if ((!active || active === 'marea') && Date.now() - moseLoadedAt > 4 * 60_000) loadMose();
   if ((!active || active === 'marea' || active === 'flotta') && Date.now() - boatsLoadedAt > 10 * 60_000) loadBoats();
-  if ((!active || active === 'flotta') && Date.now() - reportSummaryLoadedAt > 60_000) loadReportSummary();
   if (!active && Date.now() - homeShiftsLoadedAt > 60_000) loadHomeShifts();
   if (!active || active === 'visibilita') loadVisibility();
   if (active === 'orari') activateSchedule();
@@ -330,19 +337,8 @@ function showChatGuidance() {
   showReminder('discussion');
 }
 
-function tideCategory(level) {
-  if (!Number.isFinite(level)) return { label: 'Dato non disponibile', css: 'unknown' };
-  if (level < -90) return { label: 'Bassa eccezionale', css: 'low' };
-  if (level < -50) return { label: 'Marea bassa', css: 'low' };
-  if (level < 80) return { label: 'Marea normale', css: 'normal' };
-  if (level < 110) return { label: 'Marea sostenuta', css: 'raised' };
-  if (level < 140) return { label: 'Marea molto sostenuta', css: 'high' };
-  return { label: 'Marea eccezionale', css: 'high' };
-}
-
 const timeIT = value => new Date(value).toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' });
-const sqlDate = value => new Date(String(value).includes('T') ? value : String(value).replace(' ', 'T') + 'Z');
-const dateTimeIT = value => sqlDate(value).toLocaleString('it-IT', { timeZone: 'Europe/Rome', dateStyle: 'short', timeStyle: 'short' });
+const dateTimeIT = value => formatInstant(value);
 
 // Escapa i valori provenienti dal database/API prima di inserirli in markup.
 function escapeHtml(value) {
@@ -361,7 +357,9 @@ function renderTideTrend(trend) {
       : direction === 'down' ? `In calo${rate}` : 'Stazionaria';
   const fullLabel = `${label}${trend?.basis === 'previsione' ? ' · da previsione' : ''}`;
   for (const [containerId, textId] of [['home-trend', 'home-trend-text'], ['tide-trend', 'tide-trend-text']]) {
+    if(containerId==='home-trend')document.getElementById(containerId).hidden=!trend;
     document.getElementById(textId).textContent = fullLabel;
+    document.getElementById(containerId).title=fullLabel;
     document.getElementById(containerId).querySelector('use')
       .setAttribute('href', `/icons/sprite.svg#i-trend-${direction}`);
   }
@@ -388,7 +386,9 @@ function paintTide(redraw = true) {
     const homeTide = document.getElementById('home-tide');
     homeTide.textContent = hasLevel ? Math.round(tide.livello_attuale) : '—';
     homeTide.dataset.level = category.css;
-    document.getElementById('home-tide-condition').textContent = tide.available ? category.label : hasLevel ? 'Ultima misura disponibile' : 'Misura non disponibile';
+    homeTide.parentElement.dataset.level=category.css;
+    const condition=document.getElementById('home-tide-condition');
+    condition.innerHTML=`<i class="tide-level-dot category-${category.css}" aria-hidden="true"></i>${tide.available?category.label:hasLevel?'Ultima misura disponibile':'Misura non disponibile'}`;
     renderTideTrend(tide.available ? tide.trend : null);
     const labels = {fresh:'Aggiornato', delayed:'In ritardo', stale:'Non aggiornato', unavailable:'Indisponibile'};
     const status = document.getElementById('tide-source-state');
@@ -399,7 +399,7 @@ function paintTide(redraw = true) {
     document.getElementById('home-tide-time').textContent = tide.updated_at ? 'Misura ' + compactMeasureTime(tide.updated_at) : 'Ora non disponibile';
     document.getElementById('home-tide-time').dateTime = tide.updated_at || '';
     document.getElementById('home-tide-time').title = 'Rilevazione '+observed;
-    const homeState=document.getElementById('home-tide-state');homeState.textContent=labels[tide.freshness];homeState.dataset.state=tide.freshness;
+    const homeState=document.getElementById('home-tide-state');homeState.textContent=labels[tide.freshness];homeState.dataset.state=tide.freshness;homeState.hidden=tide.freshness==='fresh';
     document.getElementById('tide-updated').dateTime = tide.updated_at || '';
     document.getElementById('tide-check-time').textContent = tide.checked_at ? `${tide.error ? 'Ultimo tentativo fonte' : 'Ultimo controllo fonte'} ${formatTideTime(tide.checked_at)}` : 'Controllo fonte in corso';
     document.getElementById('tide-forecast-time').textContent = tide.forecast_updated_at ? 'Bollettino ' + formatTideTime(tide.forecast_updated_at) : 'Bollettino non disponibile';
@@ -483,7 +483,10 @@ function renderMose(state) {
   home.dataset.colore = panel.dataset.colore = colour;
   const title = valid ? state.titolo : state?.available ? 'MOSE: ultimo stato non aggiornato' : 'MOSE: stato non disponibile';
   const concise={recesso:'Barriere in recesso',programmato:'Sollevamento programmato',sollevamento:'Sollevamento in corso',sollevata:'Barriere sollevate',abbassamento:'Abbassamento in corso'};
-  document.getElementById('home-mose-text').textContent = valid ? concise[state.stato] || title : state?.available ? 'Stato non aggiornato' : 'Stato non disponibile';
+  const homeMose=document.getElementById('home-mose');
+  homeMose.querySelector('svg')?.remove();
+  homeMose.prepend(signalIcon({color:!valid?'gray':state.colore==='verde'?'green':state.colore==='rosso'?'red':'amber'},'MOSE: '+(valid?concise[state.stato]||title:'Stato non disponibile')));
+  document.getElementById('home-mose-text').textContent = 'MOSE · '+(valid ? concise[state.stato] || title : state?.available ? 'Stato non aggiornato' : 'Stato non disponibile');
   const homeEvent=document.getElementById('home-mose-event');homeEvent.textContent=valid&&state.stato==='programmato'?plannedMoseEvent(state.evento).replace('Sollevamento previsto ',''):'';homeEvent.hidden=!homeEvent.textContent;
   document.getElementById('home-mose-updated').textContent=state?.letto?'Controllo '+compactMeasureTime(state.letto):'Ora del controllo non disponibile';
   document.getElementById('home-mose-updated').dateTime=state?.letto || '';
@@ -493,7 +496,7 @@ function renderMose(state) {
   event.hidden = !event.textContent;
   const updated = document.getElementById('mose-updated');
   updated.textContent = state?.letto
-    ? `${state.stale ? 'Ultima lettura, non recente' : 'Letto'} alle ${new Date(state.letto).toLocaleString('it-IT', { timeZone: 'Europe/Rome', dateStyle: 'short', timeStyle: 'short' })}`
+    ? `${state.stale ? 'Ultima lettura, non recente' : 'Letto'} alle ${formatInstant(state.letto)}`
     : 'Lettura della fonte non disponibile';
   document.getElementById('mose-source-state').dataset.state = valid ? 'current' : state?.available ? 'partial' : 'unavailable';
   document.getElementById('mose-source-state').textContent = valid ? 'Aggiornato' : state?.available ? 'Non aggiornato' : 'Indisponibile';
@@ -545,6 +548,9 @@ async function loadMose() {
 
 function renderTideExtrema(extrema) {
   const container = document.getElementById('tide-extrema');
+  const next=(Array.isArray(extrema)?extrema:[]).filter(point=>Date.parse(point.time)>Date.now()).sort((a,b)=>Date.parse(a.time)-Date.parse(b.time))[0];
+  const homePeak=document.getElementById('home-peak');
+  homePeak.textContent=tideData.forecast_available&&next?`${next.tipo==='min'?'Minima':'Massima'} prevista · ${compactMeasureTime(next.time)} · ${Math.round(next.valore)} cm`:'Prossimo estremo non disponibile';
   if (!Array.isArray(extrema) || !extrema.length) {
     container.innerHTML = '<li class="muted">Estremi ufficiali non disponibili.</li>';
     return;
@@ -553,7 +559,7 @@ function renderTideExtrema(extrema) {
     const date = new Date(point.time);
     const kind = point.tipo === 'min' ? 'Minima' : 'Massima';
     const dayKey = value => value.toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' });
-    const day = dayKey(date) === dayKey(new Date()) ? '' : `${date.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: 'short' })} · `;
+    const day = dayKey(date) === dayKey(new Date()) ? '' : `${date.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit' })} · `;
     const time = timeIT(date);
     return `<li class="tide-extremum"><span class="extremum-kind">${kind}</span><time datetime="${escapeHtml(date.toISOString())}">${escapeHtml(day + time)}</time><strong><i class="tide-level-dot category-${tideCategory(Number(point.valore)).css}" aria-hidden="true"></i>${escapeHtml(Math.round(point.valore))} cm</strong></li>`;
   }).join('');
@@ -776,17 +782,6 @@ async function loadReports(boatId) {
   for (const item of items) host.append(chatMessageCard(item));
 }
 
-async function loadReportSummary() {
-  if (reportsReadOnly()) { document.getElementById('home-fleet-future').textContent = 'Messaggi riservati a comandanti e ispettori'; return; }
-  reportSummaryLoadedAt = Date.now();
-  try {
-    const response = await fetch('/api/chat/summary', { cache: 'no-store' });
-    if (!response.ok) throw new Error();
-    const data = await response.json();
-    document.getElementById('home-fleet-future').textContent = `${data.total} messaggi · ultimo: ${data.latest ? `${data.latest.boat_name} · ${dateTimeIT(data.latest.created_at)}` : 'nessuno'}`;
-  } catch { reportSummaryLoadedAt = 0; document.getElementById('home-fleet-future').textContent = 'Messaggi temporaneamente non disponibili'; }
-}
-
 async function loadAllReports() { await activateDiscussion(); syncReportProtection(); }
 
 function filterChatCards() {
@@ -813,7 +808,7 @@ document.getElementById('form-create-report').addEventListener('submit', async e
     if (!response.ok) throw new Error(result.error);
     document.getElementById('modal-new-report').hidden = true;
     if (Number(currentBoatId) === Number(boatId)) await loadReports(boatId);
-    await Promise.all([loadAllReports(), loadReportSummary()]);
+    await loadAllReports();
     showNotice('Messaggio pubblicato.');
   } catch (error) { showNotice(error.message || 'Pubblicazione non riuscita.', 'error'); }
   finally { finish(); }
@@ -839,7 +834,6 @@ async function loadUser({ announce = true } = {}) {
   document.getElementById('btn-new-report').hidden = reportsReadOnly();
   document.getElementById('btn-global-new-report').hidden = reportsReadOnly();
   if (u.role === 'admin' && announce) loadAdminUsers();
-  loadReportSummary();
   if (currentBoatId) loadSelectedReports();
   if (!document.getElementById('fleet-reports').hidden) loadAllReports();
   document.getElementById('prof-mat').textContent = u.matricola;
@@ -877,7 +871,7 @@ async function loadAdminUsage() {
     const response = await fetch('/api/admin/usage', { cache: 'no-store' });
     if (!response.ok) throw new Error('Misura non disponibile');
     const data = await response.json();
-    host.textContent = `${new Intl.NumberFormat('it-IT', { maximumFractionDigits: 2 }).format(data.responseBytes / 1048576)} MB in ${data.requests} risposte, dal ${new Date(data.startedAt).toLocaleString('it-IT')}. Misura parziale: confronta il consumo mensile in Render.`;
+    host.textContent = `${new Intl.NumberFormat('it-IT', { maximumFractionDigits: 2 }).format(data.responseBytes / 1048576)} MB in ${data.requests} risposte, dal ${formatInstant(data.startedAt)}. Misura parziale: confronta il consumo mensile in Render.`;
   } catch { host.textContent = 'Traffico non disponibile.'; }
 }
 

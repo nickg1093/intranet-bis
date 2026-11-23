@@ -2,6 +2,7 @@
 import { discussionSummaryClient } from './discussion-summary.js';
 const $ = id => document.getElementById(id);
 let user = null, boats = [], inFlight = null, lastFetch = 0, started = false;
+let unreadModal=null;
 const eligible = value => Boolean(value && ['captain', 'inspector'].includes(value.professional_role));
 export const readKey = (userId, boatId) => `discussion.read.${userId}.${boatId}`;
 export function unreadBoatIds(list, userId, getRead) {
@@ -37,8 +38,39 @@ function render() {
   badge.textContent = tab.textContent = count > 99 ? '99+' : String(count);
   const home=$('home-discussion-unread');
   if(home){home.hidden=!allowed||!count;home.textContent=count+' '+(count===1?'discussione con novità':'discussioni con novità');}
-  top.setAttribute('aria-label', count ? `Apri discussioni: ${count} discussioni con messaggi non letti` : 'Apri discussioni');
-  $('fleet-tab-reports')?.setAttribute('aria-label', count ? `Discussione: ${count} discussioni con messaggi non letti` : 'Discussione');
+  const countLabel=`${count} ${count===1?'discussione':'discussioni'} con messaggi non letti`;
+  top.setAttribute('aria-label', count ? `Apri discussioni: ${countLabel}` : 'Apri discussioni');
+  $('fleet-tab-reports')?.setAttribute('aria-label', count ? `Discussione: ${countLabel}` : 'Discussione');
+  if(unreadModal && !unreadModal.hidden)renderUnreadList();
+}
+
+function renderUnreadList(){
+  const list=unreadModal.querySelector('.unread-discussions-list');list.replaceChildren();
+  const ids=unread();
+  for(const boat of boats.filter(item=>ids.has(Number(item.id))).sort((a,b)=>a.nome.localeCompare(b.nome,'it'))){
+    const button=document.createElement('button');button.type='button';
+    const label=document.createElement('strong');label.textContent=boat.nome;
+    button.setAttribute('aria-label','Apri discussione di '+boat.nome);
+    button.innerHTML='<svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-chat"/></svg>';button.prepend(label);
+    button.addEventListener('click',()=>{
+      unreadModal.hidden=true;
+      document.dispatchEvent(new CustomEvent('opendiscussion',{detail:{boatId:Number(boat.id)}}));
+    });list.append(button);
+  }
+  if(!ids.size){const empty=document.createElement('p');empty.textContent='Tutte le discussioni risultano lette su questo dispositivo.';list.append(empty);}
+}
+export async function showUnreadDiscussions(){
+  if(!eligible(user))return false;
+  await refreshDiscussionBadges(true);
+  if(!unread().size)return false;
+  if(!unreadModal){
+    unreadModal=document.createElement('div');unreadModal.className='modal-overlay';unreadModal.hidden=true;
+    unreadModal.innerHTML='<section class="modal-body surface" role="dialog" aria-modal="true" aria-labelledby="unread-discussions-title"><div class="modal-header"><h2 id="unread-discussions-title">Discussioni non lette</h2><button type="button" class="ibtn" aria-label="Chiudi discussioni non lette"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div><p class="muted">Scegli un’imbarcazione per leggere i messaggi. Il badge conta le discussioni con novità.</p><div class="unread-discussions-list"></div></section>';
+    unreadModal.querySelector('button').addEventListener('click',()=>{unreadModal.hidden=true;});
+    unreadModal.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();unreadModal.hidden=true;}});
+    document.body.append(unreadModal);
+  }
+  renderUnreadList();unreadModal.hidden=false;return true;
 }
 export function setDiscussionBadgeUser(value) {
   const changed = user?.id !== value?.id;

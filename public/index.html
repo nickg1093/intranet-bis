@@ -36,14 +36,14 @@
     <main class="main-content">
       <div id="dashboard" class="dashboard-grid" aria-label="Sezioni principali">
         <button class="home-panel surface home-panel-tide" type="button" data-open-view="marea">
-          <span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-tide"/></svg> Marea · Punta Salute</span>
-          <span class="home-tide-measure"><span class="home-tide-number"><strong id="home-tide">—</strong><span>cm</span></span><span class="home-tide-context"><time id="home-tide-time" class="measurement-meta">Rilevazione in caricamento</time><span id="home-tide-state" class="source-state" data-state="loading">Verifica fonte</span><span id="home-trend" class="tide-trend"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-trend-steady"/></svg><span id="home-trend-text">Tendenza in caricamento</span></span></span></span>
-          <span id="home-tide-condition" class="home-panel-foot">Misura in caricamento</span>
+          <span class="home-panel-title" role="heading" aria-level="2"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-tide"/></svg>Marea</span>
+          <span class="home-tide-measure"><span class="home-tide-number"><span id="home-trend" class="home-tide-direction" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-trend-steady"/></svg></span><strong id="home-tide">—</strong><span>cm</span></span><span class="home-tide-context"><span id="home-tide-condition">Misura in caricamento</span><time id="home-tide-time" class="measurement-meta">Ora non disponibile</time><span id="home-trend-text" class="measurement-meta">Tendenza non disponibile</span><span id="home-tide-state" class="measurement-meta" hidden></span></span></span>
+          <span id="home-peak" class="home-inline-detail">Previsione in caricamento</span>
+          <span class="home-mose-line"><span id="home-mose" class="home-mose" data-colore="grigio"><span id="home-mose-text">MOSE: verifica in corso</span></span><span id="home-mose-event" class="home-mose-event" hidden></span><time id="home-mose-updated" class="measurement-meta"></time></span>
+          <span class="home-panel-foot">Soglie di transito · Grafico e previsioni</span>
         </button>
-
         <button class="home-panel surface home-panel-meteo" type="button" data-open-view="visibilita" aria-label="Apri Meteo lagunare">
-          <span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-weather"/></svg> Meteo laguna</span>
-          <strong>Visibilità · Vento</strong>
+          <span class="home-panel-title" role="heading" aria-level="2"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-weather"/></svg>Meteo Lagunare</span>
           <span class="home-meteo-readings" aria-live="off">
             <span class="home-meteo-reading" id="home-meteo-visibility-row" data-state="missing">
               <svg class="ic home-meteo-reading-icon" aria-hidden="true"><use href="/icons/sprite.svg#i-meteo-visibility"/></svg>
@@ -62,25 +62,21 @@
               <span class="home-meteo-reading-value" id="home-meteo-wind-value">— km/h</span>
             </span>
           </span>
+          <span class="home-panel-foot">Sensori · Storico · Grafici</span>
         </button>
-        <button class="home-panel surface home-panel-mose" type="button" data-open-view="marea" data-focus-mose>
-          <span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-shield"/></svg> Barriere lagunari</span><strong>MOSE</strong>
-          <span id="home-mose" class="home-mose" data-colore="grigio"><i class="mose-dot" aria-hidden="true"></i><span id="home-mose-text">Verifica dello stato</span></span>
-          <span id="home-mose-event" class="home-mose-event" hidden></span><time id="home-mose-updated" class="measurement-meta">Controllo fonte in corso</time>
-        </button>
-        <button class="home-panel surface" type="button" data-open-view="flotta"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-boat"/></svg> Discussioni imbarcazioni</span><strong>Flotta</strong><span id="home-fleet" class="home-panel-data">Caricamento imbarcazioni…</span><span id="home-discussion-unread" class="home-unread" hidden></span><span id="home-fleet-future" class="home-panel-foot">Segnalazioni in caricamento</span></button>
-        <button class="home-panel surface home-panel-schedule" type="button" data-open-view="orari"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-clock"/></svg> Linee e fermate</span><strong>Orari</strong><span id="home-transit-alert" class="home-panel-data" role="status">Verifica transiti in corso…</span><span id="home-transit-places" class="home-transit-places">Tronchetto · Guglie</span><span id="home-transit-detail" class="home-panel-foot">Corse e trasferimenti stimati</span></button>
-        <button class="home-panel surface home-panel-shifts" type="button" data-open-view="turni"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg> Organizzazione</span><strong>Turni</strong><span class="home-shifts" aria-live="polite"><span class="home-shift-row"><span class="home-shift-day">Oggi</span><span id="home-shift-today">Caricamento…</span></span><span class="home-shift-row"><span class="home-shift-day">Domani</span><span id="home-shift-tomorrow">Caricamento…</span></span></span><span class="home-panel-foot">Apri il calendario personale</span></button>
-        <a class="home-panel surface home-panel-tpl" href="https://veneziatpl.onrender.com/" target="_blank" rel="noopener noreferrer" aria-label="Apri Venezia TPL in una nuova scheda. L’anteprima registrata mostra la ricerca di Zattere, le partenze e una corsa tracciata; i dati aggiornati sono nell’altra app.">
+        <button class="home-panel surface" type="button" data-open-view="flotta"><span class="home-panel-title" role="heading" aria-level="2"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-boat"/></svg>Flotta</span><span id="home-fleet" class="home-panel-data">Caricamento imbarcazioni…</span><span id="home-discussion-unread" class="home-unread" hidden></span><span class="home-panel-foot">Schede imbarcazioni · Discussioni</span></button>
+        <button class="home-panel surface home-panel-schedule" type="button" data-open-view="orari"><span class="home-panel-title" role="heading" aria-level="2"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-clock"/></svg>Orari e Utilità Operativa</span><span class="measurement-meta">Blu e Arancio · Prossime 3 ore</span><span id="home-transit-alert" class="home-line-statuses" role="status">Verifica transiti in corso…</span><span id="home-transit-detail" class="measurement-meta"></span><span class="home-panel-foot">Corse e fermate · Mappa · Transiti · Assegnazioni</span></button>
+        <button class="home-panel surface home-panel-shifts" type="button" data-open-view="turni"><span class="home-panel-title" role="heading" aria-level="2"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg>Calendario</span><span class="home-shifts" aria-live="polite"><span class="home-shift-row"><span class="home-shift-day">Oggi</span><span id="home-shift-today">Caricamento…</span></span><span class="home-shift-row"><span class="home-shift-day">Domani</span><span id="home-shift-tomorrow">Caricamento…</span></span></span><span class="home-panel-foot">Calendario personale · Riepilogo ore · Inserimento turni</span></button>
+        <a class="home-panel surface home-panel-tpl" href="https://veneziatpl.onrender.com/" target="_blank" rel="noopener noreferrer external" data-external-tpl aria-label="Apri Venezia TPL esternamente, nell’app associata se supportata o nel browser">
           <span class="tpl-preview" aria-hidden="true">
             <img class="tpl-frame tpl-frame-search" src="/media/tpl-20261117-search.jpg" alt="" loading="lazy" decoding="async">
             <img class="tpl-frame tpl-frame-stop" src="/media/tpl-20261117-zattere.jpg" alt="" loading="lazy" decoding="async">
             <img class="tpl-frame tpl-frame-trip" src="/media/tpl-20261117-trip.jpg" alt="" loading="lazy" decoding="async">
-            <span class="tpl-preview-stage tpl-stage-search">Cerca Zattere</span>
-            <span class="tpl-preview-stage tpl-stage-stop">Partenze e stato</span>
-            <span class="tpl-preview-stage tpl-stage-trip">Segui il mezzo</span>
+
+
+
           </span>
-          <span class="tpl-panel-copy"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-ship"/></svg> Mobilità a Venezia</span><strong>Venezia TPL</strong><span class="tpl-panel-description">Fermate, corse e mezzi ACTV</span><span class="tpl-panel-cta">Apri la mappa <svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-external"/></svg></span><span class="tpl-preview-caption">Ripresa · © OpenStreetMap · dati ACTV: stime</span></span>
+          <span class="tpl-panel-copy"><span class="home-panel-title" role="heading" aria-level="2"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-external"/></svg>Venezia TPL</span><span class="home-panel-foot">Mezzi e fermate ACTV · Apri esternamente</span><span class="tpl-preview-caption">Anteprima registrata · © OpenStreetMap · dati ACTV</span></span>
         </a>
 
       </div>
@@ -234,13 +230,14 @@
         <nav class="shift-panes" aria-label="Sezioni turni"><button type="button" data-shift-pane="calendar" aria-pressed="true"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg>Calendario</button><button type="button" data-shift-pane="summary" aria-pressed="false"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-chart"/></svg>Riepilogo ore</button><button type="button" data-shift-pane="editor" aria-pressed="false"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-edit"/></svg>Inserisci turno</button></nav>
         <section id="shift-pane-calendar" class="shift-pane" aria-label="Calendario turni">
         <div class="shift-toolbar"><div class="shift-period-buttons"><button id="shift-prev" class="btn btn-secondary" type="button" aria-label="Periodo precedente"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-back"/></svg></button><button id="shift-today" class="btn btn-secondary" type="button">Oggi</button><button id="shift-next" class="btn btn-secondary" type="button" aria-label="Periodo successivo"><svg class="ic sm shift-picker-next-icon" aria-hidden="true"><use href="/icons/sprite.svg#i-back"/></svg></button></div><strong id="shift-period"></strong><div class="shift-view-switch" role="group" aria-label="Vista del calendario"><button type="button" data-shift-view="month" aria-pressed="true">Mese</button><button type="button" data-shift-view="week" aria-pressed="false">Settimana</button><button type="button" data-shift-view="day" aria-pressed="false">Giorno</button></div></div>
-        <div class="shift-calendar-key"><span><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-repeat"/></svg> Turno in serie</span><span class="calendar-key-today">Oggi</span><span class="calendar-key-rest">Riposo</span><span class="calendar-key-holiday">Festività</span></div><div id="shift-calendar" class="shift-calendar"></div>
+        <div class="shift-calendar-key"><span><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-repeat"/></svg> Turno in serie</span><span class="calendar-key-today">Oggi</span><span class="calendar-key-holiday">Festività</span></div><div id="shift-calendar" class="shift-calendar"></div>
         <section id="shift-detail" class="shift-detail" aria-live="polite" aria-label="Anteprima turno" hidden></section>
         </section>
         <section id="shift-pane-summary" class="shift-pane" aria-label="Riepilogo ore" hidden><h3 id="shift-summary-period" class="shift-summary-heading"></h3><div id="shift-summary" class="shift-summary" aria-live="polite"></div></section>
         <section id="shift-pane-editor" class="shift-pane" aria-label="Inserimento e modifica turno" hidden>
         <div class="shift-editor" id="shift-editor"><form id="shift-form">
           <input id="shift-id" type="hidden">
+          <div class="shift-entry-grid"><div class="shift-entry-main" role="group" aria-label="Giornata, orario e indennità">
           <div class="shift-form-grid shift-form-main">
             <div class="field"><label for="shift-date">Data</label><input id="shift-date" type="date" required></div>
             <div class="field"><label for="shift-kind">Giornata</label><select id="shift-kind"><option value="work">Lavoro</option><option value="missed_rest">Mancato riposo</option><option value="rest">Riposo</option><option value="comp_rest">Riposo compensativo</option><option value="vacation">Ferie</option><option value="absence">Assenza generica</option></select></div>
@@ -253,7 +250,7 @@
             <label class="shift-extra-flag"><input id="shift-meal" type="checkbox"><span>Buono pasto</span></label>
             <div id="shift-extra-dynamic"></div>
           </div></fieldset>
-          <div class="shift-form-grid shift-personal-fields"><div class="field"><label for="shift-color">Colore nel calendario</label><select id="shift-color"><option value="blue">Blu</option><option value="green">Verde</option><option value="amber">Ambra</option><option value="violet">Viola</option><option value="rose">Rosa</option><option value="slate">Grigio</option></select></div><div class="field"><label for="shift-note">Nota privata</label><input id="shift-note" maxlength="500" placeholder="Visibile solo a te"></div></div>
+          </div><div class="shift-entry-personal" role="group" aria-label="Colore e nota privata"><div class="shift-form-grid shift-personal-fields"><div class="field"><label for="shift-color">Colore del turno</label><select id="shift-color" hidden><option value="blue">Blu</option><option value="green">Verde</option><option value="amber">Ambra</option><option value="violet">Viola</option><option value="rose">Rosa</option><option value="slate">Grigio</option></select><div id="shift-color-palette" class="shift-color-palette"></div></div><div class="field"><label for="shift-note">Nota privata</label><input id="shift-note" maxlength="500" placeholder="Visibile solo a te"></div></div></div></div>
           <label class="shift-catalog-choice shift-work-field"><input id="shift-follow-catalog" type="checkbox"> <span>Usa il prospetto valido per ciascuna data.</span></label>
           <p class="shift-form-help muted shift-work-field">Con la spunta, ogni nuova occorrenza prende gli orari dal prospetto valido nella sua data. Senza spunta mantiene gli orari inseriti. I turni già salvati non vengono riscritti dal solo aggiornamento del CSV: per cambiarli usa Modifica e scegli l’ambito della serie.</p><div class="shift-form-actions"><button class="btn btn-primary" type="submit">Salva turno</button><button id="shift-cancel" class="btn btn-secondary" type="button">Annulla</button></div>
           <p class="shift-form-help muted shift-work-field">Senza codice il turno viene salvato come “Turno libero”, anche per linee senza GTFS. Le ore derivano da inizio e fine; compila “Ore retribuite” solo quando il prospetto indica un totale inferiore. Ogni spunta vale una volta nel riepilogo mensile.</p>

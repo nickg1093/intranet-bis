@@ -1,0 +1,67 @@
+ALI Utility — revisione essenziale, 24/11/2026
+
+Interfaccia
+- Home: sei pannelli con un solo titolo blu, misura di marea protagonista,
+  tendenza e classificazione CPSM, prossimo estremo e stato MOSE incorporato.
+  Desktop: griglia ad altezza naturale; telefono: ordine verticale.
+- Meteo: valori, stazioni e rilevazioni vicini; estremi affiancati sopra i grafici.
+- Orari: sintesi indipendenti Blu/Arancio sulle prossime tre ore; nessuna
+  affermazione sulla regolarità del servizio. Assegnazioni e corse più piatte.
+- Flotta: numero unità e discussioni con novità; dal badge si sceglie direttamente
+  la discussione non letta, con aggiornamento del conteggio dopo la lettura.
+- Calendario: celle neutre; soltanto numero festivo rosso, soltanto oggi cerchiato,
+  selezione sottolineata. Il colore appartiene all'evento, non alla data.
+- Palette proprietaria: sei colori esistenti, finestra con 48 colori standard,
+  codice #RRGGBB e anteprima. Testo e SVG scelgono un contrasto almeno 4,5:1.
+  Validazione stretta client/server; colori preesistenti e serie conservati.
+- Date visibili gg/mm/aaaa oppure gg/mm, anno a quattro cifre, conversione degli
+  istanti in Europe/Rome. Date civili/CSV/API rimangono ISO internamente.
+  Le previsioni riportano Massima e Minima; le classificazioni ufficiali restano
+  distinte dai nomi degli estremi.
+
+Affidabilità
+La sintesi operativa usa linea effettiva GTFS e assegnazione macchina per data,
+non il prefisso del turno personale. Misure obsolete, valori nulli, soglie vuote,
+bollettini scaduti o lacune di previsione non producono una valutazione verde.
+L'interpolazione rifiuta intervalli oltre 30 minuti; il verde richiede copertura
+dell'intero passaggio. Il confronto rimane un riferimento, non un'autorizzazione
+alla navigazione. Le regole dei trasferimenti a vuoto non sono state riscritte.
+Eliminata una richiesta duplicata per un contatore Home non più necessario.
+Nessuna nuova dipendenza; elaborazione della griglia limitata a sei elementi,
+coalescenza con requestAnimationFrame e osservatori sospesi alla chiusura pagina.
+
+Verifica
+- npm test: 150 test superati, zero fallimenti; database temporanei isolati.
+- npm run shifts:check: 75 turni, 285 tratti GTFS, 3 regole indennità, zero problemi.
+- Regressioni: fasce CPSM, contrasto su 4096 colori più campioni, round-trip HTTP
+  di un colore personalizzato, esclusione CSS non valido, fonti obsolete/nulle,
+  previsioni incomplete, conteggi per linea e formati data al cambio ora legale.
+- Browser: Home, Marea, Meteo, Flotta, Orari, Turni a 320, 390, 844 e 1280 pixel,
+  entrambi i temi; sei sezioni con testo al 200%. Ripetute le verifiche dei
+  componenti cambiati successivamente (date, palette, griglia, calendario).
+- Verificati apertura/chiusura palette, applicazione esadecimale, anteprima,
+  salvataggio e rilettura in ambiente usa e getta; oggi festivo con due turni
+  colorati; badge → elenco → discussione → stato letto; storico Meteo.
+- Screenshot prima/dopo raccolti in output/ux-essential nella cartella Codex,
+  con dati dimostrativi chiaramente separati da quelli degli utenti reali.
+
+Limiti verificabili
+I viewport del browser non sostituiscono prove fisiche su ogni Android/iOS.
+L'apertura nell'app TPL dipende dalle associazioni supportate dal sistema:
+Android Chrome standalone usa un intent HTTPS con fallback, gli altri browser
+un link esterno HTTPS. Non viene inventato un identificatore WebAPK.
+Il badge di lettura è relativo a questo dispositivo, come prima della revisione.
+Non è stato introdotto Web Push e non è stata alterata la filigrana delle chat.
+
+Protezione dei dati e rilascio
+Nessuna modifica a CSV, database persistenti, backup, consensi, versioni privacy,
+ramo intranet-encrypted-data o configurazione Render. Tutti i test visivi hanno
+usato una fixture locale con database temporaneo e accesso GitHub disabilitato.
+Commit su main con [skip render]; CI GitHub eseguita, nessun deploy richiesto.
+
+Riferimenti tecnici
+https://www.comune.venezia.it/it/content/centro-previsioni-e-segnalazioni-maree-beta
+https://www.comune.venezia.it/sites/default/files/publicCPSM/bollettino/bollettinoMaree.pdf
+https://developer.chrome.com/docs/android/intents
+https://developer.apple.com/documentation/xcode/supporting-universal-links-in-your-app
+https://render.com/docs/deploys#skipping-an-auto-deploy

@@ -1,5 +1,6 @@
 // Passaggi soggetti a soglia: corse GTFS e trasferimenti a vuoto stimati.
 // Il servizio macchina, non la singola corsa, decide se serve un trasferimento.
+import { withTideFreshness } from '../../public/js/tide-freshness.js';
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 export const ALERT_HORIZON_HOURS = 3;
@@ -169,41 +170,55 @@ function levelAt(points, at) {
   if (right < 0) return null;
   if (right === 0 || points[right].time === at) return points[right].value;
   const before = points[right - 1], after = points[right];
+  if(after.time-before.time>30*MINUTE)return null;
   return before.value + (after.value - before.value) * (at - before.time) / (after.time - before.time);
 }
 export function evaluatePassage(window, tide, threshold, now = Date.now()) {
+  tide=withTideFreshness(tide||{},now);
   if (!Number.isFinite(threshold) || !tide?.available || !Number.isFinite(tide.livello_attuale)) return 'unknown';
   const start = Math.max(now, window.from);
   if (window.to <= start) return 'past';
   const points = [{ time: now, value: tide.livello_attuale },
-    ...(tide.punti || []).filter(point => point.tipo === 'previsione').map(point =>
+    ...(tide.forecast_available?tide.punti || []:[]).filter(point => point.tipo === 'previsione' && point.valore!=null && String(point.valore).trim()!=='').map(point =>
       ({ time: Date.parse(point.time), value: Number(point.valore) }))
       .filter(point => point.time > now && Number.isFinite(point.time) && Number.isFinite(point.value))]
     .sort((a, b) => a.time - b.time);
   const end = Math.min(window.to, Date.parse(tide.forecast_covered_until));
   const covered = tide.forecast_available && Number.isFinite(end) && end >= window.to;
   const evaluatedEnd = covered ? window.to : Math.min(window.to, points.at(-1)?.time || now);
-  const levels = [levelAt(points, start), levelAt(points, evaluatedEnd),
+  const startLevel=levelAt(points,start),endLevel=levelAt(points,evaluatedEnd);
+  const interior=points.filter(point=>point.time>start && point.time<evaluatedEnd);
+  const complete=startLevel!==null && endLevel!==null &&
+    [{time:start},...interior,{time:evaluatedEnd}].every((point,index,array)=>!index || point.time-array[index-1].time<=30*MINUTE);
+  const levels = [startLevel,endLevel,
     ...points.filter(point => point.time > start && point.time < evaluatedEnd).map(point => point.value)]
     .filter(Number.isFinite);
   if (levels.some(level => level > threshold)) return 'blocked';
-  return covered && levels.length >= 2 ? 'allowed' : 'unknown';
+  return covered && complete && levels.length >= 2 ? 'allowed' : 'unknown';
 }
 
 export function transitAlerts(schedules, assignments, tide, now = Date.now()) {
   const horizon = now + ALERT_HORIZON_HOURS * HOUR;
   const unassigned = new Set(), unresolved = new Set(), items = [];
   const assessed = { Tronchetto: 0, Guglie: 0 };
+  const evidence=withTideFreshness(tide||{},now);
+  const byLine=Object.fromEntries(['B','A'].map(code=>[code,{
+    available:schedules.some(schedule=>(schedule.trips||[]).some(trip=>trip.routeId===code)),
+    evidence_valid:Boolean(evidence.available && evidence.forecast_available),
+    assessed:0,blocked:0,replacement:0,unknown:0,unassigned:0,unresolved:0
+  }]));
+  const missingByLine={A:new Set(),B:new Set()},unresolvedByLine={A:new Set(),B:new Set()};
   for (const schedule of schedules) {
     const allWindows = machinePassageWindows(schedule.trips || [], schedule.serviceDate);
     const windows = allWindows
       .filter(window => window.to > now && window.from <= horizon);
     for (const window of windows) {
-      if (!window.machine) { unresolved.add(`${schedule.serviceDate}:${window.tripId}`); continue; }
+      const line=byLine[window.line];
+      if (!window.machine) { unresolved.add(`${schedule.serviceDate}:${window.tripId}`); unresolvedByLine[window.line]?.add(`${schedule.serviceDate}:${window.tripId}`);continue; }
       const boat = assignments.get(`${schedule.serviceDate}:${window.machine}`);
-      if (!boat) { if (window.machine) unassigned.add(`${schedule.serviceDate}:${window.machine}`); continue; }
+      if (!boat) { if (window.machine) {unassigned.add(`${schedule.serviceDate}:${window.machine}`);missingByLine[window.line]?.add(`${schedule.serviceDate}:${window.machine}`);} continue; }
       const rawThreshold = boat[window.location === 'Guglie' ? 'soglia_guglie' : 'soglia_tronchetto'];
-      const threshold = rawThreshold == null ? NaN : Number(rawThreshold);
+      const threshold = rawThreshold == null || String(rawThreshold).trim()==='' ? NaN : Number(rawThreshold);
       const directStatus = evaluatePassage(window, tide, threshold, now);
       const feeder = window.feeder && allWindows.find(candidate => candidate.tripId === window.feeder.tripId &&
         candidate.kind === window.feeder.kind && candidate.from === window.feeder.from && candidate.to === window.feeder.to);
@@ -211,6 +226,7 @@ export function transitAlerts(schedules, assignments, tide, now = Date.now()) {
         evaluatePassage(feeder, tide, threshold, now) === 'blocked');
       const status = feederBlocked && directStatus !== 'blocked' ? 'replacement' : directStatus;
       if (status !== 'past') assessed[window.location]++;
+      if(line && status!=='past'){line.assessed++;if(status in line)line[status]++;}
       if (status === 'allowed' || status === 'past') continue;
       const inbound = window.direction === 'Tronchetto → Ferrovia';
       const action = status === 'unknown' ? 'verifica_transito'
@@ -231,7 +247,8 @@ export function transitAlerts(schedules, assignments, tide, now = Date.now()) {
     replacement: items.filter(item => item.location === location && item.status === 'replacement').length,
     unknown: items.filter(item => item.location === location && item.status === 'unknown').length
   }]));
-  return { blocked: items.filter(item => item.status === 'blocked').length,
+  for(const code of ['B','A']) {byLine[code].unassigned=missingByLine[code].size;byLine[code].unresolved=unresolvedByLine[code].size;}
+  return { byLine, blocked: items.filter(item => item.status === 'blocked').length,
     replacement: items.filter(item => item.status === 'replacement').length,
     unknown: items.filter(item => item.status === 'unknown').length,
     unassigned: unassigned.size, unassignedMachines: [...unassigned].map(key => key.split(':').at(-1)).sort(),

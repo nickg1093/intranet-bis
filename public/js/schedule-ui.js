@@ -1,3 +1,4 @@
+import { formatCivilDate } from './date-format.js';
 import { futureDepartures, groupTripsByDestination, hhmm, routeStyle, secondsForService, secondsOf, veniceClock } from './schedule-motion.js';
 import { getTripAlerts, initMachineAssignments, refreshAssignmentsIfNeeded, refreshTransitAlerts } from './machine-assignments-ui.js';
 import { transitAlertCopy } from './transit-alert-copy.js';
@@ -198,7 +199,7 @@ async function loadSchedule() {
     : `GTFS non valido per il servizio selezionato${data.validFrom ? ` · validità ${formatFeedDate(data.validFrom)}–${formatFeedDate(data.validThrough)}` : ''}`;
   if (!data.available) {
     $('gtfs-status').textContent = data.message || 'Orari non disponibili.';
-    $('gtfs-list').textContent = data.validFrom ? `Feed valido dal ${data.validFrom} al ${data.validThrough}.` : '';
+    $('gtfs-list').textContent = data.validFrom ? `Feed valido dal ${formatFeedDate(data.validFrom)} al ${formatFeedDate(data.validThrough)}.` : '';
     $('schedule-map-status').textContent = 'Mappa non disponibile per questa data.';
     return;
   }
@@ -208,7 +209,7 @@ async function loadSchedule() {
   if (data.routes.some(route => route.id === line)) $('gtfs-line-filter').value = line;
   refreshLineFilters();
   updateStopNames();
-  $('gtfs-status').textContent = `${data.tripCount} corse · ${data.departureCount} partenze · servizio ${data.serviceDate} · GTFS ${data.feedVersion || 'senza versione'}. Orari programmati, senza dati in tempo reale. Le ore oltre 24:00 indicano il giorno dopo.`;
+  $('gtfs-status').textContent = `${data.tripCount} corse · ${data.departureCount} partenze · servizio ${formatCivilDate(data.serviceDate)} · GTFS ${data.feedVersion || 'senza versione'}. Orari programmati, senza dati in tempo reale. Le ore oltre 24:00 indicano il giorno dopo.`;
   renderList();
   await refreshCurrentAssignments();
 }
@@ -227,7 +228,7 @@ async function selectTab(next) {
   try {
     const module = await mapLoading;
     await module.showScheduleMap(schedule);
-    $('gtfs-status').textContent = `${schedule.tripCount} corse · servizio ${schedule.serviceDate} · GTFS ${schedule.feedVersion || 'senza versione'}. Posizioni programmate.`;
+    $('gtfs-status').textContent = `${schedule.tripCount} corse · servizio ${formatCivilDate(schedule.serviceDate)} · GTFS ${schedule.feedVersion || 'senza versione'}. Posizioni programmate.`;
     if (!active || tab !== 'map') module.setMapActive(false);
   }
   catch { $('schedule-map-status').textContent = 'Mappa non disponibile. Usa la vista Elenco.'; }
@@ -243,7 +244,7 @@ async function openTripOnMap(tripId, serviceDate) {
       const other = await response.json();
       if (!other.available) throw new Error('Servizio non disponibile');
       await mapModule.showScheduleMap(other);
-      $('gtfs-status').textContent = `Servizio ${serviceDate} · GTFS ${other.feedVersion || 'senza versione'}. Posizioni programmate.`;
+      $('gtfs-status').textContent = `Servizio ${formatCivilDate(serviceDate)} · GTFS ${other.feedVersion || 'senza versione'}. Posizioni programmate.`;
     }
     if (!mapModule.openTrip(tripId, serviceDate))
       $('schedule-map-status').textContent = 'Corsa non disponibile nella mappa per questo servizio.';

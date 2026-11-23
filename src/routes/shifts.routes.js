@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { validShiftColor } from '../../public/js/shift-colors.js';
 import { randomUUID } from 'node:crypto';
 import db from '../config/database.js';
 import { ABSENCE_KINDS, addDays, holiday, minutes, sumTotals, validDate, validateShift } from '../services/shift-math.js';
@@ -31,7 +32,6 @@ const list = db.prepare('SELECT * FROM personal_shifts WHERE user_id = ? AND shi
 const own = db.prepare('SELECT * FROM personal_shifts WHERE id = ? AND user_id = ?');
 const insert = db.prepare(`INSERT INTO personal_shifts (user_id, ${columns}, series_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
 const extraKeys = [...allowanceIds];
-const colors = new Set(['blue', 'green', 'amber', 'violet', 'rose', 'slate']);
 function extrasOf(body) {
   if (body.extras_auto != null && typeof body.extras_auto !== 'boolean') return null;
   const supplied=body.extras;
@@ -135,7 +135,7 @@ router.get('/', (req, res) => {
 router.post('/', (req, res) => {
   if (!extrasOf(req.body)) return res.status(400).json({ error: 'Contatori del turno non validi.' });
   const shift = buildShift(req.body);
-  if (!validateShift(shift) || !colors.has(shift.color)) return res.status(400).json({ error: 'Controlla data, orari, colore, ore retribuite e codice del turno.' });
+  if (!validateShift(shift) || !validShiftColor(shift.color)) return res.status(400).json({ error: 'Controlla data, orari, colore, ore retribuite e codice del turno.' });
   const step = req.body.interval_days == null || req.body.interval_days === '' ? 0 : Number(req.body.interval_days);
   const forever = req.body.repeat_forever === true;
   const until = forever ? shift.shift_date : req.body.until || shift.shift_date;
@@ -179,7 +179,7 @@ router.put('/:id', (req, res) => {
   if (!previous) return res.status(404).json({ error: 'Turno non trovato.' });
   const shift = buildShift(req.body);
   const scope = req.body.scope || 'single';
-  if (!validateShift(shift) || !colors.has(shift.color) || !['single', 'future', 'future_code'].includes(scope) ||
+  if (!validateShift(shift) || !validShiftColor(shift.color) || !['single', 'future', 'future_code'].includes(scope) ||
       (scope === 'future' && !previous.series_id)) return res.status(400).json({ error: 'Modifica non valida.' });
   if (scope !== 'single' && shift.shift_date !== previous.shift_date) return res.status(400).json({ error: 'Per modificare la data di più turni, cambia le singole date.' });
   const rule = previous.series_id && db.prepare('SELECT * FROM shift_recurrence_rules WHERE series_id = ? AND user_id = ?').get(previous.series_id, req.user.id);

@@ -37,6 +37,7 @@ router.get('/alerts', async (req, res) => {
   const tide = await getTideData();
   const summary = transitAlerts(schedules, assigned, tide);
   const data = { ...summary, updated_at: new Date().toISOString(),
+    tide_updated_at:tide.updated_at,forecast_updated_at:tide.forecast_updated_at,
     tide_available: tide.available, forecast_available: tide.forecast_available };
   alertCache = { at: Date.now(), data };
   res.set('Cache-Control', 'private, max-age=45')
