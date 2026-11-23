@@ -25,14 +25,27 @@ export function initOnboarding() {
     showPanel('Installazione', instructions, false);
   });
 
+  // La guida segue azioni concrete e la navigazione effettivamente presente:
+  // nessun passo rimanda più a un pulsante nascosto nel menu account.
   const steps = [
-    ['[data-open-view="marea"]', 'Marea', 'Livello osservato, previsione e transitabilità dell’imbarcazione scelta.'],
-    ['[data-open-view="flotta"]', 'Flotta', 'Cerca una barca, consulta la scheda e apri le segnalazioni condivise.'],
-    ['[data-open-view="orari"]', 'Orari', 'Controlla i transiti, la mappa e le barche assegnate ai turni macchina.'],
-    ['[data-open-view="turni"]', 'Turni', 'Compila il tuo calendario personale e consulta il riepilogo del mese.'],
-    ['.home-panel-tpl', 'Venezia TPL', 'Apre l’altra app in una nuova scheda. L’anteprima riproduce schermate registrate; nell’altra app trovi i dati aggiornati.'],
-    ['#btn-favorites', 'Preferite', 'La stella apre le imbarcazioni che hai salvato tra le preferite.'],
-    ['#btn-profile', 'Profilo', 'Qui trovi i dati del tuo account e le impostazioni personali.']
+    ['[data-quick-action="boat"]','Trova un’imbarcazione',
+      'Tocca “Cerca un’imbarcazione”, scrivi il nome e apri la scheda con dati, soglie e preferiti.'],
+    ['[data-open-view="flotta"]','Schede e discussioni',
+      'Nella sezione Imbarcazioni trovi le schede. Se autorizzato, apri “Discussione” per leggere o scrivere ai colleghi.'],
+    ['[data-quick-action="machine"]','Turni macchina',
+      'La voce “Turni macchina” apre direttamente le barche assegnate al servizio. Solo gli amministratori possono modificarle o ripetere quelle di ieri.'],
+    ['[data-open-view="turni"]','I miei turni personali',
+      'Il calendario dei tuoi turni è distinto dalle assegnazioni delle barche. Da qui inserisci turni, ferie e consulta le ore.'],
+    ['[data-open-view="marea"]','Marea',
+      'Consulta osservazioni, previsioni e stato MOSE. Le soglie delle barche non sostituiscono le istruzioni aziendali.'],
+    ['[data-open-view="visibilita"]','Meteo lagunare',
+      'Visibilità, vento e altri sensori. Tocca una scheda per grafico e tabella dello storico.'],
+    ['#btn-favorites','Le mie preferite',
+      'La stella mostra le barche che hai salvato e ti porta alla loro scheda.'],
+    ['#btn-notifications','Notifiche personalizzate',
+      'Nella campanella puoi scegliere risposte, discussioni, cambi turni e attivare gli avvisi sul telefono.'],
+    ['#btn-account-menu','Menu e impostazioni',
+      'Qui trovi profilo, tema, installazione, guida ed uscita: le azioni quotidiane restano in evidenza.']
   ];
   let index = 0;
   const overlay = document.createElement('div');
@@ -41,7 +54,10 @@ export function initOnboarding() {
   document.body.append(overlay);
   const $ = id => overlay.querySelector(`#${id}`);
   const clearHighlight = () => document.querySelectorAll('.guide-target, .guide-nav').forEach(node => node.classList.remove('guide-target', 'guide-nav'));
-  const close = () => { clearHighlight(); overlay.hidden = true; guide.focus(); };
+  const close = () => { clearHighlight(); overlay.hidden = true;
+    const trigger = document.getElementById('btn-account-menu');
+    if(trigger) trigger.focus(); else guide.focus();
+  };
   function showPanel(title, description, tour = true) {
     clearHighlight();
     overlay.hidden = false;
@@ -51,7 +67,7 @@ export function initOnboarding() {
     $('guide-prev').hidden = !tour || index === 0;
     $('guide-next').textContent = tour && index < steps.length - 1 ? 'Avanti' : 'Fine';
     if (tour) {
-      if (document.getElementById('dashboard').hidden) document.getElementById('btn-back').click();
+      if (document.getElementById('dashboard').hidden) document.getElementById('btn-home').click();
       const target = document.querySelector(steps[index][0]);
       target?.classList.add('guide-target');
       target?.closest('.top-nav')?.classList.add('guide-nav');
