@@ -55,7 +55,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if(!accountMenu.hidden)accountMenu.querySelector('button:not([hidden])')?.focus();
   });
   accountMenu.addEventListener('click',event=>{
-    if(event.target.closest('button'))setAccountMenu(false);
+    const clicked=event.target.closest('button');
+    if(!clicked)return;
+    setAccountMenu(false);
+    // Mai lasciare il focus su un elemento che ora è nascosto.
+    if(clicked.id==='btn-profile')document.querySelector('.modal-close-prof')?.focus();
+    else if(clicked.id==='btn-theme'||clicked.id==='btn-logout')accountTrigger.focus();
   });
   document.addEventListener('pointerdown',event=>{
     if(!accountMenu.hidden && !event.target.closest('#account-menu, #btn-account-menu'))
