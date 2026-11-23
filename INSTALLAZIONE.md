@@ -8,6 +8,10 @@ Salva turno apre un riepilogo con ripetizione anche senza scadenza. Le serie sen
 
 La pagina pubblica `/legal.html` contiene informativa, avvertenze e crediti. Restano da documentare basi giuridiche, conservazione delle copie GitHub, accordi con fornitori e condizioni dell'articolo 9 per le causali relative alla salute. Una pagina web non può impedire screenshot e ispezione del codice ricevuto: le protezioni effettive sono sul server.
 
+## Semplice gestione manuale dei prospetti
+
+**Compila e pubblica soltanto i CSV necessari**, mantenendo le versioni storiche e senza modificare JavaScript. I controlli sono automatici a ogni push GitHub, anche su rami secondari. Le assegnazioni quotidiane delle barche restano sulla PWA. Leggi [la guida rapida dei CSV](resources/LEGGIMI-TURNI.md).
+
 ## Aggiornare rapidamente GTFS e turni
 
 Quando Alilaguna comunica un nuovo archivio, dalla cartella `main` esegui `npm run gtfs:prepare -- "C:\percorso\nuovo-gtfs.zip"`. Senza percorso, `npm run gtfs:prepare` scarica lo ZIP corrente. Il comando lascia invariati i dati in uso e crea `.gtfs-review` con:

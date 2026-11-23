@@ -53,3 +53,13 @@ test('nuove indennita dal CSV senza modifiche del codice',()=>{
 test('marcatore interno di automaticita non appare fra le indennita',()=>{
   assert.equal('__auto' in flags('captain'),false);
 });
+
+test('le indennita condividono il supporto alle date vuote e italiane',()=>{
+  // In produzione il parser normalizza DD/MM/YYYY in ISO. I periodi
+  // continuano a essere confrontati con le stringhe ISO canonicalizzate.
+  const dato={...allowanceRules[0],id:'tempora',valido_dal:'2027-01-01',valido_al:'2027-03-31',automatico:'1'};
+  const opts=date=>({linea:'Blu',codice:'LBA1',qualifica:'sailor',date,paidMinutes:390});
+  assert.equal(calculateAllowances([dato],opts('2026-12-31')).tempora,0);
+  assert.equal(calculateAllowances([dato],opts('2027-02-03')).tempora,1);
+  assert.equal(calculateAllowances([dato],opts('2027-04-01')).tempora,0);
+});

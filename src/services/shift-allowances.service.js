@@ -3,6 +3,13 @@ import { readFileSync } from 'node:fs';
 import { validDate } from './shift-math.js';
 import { allowanceDefinitions, calculateAllowances } from '../../public/js/shift-allowances.js';
 const fields=['id','etichetta','linea','codice','qualifica','min_ore_retribuite','automatico','valido_dal','valido_al','fonte'];
+const normalizeDate=(value,line)=>{
+  if(!value)return '';
+  const italian=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
+  const date=italian ? `${italian[3]}-${italian[2]}-${italian[1]}` : value;
+  if(!validDate(date))throw Error(`resources/shift-allowances.csv:${line} — data non valida: ${value}`);
+  return date;
+};
 const source=readFileSync(new URL('../../resources/shift-allowances.csv',import.meta.url),'utf8')
   .replace(/^\uFEFF/,'').trim().split(/\r?\n/);
 if (source[0]!==fields.join(';')) throw Error('Intestazione shift-allowances.csv non valida');
@@ -10,13 +17,15 @@ export const allowanceRules=source.slice(1).map((raw,index)=>({raw,index:index+2
   const parts=raw.split(';');
   if (parts.length!==fields.length) throw Error('shift-allowances.csv: colonne errate alla riga '+index);
   const row=Object.fromEntries(fields.map((name,i)=>[name,parts[i].trim()]));
+  row.valido_dal=normalizeDate(row.valido_dal,index);
+  row.valido_al=normalizeDate(row.valido_al,index);
   if (!/^[a-z][a-z0-9_]{0,31}$/.test(row.id) || ['__auto','meal'].includes(row.id) ||
     !row.etichetta || row.etichetta.length>80 || !row.linea || !row.codice || !row.fonte ||
     !['*','captain','sailor','inspector'].includes(row.qualifica) ||
     !/^\d{1,4}$/.test(row.min_ore_retribuite) || Number(row.min_ore_retribuite)>1440 ||
     !['0','1'].includes(row.automatico) || (row.valido_dal && !validDate(row.valido_dal)) ||
     (row.valido_al && !validDate(row.valido_al)) ||
-    (row.valido_dal && row.valido_al && row.valido_dal>row.valido_al)) throw Error('Regola indennita non valida alla riga '+index);
+    (row.valido_dal && row.valido_al && row.valido_dal>row.valido_al)) throw Error('resources/shift-allowances.csv:'+index+' — regola indennita non valida');
   return row;
 });
 for(let i=0;i<allowanceRules.length;i++) for(let j=0;j<i;j++){
