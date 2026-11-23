@@ -35,8 +35,10 @@ function render() {
   badge.hidden = !allowed || !count;
   tab.hidden = !allowed || !count;
   badge.textContent = tab.textContent = count > 99 ? '99+' : String(count);
-  top.setAttribute('aria-label', count ? `Apri discussioni: ${count} con nuovi messaggi` : 'Apri discussioni');
-  $('fleet-tab-reports')?.setAttribute('aria-label', count ? `Discussione: ${count} con nuovi messaggi` : 'Discussione');
+  const home=$('home-discussion-unread');
+  if(home){home.hidden=!allowed||!count;home.textContent=count+' '+(count===1?'discussione con novità':'discussioni con novità');}
+  top.setAttribute('aria-label', count ? `Apri discussioni: ${count} discussioni con messaggi non letti` : 'Apri discussioni');
+  $('fleet-tab-reports')?.setAttribute('aria-label', count ? `Discussione: ${count} discussioni con messaggi non letti` : 'Discussione');
 }
 export function setDiscussionBadgeUser(value) {
   const changed = user?.id !== value?.id;

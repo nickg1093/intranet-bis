@@ -12,7 +12,8 @@ function crossing(left, right, threshold) {
 export function evaluateTransit(tide, threshold, now = Date.now()) {
   if (!tide?.available || !tideFreshness(tide.updated_at, now).available || !Number.isFinite(tide.livello_attuale) || !Number.isFinite(threshold)) return null;
   const allowed = tide.livello_attuale <= threshold;
-  const points = (tide.punti || []).map(point => ({
+  const points = (tide.punti || []).filter(point => point.valore != null &&
+    typeof point.valore !== 'boolean' && String(point.valore).trim() !== '').map(point => ({
     time: Date.parse(point.time), value: Number(point.valore), type: point.tipo
   })).filter(point => Number.isFinite(point.time) && Number.isFinite(point.value));
   const observed = points.filter(point => point.type === 'osservazione' && point.time >= now - 6 * HOUR && point.time <= now)
@@ -27,15 +28,19 @@ export function evaluateTransit(tide, threshold, now = Date.now()) {
     }
   }
   const end = now + 2 * HOUR;
-  const future = [{ time: now, value: tide.livello_attuale },
-    ...points.filter(point => point.type === 'previsione' && point.time > now && point.time <= end)
-      .sort((a, b) => a.time - b.time)];
+  const predicted = points.filter(point => point.type === 'previsione' && point.time > now).sort((a,b)=>a.time-b.time);
+  const future = [{time:now,value:tide.livello_attuale}, ...predicted.filter(point=>point.time<=end)];
+  const after = predicted.find(point=>point.time>end), last=future.at(-1);
+  if (last.time<end && after && after.time-last.time<=30*MINUTE) future.push({time:end,
+    value:last.value+(after.value-last.value)*(end-last.time)/(after.time-last.time)});
   let change = null;
   for (let index = 1; index < future.length; index++) {
     const left = future[index - 1], right = future[index];
+    if (right.time-left.time>30*MINUTE) continue;
     const crosses = allowed ? left.value <= threshold && right.value > threshold : left.value > threshold && right.value <= threshold;
     if (crosses) { change = crossing(left, right, threshold); break; }
   }
-  const covered = tide.forecast_available && Date.parse(tide.forecast_covered_until) >= end;
+  const covered = tide.forecast_available && Date.parse(tide.forecast_covered_until)>=end && future.at(-1).time>=end &&
+    future.every((point,index)=>!index || point.time-future[index-1].time<=30*MINUTE);
   return { allowed, since, change, changeKind: allowed ? 'superamento' : 'rientro', covered };
 }

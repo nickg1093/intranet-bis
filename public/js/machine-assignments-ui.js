@@ -58,9 +58,8 @@ export async function refreshTransitAlerts(detailed = false) {
         : data.unresolved ? `${data.unresolved} ${data.unresolved === 1 ? 'corsa con macchina da verificare' : 'corse con macchina da verificare'}`
           : !data.forecast_available ? 'Previsione da verificare'
           : 'Nessun superamento previsto';
-    $('home-transit-places').textContent = Object.entries(data.byLocation || {}).map(([location, counts]) =>
-      `${location}: ${counts.blocked ? `${counts.blocked} oltre soglia` : counts.replacement ? `${counts.replacement} con altra unità` : counts.unknown ? `${counts.unknown} da verificare` : counts.assessed ? 'regolari' : 'nessun passaggio'}`).join(' · ')
-      + (data.unassigned ? ` · ${data.unassigned} senza barca` : '');
+    const relevant=Object.entries(data.byLocation || {}).filter(([,counts])=>counts.blocked || counts.replacement || counts.unknown);
+    $('home-transit-places').textContent = relevant.length ? relevant.map(([name])=>name).join(' · ') : 'Prossime 3 ore';
     const first = data.items[0];
     detail.textContent = first ? `${first.boat} · ${first.machine}${first.personnel ? ` / ${first.personnel}` : ''} · ${first.location} · ${when(first.from)}`
       : data.unassigned ? 'Assegna le barche per completare il controllo'

@@ -1,3 +1,4 @@
+import { renderTransitTable } from './transit-table.js';
 import { withTideFreshness, mergeTideSnapshots } from './tide-freshness.js';
 import { initDisclosures } from './disclosures.js';
 import { initDialogFocus } from './dialog-focus.js';
@@ -5,7 +6,6 @@ import { initAppUpdates } from './app-update.js';
 import { renderTideChart } from './tide-chart.js';
 import { loadVisibility } from './visibility.js';
 import { moseEventTime } from './mose-event.js';
-import { evaluateTransit } from './transit.js';
 import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded } from './schedule-ui.js';
 import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-ui.js';
 import { activateShifts, refreshActiveShifts } from './shifts-ui.js';
@@ -17,7 +17,7 @@ import { initPrivacy, ensurePrivacy } from './privacy-ui.js';
 import { initReminders, showReminder } from './reminders.js';
 import { initContentGuard } from './content-guard.js';
 import { discussionSummaryClient } from './discussion-summary.js';
-import { initDiscussionBadges, setDiscussionBadgeUser } from './discussion-badges.js';
+import { initDiscussionBadges, setDiscussionBadgeUser, isBoatUnread } from './discussion-badges.js';
 
 function syncReportProtection() {
   deactivateReportWatermarks();
@@ -128,10 +128,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const close = top?.querySelector('.modal-close-rep,.modal-close-prof,.modal-close-admin,.modal-close-favorites');
     if (close) { event.preventDefault(); close.click(); }
   });
-  document.getElementById('btn-discussions').addEventListener('click', async () => {
-    openView('flotta');
-    await showFleetTab('reports');
-  });
+  document.getElementById('btn-discussions').addEventListener('click', openUnreadDiscussion);
   document.getElementById('btn-favorites').addEventListener('click', () => {
     renderFavorites();
     modalFavorites.hidden = false;
@@ -156,7 +153,12 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('shift-editor').open = true;
   });
 
-  document.querySelectorAll('[data-open-view]').forEach(button => button.addEventListener('click', () => openView(button.dataset.openView)));
+  document.querySelectorAll('[data-open-view]').forEach(button => button.addEventListener('click', async () => {
+    if(button.dataset.openView==='flotta' && !document.getElementById('home-discussion-unread').hidden) return openUnreadDiscussion();
+    openView(button.dataset.openView);
+    if(button.dataset.openView==='orari')document.getElementById('schedule-tab-transit').click();
+    if(button.hasAttribute('data-focus-mose')) requestAnimationFrame(()=>{const panel=document.getElementById('mose-panel');panel.scrollIntoView({block:'center'});panel.focus({preventScroll:true});});
+  }));
   document.getElementById('btn-back').addEventListener('click', () => {
     if (history.state?.view) return history.back();
     const url = new URL(location.href);
@@ -222,6 +224,16 @@ let selectedBoatId = null;
 let tideData = null;
 let currentUser = null;
 const reportsReadOnly = () => !['captain', 'inspector'].includes(currentUser?.professional_role);
+async function openUnreadDiscussion() {
+  if(reportsReadOnly())return;
+  openView('flotta');
+  await showFleetTab('reports');
+  try {
+    const boats=await discussionSummaryClient.get(currentUser.id);
+    const next=boats.find(boat=>isBoatUnread(boat.id));
+    if(next)openDiscussion(next.id);
+  } catch { /* The discussion chooser remains usable if the summary fails. */ }
+}
 let adminUsers = [];
 let allReportsOffset = null;
 let reportSearchTimer = null;
@@ -356,6 +368,10 @@ function renderTideTrend(trend) {
 }
 
 let tideRequest = null, tideCheckRequest = null;
+const compactMeasureTime = value => {
+  const sameDay = new Date(value).toLocaleDateString('en-CA',{timeZone:'Europe/Rome'}) === new Date().toLocaleDateString('en-CA',{timeZone:'Europe/Rome'});
+  return new Date(value).toLocaleString('it-IT',{timeZone:'Europe/Rome',...(sameDay?{}:{day:'2-digit',month:'2-digit'}),hour:'2-digit',minute:'2-digit'});
+};
 const formatTideTime = value => new Date(value).toLocaleString('it-IT', {timeZone:'Europe/Rome', day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'});
 function paintTide(redraw = true) {
     const previousAvailable = tideData?.available;
@@ -367,23 +383,23 @@ function paintTide(redraw = true) {
       : 'Non disponibile';
     const category = tideCategory(tide.available ? tide.livello_attuale : null);
     const categoryNode = document.getElementById('tide-category');
-    categoryNode.textContent = category.label;
+    categoryNode.textContent = hasLevel && !tide.available ? 'Ultima misura' : category.label;
     categoryNode.className = `tide-val tide-category category-${category.css}`;
     const homeTide = document.getElementById('home-tide');
-    homeTide.textContent = hasLevel ? `${Math.round(tide.livello_attuale)} cm · ${tide.available ? category.label : 'Non aggiornato'}` : 'Misura non disponibile';
+    homeTide.textContent = hasLevel ? Math.round(tide.livello_attuale) : '—';
     homeTide.dataset.level = category.css;
+    document.getElementById('home-tide-condition').textContent = tide.available ? category.label : hasLevel ? 'Ultima misura disponibile' : 'Misura non disponibile';
     renderTideTrend(tide.available ? tide.trend : null);
-    const nextPeak = tide.estremi?.[0];
-    document.getElementById('home-peak').textContent = nextPeak
-      ? `Prossima ${nextPeak.tipo === 'min' ? 'minima' : 'massima'} ${Math.round(nextPeak.valore)} cm · ${new Date(nextPeak.time).toLocaleString('it-IT', { timeZone:'Europe/Rome', weekday: 'short', hour: '2-digit', minute: '2-digit' })}`
-      : 'Prossimo picco non disponibile';
     const labels = {fresh:'Aggiornato', delayed:'In ritardo', stale:'Non aggiornato', unavailable:'Indisponibile'};
     const status = document.getElementById('tide-source-state');
     status.dataset.state = tide.freshness;
     status.textContent = labels[tide.freshness];
     const observed = tide.updated_at ? formatTideTime(tide.updated_at) : 'non disponibile';
     document.getElementById('tide-updated').textContent = 'Rilevazione ' + observed;
-    document.getElementById('home-tide-time').textContent = 'Rilevazione ' + observed + ' · ' + labels[tide.freshness];
+    document.getElementById('home-tide-time').textContent = tide.updated_at ? 'Misura ' + compactMeasureTime(tide.updated_at) : 'Ora non disponibile';
+    document.getElementById('home-tide-time').dateTime = tide.updated_at || '';
+    document.getElementById('home-tide-time').title = 'Rilevazione '+observed;
+    const homeState=document.getElementById('home-tide-state');homeState.textContent=labels[tide.freshness];homeState.dataset.state=tide.freshness;
     document.getElementById('tide-updated').dateTime = tide.updated_at || '';
     document.getElementById('tide-check-time').textContent = tide.checked_at ? `${tide.error ? 'Ultimo tentativo fonte' : 'Ultimo controllo fonte'} ${formatTideTime(tide.checked_at)}` : 'Controllo fonte in corso';
     document.getElementById('tide-forecast-time').textContent = tide.forecast_updated_at ? 'Bollettino ' + formatTideTime(tide.forecast_updated_at) : 'Bollettino non disponibile';
@@ -466,17 +482,21 @@ function renderMose(state) {
   const panel = document.querySelector('.mose-panel');
   home.dataset.colore = panel.dataset.colore = colour;
   const title = valid ? state.titolo : state?.available ? 'MOSE: ultimo stato non aggiornato' : 'MOSE: stato non disponibile';
-  document.getElementById('home-mose-text').textContent = title + (state?.letto ? ` · lettura ${formatTideTime(state.letto)}` : '');
-  document.getElementById('mose-title').textContent = title;
+  const concise={recesso:'Barriere in recesso',programmato:'Sollevamento programmato',sollevamento:'Sollevamento in corso',sollevata:'Barriere sollevate',abbassamento:'Abbassamento in corso'};
+  document.getElementById('home-mose-text').textContent = valid ? concise[state.stato] || title : state?.available ? 'Stato non aggiornato' : 'Stato non disponibile';
+  const homeEvent=document.getElementById('home-mose-event');homeEvent.textContent=valid&&state.stato==='programmato'?plannedMoseEvent(state.evento).replace('Sollevamento previsto ',''):'';homeEvent.hidden=!homeEvent.textContent;
+  document.getElementById('home-mose-updated').textContent=state?.letto?'Controllo '+compactMeasureTime(state.letto):'Ora del controllo non disponibile';
+  document.getElementById('home-mose-updated').dateTime=state?.letto || '';
+  document.getElementById('mose-title').textContent = valid ? concise[state.stato] || title : state?.available ? 'Stato non aggiornato' : 'Stato non disponibile';
   const event = document.getElementById('mose-event');
-  event.textContent = valid && state.stato === 'programmato' ? plannedMoseEvent(state.evento) : '';
+  event.textContent = valid && state.stato === 'programmato' ? plannedMoseEvent(state.evento).replace('Sollevamento previsto ','') : '';
   event.hidden = !event.textContent;
   const updated = document.getElementById('mose-updated');
   updated.textContent = state?.letto
     ? `${state.stale ? 'Ultima lettura, non recente' : 'Letto'} alle ${new Date(state.letto).toLocaleString('it-IT', { timeZone: 'Europe/Rome', dateStyle: 'short', timeStyle: 'short' })}`
     : 'Lettura della fonte non disponibile';
   document.getElementById('mose-source-state').dataset.state = valid ? 'current' : state?.available ? 'partial' : 'unavailable';
-  document.getElementById('mose-source-state').textContent = valid ? 'Stato MOSE aggiornato' : state?.available ? 'Stato MOSE non recente' : 'Stato MOSE non disponibile';
+  document.getElementById('mose-source-state').textContent = valid ? 'Aggiornato' : state?.available ? 'Non aggiornato' : 'Indisponibile';
 
   const details = document.getElementById('mose-details');
   details.hidden = !Array.isArray(state?.barriere) || !state.barriere.length;
@@ -540,7 +560,7 @@ function renderTideExtrema(extrema) {
 }
 
 function renderTideSVG(_points, boat = null) {
-  renderTideChart(tideData, boat, moseState);
+  renderTideChart(tideData, boat, moseState, {bridgeKey:graphBridge});
 }
 
 async function loadBoats() {
@@ -581,23 +601,19 @@ function renderTideTransitCards() {
   const boat = selectedBoat();
   container.classList.toggle('is-empty', !boat);
   if (!boat) { container.textContent = 'Seleziona un’imbarcazione per vedere i transiti.'; return; }
-  const hour = timeIT;
-  container.innerHTML = `<p class="measurement-meta transit-basis">${escapeHtml(transitBasis())}</p>` + BRIDGES.map(([key, label]) => {
-    const threshold = boat[`soglia_${key}`];
-    const state = evaluateTransit(tideData, Number(threshold));
-    const available = threshold != null && state;
-    const status = !available ? 'Non determinabile' : state.allowed ? 'Consentito' : 'Non consentito';
-    const detail = !available ? 'Soglia o dati marea non disponibili'
-      : state.change ? `${state.changeKind === 'superamento' ? 'Soglia superata' : 'Transito di nuovo consentito'} alle ${hour(state.change)}`
-        : state.covered ? 'Nessun cambio previsto nelle prossime 2 ore' : 'Previsione delle 2 ore incompleta';
-    const since = available && !state.allowed ? `<p class="muted">Superamento iniziato: ${state.since ? hour(state.since) : 'prima delle misure disponibili'}</p>` : '';
-    return `<article class="bridge-card"><h3>${label}</h3><p class="muted">Soglia ${threshold == null ? 'non indicata' : `${escapeHtml(Math.round(threshold))} cm`}</p>
-      <p class="${available && !state.allowed ? 'status-warn' : available ? 'status-ok' : ''}"><strong>Ora</strong>${status}</p>${since}
-      <p><strong>Prossime 2 ore</strong>${escapeHtml(detail)}</p></article>`;
-  }).join('');
+  renderTransitTable(container,{boat,tide:tideData,basis:transitBasis(),onGraph:focusTideGraph});
 }
-
-const BRIDGES = [['tronchetto', 'Tronchetto'], ['scomenzera', 'Scomenzera'], ['guglie', 'Guglie']];
+let graphBridge = null;
+function focusTideGraph(key) {
+  graphBridge = key;
+  if (document.querySelector('[data-view="marea"]').hidden) openView('marea');
+  requestAnimationFrame(()=>{
+    renderTideSVG(tideData?.punti || [],selectedBoat());
+    const graph=document.getElementById('tide-chart-svg');
+    graph.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+    graph.focus({preventScroll:true});
+  });
+}
 
 function closeVesselSuggestions() {
   for (const key of ['vessel', 'tide-vessel']) {
@@ -641,6 +657,7 @@ function selectBoat(id) {
   const boat = boatRecords.find(item => Number(item.id) === id);
   if (!boat) return;
   selectedBoatId = id;
+  graphBridge = null;
   document.getElementById('vessel-query').value = boat.nome;
   document.getElementById('tide-vessel-query').value = boat.nome;
   closeVesselSuggestions();
@@ -668,12 +685,6 @@ function selectedBoat() {
 
 function loadSelectedReports() { document.querySelector('.fleet-reports-panel').hidden = true; }
 
-function twoHourDescription(status) {
-  if (!status) return 'Non determinabile';
-  if (status.change) return `${status.changeKind === 'superamento' ? 'Soglia superata' : 'Transito di nuovo consentito'} alle ${timeIT(status.change)}`;
-  return status.covered ? 'Nessun cambio previsto nelle prossime 2 ore' : 'Previsione delle 2 ore incompleta';
-}
-
 function renderBoatSummary() {
   const boat = selectedBoat();
   const container = document.getElementById('boat-summary');
@@ -682,19 +693,12 @@ function renderBoatSummary() {
     return;
   }
   const isFavorite = favoriteBoatIds.has(Number(boat.id));
-  const thresholdCards = BRIDGES.map(([key, label]) => {
-    const threshold = boat[`soglia_${key}`];
-    const state = threshold == null ? null : evaluateTransit(tideData, Number(threshold));
-    const current = state?.allowed ?? null;
-    return `<article class="boat-bridge"><h4>${label}</h4><p>Soglia <strong>${threshold == null ? 'Non indicata' : `${escapeHtml(threshold)} cm`}</strong></p>
-      <p class="${current == null ? 'status-unknown' : current ? 'status-ok' : 'status-warn'}">Ora <strong>${current == null ? 'Non determinabile' : current ? 'Consentito' : 'Soglia superata'}</strong></p>
-      <p>Prossime 2 ore <strong>${escapeHtml(twoHourDescription(state))}</strong></p></article>`;
-  }).join('');
   container.innerHTML = `
     <div class="boat-summary-head"><div><h3>${escapeHtml(boat.nome)}</h3></div>
       <button id="btn-boat-favorite" class="btn btn-secondary btn-sm" type="button" aria-pressed="${isFavorite}"><svg class="ic sm ${isFavorite ? 'is-favorite' : ''}" aria-hidden="true"><use href="/icons/sprite.svg#i-star"/></svg>${isFavorite ? 'Preferita' : 'Preferiti'}</button></div>
     <dl class="boat-facts"><div class="boat-capacity"><dt>Portata passeggeri</dt><dd>${escapeHtml(boat.portata_passeggeri)}</dd></div><div><dt>Equipaggio</dt><dd>${boat.equipaggio == null ? 'Non indicato' : escapeHtml(boat.equipaggio)}</dd></div><div><dt>Targa</dt><dd>${boat.targa ? escapeHtml(boat.targa) : 'Non indicata'}</dd></div></dl>
-    <p class="measurement-meta transit-basis">${escapeHtml(transitBasis())}</p><div class="boat-summary-grid">${thresholdCards}</div>`;
+    <div class="transit-comparison" id="boat-transit-comparison"></div>`;
+  renderTransitTable(container.querySelector('#boat-transit-comparison'),{boat,tide:tideData,basis:transitBasis(),onGraph:focusTideGraph});
   if (!reportsReadOnly()) appendBoatDiscussion(container, boat.id);
   container.querySelector('#btn-boat-favorite').addEventListener('click', async event => {
     const wasFavorite = favoriteBoatIds.has(Number(boat.id));

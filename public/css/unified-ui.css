@@ -69,6 +69,7 @@ body { line-height: 1.48; }
    necessario a riconoscere una superficie attivabile. */
 .dashboard-grid { gap: 10px; }
 .home-panel.surface {
+  container-type: inline-size;
   min-height: 164px;
   padding: var(--ui-pad);
   gap: 6px;
@@ -81,21 +82,11 @@ body { line-height: 1.48; }
 .home-panel-kicker { gap: 6px; font-size: var(--fs-xs); }
 .home-panel-kicker .ic { width: 19px; height: 19px; }
 .home-panel-data { font-size: clamp(1rem, 1.7vw, 1.18rem); }
-.home-panel-meteo { min-height: 200px !important; gap: 7px !important; }
-.home-meteo-readings { gap: 0; margin-top: 1px; }
-.home-meteo-reading {
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  border-bottom: 1px solid var(--ui-separator);
-  padding: 7px 1px;
-  gap: 7px;
-}
 .home-meteo-reading:last-child { border-bottom: 0; }
-.home-meteo-reading[data-alert="warning"] { border-inline-start: 3px solid var(--warn); padding-inline-start: 6px; }
 .home-transit-places { border:0; border-radius:0; padding:0; background:transparent; }
 .home-shifts { gap: 0; }
 .home-shift-row {
+  grid-template-columns: max-content minmax(0,1fr);
   border: 0;
   border-radius: 0;
   border-bottom: 1px solid var(--ui-separator);
@@ -158,7 +149,6 @@ body { line-height: 1.48; }
 .app-view .shift-view-switch { background:transparent; border:0; padding:0; gap:5px; flex-wrap:wrap; max-width:100%; }
 .app-view .shift-view-switch button { border:1px solid var(--line); min-height:44px; }
 .app-view .shift-view-switch button[aria-pressed="true"] { background:var(--accent-soft); color:var(--accent); border-color:var(--accent); }
-.app-view .meteo-source,
 .app-view .tide-transit {
   background: transparent;
   border: 0;
@@ -166,35 +156,16 @@ body { line-height: 1.48; }
   padding: 0;
   margin-bottom: 12px;
 }
-.app-view .meteo-source-head { margin-bottom: 9px; gap: 6px 12px; }
-.app-view .meteo-source-heading h3 { display:none; }
-.app-view .meteo-source-heading p { margin: 0; font-size: var(--fs-sm); }
-.app-view .meteo-history {
-  margin: 14px 0 0;
-  padding: 12px 0 0;
-  background: transparent;
-  border:0;
-  border-top: 1px solid var(--ui-separator);
-  border-radius: 0;
-}
-.app-view .meteo-history-extrema { gap: 7px; }
-.app-view .meteo-history-extrema-card { padding: 9px; border-radius: 9px; box-shadow:none; }
 .app-view .meteo-history-table-wrap { max-width:100%; }
-.app-view .meteo-reading { box-shadow:none; }
 /* Fonti non nascoste: divulgazione con un solo comando nativo accessibile. */
 .meteo-sources-details { margin-top: 10px; padding: 0; color:var(--muted); font-size:var(--fs-xs); }
 
 
 .meteo-sources-details .meteo-source-foot { margin: 4px 0 0; }
 /* Gli altri pannelli restano sezioni, non finestre una dentro l'altra. */
-.app-view .mose-panel,
-.app-view .discussion-surface,
-.app-view .fleet-transit-summary .bridge-card {
-  box-shadow:none;
-}
 .app-view .mose-panel { background:var(--surface); border:0; border-radius:var(--ui-radius); padding:11px; }
 .app-view .discussion-surface { background:transparent; border:0; border-radius:0; padding: 4px 0; }
-.app-view .fleet-transit-summary .bridge-card { padding:var(--ui-pad); border-color:var(--ui-separator); }
+
 .app-view .tide-chart-container { border-color:var(--ui-separator); }
 .app-view .tide-transit > .card-h { margin: 0 0 8px; }
 .app-view .schedule-toolbar { gap:8px; margin-bottom:10px; }
@@ -218,8 +189,8 @@ body { line-height: 1.48; }
   .main-content { padding:8px; gap:8px; }
   .dashboard-grid { gap:8px; }
   .home-panel.surface { min-height: 147px; padding: 13px; }
-  .home-panel-meteo { min-height: 200px !important; }
-  .app-view .meteo-history { padding-top:10px; }
+
+
   .view-toolbar h1 { font-size:1.13rem; }
 }
 @media(max-width:450px) {
@@ -252,7 +223,7 @@ body { line-height: 1.48; }
     overflow-wrap:anywhere;
   }
   .app-view :is(.schedule-tab,.fleet-tab,.shift-panes button) .ic { width:15px; height:15px; }
-  .home-panel-meteo { padding:12px !important; }
+
   .home-meteo-reading { padding:6px 0; }
   .app-view .tide-transit { padding:0; }
 }
@@ -262,11 +233,8 @@ body { line-height: 1.48; }
 }
 
 /* Icone direzionali SVG: nessun glifo testuale di navigazione. */
-.meteo-reading-interactive::after { content:none; display:none; }
-.meteo-reading-interactive .meteo-reading-chevron {
-  position:absolute; width:16px; height:16px; bottom:9px; right:9px;
-  color:var(--accent); pointer-events:none; opacity:.85;
-}
+
+
 
 
 
@@ -278,15 +246,15 @@ body { line-height: 1.48; }
 
 
 /* Badge discreti e solo interni alla PWA, senza notifiche o autorizzazioni. */
-.discussion-icon-button { position:relative; }
-.inapp-count {
+.discussion-icon-button,#btn-admin { position:relative; }
+.inapp-count,.admin-pending-count {
   position:absolute;top:-2px;right:-2px;min-width:20px;height:20px;
   padding:0 4px;border-radius:999px;background:var(--accent);
   color:var(--on-accent);display:grid;place-items:center;font:800 11px/1 system-ui;
   box-shadow:0 0 0 2px var(--surface);pointer-events:none;
 }
-.inapp-count[hidden],.discussion-tab-count[hidden] { display:none !important; }
-.discussion-tab-count {
+.inapp-count[hidden],.admin-pending-count[hidden],.discussion-tab-count[hidden] { display:none !important; }
+.discussion-tab-count,.count-pill {
   display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;
   border-radius:999px;background:var(--accent);color:var(--on-accent);font:800 11px/1 system-ui;
 }
@@ -354,14 +322,13 @@ details > summary:focus-visible { outline:3px solid var(--accent); outline-offse
 .tide-summary .tide-main-box { background:var(--surface); border:0; border-radius:var(--ui-radius); }
 .tide-extrema-box .measurement-meta { display:block; margin-block:3px 5px; }
 .tide-extrema-box .tide-extremum { border:0; border-radius:0; background:transparent; padding:6px 0; border-top:1px solid var(--line); }
-.transit-basis { grid-column:1/-1; margin-block:0 6px; }
 /* Preserve text reflow instead of clipping enlarged system fonts. */
-:is(.modal-body,.privacy-dialog,.card,.home-panel,.shift-day,.shift-summary-row,.bridge-card) { min-width:0; }
+:is(.modal-body,.privacy-dialog,.card,.home-panel,.shift-day,.shift-summary-row) { min-width:0; }
 :is(.modal-body,.privacy-dialog) { overflow-wrap:anywhere; }
 :is(.modal-body,.privacy-dialog) :is(input,textarea,select) { min-width:0; max-width:100%; font:inherit; }
 :is(.btn,.schedule-tab,.fleet-tab) { white-space:normal; overflow-wrap:anywhere; }
-.app-view :is(.boat-facts,.fleet-transit-summary,.shift-summary-values) { gap:8px; }
-.app-view .bridge-card { box-shadow:none; }
+.app-view :is(.boat-facts,.shift-summary-values) { gap:8px; }
+.app-view .boat-summary { padding:0; border:0; background:transparent; }
 .app-view .boat-facts > div { border:0; border-inline-start:2px solid var(--line-strong); border-radius:0; background:transparent; }
 .app-view .boat-facts .boat-capacity { border-inline-start-color:var(--accent); background:var(--accent-soft); border-radius:8px; }
 @media(max-width:420px) {
@@ -373,4 +340,64 @@ details > summary:focus-visible { outline:3px solid var(--accent); outline-offse
 }
 @media(prefers-reduced-motion:reduce) {
   details > summary .disclosure-chevron { transition:none; }
+}
+
+/* Operational summaries: one dominant reading and one clear destination. */
+.home-tide-measure { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,max(9rem,calc(50% - 6px))),1fr)); align-items:center; gap:12px; width:100%; }
+.home-tide-number { display:flex; align-items:baseline; gap:5px; color:var(--accent); font-variant-numeric:tabular-nums; }
+.home-tide-number strong { font-size:clamp(3.3rem,5.3vw,4.4rem); line-height:1; letter-spacing:-.05em; }
+.home-tide-number > span { font-size:1.15rem; font-weight:650; }
+.home-tide-context { display:grid; align-content:center; gap:5px; min-width:0; }
+.home-tide-context .source-state { margin:0; padding:0; border:0; background:transparent; box-shadow:none; font-size:var(--fs-xs); }
+.home-tide-context .tide-trend { font-size:var(--fs-xs); margin:0; gap:4px; }
+.home-tide-context .tide-trend .ic { width:16px; height:16px; flex:none; }
+.home-panel-mose .home-mose { margin:0; padding:0; border:0; background:transparent; font-size:var(--fs-md); }
+.home-mose-event { color:var(--fg); font-size:var(--fs-sm); font-weight:700; }
+.home-panel .home-unread { font-size:var(--fs-xs); font-weight:750; color:var(--accent); }
+.home-unread[hidden] { display:none; }
+.admin-pending-count { background:var(--warn); color:var(--surface); }
+.mose-details { margin-top:8px; padding-top:0; border-top:1px solid var(--line); }
+.mose-meta { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 9px; margin:8px 0 0; }
+.mose-meta .source-state { margin:0; padding:0; font-size:inherit; border:0; background:transparent; }
+.mose-source-link { margin:7px 0 0; font-size:var(--fs-xs); }
+.mose-list { margin-top:4px; }
+.mose-group { border:0; background:transparent; padding:6px 0; }
+.tide-focus-band { fill:var(--accent); opacity:.07; pointer-events:none; }
+.tide-marker-focus i { border:0; border-radius:2px; height:9px; background:var(--accent-soft); }
+.icon-forward { transform:rotate(180deg); }
+.meteo-history-point-controls .ibtn { min-width:44px; min-height:44px; flex:none; }
+/* Shared vessel comparison: no repeated status paragraphs or nested cards. */
+.transit-comparison { min-width:0; margin-block:8px 12px; }
+.transit-table { width:100%; border-collapse:collapse; table-layout:fixed; font-size:var(--fs-sm); }
+.transit-table caption { display:table-caption; caption-side:top; text-align:left; padding:0 0 9px; }
+.transit-table th { text-align:left; font-weight:650; }
+.transit-table thead th { color:var(--muted); font-size:var(--fs-xs); padding:7px 4px; border-bottom:1px solid var(--line-strong); }
+.transit-table th:first-child { width:35%; }
+.transit-table thead th:nth-child(2) { width:25%; }
+.transit-table td,.transit-table tbody th { padding:9px 4px; vertical-align:middle; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.transit-place,.text-action { border:0; color:var(--accent); background:transparent; font:inherit; font-weight:700; cursor:pointer; min-height:44px; padding:5px 0; text-align:left; text-decoration:underline; text-underline-offset:3px; }
+.transit-threshold { display:block; font-weight:500; color:var(--muted); font-size:var(--fs-xs); }
+.transit-state { display:flex; align-items:center; flex-wrap:wrap; gap:3px 6px; font-size:var(--fs-xs); }
+.transit-signal { width:25px; height:25px; flex:0 0 25px; }
+.transit-signal circle { fill:currentColor; fill-opacity:.13; stroke:currentColor; stroke-width:1.5; }
+.transit-signal path { fill:none; stroke:currentColor; stroke-width:2.3; stroke-linecap:round; stroke-linejoin:round; }
+.signal-green { color:var(--ok); }.signal-red { color:var(--late); }.signal-amber { color:var(--warn); }.signal-gray { color:var(--muted); }
+.transit-actions { display:flex; align-items:center; flex-wrap:wrap; gap:4px 18px; }
+.transit-actions small { flex:1 1 230px; font-size:var(--fs-xs); }
+.signal-legend { display:grid; gap:13px; margin:10px 0; }
+.signal-legend dt { display:flex; align-items:center; gap:9px; font-size:var(--fs-sm); }
+.signal-legend dd { margin:4px 0 0 34px; color:var(--muted); font-size:var(--fs-sm); }
+.operational-note { font-size:var(--fs-sm); border-top:1px solid var(--line); padding-top:12px; }
+/* One history disclosure; charts and secondary controls appear on request. */
+details.meteo-history > summary { margin:0; padding:12px 0; }
+.meteo-history-modes .btn { background:transparent; border:0; border-bottom:3px solid transparent; border-radius:7px 7px 0 0; }
+.meteo-history-modes button[aria-pressed="true"] { color:var(--accent); background:var(--accent-soft); border-bottom-color:var(--accent); }
+@media(max-width:420px) { .transit-table th:first-child {width:34%;}.transit-table thead th:nth-child(2){width:23%;}.transit-state {gap:3px;}.transit-place {font-size:var(--fs-xs);} }
+@media(orientation:landscape) and (max-height:500px) { .top-nav.surface {position:static;} .app-view.surface {min-height:0;} }
+/* Reflow is based on the panel's usable width relative to the user's font,
+   so large text receives the same treatment as a genuinely narrow screen. */
+@container (max-width:18rem) {
+  .home-meteo-reading { grid-template-columns:24px minmax(0,1fr); padding-inline:0; }
+  .home-meteo-reading-value { grid-column:2; text-align:left; white-space:normal; }
+  .home-shift-row { grid-template-columns:minmax(0,1fr); gap:2px; }
 }

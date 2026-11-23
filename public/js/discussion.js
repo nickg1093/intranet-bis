@@ -154,6 +154,12 @@ export async function activateDiscussion() {
   }
   try {
     await refreshBoats();
+    // L'apertura dalla scheda può scegliere la barca prima di montare la chat.
+    // In quel caso changeBoat non è ancora passato dai controlli del compositore.
+    if (!sending) {
+      $('discussion-text').disabled = !boat;
+      $('discussion-send').disabled = !boat;
+    }
     fitComposer();
     if (boat) load();
   } catch(e) { $('discussion-status').textContent = e.message; }

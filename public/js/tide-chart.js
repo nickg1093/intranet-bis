@@ -1,3 +1,4 @@
+import { boatPassages } from './transit-signals.js';
 // Grafico marea: sei ore osservate, 18 ore future e mirino accessibile.
 import { MOSE_REFERENCE_CM, moseEventTime } from './mose-event.js';
 import { bindChartPointer, clearChartPointer } from './chart-pointer.js';
@@ -59,7 +60,7 @@ function between(points, time, maxGap = Infinity) {
   return null;
 }
 
-export function renderTideChart(data, boat = null, mose = null) {
+export function renderTideChart(data, boat = null, mose = null, {bridgeKey = null} = {}) {
   const svg = document.getElementById('tide-chart-svg');
   if (svg) clearChartPointer(svg);
   const readout = document.getElementById('tide-cursor-value');
@@ -96,7 +97,7 @@ export function renderTideChart(data, boat = null, mose = null) {
   const width = svg.parentElement.clientWidth ? Math.max(1, svg.parentElement.clientWidth - 22) : 360;
   const height = width < 450 ? 250 : 290;
   const L = 44, R = 14, T = 42, B = 34;
-  const bridgeLines = [['tronchetto', 'Tronchetto'], ['scomenzera', 'Scomenzera'], ['guglie', 'Guglie']]
+  const bridgeLines = boatPassages(boat).filter(([key])=>!bridgeKey || key===bridgeKey)
     .filter(([key]) => boat?.[`soglia_${key}`] != null)
     .map(([key, label]) => ({ label, value: Number(boat[`soglia_${key}`]) }))
     .filter(item => Number.isFinite(item.value));
@@ -142,16 +143,18 @@ export function renderTideChart(data, boat = null, mose = null) {
     return `<circle class="tide-extreme" cx="${px}" cy="${py}" r="4"/>${label ? `<text class="tide-extreme-label" x="${label.x}" y="${label.y}" text-anchor="middle">${label.text}</text>` : ''}`;
   }).join('');
   const thresholds = bridgeLines.map((line, index) => `<line class="tide-threshold tide-threshold-${index}" x1="${L}" x2="${width - R}" y1="${Y(line.value)}" y2="${Y(line.value)}"/>`).join('');
+  const focusBand = bridgeKey ? `<rect class="tide-focus-band" x="${X(now)}" y="${T}" width="${X(now+2*HOUR)-X(now)}" height="${height-T-B}"/>` : '';
   const moseLines = `<line class="tide-mose-reference" x1="${L}" x2="${width - R}" y1="${Y(MOSE_REFERENCE_CM)}" y2="${Y(MOSE_REFERENCE_CM)}"/>${planned
     ? `<line class="tide-mose-planned" x1="${eventX}" x2="${eventX}" y1="${T}" y2="${height - B}"/><text class="tide-mose-time" x="${clamp(eventX, L + 45, width - R - 45)}" y="20" text-anchor="middle">MOSE ${hhmm(eventTime)}</text>` : ''}`;
   svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
   svg.setAttribute('width', String(width));
   svg.setAttribute('height', String(height));
   svg.setAttribute('aria-label', `Marea nelle ultime sei ore e nelle prossime 18 ore. Riferimento MOSE ${MOSE_REFERENCE_CM} centimetri.${planned ? ` Sollevamento programmato alle ${hhmm(eventTime)}.` : ''} Tocca il grafico o usa le frecce per spostare il mirino.`);
-  svg.innerHTML = `<title>Livello di marea osservato e previsto</title>${grid}${thresholds}${moseLines}<line class="tide-now" x1="${X(now)}" x2="${X(now)}" y1="${T}" y2="${height - B}"/>${obsPaths}${forecastPath}${marks}<line id="tide-cursor-line" class="tide-cursor" y1="${T}" y2="${height - B}"/><circle id="tide-cursor-dot" class="tide-cursor-dot" r="6"/>`;
+  svg.innerHTML = `<title>Livello di marea osservato e previsto</title>${focusBand}${grid}${thresholds}${moseLines}<line class="tide-now" x1="${X(now)}" x2="${X(now)}" y1="${T}" y2="${height - B}"/>${obsPaths}${forecastPath}${marks}<line id="tide-cursor-line" class="tide-cursor" y1="${T}" y2="${height - B}"/><circle id="tide-cursor-dot" class="tide-cursor-dot" r="6"/>`;
   if (markerList) {
     const markers = [{ className: 'tide-marker-mose', text: `MOSE · riferimento ${signed(MOSE_REFERENCE_CM)} cm` },
       ...bridgeLines.map((line, index) => ({ className: `tide-marker-bridge tide-marker-bridge-${index}`, text: `${line.label} ${signed(line.value)} cm` }))];
+    if(bridgeKey)markers.push({className:'tide-marker-focus',text:'Fascia evidenziata: prossime 2 ore'});
     for (const marker of markers) {
       const item = document.createElement('span'); item.className = marker.className;
       const swatch = document.createElement('i'); swatch.setAttribute('aria-hidden', 'true');

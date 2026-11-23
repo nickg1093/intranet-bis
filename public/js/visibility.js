@@ -1,3 +1,4 @@
+import { weatherReadingStale, withWeatherAge } from './weather-state.js';
 // Meteo lagunare: presentazione delle letture, senza interpolazioni o classificazioni operative.
 import { initializeMeteoHistory, showMeteoHistory, openMeteoHistory, refreshMeteoHistory } from './meteo-history-ui.js';
 import { windDirectionLabel } from './meteo-history-stats.js';
@@ -43,6 +44,7 @@ function emptyMessage(text) {
   return el('p', 'meteo-empty', text);
 }
 function readingCard({ station, value, unit, observedAt, stale, valid, extra = [], metric, lowerBound = false, upperBound = false, source = null, restored = false }) {
+  stale = weatherReadingStale({nome:station,ultimoDato:observedAt,stale});
   const card = el('article', 'meteo-reading');
   card.dataset.state = !valid ? 'missing' : stale ? 'stale' : 'current';
 
@@ -51,7 +53,7 @@ function readingCard({ station, value, unit, observedAt, stale, valid, extra = [
   const state = el('span', 'meteo-reading-state',
     !valid ? 'Non disponibile' : stale ? 'Non aggiornato' : 'Aggiornato');
   heading.append(state);
-  const alert = valid ? meteoAlert(metric, value) : null;
+  const alert = valid && !stale ? meteoAlert(metric, value) : null;
   if (alert) {
     card.dataset.alert = 'warning';
     const warning = el('span', 'meteo-warning');
@@ -73,11 +75,16 @@ function readingCard({ station, value, unit, observedAt, stale, valid, extra = [
   const visibleValue = !valid ? '—' : (lowerBound ? '≥ ' : upperBound ? '< ' : '') + format(value, unit === 'm' ? 0 : 1);
   metricDisplay.append(el('strong', 'meteo-reading-value', visibleValue));
   if (valid) metricDisplay.append(el('span', 'meteo-reading-unit', unit));
+  const timestamp = el('p', 'meteo-reading-time');
+  timestamp.append(el('span', null, 'Rilevazione'));
+  timestamp.append(el('time', null, safeTime(observedAt)));
+  timestamp.querySelector('time').dateTime = observedAt || '';
+  metricDisplay.append(timestamp);
   card.append(metricDisplay);
-  if (source) card.append(el('p', 'meteo-reading-source', source));
+  if (source) {card.title=source;card.append(el('p','meteo-reading-source','Aeroporto · METAR'));}
   if (restored) card.append(el('small', 'meteo-reading-source', 'Misura ripristinata dall’archivio'));
-  if (lowerBound) card.append(el('small', 'meteo-reading-bound', 'Soglia minima indicata dal METAR, non valore esatto.'));
-  if (upperBound) card.append(el('small', 'meteo-reading-bound', 'Visibilità inferiore al limite riportato, non valore esatto.'));
+  if (lowerBound) card.setAttribute('aria-description','Limite minimo METAR: non è una misura esatta.');
+  if (upperBound) card.setAttribute('aria-description','Limite massimo METAR: visibilità inferiore al valore riportato.');
 
   if (extra.length) {
     const details = el('dl', 'meteo-reading-details');
@@ -88,10 +95,6 @@ function readingCard({ station, value, unit, observedAt, stale, valid, extra = [
     }
     card.append(details);
   }
-  const timestamp = el('p', 'meteo-reading-time');
-  timestamp.append(el('span', null, 'Rilevazione'));
-  timestamp.append(el('time', null, safeTime(observedAt)));
-  card.append(timestamp);
   if (metric) {
     // La scheda intera è il controllo: niente bottone annidato o spazio sprecato.
     // Accessibile anche con Tab + Invio/Spazio.
@@ -111,7 +114,7 @@ function readingCard({ station, value, unit, observedAt, stale, valid, extra = [
     chevron.classList.add('ic', 'meteo-reading-chevron');
     chevron.setAttribute('aria-hidden', 'true');
     const chevronUse = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-    chevronUse.setAttribute('href', '/icons/sprite.svg#i-chevron-right');
+    chevronUse.setAttribute('href', '/icons/sprite.svg#i-chart');
     chevron.append(chevronUse);
     card.append(chevron);
   }
@@ -162,7 +165,7 @@ function renderCpsm(data) {
     const section = el('section', 'meteo-category ' + (category.className || ''));
     const heading = el('div', 'meteo-category-header');
     if (category.key !== 'vento') {
-      heading.append(el('h4', null, category.title), el('p', 'muted', category.subtitle));
+      heading.append(el('h4', null, category.title));
       section.append(heading);
     }
     const grid = el('div', 'meteo-category-readings');
@@ -209,13 +212,14 @@ function paintPreviewRow(kind) {
   const id = isVisibility ? 'home-meteo-vis' : 'home-meteo-wind';
   const row = document.getElementById(isVisibility ? 'home-meteo-visibility-row' : 'home-meteo-wind-row');
   const unit = isVisibility ? 'm' : 'km/h';
-  const selected = item.readings.length ? item.readings[item.index % item.readings.length] : null;
+  const rawSelected = item.readings.length ? item.readings[item.index % item.readings.length] : null;
+  const selected = rawSelected ? {...rawSelected,stale:weatherReadingStale(rawSelected)} : null;
   const value = selected && (isVisibility ? selected.visibilita : selected.velocitaKmh);
   const valid = Number.isFinite(value);
   const time = selected?.ultimoDato;
   if (row) {
     row.dataset.state = !valid ? 'missing' : selected.stale ? 'stale' : 'current';
-    const warning = valid && meteoAlert(isVisibility ? 'visibilita' : 'vento', value);
+    const warning = valid && !selected?.stale && meteoAlert(isVisibility ? 'visibilita' : 'vento', value);
     row.dataset.alert = warning ? 'warning' : 'none';
     let mark = row.querySelector('.home-meteo-alert');
     if (warning && !mark) {
@@ -305,7 +309,7 @@ function initTabs() {
   });
   switchTab(activeTab);
 }
-let meteoEtag = null, lastPayload = null;
+let meteoEtag = null, lastPayload = null, lastView = null;
 export async function loadVisibility(force = false) {
   initializeMeteoHistory();
   initTabs();
@@ -319,14 +323,13 @@ export async function loadVisibility(force = false) {
       if(!data)throw new Error('Dati meteo assenti');
       meteoEtag=response.headers.get('ETag')||meteoEtag;lastPayload=data;
       lastLoad = Date.now();
-      const vis = [
+      const vis = withWeatherAge([
         ...(Array.isArray(data.stazioni) ? data.stazioni : []),
         ...(Array.isArray(data.metar?.stazioni) ? data.metar.stazioni : [])
-      ];
+      ]);
       const freshVis = vis.filter(v => !v.stale && Number.isFinite(v.visibilita)).length;
-      const cpsm = data.cpsm;
-      const weather = Object.values(cpsm?.categorie || {}).flat();
-      const freshWeather = weather.filter(r => !r.stale).length;
+      const cpsm = {...data.cpsm,categorie:Object.fromEntries(
+        Object.entries(data.cpsm?.categorie || {}).map(([key,rows])=>[key,withWeatherAge(rows)]))};
 
 
 
@@ -334,7 +337,7 @@ export async function loadVisibility(force = false) {
       else if (!freshVis) sourceStatus('visibility-status', 'Misure non disponibili o non aggiornate', 'unavailable');
       else sourceStatus('visibility-status', (data.restored ? 'Archivio · ' : '') + freshVis + ' su 4 stazioni aggiornate', freshVis === 4 ? 'current' : 'partial');
 
-      const lipzWind = data.metar?.stazioni?.[0];
+      const lipzWind = vis.find(row=>row.nome.startsWith('LIPZ'));
       const windRows = [
         ...(cpsm?.categorie?.vento || []),
         ...(lipzWind ? [{
@@ -351,7 +354,7 @@ export async function loadVisibility(force = false) {
       const otherRows = Object.entries(cpsm?.categorie || {})
         .filter(([name]) => name !== 'vento').flatMap(([, rows]) => rows);
       const windFresh = windRows.filter(row => !row.stale && Number.isFinite(row.velocitaKmh)).length;
-      const otherFresh = otherRows.filter(row => !row.stale).length;
+      const otherFresh = otherRows.filter(row => !row.stale && Number.isFinite(row.valore)).length;
       sourceStatus('cpsm-status',
         windFresh ? windFresh + ' su 5 stazioni aggiornate' : 'Vento non disponibile o non aggiornato',
         windFresh === 5 ? 'current' : windFresh ? 'partial' : 'unavailable');
@@ -359,6 +362,7 @@ export async function loadVisibility(force = false) {
         otherFresh ? otherFresh + ' su 6 misure aggiornate' : 'Misure non disponibili o non aggiornate',
         otherFresh === 6 ? 'current' : otherFresh ? 'partial' : 'unavailable');
 
+      lastView = {vis,windRows,cpsm:{...cpsm,categorie:{...cpsm?.categorie,vento:windRows}}};
       // Il polling consulta la fonte; il frontend aggiorna quando cambia
       // una misura o scadono i cinque minuti dall'ultimo aggiornamento.
       // Includi "stale" per segnalare correttamente letture diventate vecchie.
@@ -392,7 +396,7 @@ export async function loadVisibility(force = false) {
         refreshMeteoHistory(true);
       }
     } catch {
-      refreshMeteoPreview([], []);
+      if(lastView) {renderVisibility(lastView.vis);renderCpsm(lastView.cpsm);refreshMeteoPreview(lastView.vis,lastView.windRows);} else refreshMeteoPreview([], []);
       sourceStatus('visibility-status', 'Impossibile recuperare la visibilità', 'unavailable');
       sourceStatus('cpsm-status', 'Impossibile recuperare il vento', 'unavailable');
       sourceStatus('cpsm-other-status', 'Impossibile recuperare i dati del Comune', 'unavailable');

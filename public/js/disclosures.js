@@ -27,6 +27,7 @@ export function initDisclosures() {
     for (const record of records) for (const node of record.addedNodes) {
       if (node.nodeType !== 1) continue;
       if (node.matches('details')) enhanceDisclosure(node);
+      if(node.matches('summary') && node.parentElement?.matches('details'))enhanceDisclosure(node.parentElement);
       node.querySelectorAll('details').forEach(enhanceDisclosure);
     }
   });
