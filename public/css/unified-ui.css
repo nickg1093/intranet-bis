@@ -293,3 +293,6 @@ body { line-height: 1.48; }
 .machine-change-entry { display:grid;gap:2px;border-bottom:1px solid var(--line);padding:9px 2px; }
 .machine-change-entry strong { font-size:var(--fs-sm);font-weight:650;overflow-wrap:anywhere; }
 .machine-change-entry small { color:var(--muted);font-size:var(--fs-xs); }
+
+/* I campi delle nuove indennità seguono la stessa griglia dei quattro storici. */
+.shift-flags-grid #shift-extra-dynamic { display:contents; }

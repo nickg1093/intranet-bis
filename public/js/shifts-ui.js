@@ -319,7 +319,7 @@ function edit(item) {
     const input=document.querySelector('[data-extra-id="'+id+'"]');
     if(input) input.checked=Boolean(item.extras?.[id]);
   }
-  extrasAutomatic = item.extras?.__auto===1;
+  extrasAutomatic = item.extras_auto === true;
   el('shift-paid').dataset.reduction = String(Math.max(0, span() - item.paid_minutes));
   toggleKind();
   el('shift-follow-catalog').checked = false;

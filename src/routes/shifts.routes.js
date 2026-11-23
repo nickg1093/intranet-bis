@@ -104,7 +104,7 @@ router.get('/', (req, res) => {
   if (!validDate(from) || !validDate(to) || from > to || to > addDays(from, 93)) return res.status(400).json({ error: 'Intervallo non valido (massimo 93 giorni).' });
   materializeRules(req.user, from, to);
   const items = list.all(req.user.id, from, to);
-  for (const item of items) { item.extras = JSON.parse(item.extras_json); delete item.extras_json; }
+  for (const item of items) { item.extras = JSON.parse(item.extras_json); item.extras_auto = item.extras.__auto === 1; delete item.extras.__auto; delete item.extras_json; }
   const totals = sumTotals(items);
   for (const key of extraKeys) totals[key] = new Set(items.filter(item=>item.extras[key]).map(item=>item.shift_date)).size;
   // La scomposizione usa lo stesso calcolo del totale mensile: include i
