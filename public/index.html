@@ -12,28 +12,40 @@
 <body>
   <div id="app-root">
     <header class="top-nav surface">
-      <div class="nav-brand" aria-label="Intranet Navigazione">
+      <button id="btn-home" class="nav-brand" type="button" title="Torna alla home" aria-label="Torna alla home">
         <svg class="ic brand-mark" aria-hidden="true"><use href="/icons/sprite.svg#i-brand"/></svg>
         <span>Intranet Navigazione</span>
-      </div>
-      <div class="nav-actions">
-        <button id="btn-guide" class="ibtn" type="button" title="Guida rapida" aria-label="Apri la guida rapida"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-help"/></svg></button>
-        <button id="btn-install" class="ibtn" type="button" title="Installa l’app" aria-label="Installa l’app" hidden><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-install"/></svg></button>
-        <button id="btn-favorites" class="ibtn" type="button" title="Imbarcazioni preferite" aria-label="Imbarcazioni preferite"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-star"/></svg></button>
-        <button id="btn-notifications" class="ibtn notification-button" type="button" title="Notifiche" aria-label="Notifiche"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-bell"/></svg><span id="notification-count" class="notification-count" hidden>0</span></button>
-        <button id="btn-admin" class="ibtn" type="button" title="Gestione utenti" aria-label="Gestione utenti" hidden><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-users"/></svg><span id="admin-pending-count" class="admin-pending-count" hidden></span></button>
-        <button id="btn-theme" class="ibtn" title="Cambia Tema"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-moon"/></svg></button>
-        <button id="btn-profile" class="ibtn" title="Area Personale"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-user"/></svg></button>
-        <button id="btn-logout" class="ibtn" title="Logout"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-logout"/></svg></button>
+      </button>
+      <nav class="nav-actions" aria-label="Azioni principali">
+        <button id="btn-favorites" class="ibtn" type="button" title="Le mie imbarcazioni preferite" aria-label="Le mie imbarcazioni preferite"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-star"/></svg></button>
+        <button id="btn-notifications" class="ibtn notification-button" type="button" title="Notifiche e preferenze" aria-label="Notifiche e preferenze"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-bell"/></svg><span id="notification-count" class="notification-count" hidden>0</span></button>
+        <button id="btn-admin" class="ibtn" type="button" title="Utenti da approvare e amministrazione" aria-label="Utenti da approvare e amministrazione" hidden><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-users"/></svg><span id="admin-pending-count" class="admin-pending-count" hidden></span></button>
+        <button id="btn-account-menu" class="ibtn" type="button" title="Menu e impostazioni" aria-label="Apri menu e impostazioni" aria-expanded="false" aria-controls="account-menu" aria-haspopup="true"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-menu"/></svg></button>
+      </nav>
+      <div id="account-menu" class="account-menu" role="group" aria-label="Menu e impostazioni" hidden>
+        <button id="btn-profile" class="account-menu-item" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-user"/></svg> Il mio profilo</button>
+        <button id="btn-theme" class="account-menu-item" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-moon"/></svg> Cambia tema</button>
+        <button id="btn-guide" class="account-menu-item" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-help"/></svg> Guida rapida</button>
+        <button id="btn-install" class="account-menu-item" type="button" hidden><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-install"/></svg> Installa l'app</button>
+        <button id="btn-logout" class="account-menu-item account-menu-logout" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-logout"/></svg> Esci dall'account</button>
       </div>
     </header>
 
     <main class="main-content">
+      <nav id="quick-actions" class="quick-actions" aria-label="Azioni rapide">
+        <span class="quick-actions-heading">Cosa vuoi fare?</span>
+        <div class="quick-actions-list">
+          <button class="quick-action" data-quick-action="boat" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-boat"/></svg> Cerca un'imbarcazione</button>
+          <button class="quick-action" data-quick-action="discussion" type="button" hidden><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-chat"/></svg> Leggi le discussioni</button>
+          <button class="quick-action" data-quick-action="machine" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-copy"/></svg> Turni macchina</button>
+          <button class="quick-action" data-quick-action="notification-settings" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-bell"/></svg> Scegli le notifiche</button>
+        </div>
+      </nav>
       <div id="dashboard" class="dashboard-grid" aria-label="Sezioni principali">
         <button class="home-panel surface" type="button" data-open-view="marea"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-tide"/></svg> Centro Maree</span><strong>Marea</strong><span id="home-tide" class="home-panel-data">Caricamento livello…</span><span id="home-trend" class="tide-trend"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-trend-steady"/></svg><span id="home-trend-text">Tendenza in caricamento…</span></span><span id="home-peak" class="home-panel-foot">Previsione in caricamento</span><span id="home-mose" class="home-mose" data-colore="grigio"><i class="mose-dot" aria-hidden="true"></i><span id="home-mose-text">MOSE: caricamento…</span></span></button>
         <button class="home-panel surface home-panel-meteo" type="button" data-open-view="visibilita" aria-label="Apri Meteo lagunare">
-          <span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-weather"/></svg> Meteo laguna</span>
-          <strong>Visibilità · Vento</strong>
+          <span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-weather"/></svg> Condizioni in laguna</span>
+          <strong>Meteo lagunare</strong>
           <span class="home-meteo-readings" aria-live="off">
             <span class="home-meteo-reading" id="home-meteo-visibility-row" data-state="missing">
               <svg class="ic home-meteo-reading-icon" aria-hidden="true"><use href="/icons/sprite.svg#i-meteo-visibility"/></svg>
@@ -53,9 +65,9 @@
             </span>
           </span>
         </button>
-        <button class="home-panel surface" type="button" data-open-view="flotta"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-boat"/></svg> Discussioni imbarcazioni</span><strong>Flotta</strong><span id="home-fleet" class="home-panel-data">Caricamento imbarcazioni…</span><span id="home-fleet-future" class="home-panel-foot">Segnalazioni in caricamento</span></button>
-        <button class="home-panel surface home-panel-schedule" type="button" data-open-view="orari"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-clock"/></svg> Linee e fermate</span><strong>Orari</strong><span id="home-transit-alert" class="home-panel-data" role="status">Verifica transiti in corso…</span><span id="home-transit-places" class="home-transit-places">Tronchetto · Guglie</span><span id="home-transit-detail" class="home-panel-foot">Corse e trasferimenti stimati</span></button>
-        <button class="home-panel surface home-panel-shifts" type="button" data-open-view="turni"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg> Organizzazione</span><strong>Turni</strong><span class="home-shifts" aria-live="polite"><span class="home-shift-row"><span class="home-shift-day">Oggi</span><span id="home-shift-today">Caricamento…</span></span><span class="home-shift-row"><span class="home-shift-day">Domani</span><span id="home-shift-tomorrow">Caricamento…</span></span></span><span class="home-panel-foot">Apri il calendario personale</span></button>
+        <button class="home-panel surface" type="button" data-open-view="flotta"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-boat"/></svg> Schede e messaggi</span><strong>Imbarcazioni</strong><span id="home-fleet" class="home-panel-data">Caricamento imbarcazioni…</span><span id="home-fleet-future" class="home-panel-foot">Segnalazioni in caricamento</span></button>
+        <button class="home-panel surface home-panel-schedule" type="button" data-open-view="orari"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-clock"/></svg> Corse e assegnazioni</span><strong>Orari</strong><span id="home-transit-alert" class="home-panel-data" role="status">Verifica transiti in corso…</span><span id="home-transit-places" class="home-transit-places">Tronchetto · Guglie</span><span id="home-transit-detail" class="home-panel-foot">Corse e trasferimenti stimati</span></button>
+        <button class="home-panel surface home-panel-shifts" type="button" data-open-view="turni"><span class="home-panel-kicker"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg> Il mio calendario</span><strong>Turni personali</strong><span class="home-shifts" aria-live="polite"><span class="home-shift-row"><span class="home-shift-day">Oggi</span><span id="home-shift-today">Caricamento…</span></span><span class="home-shift-row"><span class="home-shift-day">Domani</span><span id="home-shift-tomorrow">Caricamento…</span></span></span><span class="home-panel-foot">Apri il calendario personale</span></button>
         <a class="home-panel surface home-panel-tpl" href="https://veneziatpl.onrender.com/" target="_blank" rel="noopener noreferrer" aria-label="Apri Venezia TPL in una nuova scheda. L’anteprima registrata mostra la ricerca di Zattere, le partenze e una corsa tracciata; i dati aggiornati sono nell’altra app.">
           <span class="tpl-preview" aria-hidden="true">
             <img class="tpl-frame tpl-frame-search" src="/media/tpl-20261117-search.jpg" alt="" loading="lazy" decoding="async">
@@ -163,7 +175,7 @@
 
       <section class="card surface app-view" data-view="flotta" hidden>
         <div class="card-h">
-          <h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-boat"/></svg> Flotta e discussioni</h2>
+          <h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-boat"/></svg> Imbarcazioni e discussioni</h2>
         </div>
         <div class="fleet-tabs" role="tablist" aria-label="Sezioni flotta">
           <button id="fleet-tab-vessel" class="fleet-tab" role="tab" type="button" aria-selected="true" aria-controls="fleet-vessel"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-boat"/></svg>Scheda imbarcazione</button>
@@ -191,7 +203,7 @@
             <button id="schedule-tab-transit" class="schedule-tab" role="tab" type="button" aria-selected="true" aria-controls="schedule-transit-panel"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-alert"/></svg>Transiti</button>
             <button id="schedule-tab-map" class="schedule-tab" role="tab" type="button" aria-selected="false" aria-controls="schedule-map-panel" tabindex="-1"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-map"/></svg>Mappa</button>
             <button id="schedule-tab-list" class="schedule-tab" role="tab" type="button" aria-selected="false" aria-controls="schedule-list-panel" tabindex="-1"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-list"/></svg>Elenco</button>
-            <button id="schedule-tab-assignments" class="schedule-tab" role="tab" type="button" aria-selected="false" aria-controls="schedule-assignments-panel" tabindex="-1"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-boat"/></svg>Barche</button>
+            <button id="schedule-tab-assignments" class="schedule-tab" role="tab" type="button" aria-selected="false" aria-controls="schedule-assignments-panel" tabindex="-1"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-boat"/></svg>Turni macchina</button>
           </div>
         </div>
         <p id="gtfs-source-state" class="source-state" data-state="loading" role="status">Verifica validità GTFS…</p>
