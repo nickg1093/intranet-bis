@@ -65,3 +65,28 @@ test('due schemi dello stesso codice seguono la data senza sovrapporsi', () => {
   assert.equal(templateForDate(versions, 'LAA1', '2027-05-01').inizio, '07:00');
   assert.equal(templateForDate(versions, 'LAA1', '2027-11-01'), null);
 });
+
+test('periodi aperti e permanenti applicabili a nuovi servizi',async()=>{
+  const { inPeriod,periodsOverlap }=await import('../src/services/shift-catalog.service.js');
+  const always={valido_dal:'',valido_al:''};
+  const future={valido_dal:'2027-05-01',valido_al:''};
+  const old={valido_dal:'',valido_al:'2027-04-30'};
+  assert.equal(inPeriod(always,'2035-07-01'),true);
+  assert.equal(inPeriod(future,'2027-04-30'),false);
+  assert.equal(inPeriod(future,'2035-07-01'),true);
+  assert.equal(inPeriod(old,'2027-04-30'),true);
+  assert.equal(inPeriod(old,'2027-05-01'),false);
+  assert.equal(periodsOverlap(old,future),false);
+  assert.equal(periodsOverlap(always,future),true);
+});
+test('un collegamento GTFS puo attraversare versioni consecutive, non periodi mancanti',async()=>{
+  const {coveredByCatalog}=await import('../scripts/validate-shifts.mjs');
+  const link={codice:'E1',valido_dal:'2026-11-01',valido_al:'2027-01-31'};
+  const a={codice:'E1',valido_dal:'2026-11-01',valido_al:'2026-11-30'};
+  const b={codice:'E1',valido_dal:'2026-12-01',valido_al:'2027-01-31'};
+  assert.equal(coveredByCatalog(link,[a,b]),true);
+  assert.equal(coveredByCatalog(link,[a,{...b,valido_dal:'2026-12-02'}]),false);
+  assert.equal(coveredByCatalog({...link,valido_al:''},[a,b]),false);
+  assert.equal(coveredByCatalog({...link,valido_al:''},[a,{...b,valido_al:''}]),true);
+  assert.equal(coveredByCatalog({...link,valido_dal:''},[a,b]),false);
+});

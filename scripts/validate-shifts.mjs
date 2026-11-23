@@ -1,26 +1,41 @@
-// Verifica i due CSV prima di pubblicare un nuovo schema dei turni.
-import { shiftCatalog, shiftCatalogWarnings, shiftTripLinks, shiftTemplate } from '../src/services/shift-catalog.service.js';
+// Validazione dei CSV in lettura (nessuna scrittura sul database o prospetti).
+// Eseguita automaticamente da GitHub Actions alla pubblicazione.
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+import { shiftCatalog,shiftTripLinks,shiftCatalogWarnings,periodStart,periodEnd } from '../src/services/shift-catalog.service.js';
+import { allowanceRules } from '../src/services/shift-allowances.service.js';
 
-const problems = [...shiftCatalogWarnings.map(value => `Corsa GTFS non riconciliata: ${value}`)];
-const keys = new Set();
-for (const link of shiftTripLinks) {
-  const key = [link.codice, link.trip_id, link.da_ora, link.a_ora, link.valido_dal, link.valido_al].join('|');
-  if (keys.has(key)) problems.push(`Associazione duplicata: ${link.codice} / ${link.trip_id}`);
-  keys.add(key);
-  // Il turno può avere più versioni consecutive, purché ogni giorno della
-  // validità dell'associazione abbia una scheda con la stessa linea.
-  for (let date = link.valido_dal; date <= link.valido_al;) {
-    const template = shiftTemplate(link.codice, date);
-    if (!template) {
-      problems.push(`Nessun turno ${link.codice} valido il ${date} per ${link.trip_id}`);
-      break;
-    }
-    const next = new Date(`${template.valido_al}T12:00:00Z`);
-    next.setUTCDate(next.getUTCDate() + 1);
-    date = next.toISOString().slice(0, 10);
-  }
+const start=row=>periodStart(row),end=row=>periodEnd(row);
+function dayAfter(day) {
+  if(day==='9999-12-31')return null;
+  const d=new Date(day+'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate()+1);
+  return d.toISOString().slice(0,10);
 }
-
-console.log(`${shiftCatalog.length} schede turno, ${shiftTripLinks.length} tratti GTFS validi, ${problems.length} problemi.`);
-for (const problem of problems) console.error(`- ${problem}`);
-if (problems.length) process.exitCode = 1;
+export function coveredByCatalog(link,catalog) {
+  const related=catalog.filter(row=>row.codice===link.codice &&
+    start(row)<=end(link) && start(link)<=end(row)).sort((a,b)=>start(a).localeCompare(start(b)));
+  let required=start(link);
+  for(const row of related){
+    if(start(row)>required)return false; // buco di copertura
+    if(end(row)>=end(link))return true;
+    const following=dayAfter(end(row));
+    if(!following)return true;
+    if(following>required)required=following;
+  }
+  return false;
+}
+if(process.argv[1] && import.meta.url===pathToFileURL(resolve(process.argv[1])).href) {
+  const problems=[...shiftCatalogWarnings],seen=new Set();
+  for(const link of shiftTripLinks) {
+    const key=[link.codice,link.trip_id,link.da_ora,link.a_ora,link.valido_dal,link.valido_al].join('|');
+    const label=link._csv || `${link.codice}/${link.trip_id}`;
+    if(seen.has(key))problems.push(`${label} — associazione GTFS duplicata: ${link.codice}/${link.trip_id}`);
+    seen.add(key);
+    if(!coveredByCatalog(link,shiftCatalog))
+      problems.push(`${label} — ${link.codice} non ha turni validi per tutto il periodo della corsa ${link.trip_id}`);
+  }
+  console.log(`Controllo CSV: ${shiftCatalog.length} turni, ${shiftTripLinks.length} tratti GTFS, ${allowanceRules.length} regole indennita. Problemi: ${problems.length}.`);
+  for(const problem of problems)console.error('ERRORE: '+problem);
+  if(problems.length)process.exitCode=1;
+}
