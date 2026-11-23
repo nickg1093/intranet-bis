@@ -22,8 +22,8 @@ test('dashboard Meteo has two independent measurement rows and valid SVG referen
   const html = readFileSync(join(root, 'public', 'index.html'), 'utf8');
   const script = readFileSync(join(root, 'public', 'js', 'visibility.js'), 'utf8');
   const sprite = readFileSync(join(root, 'public', 'icons', 'sprite.svg'), 'utf8');
-  assert.match(html, /Meteo laguna<\/span>/);
-  assert.match(html, /<strong>Visibilità · Vento<\/strong>/);
+  assert.match(html, /Condizioni in laguna<\/span>/);
+  assert.match(html, /<strong>Meteo lagunare<\/strong>/);
   for (const kind of ['vis', 'wind']) {
     for (const suffix of ['station', 'value', 'time']) {
       assert.match(html, new RegExp('id="home-meteo-' + kind + '-' + suffix + '"'));
