@@ -327,3 +327,98 @@ body { line-height: 1.48; }
 .machine-change-entry { display:grid;gap:2px;border-bottom:1px solid var(--line);padding:9px 2px; }
 .machine-change-entry strong { font-size:var(--fs-sm);font-weight:650;overflow-wrap:anywhere; }
 .machine-change-entry small { color:var(--muted);font-size:var(--fs-xs); }
+
+
+/* UX orientata alle attività: azioni frequenti in chiaro, preferenze in menu.
+   Non aggiunge card annidate né compromette controlli esistenti. */
+.top-nav.surface { isolation:isolate; }
+.top-nav .nav-brand {
+  min-height:44px; flex:1 1 auto;
+  display:inline-flex; align-items:center; justify-content:flex-start;
+  padding:4px 0; border:0; border-radius:10px;
+  background:transparent; color:var(--fg); text-align:left;
+  cursor:pointer; font:inherit; font-weight:800;
+}
+.top-nav .nav-brand:hover { color:var(--accent); }
+.top-nav .brand-name-short { display:none; }
+.top-nav .nav-actions { flex:0 0 auto; width:auto; min-width:0; }
+.top-nav .nav-actions .ibtn { flex:0 0 44px; }
+.top-nav .nav-actions .ibtn[hidden] { display:none!important; }
+.top-nav .account-menu {
+  position:absolute; inset-block-start:calc(100% + 5px);
+  inset-inline-end:0; z-index:1200;
+  width:min(290px,calc(100vw - 18px)); max-height:min(76dvh,560px);
+  overflow-y:auto; overscroll-behavior:contain;
+  display:grid; gap:2px; padding:8px;
+  border:1px solid var(--line-strong); border-radius:14px;
+  background:var(--surface); color:var(--fg);
+  box-shadow:0 12px 35px rgba(0,0,0,.18);
+}
+.top-nav .account-menu[hidden] { display:none!important; }
+.top-nav .account-menu-item {
+  width:100%; min-height:46px; padding:10px 12px;
+  display:flex; align-items:center; gap:11px;
+  border:0; border-radius:9px;
+  background:transparent; color:var(--fg);
+  text-align:left; font:inherit; font-weight:650;
+  cursor:pointer; touch-action:manipulation;
+}
+.top-nav .account-menu-item[hidden] { display:none!important; }
+.top-nav .account-menu-item:hover,.top-nav .account-menu-item:focus-visible {
+  background:var(--accent-soft); color:var(--accent);
+}
+.top-nav .account-menu-item .ic { flex:none; width:19px; height:19px; }
+.top-nav .account-menu-logout { border-top:1px solid var(--line); border-radius:0 0 9px 9px; margin-top:3px; }
+.quick-actions {
+  display:flex; align-items:center; gap:10px;
+  padding:0 2px; min-width:0;
+}
+.quick-actions[hidden] { display:none!important; }
+.quick-actions-heading {
+  flex:none; color:var(--muted);
+  font-size:var(--fs-xs); font-weight:750;
+}
+.quick-actions-list {
+  display:flex; gap:5px; align-items:center; flex-wrap:wrap; min-width:0;
+}
+.quick-action {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  min-height:44px; padding:6px 11px;
+  border:1px solid var(--line); border-radius:10px;
+  background:var(--surface); color:var(--fg);
+  font:inherit; font-size:var(--fs-sm); font-weight:700;
+  line-height:1.3; cursor:pointer; touch-action:manipulation;
+  transition:background-color .14s ease, border-color .14s ease;
+}
+.quick-action[hidden] { display:none!important; }
+.quick-action:hover,.quick-action:focus-visible {
+  background:var(--accent-soft); border-color:var(--accent); color:var(--accent);
+}
+.quick-action .ic { width:17px; height:17px; flex:none; }
+/* Linguette senza troncamenti: il nome Turni macchina è informativo. */
+.app-view .schedule-tabs .schedule-tab {
+  min-width:0; white-space:normal; overflow-wrap:normal; hyphens:auto;
+}
+.app-view .schedule-tabs .schedule-tab[aria-selected="true"] { border-bottom-color:var(--accent); }
+@media(max-width:700px){
+  .quick-actions { display:block; padding:0 1px; }
+  .quick-actions-heading { display:block; margin-bottom:4px; }
+  .quick-actions-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
+  .quick-action { justify-content:flex-start; text-align:left; padding-inline:9px; }
+  .top-nav .nav-brand .brand-name-full { display:none; }
+  .top-nav .nav-brand .brand-name-short { display:inline; }
+}
+@media(max-width:450px){
+  .top-nav .nav-brand { flex:1 1 auto; width:auto; min-width:0; gap:5px; }
+  .top-nav .nav-brand .brand-name-short { display:inline; font-size:.82rem; font-weight:750; }
+  .top-nav .nav-actions { flex:0 0 auto; width:auto; gap:0; min-width:0; }
+  .top-nav .nav-actions .ibtn { width:44px; height:44px; min-width:44px; min-height:44px; flex:0 0 44px; }
+  .top-nav .nav-brand .brand-mark { width:27px; height:27px; flex:none; }
+  .top-nav .account-menu { inset-inline-end:0; }
+}
+@media(max-width:350px){
+  .top-nav .nav-brand .brand-name-short { display:none; }
+  .quick-action { font-size:.77rem; padding:6px 7px; }
+  .quick-action .ic { width:15px; height:15px; }
+}
+@media(prefers-reduced-motion:reduce){ .quick-action { transition:none; } }
