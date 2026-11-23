@@ -188,7 +188,7 @@
             <div id="vessel-suggestions" class="vessel-suggestions" role="listbox" hidden></div>
             <p id="vessel-search-hint" class="muted">Scrivi almeno una lettera: compaiono i risultati. Le preferite sono mostrate per prime.</p>
           </div>
-          <div id="boat-summary" class="boat-summary" aria-live="polite">Scegli un’imbarcazione per vedere la scheda.</div>
+          <div id="boat-summary" class="boat-summary" role="region" aria-label="Scheda dell’imbarcazione selezionata" aria-live="polite" tabindex="-1">Scegli un’imbarcazione per vedere la scheda.</div>
           <section class="reports-section fleet-reports-panel" aria-labelledby="fleet-reports-title"><div class="card-h"><div><h3 id="fleet-reports-title">Messaggi imbarcazione</h3><p id="reports-boat-name" class="muted">Scegli un’imbarcazione</p></div><button id="btn-new-report" class="btn btn-primary btn-sm" type="button">Scrivi messaggio</button></div><div id="reports-list" class="reports-list" aria-live="polite"></div></section>
         </div>
         <div id="fleet-reports" role="tabpanel" aria-labelledby="fleet-tab-reports" hidden><div class="reports-toolbar"><div class="field"><label for="all-reports-query">Cerca imbarcazione o testo</label><input id="all-reports-query" type="search" autocomplete="off" placeholder="Cerca nei messaggi caricati"></div><button id="btn-global-new-report" class="btn btn-primary" type="button">Scrivi messaggio</button></div><p id="all-reports-count" class="muted" role="status"></p><div id="all-reports-list" class="reports-list"></div><button id="all-reports-more" class="btn btn-secondary" type="button" hidden>Mostra messaggi precedenti</button></div>
