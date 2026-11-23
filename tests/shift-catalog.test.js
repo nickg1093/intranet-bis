@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import { getDepartures } from '../src/services/gtfs.service.js';
 import { dutyAssignments, shiftCatalog, shiftCatalogWarnings, shiftDetail, shiftTemplate, shiftTripLinks, templateForDate } from '../src/services/shift-catalog.service.js';
 import { minutes } from '../src/services/shift-math.js';
@@ -11,7 +12,14 @@ const nextSchedule = getDepartures(nextDate);
 const clock = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 
 test('catalogo compilato e corse GTFS collegate senza attribuzioni fuori orario', () => {
-  assert.equal(shiftCatalog.length, 67);
+  // Aggiungere turni nei CSV non richiede di aggiornare una costante nei test.
+  const resources=new URL('../resources/',import.meta.url),history=new URL('history/',resources);
+  const sources=[new URL('shift-catalog.csv',resources),...readdirSync(history)
+    .filter(name=>name.startsWith('shift-catalog-')&&name.endsWith('.csv')).map(name=>new URL(name,history))];
+  const sourceCount=sources.reduce((count,file)=>count+readFileSync(file,'utf8').replace(/^\uFEFF/,'').split(/\r?\n/).slice(1)
+    .filter(line=>line.trim()&&!line.trimStart().startsWith('#')).length,0);
+  assert.ok(sourceCount>0,'Il catalogo non può essere vuoto');
+  assert.equal(shiftCatalog.length,sourceCount,'Tutti i turni dei CSV correnti e storici devono essere disponibili');
   assert.equal(shiftTripLinks.filter(link => link.valido_al === date).length, 125);
   assert.equal(shiftTripLinks.filter(link => link.valido_dal === nextDate).length, 160);
   assert.equal(schedule.trips.filter(trip => trip.duties.length).length, 119);
