@@ -18,7 +18,6 @@ import moseRoutes from './routes/mose.routes.js';
 import visibilityRoutes from './routes/visibility.routes.js';
 import favoritesRoutes from './routes/favorites.routes.js';
 import adminRoutes from './routes/admin.routes.js';
-import notificationsRoutes from './routes/notifications.routes.js';
 import shiftsRoutes from './routes/shifts.routes.js';
 import machineBoatsRoutes from './routes/machine-boats.routes.js';
 import privacyRoutes from './routes/privacy.routes.js';
@@ -132,7 +131,6 @@ app.use('/api/mose', requirePrivacy('operational'), moseRoutes);
 app.use('/api/visibility', requirePrivacy('operational'), visibilityRoutes);
 app.use('/api/favorites', favoritesRoutes);
 app.use('/api/admin', adminRoutes);
-app.use('/api/notifications', notificationsRoutes);
 app.use('/api/shifts', requirePrivacy('calendar'), shiftsRoutes);
 app.use('/api/machine-boats', requirePrivacy('operational'), machineBoatsRoutes);
 

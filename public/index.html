@@ -20,7 +20,7 @@
         <button id="btn-guide" class="ibtn" type="button" title="Guida rapida" aria-label="Apri la guida rapida"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-help"/></svg></button>
         <button id="btn-install" class="ibtn" type="button" title="Installa l’app" aria-label="Installa l’app" hidden><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-install"/></svg></button>
         <button id="btn-favorites" class="ibtn" type="button" title="Imbarcazioni preferite" aria-label="Imbarcazioni preferite"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-star"/></svg></button>
-        <button id="btn-notifications" class="ibtn notification-button" type="button" title="Notifiche" aria-label="Notifiche"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-bell"/></svg><span id="notification-count" class="notification-count" hidden>0</span></button>
+        <button id="btn-discussions" class="ibtn discussion-icon-button" type="button" title="Discussioni" aria-label="Apri discussioni" hidden><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-chat"/></svg><span id="discussion-count" class="inapp-count" hidden>0</span></button>
         <button id="btn-admin" class="ibtn" type="button" title="Gestione utenti" aria-label="Gestione utenti" hidden><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-users"/></svg><span id="admin-pending-count" class="admin-pending-count" hidden></span></button>
         <button id="btn-theme" class="ibtn" title="Cambia Tema"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-moon"/></svg></button>
         <button id="btn-profile" class="ibtn" title="Area Personale"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-user"/></svg></button>
@@ -167,7 +167,7 @@
         </div>
         <div class="fleet-tabs" role="tablist" aria-label="Sezioni flotta">
           <button id="fleet-tab-vessel" class="fleet-tab" role="tab" type="button" aria-selected="true" aria-controls="fleet-vessel"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-boat"/></svg>Scheda imbarcazione</button>
-          <button id="fleet-tab-reports" class="fleet-tab" role="tab" type="button" aria-selected="false" aria-controls="fleet-reports" tabindex="-1"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-chat"/></svg>Discussione</button>
+          <button id="fleet-tab-reports" class="fleet-tab" role="tab" type="button" aria-selected="false" aria-controls="fleet-reports" tabindex="-1"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-chat"/></svg>Discussione <span id="fleet-discussion-count" class="discussion-tab-count" hidden>0</span></button>
         </div>
         <div id="fleet-vessel" role="tabpanel" aria-labelledby="fleet-tab-vessel">
           <div class="field vessel-search">
@@ -315,42 +315,6 @@
     <div id="chat-guidance" class="modal-overlay" hidden><section class="modal-body surface reminder-dialog reminder-warning" role="dialog" aria-modal="true" aria-labelledby="chat-guidance-title"><div class="reminder-symbol"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-alert"/></svg></div><div class="modal-header"><h2 id="chat-guidance-title">Prima di consultare i messaggi</h2></div><p>Questa sezione non sostituisce i canali ufficiali e le procedure standard dell’azienda. Serve ad aiutare i colleghi a lavorare in modo più consapevole. Mantieni un tono rispettoso e descrivi solo il problema utile agli altri, senza dati personali superflui.</p><label class="reminder-choice"><input id="chat-guidance-dismiss" type="checkbox"><span>Non mostrare più questo promemoria<small>Puoi ripristinarlo nell’area personale.</small></span></label><button id="chat-guidance-ok" class="btn btn-primary" type="button">Ho capito</button></section></div>
     <div id="modal-favorites" class="modal-overlay" hidden><section class="modal-body surface" role="dialog" aria-modal="true" aria-labelledby="favorites-title"><div class="modal-header"><h2 id="favorites-title">Imbarcazioni preferite</h2><button class="ibtn modal-close-favorites" type="button" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div><div id="favorites-list" class="favorites-list"></div></section></div>
 
-
-    <div id="modal-notifications" class="modal-overlay" hidden>
-      <section class="modal-body surface notifications-modal" role="dialog" aria-modal="true" aria-labelledby="notifications-title">
-        <div class="modal-header">
-          <h2 id="notifications-title"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-bell"/></svg> Notifiche</h2>
-          <button id="notifications-close" class="ibtn" type="button" aria-label="Chiudi notifiche"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button>
-        </div>
-        <div class="notification-actions">
-          <button id="notifications-read-all" class="btn btn-secondary btn-sm" type="button">Segna tutte come lette</button>
-          <button id="notifications-clear-read" class="btn btn-secondary btn-sm" type="button">Elimina lette</button>
-        </div>
-        <p id="notifications-status" class="muted" role="status">Caricamento delle notifiche…</p>
-        <div id="notifications-list" class="notifications-list" aria-label="Le tue notifiche"></div>
-        <details id="notifications-settings" class="notifications-settings">
-          <summary><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-settings"/></svg> Scegli quali notifiche ricevere</summary>
-          <p class="muted">Le preferenze sono personali. Le notifiche interne funzionano anche senza autorizzare le notifiche del telefono.</p>
-          <div id="notification-chat-settings">
-            <label class="notification-option"><input id="notify-replies" type="checkbox" checked> Risposte ai miei messaggi</label>
-            <div class="field"><label for="notify-chat-scope">Nuovi messaggi sulle imbarcazioni</label>
-              <select id="notify-chat-scope"><option value="none">Nessuna notifica</option><option value="favorites" selected>Solo imbarcazioni preferite</option><option value="all">Tutte le discussioni</option></select>
-              <p class="muted">Per seguire una barca, aggiungila ai Preferiti dalla sua scheda.</p>
-            </div>
-          </div>
-          <label class="notification-option"><input id="notify-machine" type="checkbox"> Modifiche alle assegnazioni dei turni macchina</label>
-          <label class="notification-option" id="notify-admin-row" hidden><input id="notify-admin" type="checkbox" checked> Nuovi utenti da approvare (amministratori)</label>
-          <button id="notifications-save-settings" class="btn btn-primary" type="button">Salva preferenze</button>
-          <div class="notification-device-settings">
-            <strong>Notifiche sul telefono</strong>
-            <p id="notification-push-status" class="muted" role="status">Verifica del dispositivo…</p>
-            <button id="notifications-push-enable" class="btn btn-secondary" type="button">Attiva su questo dispositivo</button>
-            <button id="notifications-push-disable" class="btn btn-secondary" type="button" hidden>Disattiva su questo dispositivo</button>
-            <p class="muted">Il telefono decide suoni, vibrazione e anteprima. Non mostriamo testi delle discussioni sulla schermata di blocco. Su iPhone aggiungi prima la PWA alla schermata Home.</p>
-          </div>
-        </details>
-      </section>
-    </div>
 
     <div id="modal-admin" class="modal-overlay" hidden><section class="modal-body surface admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-title"><div class="modal-header"><h2 id="admin-title">Gestione utenti</h2><button class="ibtn modal-close-admin" type="button" aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div><p class="muted">Assegna qualifica, livello di accesso e gruppo. Il reset disattiva l’account e conserva la cronologia attribuita all’autore.</p><div class="admin-operations"><button id="admin-download-backup" class="btn btn-secondary" type="button">Scarica backup cifrato</button><div><strong>Traffico dal riavvio</strong><p id="admin-usage" class="muted">Lettura in corso…</p></div></div><div id="admin-tabs" class="admin-tabs" role="tablist" aria-label="Gestione account"><button id="admin-tab-pending" role="tab" aria-selected="false" aria-controls="admin-users" tabindex="-1" data-admin-tab="pending" type="button"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-user-check"/></svg> Da approvare <span id="admin-tab-count" class="count-pill">0</span></button><button id="admin-tab-users" role="tab" aria-selected="true" aria-controls="admin-users" data-admin-tab="users" type="button"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-users"/></svg> Utenti</button></div><label for="admin-search">Cerca per nome, matricola o gruppo</label><input id="admin-search" type="search" autocomplete="off" placeholder="Cerca tra gli utenti"><label class="admin-filter"><input id="admin-show-inactive" type="checkbox"> Mostra anche gli account disattivati</label><p id="admin-count" class="muted"></p><p id="admin-status" role="status"></p><div id="admin-users" class="admin-users" role="tabpanel" aria-labelledby="admin-tab-users"></div></section></div>
 

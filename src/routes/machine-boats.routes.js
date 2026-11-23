@@ -5,7 +5,6 @@ import { getDepartures } from '../services/gtfs.service.js';
 import { addDays, validDate } from '../services/shift-math.js';
 import { getTideData } from '../services/tide.service.js';
 import { transitAlerts } from '../services/schedule-transit.service.js';
-import { notifyMachineChanged } from '../services/notification.service.js';
 
 const router = Router();
 const list = db.prepare(`SELECT mb.service_date, mb.machine_code, mb.boat_id, mb.updated_at,
@@ -129,8 +128,6 @@ router.post('/copy-previous', requireAdmin, (req, res) => {
   if (copy.error) return res.status(copy.status).json({ error: copy.error });
   if (copy.copied){
     alertCache = null;
-    const last=db.prepare("SELECT MAX(id) id FROM machine_assignment_events WHERE service_date=? AND source='copy'").get(date).id;
-    notifyMachineChanged({actorId:req.user.id,date,eventKey:'machine-copy:'+last});
   }
   res.set('Cache-Control', 'no-store, private').json(copy);
 });
@@ -156,7 +153,6 @@ router.put('/:machine', requireAdmin, (req, res) => {
       .run(date,machine,oldAssignment?.boat_id??null,boatId,req.user.id).lastInsertRowid;
   })();
   alertCache = null;
-  notifyMachineChanged({actorId:req.user.id,date,eventKey:'machine:'+eventId});
   res.json({ success: true });
 });
 
@@ -172,7 +168,6 @@ router.delete('/:machine', requireAdmin, (req, res) => {
       .run(date,machine,old.boat_id,req.user.id).lastInsertRowid;
   })();
   alertCache=null;
-  notifyMachineChanged({actorId:req.user.id,date,eventKey:'machine:'+id});
   res.json({success:true});
 });
 

@@ -112,23 +112,3 @@ test('design system condiviso senza cambiare le viste e con SVG navigazione', ()
   }
 });
 
-test('notification center is connected, private and clearly configurable', () => {
-  const html=readFileSync(join(process.cwd(),'public','index.html'),'utf8');
-  const app=readFileSync(join(process.cwd(),'public','js','app.js'),'utf8');
-  const ui=readFileSync(join(process.cwd(),'public','js','notifications-ui.js'),'utf8');
-  const sw=readFileSync(join(process.cwd(),'public','sw.js'),'utf8');
-  for(const id of ['btn-notifications','notification-count','modal-notifications',
-    'notifications-list','notify-chat-scope','notify-replies','notify-machine','notify-admin',
-    'notifications-push-enable','notifications-push-disable','notifications-save-settings']){
-    assert.ok(html.includes('id="'+id+'"'), 'missing notification control '+id);
-  }
-  assert.match(app,/initNotifications\(/);
-  assert.match(app,/setNotificationUser\(u\)/);
-  assert.match(app,/unregisterPushDeviceForLogout/);
-  assert.match(ui,/Notification.requestPermission\(\)/);
-  assert.match(ui,/userVisibleOnly:\s*true/);
-  assert.match(ui,/\/api\/notifications/);
-  assert.match(sw,/addEventListener\('push'/);
-  assert.match(sw,/showNotification/);
-  assert.match(sw,/addEventListener\('notificationclick'/);
-});

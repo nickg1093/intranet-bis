@@ -4,7 +4,6 @@ import jwt from 'jsonwebtoken';
 import { createHmac } from 'node:crypto';
 import { getJwtSecret } from '../config/security.js';
 import { requirePrivacy } from '../services/privacy.js';
-import { notifyChatMessage } from '../services/notification.service.js';
 
 const router = Router();
 let cleanedAt = 0;
@@ -78,8 +77,12 @@ router.get('/messages', (req, res) => {
 });
 
 router.get('/boats', (req, res) => {
-  res.json(db.prepare(`SELECT b.id, b.nome, MAX(m.id) AS latest_id, MAX(m.created_at) AS latest_at, COUNT(m.id) AS message_count
-    FROM boats b LEFT JOIN boat_chat_messages m ON m.boat_id=b.id AND m.deleted_at IS NULL GROUP BY b.id ORDER BY COUNT(m.id) DESC, b.nome COLLATE NOCASE, b.id`).all());
+  // Solo badge interni: identifica l'ultimo messaggio scritto da un collega.
+  res.set('Cache-Control', 'no-store, private').json(db.prepare(`SELECT b.id, b.nome,
+    MAX(m.id) AS latest_id, MAX(CASE WHEN m.user_id <> ? THEN m.id END) AS latest_other_id,
+    MAX(m.created_at) AS latest_at, COUNT(m.id) AS message_count
+    FROM boats b LEFT JOIN boat_chat_messages m ON m.boat_id=b.id AND m.deleted_at IS NULL
+    GROUP BY b.id ORDER BY COUNT(m.id) DESC, b.nome COLLATE NOCASE, b.id`).all(req.user.id));
 });
 
 router.post('/messages', (req, res) => {
@@ -92,7 +95,6 @@ router.post('/messages', (req, res) => {
   if (reply != null && (!Number.isSafeInteger(reply) || !db.prepare('SELECT 1 FROM boat_chat_messages WHERE id=? AND boat_id=? AND deleted_at IS NULL').get(reply, boatId)))
     return res.status(400).json({ error: 'Il messaggio di risposta non appartiene a questa discussione o non è disponibile.' });
   const result = db.prepare('INSERT INTO boat_chat_messages (boat_id, user_id, body, reply_to) VALUES (?, ?, ?, ?)').run(boatId, req.user.id, body, reply);
-  notifyChatMessage({id:Number(result.lastInsertRowid),boatId,actorId:req.user.id,replyTo:reply});
   res.status(201).json({ id: result.lastInsertRowid, message: 'Messaggio pubblicato.' });
 });
 

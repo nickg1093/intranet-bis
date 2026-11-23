@@ -98,14 +98,6 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 
 .ibtn { width: var(--tap); height: var(--tap); border-radius: 50%; border: 0; background: transparent; color: var(--fg); cursor: pointer; display: inline-grid; place-items: center; transition: background .15s; }
 .ibtn:hover { background: var(--accent-soft); }
-.notification-button { position: relative; }
-.notification-count { position: absolute; top: 2px; right: 1px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 99px; display: grid; place-items: center; background: var(--late); color: white; font-size: 11px; font-weight: 800; }
-.notification-actions { display: flex; align-items: center; gap: 6px; }
-.notifications-list { display: grid; gap: 8px; }
-.notification-item { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); color: var(--fg); text-align: left; cursor: pointer; }
-.notification-item.unread { border-left: 4px solid var(--accent); }
-.notification-item strong { display: block; margin-bottom: 3px; }
-.notification-item time { display: block; margin-top: 6px; color: var(--muted); font-size: var(--fs-xs); }
 
 .main-content { max-width: 1080px; margin: 0 auto; padding: 12px; display: flex; flex-direction: column; gap: 16px; }
 .card { padding: 18px; }
@@ -338,7 +330,6 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
   .fleet-list { grid-template-columns:1fr; }
   .fleet-search { width:100%; }
   .gtfs-filters { grid-template-columns: 1fr; gap: 0; }
-  .notification-actions .btn { max-width: 132px; white-space: normal; }
   .boat-summary-grid { grid-template-columns: 1fr; }
   .boat-summary-head { flex-direction: column; }
   .gtfs-trip summary { gap: 6px; padding: 9px; }

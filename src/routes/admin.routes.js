@@ -69,10 +69,6 @@ router.post('/users/:id/reset', (req, res) => {
   // Le segnalazioni restano attribuite al medesimo ID per conservare la traccia.
   db.prepare("UPDATE users SET active = 0, verified = 0, approved_at = NULL, approved_by = NULL, role = 'member', password_hash = ? WHERE id = ?")
     .run(bcrypt.hashSync(randomBytes(32).toString('hex'), 12), id);
-  // Un account disattivato non può continuare a ricevere push sul telefono.
-  db.prepare('DELETE FROM push_subscriptions WHERE user_id=?').run(id);
-  db.prepare('DELETE FROM notification_preferences WHERE user_id=?').run(id);
-  db.prepare('DELETE FROM user_notifications WHERE user_id=?').run(id);
   res.json({ success: true, message: 'Account disattivato. Può registrarsi di nuovo con la stessa matricola ed email.' });
 });
 

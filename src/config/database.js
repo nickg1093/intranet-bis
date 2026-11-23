@@ -335,46 +335,9 @@ if (!nativeDb.prepare("SELECT 1 FROM app_settings WHERE key = 'chat_import_v1'")
   })();
   chatImported = true;
 }
-// Notifiche mirate e iscrizioni Web Push: schema aggiuntivo, nessuna tabella
-// aziendale o archivio GitHub viene riscritto durante la migrazione.
-const notifyColumns = new Set(nativeDb.prepare('PRAGMA table_info(user_notifications)')
-  .all().map(column => column.name));
-let notificationSchemaMigrated = false;
-for (const [name, definition] of [
-  ['boat_id', 'INTEGER REFERENCES boats(id) ON DELETE SET NULL'],
-  ['service_date', 'TEXT'],
-  ['event_key', 'TEXT']
-]) {
-  if (!notifyColumns.has(name)) {
-    nativeDb.exec(`ALTER TABLE user_notifications ADD COLUMN ${name} ${definition}`);
-    notificationSchemaMigrated = true;
-  }
-}
-const notificationObjects = [
-  'notification_preferences','push_subscriptions','machine_assignment_events',
-  'idx_notification_event_key','idx_push_subscriptions_user'
-];
-const notificationObjectsMissing = notificationObjects.some(name => !existingSchemaObjects.has(name));
+// Storico assegnazioni macchina: indipendente dal sistema notifiche eliminato.
+const assignmentHistoryMissing = !existingSchemaObjects.has('machine_assignment_events');
 nativeDb.exec(`
-  CREATE TABLE IF NOT EXISTS notification_preferences (
-    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    chat_replies INTEGER NOT NULL DEFAULT 1 CHECK(chat_replies IN (0,1)),
-    chat_scope TEXT NOT NULL DEFAULT 'favorites' CHECK(chat_scope IN ('none','favorites','all')),
-    machine_changes INTEGER NOT NULL DEFAULT 0 CHECK(machine_changes IN (0,1)),
-    admin_registrations INTEGER NOT NULL DEFAULT 1 CHECK(admin_registrations IN (0,1))
-  );
-  CREATE TABLE IF NOT EXISTS push_subscriptions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    endpoint TEXT NOT NULL UNIQUE,
-    p256dh TEXT NOT NULL,
-    auth TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    last_seen_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  );
-  CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(user_id);
-  CREATE UNIQUE INDEX IF NOT EXISTS idx_notification_event_key
-    ON user_notifications(user_id,event_type,event_key);
   CREATE TABLE IF NOT EXISTS machine_assignment_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     service_date TEXT NOT NULL,
@@ -398,7 +361,7 @@ nativeDb.exec(`CREATE TABLE IF NOT EXISTS privacy_notice_documents (
 )`);
 let dirtyVersion = !existingSchemaObjects.has('user_notice_preferences') || !existingSchemaObjects.has('privacy_notice_documents') || absenceMigrated || schemaNeedsMigration || boatSchemaNeedsMigration || boatFieldsAdded || userSchemaNeedsMigration || adminBootstrapped ||
   !existingSchemaObjects.has('privacy_erasure_jobs') || !existingSchemaObjects.has('privacy_events') || !existingSchemaObjects.has('personal_shifts') || shiftKindAdded || shiftExtrasAdded || shiftColorAdded || chatRepliesAdded || !existingSchemaObjects.has('boat_chat_messages') || !existingSchemaObjects.has('shift_recurrence_rules') || chatImported ||
-  notificationSchemaMigrated || notificationObjectsMissing ? 1 : 0;
+  assignmentHistoryMissing ? 1 : 0;
 let persistedVersion = 0;
 const persistedRef = { current: persistedVersion };
 const trackedDb = new Proxy(nativeDb, {
