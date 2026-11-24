@@ -53,6 +53,13 @@ test('vePORTO rinnova autenticazione dopo 401, distingue errore di controllo e a
   assert.equal(failure.last_check_ok,false);assert.equal(failure.stazioni[0].ultimoDato,stamp(2));assert.equal(failure.stazioni[0].stale,false);
   resetVisibilityForTest();
 });
+test('primo controllo vePORTO fallito: orario e indisponibilità sono espliciti anche senza campioni salvati',async()=>{
+  resetVisibilityForTest();
+  const result=await getVisibility({now,enabled:true,fetchFn:async()=>{throw Error('simulated first-check timeout');}});
+  assert.equal(result.checked_at,new Date(now).toISOString());assert.equal(result.last_check_ok,false);
+  assert.equal(result.available,false);assert.equal(result.updatedAt,null);assert.deepEqual(result.stazioni,[]);
+  resetVisibilityForTest();
+});
 test('una fonte lenta o fallita non ritarda il salvataggio delle altre; raccolte concorrenti condivise',async()=>{
   let release;const delayed=new Promise(resolve=>{release=resolve;});
   let calls=0;

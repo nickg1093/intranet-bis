@@ -134,7 +134,7 @@ L'aggiornamento della PWA conserva il flusso di conferma già esistente.
 
 ## Limiti e rilascio
 
-Esito locale finale: **175 test superati**, zero fallimenti; controllo CSV senza
+Esito locale finale: **176 test superati**, zero fallimenti; controllo CSV senza
 problemi; **250 controlli browser e 240 screenshot prima/dopo**, zero errori
 JavaScript. Verificati anche font, sfondi e colore dei pulsanti effettivamente
 calcolati, per intercettare regressioni dei token CSS. Ulteriore prova browser

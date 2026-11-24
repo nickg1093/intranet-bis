@@ -112,6 +112,8 @@ export function parseVisibility(rows, now = Date.now()) {
 function snapshot(now, available, error = null) {
   if (!cache) return {
     enabled: true, available: false, fonte: 'vePORTO', updatedAt: null,
+    checked_at:lastAttempt ? new Date(lastAttempt).toISOString() : null,
+    last_check_ok:lastCheckOk,
     stazioni: [],
     error: error || 'Misure temporaneamente non disponibili'
   };
