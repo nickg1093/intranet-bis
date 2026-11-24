@@ -7,10 +7,12 @@
 import db, { persistPendingWrites } from '../config/database.js';
 import { getVisibility } from './visibility.service.js';
 import { getCpsmData, cpsmHistoryRows } from './cpsm-meteo.service.js';
+import { getCpsmRecoveryRows } from './cpsm-recovery.service.js';
 import { getMetarVisibility, LIPZ_STATION } from './metar-visibility.service.js';
 
 export const METEO_HISTORY_HOURS = 48;
-// Controlla la cache ogni minuto, senza forzare download dalle fonti.
+// Controllo continuo: JSON e vePORTO ogni minuto, tabelle CPSM ogni 5 minuti.
+// Non duplicare richieste contemporanee o creare misure artificiali.
 // La chiave SQLite usa il timestamp di misura: valori uguali con orari diversi si salvano.
 const COLLECT_MS = 60_000;
 // Consolida sullo storage cifrato al massimo una volta per 5 minuti
@@ -81,6 +83,19 @@ export function saveMeteoObservations(readings, now = Date.now()) {
   return transaction();
 }
 
+// Segnala i vuoti reali delle serie CPSM a cadenza nominale di 5 minuti.
+// Non considera l'intervallo corrente, che può attendere la pubblicazione.
+export function findFiveMinuteGaps(points) {
+  const gaps = [];
+  for (let index = 1; index < points.length; index++) {
+    const delta = Date.parse(points[index].time) - Date.parse(points[index - 1].time);
+    if (!Number.isFinite(delta) || delta < 7.5 * 60_000) continue;
+    gaps.push({ from: points[index - 1].time, to: points[index].time,
+      missing: Math.max(1, Math.round(delta / 300_000) - 1) });
+  }
+  return gaps;
+}
+
 export function getMeteoHistory({ metric, station, hours = 48, now = Date.now() }) {
   if (!METRICS.has(metric) || typeof station !== 'string' || !station.trim() ||
       station.length > 100 || ![3, 6, 12, 24, 48].includes(hours)) {
@@ -93,7 +108,10 @@ export function getMeteoHistory({ metric, station, hours = 48, now = Date.now() 
       ORDER BY observed_at ASC LIMIT 2200`).all(metric, station, after, new Date(now+5*60_000).toISOString())
       .map(row => ({ ...row,
         lowerBound: row.qualifier === 'lower', upperBound: row.qualifier === 'upper' }));
-  return { metric, station, hours, points,
+  const cpsmSeries = metric !== 'visibilita' && station !== LIPZ_STATION;
+  const gaps = cpsmSeries ? findFiveMinuteGaps(points) : [];
+  return { metric, station, hours, points, gaps,
+    expectedCadenceMinutes: cpsmSeries ? 5 : null,
     unit: metric === 'visibilita' ? 'm' : metric === 'vento' ? 'km/h' :
       metric === 'pressione' ? 'hPa' : metric === 'umidita' ? '%' : '°C' };
 }
@@ -101,11 +119,15 @@ export function getMeteoHistory({ metric, station, hours = 48, now = Date.now() 
 export async function collectMeteoHistory(now = Date.now()) {
   if (inFlight) return inFlight;
   inFlight = (async () => {
-    const [visibility, cpsm, metar] = await Promise.all([
-      getVisibility(), getCpsmData(), getMetarVisibility()
+    const [visibility, cpsm, metar, recovery] = await Promise.all([
+      getVisibility(), getCpsmData(), getMetarVisibility(),
+      getCpsmRecoveryRows({now})
     ]);
     const readings = historyRowsFromSources(visibility, cpsm, now);
     readings.push(...cpsmHistoryRows(now));
+    // Recupera le righe originali saltate dal JSON, senza interpolare.
+    // SQLite deduplica per stazione+parametro+timestamp.
+    readings.push(...recovery);
     const lipz = metar.stazioni?.[0];
     if (lipz && !lipz.stale && Number.isFinite(Date.parse(lipz.ultimoDato))) {
       if (Number.isFinite(lipz.visibilita)) {

@@ -2,7 +2,7 @@ import test from 'node:test';
 import { historyExtrema, extremaFor, cardinalPoint, windDirectionLabel } from '../public/js/meteo-history-stats.js';
 import assert from 'node:assert/strict';
 import {
-  METEO_HISTORY_HOURS, historyRowsFromSources,
+  METEO_HISTORY_HOURS, historyRowsFromSources, findFiveMinuteGaps,
   saveMeteoObservations, getMeteoHistory
 } from '../src/services/meteo-history.service.js';
 
@@ -142,3 +142,21 @@ test('letture consecutive dello stesso valore hanno timestamp diversi anche nel 
   assert.notEqual(first[0].observedAt, second[0].observedAt);
 });
 
+
+test('buchi CPSM fra due misurazioni non si nascondono né si interpolano', () => {
+  const a='2026-11-21T16:00:00.000Z';
+  const b='2026-11-21T16:10:00.000Z';
+  const c='2026-11-21T16:15:00.000Z';
+  assert.deepEqual(findFiveMinuteGaps([{time:a},{time:b},{time:c}]),
+    [{from:a,to:b,missing:1}]);
+  assert.deepEqual(findFiveMinuteGaps([{time:a},{time:'2026-11-21T16:05:00.000Z'},{time:b}]),[]);
+  const station='METEO-TEST-GAP-ONLY';
+  saveMeteoObservations([
+    {source:'cpsm',metric:'vento',station,observedAt:a,value:9,gust:12,direction:250},
+    {source:'cpsm',metric:'vento',station,observedAt:b,value:9,gust:12,direction:250}
+  ],now);
+  const history=getMeteoHistory({metric:'vento',station,hours:3,now});
+  assert.equal(history.expectedCadenceMinutes,5);
+  assert.equal(history.gaps.length,1);
+  assert.equal(history.gaps[0].missing,1);
+});

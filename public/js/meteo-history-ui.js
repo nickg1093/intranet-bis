@@ -138,7 +138,9 @@ function drawChart(container, data) {
     } else label.textContent=shortTime.format(new Date(time));
     svg.append(label);
   }
-  // Non collegare punti che distano più di 20 minuti: niente dati inventati.
+  // Se una fonte CPSM perde un ciclo di 5 minuti, interrompi il tratto
+  // già dopo 7,5 min: non far sembrare continua una serie incompleta.
+  const maxLinkGap = data.expectedCadenceMinutes === 5 ? 7.5 * 60_000 : 20 * 60_000;
   const paths = (field, cls) => {
     let segment = [], previous = null;
     const flush = () => {
@@ -152,7 +154,7 @@ function drawChart(container, data) {
       if (!Number.isFinite(p[field]) || (field === 'value' && (p.lowerBound || p.upperBound))) {
         flush(); previous = null; continue;
       }
-      if (previous && p.t - previous.t > 20 * 60_000) flush();
+      if (previous && p.t - previous.t > maxLinkGap) flush();
       segment.push(p);
       previous = p;
     }
@@ -325,7 +327,11 @@ async function fetchHistory(key, force = false) {
     if (request !== item.request) return;
     item.lastLoad = Date.now();
     item.data = data;
-    status.textContent = 'Misurazioni salvate · ultime ' + item.hours + ' ore';
+    const missing=Array.isArray(data.gaps) ? data.gaps.reduce((count,gap)=>count+gap.missing,0) : 0;
+    status.textContent='Misurazioni salvate · ultime '+item.hours+' ore'+
+      (data.expectedCadenceMinutes===5 && missing
+        ? ' · '+missing+' intervall'+(missing===1?'o':'i')+' da 5 minuti senza dato'
+        : '');
     renderHistory(key);
   } catch {
     if (request !== item.request) return;
