@@ -3,6 +3,11 @@ import db from '../config/database.js';
 import { getTideData } from '../services/tide.service.js';
 
 const router = Router();
+export function exposeBoat(boat) {
+  const {attributes_json,...fields}=boat;
+  let attributes=[];try{attributes=JSON.parse(attributes_json || '[]');}catch{}
+  return {...fields,attributes:Array.isArray(attributes)?attributes.filter(item=>item.visible!==false):[]};
+}
 const BRIDGES = ['tronchetto', 'scomenzera', 'guglie'];
 
 function transitForThreshold(tide, threshold) {
@@ -40,7 +45,7 @@ function nextTwoHours(tide, threshold) {
 
 function withTransit(boat, tide) {
   return {
-    ...boat,
+    ...exposeBoat(boat),
     transito_attuale: tide.available ? Object.fromEntries(BRIDGES.map(key =>
       [key, boat[`soglia_${key}`] == null ? null : tide.livello_attuale <= boat[`soglia_${key}`]])) : null,
     previsione_tronchetto: transitForThreshold(tide, boat.soglia_tronchetto),
@@ -55,7 +60,7 @@ router.get('/', async (req, res) => {
   // volta al browser e i transiti sono calcolati lì: 73 schede non duplicano
   // la stessa previsione in ogni risposta e il server evita lavoro inutile.
   const boats = db.prepare('SELECT * FROM boats ORDER BY nome COLLATE NOCASE ASC').all();
-  res.json(boats);
+  res.json(boats.map(exposeBoat));
 });
 
 router.get('/:id', async (req, res) => {

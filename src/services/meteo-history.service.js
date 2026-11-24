@@ -5,9 +5,9 @@
  * cifrato GitHub già presente. Finestra mobile di 48 ore.
  */
 import db, { persistPendingWrites } from '../config/database.js';
-import { getVisibility } from './visibility.service.js';
+import { getVisibility, visibilityHistoryRows } from './visibility.service.js';
 import { getCpsmData, cpsmHistoryRows } from './cpsm-meteo.service.js';
-import { getMetarVisibility, LIPZ_STATION } from './metar-visibility.service.js';
+import { getMetarVisibility, metarHistoryRows, LIPZ_STATION } from './metar-visibility.service.js';
 
 export const METEO_HISTORY_HOURS = 48;
 // Controlla la cache ogni minuto, senza forzare download dalle fonti.
@@ -21,8 +21,8 @@ const METRICS = new Set(['visibilita', 'vento', 'pressione', 'tempacqua', 'umidi
 let collectorStarted = false;
 let lastSaved = 0;
 let inFlight = null;
-let pendingStoreWrite = false;
 let collector = null;
+let storeFlight=null;
 
 export function historyRowsFromSources(visibility, cpsm, now = Date.now()) {
   const rows = [];
@@ -51,18 +51,22 @@ export function historyRowsFromSources(visibility, cpsm, now = Date.now()) {
 }
 
 export function saveMeteoObservations(readings, now = Date.now()) {
-  const insert = db.prepare(`INSERT OR IGNORE INTO meteo_observations
+  const insert = db.prepare(`INSERT INTO meteo_observations
     (source, metric, station, observed_at, value, gust, direction)
-    VALUES (?, ?, ?, ?, ?, ?, ?)`);
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(source,metric,station,observed_at) DO UPDATE SET value=excluded.value,gust=excluded.gust,direction=excluded.direction
+    WHERE value IS NOT excluded.value OR gust IS NOT excluded.gust OR direction IS NOT excluded.direction`);
 
-  const metarInsert = db.prepare(`INSERT OR IGNORE INTO meteo_observations
+  const metarInsert = db.prepare(`INSERT INTO meteo_observations
     (source, metric, station, observed_at, value, gust, direction, qualifier, code)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(source,metric,station,observed_at) DO UPDATE SET value=excluded.value,gust=excluded.gust,direction=excluded.direction,qualifier=excluded.qualifier,code=excluded.code
+    WHERE value IS NOT excluded.value OR gust IS NOT excluded.gust OR direction IS NOT excluded.direction OR qualifier IS NOT excluded.qualifier OR code IS NOT excluded.code`);
   const transaction = db.transaction(() => {
     let inserted = 0;
     for (const row of readings) {
       const timestamp=Date.parse(row.observedAt);
-      if (!METRICS.has(row.metric) || !Number.isFinite(row.value) || !Number.isFinite(timestamp) || timestamp > now+5*60_000) continue;
+      if (!METRICS.has(row.metric) || !Number.isFinite(row.value) || !Number.isFinite(timestamp) || timestamp > now+5*60_000 || timestamp < now-METEO_HISTORY_HOURS*3600_000 || typeof row.station!=='string' || !row.station || row.station.length>100) continue;
       const observedAt=new Date(timestamp).toISOString();
       if (row.source === 'metar') {
         if (!['visibilita', 'vento'].includes(row.metric) || row.station !== LIPZ_STATION) continue;
@@ -78,7 +82,8 @@ export function saveMeteoObservations(readings, now = Date.now()) {
     const removed = db.prepare('DELETE FROM meteo_observations WHERE observed_at < ?').run(cutoff).changes;
     return { inserted, removed };
   });
-  return transaction();
+  const result=transaction();
+  return result;
 }
 
 export function getMeteoHistory({ metric, station, hours = 48, now = Date.now() }) {
@@ -98,43 +103,46 @@ export function getMeteoHistory({ metric, station, hours = 48, now = Date.now() 
       metric === 'pressione' ? 'hPa' : metric === 'umidita' ? '%' : '°C' };
 }
 
-export async function collectMeteoHistory(now = Date.now()) {
-  if (inFlight) return inFlight;
-  inFlight = (async () => {
-    const [visibility, cpsm, metar] = await Promise.all([
-      getVisibility(), getCpsmData(), getMetarVisibility()
-    ]);
-    const readings = historyRowsFromSources(visibility, cpsm, now);
-    readings.push(...cpsmHistoryRows(now));
-    const lipz = metar.stazioni?.[0];
-    if (lipz && !lipz.stale && Number.isFinite(Date.parse(lipz.ultimoDato))) {
-      if (Number.isFinite(lipz.visibilita)) {
-        readings.push({ source: 'metar', metric: 'visibilita', station: LIPZ_STATION,
-          observedAt: lipz.ultimoDato, value: lipz.visibilita,
-          qualifier: lipz.limiteInferiore ? 'lower' : lipz.limiteSuperiore ? 'upper' : 'exact',
-          code: lipz.codice });
+// Each source commits to SQLite as soon as it completes. Network and remote
+// consolidation never hold the SQLite transaction or another source's writes.
+export async function collectMeteoHistory(now = Date.now(), sources = {}) {
+  if(inFlight)return inFlight;
+  inFlight=(async()=>{
+    let inserted=0;
+    const save=rows=>{
+      const changes=saveMeteoObservations(rows,now);inserted+=changes.inserted;
+    };
+    const tasks=[
+      async()=>{const data=await (sources.visibility || getVisibility)();save([
+        ...historyRowsFromSources(data,null,now),...visibilityHistoryRows(now)]);},
+      async()=>{const data=await (sources.cpsm || getCpsmData)();save([
+        ...historyRowsFromSources(null,data,now),...cpsmHistoryRows(now)]);},
+      async()=>{const data=await (sources.metar || getMetarVisibility)();
+        const rows=metarHistoryRows(now);
+        // Also accepts an injected source for isolated regression tests.
+        const reading=data?.stazioni?.[0],time=Date.parse(reading?.ultimoDato);
+        if(Number.isFinite(time)&&time>=now-48*3600000&&time<=now+5*60000) {
+          const base={source:'metar',station:LIPZ_STATION,observedAt:reading.ultimoDato};
+          if(Number.isFinite(reading.visibilita))rows.push({...base,metric:'visibilita',value:reading.visibilita,
+            qualifier:reading.limiteInferiore?'lower':reading.limiteSuperiore?'upper':'exact',code:reading.codice});
+          if(Number.isFinite(reading.velocitaKmh))rows.push({...base,metric:'vento',value:reading.velocitaKmh,
+            gust:reading.rafficaKmh,direction:reading.direzione,code:reading.codiceVento});
+        }
+        save(rows);
       }
-      if (Number.isFinite(lipz.velocitaKmh)) {
-        readings.push({ source: 'metar', metric: 'vento', station: LIPZ_STATION,
-          observedAt: lipz.ultimoDato, value: lipz.velocitaKmh,
-          gust: lipz.rafficaKmh, direction: lipz.direzione,
-          code: lipz.codiceVento });
-      }
+    ];
+    const results=await Promise.allSettled(tasks.map(task=>task()));
+    results.forEach((result,index)=>{if(result.status==='rejected')console.warn('Raccolta meteo fonte '+index+': acquisizione non riuscita');});
+    // The DB tracks all dirty writes, including MOSE and recovered history.
+    // A clean DB makes this a no-op; a source with no new values cannot keep
+    // another source's writes out of the periodic encrypted consolidation.
+    if(!storeFlight&&now-lastSaved>=SAVE_MS) {
+      lastSaved=now;
+      storeFlight=persistPendingWrites().catch(()=>{console.warn('Consolidamento meteo non riuscito: nuovo tentativo pianificato.');})
+        .finally(()=>{storeFlight=null;});
     }
-    const changes = saveMeteoObservations(readings, now);
-    // La persistenza resta distinta dalla raccolta: se una misura nuova è
-    // arrivata durante la finestra di batching, il successivo controllo la
-    // consolida comunque, anche quando la fonte non ha nuove letture.
-    if ((changes.inserted || changes.removed)) pendingStoreWrite = true;
-    if (pendingStoreWrite && now - lastSaved >= SAVE_MS) {
-      // In staging persistPendingWrites è un no-op: nessuna credenziale
-      // o archivio della produzione coinvolti.
-      await persistPendingWrites();
-      lastSaved = now;
-      pendingStoreWrite = false;
-    }
-    return changes.inserted;
-  })().finally(() => { inFlight = null; });
+    return inserted;
+  })().finally(()=>{inFlight=null;});
   return inFlight;
 }
 
@@ -146,5 +154,5 @@ export function startMeteoCollector() {
   run();
   collector=setInterval(run, COLLECT_MS); collector.unref();
 }
-export async function stopMeteoCollector() { clearInterval(collector);collector=null;collectorStarted=false;await inFlight; }
+export async function stopMeteoCollector() { clearInterval(collector);collector=null;collectorStarted=false;await inFlight;await storeFlight; }
 

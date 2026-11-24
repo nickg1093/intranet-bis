@@ -1,5 +1,6 @@
 import { formatInstant } from './date-format.js';
 import { tideCategory } from './tide-category.js';
+import { initUiPreferences } from './preferences-ui.js';
 import { initDashboardLayout } from './dashboard-layout.js';
 import { initExternalLinks } from './external-links.js';
 import { renderTransitTable, signalIcon } from './transit-table.js';
@@ -38,7 +39,13 @@ document.addEventListener('DOMContentLoaded', () => {
   initReminders();
   initDiscussionBadges();
   initExternalLinks();
+  const more=document.getElementById('nav-more');
+  document.addEventListener('click',event=>{
+    if(more.open && (!more.contains(event.target)||event.target.closest('button')))more.open=false;
+  });
+  more.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();more.open=false;more.querySelector('summary').focus();}});
   initDashboardLayout();
+  initUiPreferences();
   document.addEventListener('opendiscussion', async event => {
     if(reportsReadOnly())return;
     openView('flotta');await showFleetTab('reports');openDiscussion(event.detail.boatId);
@@ -80,7 +87,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (document.hidden) return;
     const view = [...document.querySelectorAll('.app-view')].find(panel => !panel.hidden)?.dataset.view || null;
     checkTide();
-    if (!view || view === 'visibilita') loadVisibility();
+    loadVisibility();
     if (Date.now() - boatsLoadedAt > 10 * 60_000) loadBoats();
     if (!view && Date.now() - homeShiftsLoadedAt > 2 * 60_000) loadHomeShifts();
     refreshSession();
@@ -100,8 +107,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const view = [...document.querySelectorAll('.app-view')].find(panel => !panel.hidden)?.dataset.view || null;
     refreshSession();
     checkTide();
-    loadMose();
-    if (!view || view === 'visibilita') loadVisibility();
+    loadMose(true);
+    loadVisibility(true);
     if (Date.now() - boatsLoadedAt > 10 * 60_000) loadBoats();
     loadHomeShifts();
     if (!document.getElementById('fleet-reports').hidden && !document.querySelector('[data-view="flotta"]').hidden) loadAllReports();
@@ -111,7 +118,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.addEventListener('personalshiftschange', loadHomeShifts);
   window.addEventListener('pageshow', event => { if (event.persisted) checkTide(); });
-  window.addEventListener('online', () => { checkTide(); loadMose(); loadVisibility(); });
+  window.addEventListener('online', () => { checkTide(); loadMose(true); loadVisibility(true); });
   document.addEventListener('discussionchange', () => {
     discussionSummaryCache = null; discussionSummaryTime = 0;
     renderBoatSummary();
@@ -376,12 +383,15 @@ function paintTide(redraw = true) {
     const previousForecast = tideData?.forecast_available;
     const tide = tideData = withTideFreshness(tideData || {livello_attuale:null, updated_at:null, punti:[], estremi:[]});
     const hasLevel = Number.isFinite(tide.livello_attuale);
-    document.getElementById('tide-curr').textContent = hasLevel
-      ? `${tide.livello_attuale} cm`
-      : 'Non disponibile';
+    const tideValue=document.getElementById('tide-curr');
+    tideValue.replaceChildren(document.createTextNode(hasLevel ? String(tide.livello_attuale) : '—'));
+    const unit=document.createElement('small');unit.textContent='cm';tideValue.append(unit);
     const category = tideCategory(tide.available ? tide.livello_attuale : null);
     const categoryNode = document.getElementById('tide-category');
-    categoryNode.textContent = hasLevel && !tide.available ? 'Ultima misura' : category.label;
+    document.getElementById('tide-curr').dataset.level=category.css;
+    document.getElementById('home-tide-check').textContent=tide.checked_at?'Controllo '+compactMeasureTime(tide.checked_at):'Controllo non disponibile';
+    const categoryDot=document.createElement('i');categoryDot.className='tide-level-dot category-'+category.css;categoryDot.setAttribute('aria-hidden','true');
+    categoryNode.replaceChildren(categoryDot,document.createTextNode(hasLevel&&!tide.available?'Ultima misura':category.label));
     categoryNode.className = `tide-val tide-category category-${category.css}`;
     const homeTide = document.getElementById('home-tide');
     homeTide.textContent = hasLevel ? Math.round(tide.livello_attuale) : '—';
@@ -444,7 +454,7 @@ async function checkTide() {
   // Expire safety indications immediately, also on foreground/offline return.
   paintTide(false);
   if (tideCheckRequest) return tideCheckRequest;
-  if (!tideData.version) return loadTide();
+  if (!tideData?.version) return loadTide();
   tideCheckedAt = Date.now();
   tideCheckRequest = (async () => {
     try {
@@ -529,8 +539,8 @@ function renderMose(state) {
   document.getElementById('mose-list').replaceChildren(...cards);
 }
 
-async function loadMose() {
-  if (moseInFlight || Date.now() - moseLoadedAt < 4 * 60_000) return moseInFlight;
+async function loadMose(force=false) {
+  if (moseInFlight || !force && Date.now() - moseLoadedAt < 4 * 60_000) return moseInFlight;
   moseLoadedAt = Date.now();
   moseInFlight = fetch('/api/mose', { cache: 'no-store' })
     .then(async response => {
@@ -652,7 +662,7 @@ function renderVesselSuggestions(key = 'vessel') {
   const query = input.value.trim().toLocaleLowerCase('it');
   const matches = boatRecords.filter(boat => query ? boat.nome.toLocaleLowerCase('it').includes(query) : favoriteBoatIds.has(Number(boat.id))).slice(0, 10);
   const list = document.getElementById(`${key}-suggestions`);
-  list.innerHTML = matches.length ? matches.map(boat => `<button role="option" type="button" data-boat-id="${boat.id}" aria-selected="${Number(boat.id) === selectedBoatId}"><span>${favoriteBoatIds.has(Number(boat.id)) ? '★ ' : ''}${escapeHtml(boat.nome)}</span><small>${boat.portata_passeggeri} passeggeri</small></button>`).join('')
+  list.innerHTML = matches.length ? matches.map(boat => `<button role="option" type="button" data-boat-id="${boat.id}" aria-selected="${Number(boat.id) === selectedBoatId}"><span>${favoriteBoatIds.has(Number(boat.id)) ? '<svg class="ic sm is-favorite" aria-hidden="true"><use href="/icons/sprite.svg#i-star"/></svg>' : ''}${escapeHtml(boat.nome)}</span><small>${boat.portata_passeggeri} passeggeri</small></button>`).join('')
     : `<p class="muted">${query ? 'Nessuna imbarcazione trovata.' : 'Nessuna preferita. Scrivi un nome per cercare.'}</p>`;
   list.hidden = false;
   input.setAttribute('aria-expanded', 'true');
@@ -704,6 +714,15 @@ function renderBoatSummary() {
       <button id="btn-boat-favorite" class="btn btn-secondary btn-sm" type="button" aria-pressed="${isFavorite}"><svg class="ic sm ${isFavorite ? 'is-favorite' : ''}" aria-hidden="true"><use href="/icons/sprite.svg#i-star"/></svg>${isFavorite ? 'Preferita' : 'Preferiti'}</button></div>
     <dl class="boat-facts"><div class="boat-capacity"><dt>Portata passeggeri</dt><dd>${escapeHtml(boat.portata_passeggeri)}</dd></div><div><dt>Equipaggio</dt><dd>${boat.equipaggio == null ? 'Non indicato' : escapeHtml(boat.equipaggio)}</dd></div><div><dt>Targa</dt><dd>${boat.targa ? escapeHtml(boat.targa) : 'Non indicata'}</dd></div></dl>
     <div class="transit-comparison" id="boat-transit-comparison"></div>`;
+  const facts=container.querySelector('.boat-facts');
+  for(const attribute of boat.attributes || []) {
+    if(attribute.value==null||attribute.value==='')continue;
+    const group=document.createElement('div'),term=document.createElement('dt'),value=document.createElement('dd');
+    term.textContent=attribute.label;
+    value.textContent=(typeof attribute.value==='boolean' ? attribute.value?'Sì':'No' :
+      attribute.type==='date' ? attribute.value.split('-').reverse().join('/') : String(attribute.value))+(attribute.unit?' '+attribute.unit:'');
+    group.append(term,value);facts.append(group);
+  }
   renderTransitTable(container.querySelector('#boat-transit-comparison'),{boat,tide:tideData,basis:transitBasis(),onGraph:focusTideGraph});
   if (!reportsReadOnly()) appendBoatDiscussion(container, boat.id);
   container.querySelector('#btn-boat-favorite').addEventListener('click', async event => {

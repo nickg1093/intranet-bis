@@ -359,7 +359,23 @@ nativeDb.exec(`CREATE TABLE IF NOT EXISTS privacy_notice_documents (
   hash TEXT PRIMARY KEY, version TEXT NOT NULL, html TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 )`);
-let dirtyVersion = !existingSchemaObjects.has('user_notice_preferences') || !existingSchemaObjects.has('privacy_notice_documents') || absenceMigrated || schemaNeedsMigration || boatSchemaNeedsMigration || boatFieldsAdded || userSchemaNeedsMigration || adminBootstrapped ||
+const boatAttributesAdded=!nativeDb.prepare('PRAGMA table_info(boats)').all().some(column=>column.name==='attributes_json');
+if(boatAttributesAdded)nativeDb.exec("ALTER TABLE boats ADD COLUMN attributes_json TEXT NOT NULL DEFAULT '[]'");
+nativeDb.exec(`CREATE TABLE IF NOT EXISTS tide_sensor_observations (
+  source TEXT NOT NULL, station TEXT NOT NULL, observed_at TEXT NOT NULL,
+  value_cm REAL NOT NULL, PRIMARY KEY(source,station,observed_at)
+);
+CREATE INDEX IF NOT EXISTS idx_tide_sensor_time ON tide_sensor_observations(observed_at);
+CREATE TABLE IF NOT EXISTS user_ui_preferences (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  home_order TEXT NOT NULL DEFAULT '[]'
+);
+CREATE TABLE IF NOT EXISTS user_shift_colors (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  preference_key TEXT NOT NULL, color TEXT NOT NULL, uses INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL, PRIMARY KEY(user_id,preference_key)
+)`);
+let dirtyVersion = !existingSchemaObjects.has('tide_sensor_observations') || boatAttributesAdded || !existingSchemaObjects.has('user_ui_preferences') || !existingSchemaObjects.has('user_shift_colors') || !existingSchemaObjects.has('user_notice_preferences') || !existingSchemaObjects.has('privacy_notice_documents') || absenceMigrated || schemaNeedsMigration || boatSchemaNeedsMigration || boatFieldsAdded || userSchemaNeedsMigration || adminBootstrapped ||
   !existingSchemaObjects.has('privacy_erasure_jobs') || !existingSchemaObjects.has('privacy_events') || !existingSchemaObjects.has('personal_shifts') || shiftKindAdded || shiftExtrasAdded || shiftColorAdded || chatRepliesAdded || !existingSchemaObjects.has('boat_chat_messages') || !existingSchemaObjects.has('shift_recurrence_rules') || chatImported ||
   assignmentHistoryMissing ? 1 : 0;
 let persistedVersion = 0;

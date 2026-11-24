@@ -23,7 +23,7 @@ export function showNotice(message, kind = 'success') {
   text.setAttribute('aria-atomic', 'true'); text.textContent = message;
   const close = document.createElement('button'); close.type = 'button';
   close.className = 'ui-notice-close'; close.setAttribute('aria-label', 'Chiudi notifica');
-  close.textContent = '×';
+  close.innerHTML='<svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg>';
   let timeout;
   const dismiss = () => { clearTimeout(timeout); notice.remove(); };
   const schedule = () => { clearTimeout(timeout); timeout = setTimeout(dismiss, kind === 'success' ? 8000 : 14000); };

@@ -1,3 +1,4 @@
+import { rememberShiftColor } from '../services/user-preferences.js';
 import { Router } from 'express';
 import { validShiftColor } from '../../public/js/shift-colors.js';
 import { randomUUID } from 'node:crypto';
@@ -33,6 +34,7 @@ const own = db.prepare('SELECT * FROM personal_shifts WHERE id = ? AND user_id =
 const insert = db.prepare(`INSERT INTO personal_shifts (user_id, ${columns}, series_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
 const extraKeys = [...allowanceIds];
 function extrasOf(body) {
+  if(body.kind && !['work','missed_rest'].includes(body.kind))body={};
   if (body.extras_auto != null && typeof body.extras_auto !== 'boolean') return null;
   const supplied=body.extras;
   if (supplied != null && (typeof supplied!=='object' || Array.isArray(supplied) ||
@@ -62,7 +64,8 @@ function insertShift(userId, entry, seriesId) {
 // calendario resta utilizzabile nel tempo senza generare infiniti record.
 function materializeRules(user, from, to) {
   const rules = db.prepare('SELECT * FROM shift_recurrence_rules WHERE user_id = ? AND start_date <= ? AND (until_date IS NULL OR until_date >= ?)').all(user.id, to, from);
-  if (!rules.length) return;
+  if (!rules.length) return 0;
+  let unavailable=0;
   const exists = db.prepare('SELECT 1 FROM personal_shifts WHERE user_id = ? AND series_id = ? AND shift_date = ? LIMIT 1');
   const excepted = db.prepare('SELECT 1 FROM shift_recurrence_exceptions WHERE series_id = ? AND shift_date = ?');
   const ms = date => Date.parse(`${date}T12:00:00Z`);
@@ -72,12 +75,14 @@ function materializeRules(user, from, to) {
       const count = Math.max(0, Math.ceil((ms(from) - ms(rule.start_date)) / (rule.interval_days * 86400000)));
       for (let date = addDays(rule.start_date, count * rule.interval_days); date <= to && (!rule.until_date || date <= rule.until_date); date = addDays(date, rule.interval_days)) {
         if (exists.get(user.id, rule.series_id, date) || excepted.get(rule.series_id, date)) continue;
-        const dated = rule.follow_catalog ? fromCatalog(template, date) || { ...template, shift_date: date } : { ...template, shift_date: date };
+        const dated = rule.follow_catalog && template.kind==='work' ? fromCatalog(template,date) : {...template,shift_date:date};
+        if(!dated){unavailable++;continue;}
         const adjusted = automaticExtras(dated, user, JSON.parse(dated.extras_json), JSON.parse(dated.extras_json).__auto===1);
         if (validateShift(adjusted)) insertShift(user.id, adjusted, rule.series_id);
       }
     }
   })();
+  return unavailable;
 }
 function automaticExtras(shift,user,supplied=null,mode=null) {
   if (!shift || shift.kind !== 'work') return shift;
@@ -95,6 +100,7 @@ function automaticExtras(shift,user,supplied=null,mode=null) {
 function fromCatalog(shift, date) {
   const template = shiftTemplate(shift.code, date);
   if (!template) return null;
+  if (shift.kind !== 'work') return { ...shift, shift_date: date };
   return { ...shift, shift_date: date, start_time: template.inizio, end_time: template.fine,
     paid_minutes: minutes(template.ore_retribuite) };
 }
@@ -102,7 +108,7 @@ function fromCatalog(shift, date) {
 router.get('/', (req, res) => {
   const from = String(req.query.from || ''), to = String(req.query.to || '');
   if (!validDate(from) || !validDate(to) || from > to || to > addDays(from, 93)) return res.status(400).json({ error: 'Intervallo non valido (massimo 93 giorni).' });
-  materializeRules(req.user, from, to);
+  const unavailable=materializeRules(req.user, from, to);
   const items = list.all(req.user.id, from, to);
   for (const item of items) { item.extras = JSON.parse(item.extras_json); item.extras_auto = item.extras.__auto === 1; delete item.extras.__auto; delete item.extras_json; }
   const totals = sumTotals(items);
@@ -127,7 +133,7 @@ router.get('/', (req, res) => {
     const feast = holiday(date);
     if (feast) special_days[date] = { holiday: feast };
   }
-  res.json({ items, totals, daily_totals, regular_minutes: 390,
+  res.json({ items, totals, daily_totals, unavailable_catalog_dates:unavailable, regular_minutes: 390,
     special_days,
     basis: 'Durata da inizio/fine; se inferiore, prevalgono le ore retribuite del prospetto. Il turno oltre mezzanotte appartiene al giorno di servizio iniziale. Notturno 22–05 dall’intervallo. Saldo straordinario = ore oltre 6h30 meno ore mancanti a 6h30 e riposi compensativi; straordinario feriale e festivo distinti.' });
 });
@@ -144,11 +150,14 @@ router.post('/', (req, res) => {
     return res.status(400).json({ error: 'Inserisci ogni quanti giorni ripetere (1–366) e scegli una data finale entro un anno oppure senza scadenza.' });
   if (forever) {
     const series = randomUUID();
-    const adjusted = automaticExtras(shift, req.user, req.body.extras, req.body.extras_auto);
+    const dated=req.body.follow_catalog===true&&shift.kind==='work' ? fromCatalog(shift,shift.shift_date) : shift;
+    if(!dated||!validateShift(dated))return res.status(400).json({error:'Nessun prospetto valido per la data iniziale.'});
+    const adjusted = automaticExtras(dated, req.user, req.body.extras, req.body.extras_auto);
     db.transaction(() => {
       db.prepare('INSERT INTO shift_recurrence_rules (series_id, user_id, start_date, interval_days, template_json, follow_catalog) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(series, req.user.id, shift.shift_date, step, JSON.stringify(adjusted), Number(req.body.follow_catalog === true));
+        .run(series, req.user.id, shift.shift_date, step, JSON.stringify(adjusted), Number(req.body.follow_catalog === true && shift.kind === 'work'));
       insertShift(req.user.id, adjusted, series);
+      rememberShiftColor(req.user.id, adjusted);
     })();
     return res.status(201).json({ created: 1, series_id: series, repeats: 'without_end' });
   }
@@ -167,79 +176,97 @@ router.post('/', (req, res) => {
   const series = dates.length > 1 ? randomUUID() : null;
   db.transaction(() => {
     for (const entry of entries) insertShift(req.user.id, entry, series);
+    rememberShiftColor(req.user.id, shift);
   })();
   res.status(201).json({ created: dates.length });
 });
 
-router.put('/:id', (req, res) => {
-  if (!extrasOf(req.body)) return res.status(400).json({ error: 'Contatori del turno non validi.' });
-  const id = Number(req.params.id);
-  if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Turno non valido.' });
-  const previous = own.get(id, req.user.id);
-  if (!previous) return res.status(404).json({ error: 'Turno non trovato.' });
-  const shift = buildShift(req.body);
-  const scope = req.body.scope || 'single';
-  if (!validateShift(shift) || !validShiftColor(shift.color) || !['single', 'future', 'future_code'].includes(scope) ||
-      (scope === 'future' && !previous.series_id)) return res.status(400).json({ error: 'Modifica non valida.' });
-  if (scope !== 'single' && shift.shift_date !== previous.shift_date) return res.status(400).json({ error: 'Per modificare la data di più turni, cambia le singole date.' });
-  const rule = previous.series_id && db.prepare('SELECT * FROM shift_recurrence_rules WHERE series_id = ? AND user_id = ?').get(previous.series_id, req.user.id);
-  if (rule && scope === 'future') {
-    const adjusted = automaticExtras(req.body.follow_catalog === true ? fromCatalog(shift, shift.shift_date) || shift : shift, req.user, req.body.extras, req.body.extras_auto);
-    const nextSeries = randomUUID();
-    db.transaction(() => {
-      db.prepare('UPDATE shift_recurrence_rules SET until_date = ? WHERE series_id = ?').run(addDays(previous.shift_date, -1), rule.series_id);
-      db.prepare('DELETE FROM personal_shifts WHERE user_id = ? AND series_id = ? AND shift_date >= ?').run(req.user.id, rule.series_id, previous.shift_date);
-      db.prepare('INSERT INTO shift_recurrence_rules (series_id, user_id, start_date, interval_days, until_date, template_json, follow_catalog) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .run(nextSeries, req.user.id, previous.shift_date, rule.interval_days, rule.until_date, JSON.stringify(adjusted), Number(req.body.follow_catalog === true));
-      insertShift(req.user.id, adjusted, nextSeries);
-    })();
-    return res.json({ updated: 1, series_id: nextSeries });
-  }
-  if (rule && scope === 'single' && shift.shift_date !== previous.shift_date)
-    db.prepare('INSERT OR IGNORE INTO shift_recurrence_exceptions (series_id, shift_date) VALUES (?, ?)').run(rule.series_id, previous.shift_date);
-  const condition = scope === 'future' ? 'series_id = ? AND shift_date >= ?' : scope === 'future_code' ? 'code = ? AND shift_date >= ?' : 'id = ?';
-  const params = scope === 'future' ? [previous.series_id, previous.shift_date] : scope === 'future_code' ? [previous.code, previous.shift_date] : [id];
-  if (req.body.follow_catalog === true) {
-    if (shift.kind !== 'work') return res.status(400).json({ error: 'L’adattamento al catalogo è disponibile solo per turni di lavoro.' });
-    const targets = db.prepare(`SELECT id, shift_date FROM personal_shifts WHERE user_id = ? AND ${condition}`).all(req.user.id, ...params);
-    const entries = targets.map(target => ({ id: target.id, shift: automaticExtras(fromCatalog(shift, scope === 'single' ? shift.shift_date : target.shift_date), req.user, req.body.extras, req.body.extras_auto) }));
-    const missing = entries.find(entry => !entry.shift || !validateShift(entry.shift));
-    if (missing) return res.status(400).json({ error: `Nessun prospetto valido per ${scope === 'single' ? shift.shift_date : targets.find(target => target.id === missing.id)?.shift_date}. Nessun turno è stato modificato.` });
-    const update = db.prepare('UPDATE personal_shifts SET shift_date = ?, code = ?, kind = ?, start_time = ?, end_time = ?, paid_minutes = ?, note = ?, extras_json = ?, color = ? WHERE id = ? AND user_id = ?');
-    db.transaction(() => {
-      for (const entry of entries) update.run(entry.shift.shift_date, entry.shift.code, entry.shift.kind,
-        entry.shift.start_time, entry.shift.end_time, entry.shift.paid_minutes, entry.shift.note, entry.shift.extras_json, entry.shift.color, entry.id, req.user.id);
-    })();
-    return res.json({ updated: entries.length });
-  }
-  const adjusted = automaticExtras(shift, req.user, req.body.extras, req.body.extras_auto);
-  const result = db.prepare(`UPDATE personal_shifts SET code = ?, kind = ?, start_time = ?, end_time = ?, paid_minutes = ?, break_start = ?, break_end = ?, note = ?, extras_json = ?, color = ?,
-    shift_date = CASE WHEN ? = 'single' THEN ? ELSE shift_date END WHERE user_id = ? AND ${condition}`)
-    .run(adjusted.code, adjusted.kind, adjusted.start_time, adjusted.end_time, adjusted.paid_minutes, adjusted.break_start, adjusted.break_end, adjusted.note, adjusted.extras_json, adjusted.color,
-      scope, shift.shift_date, req.user.id, ...params);
-  res.json({ updated: result.changes });
+// One transaction covers rows, recurrence rules, exceptions and preferences.
+// Exceptions are detached rows: subsequent series edits preserve their contents.
+const exception = db.prepare('INSERT OR IGNORE INTO shift_recurrence_exceptions(series_id,shift_date) VALUES(?,?)');
+const updateRow = db.prepare(`UPDATE personal_shifts SET shift_date=?,code=?,kind=?,start_time=?,end_time=?,paid_minutes=?,
+  break_start=?,break_end=?,note=?,extras_json=?,color=?,series_id=? WHERE id=? AND user_id=?`);
+function writeRow(userId, id, shift, seriesId) {
+  return updateRow.run(shift.shift_date,shift.code,shift.kind,shift.start_time,shift.end_time,shift.paid_minutes,
+    shift.break_start,shift.break_end,shift.note,shift.extras_json,shift.color,seriesId,id,userId).changes;
+}
+function rulesFor(userId, previous, scope) {
+  if (scope === 'single') return [];
+  const rules=db.prepare('SELECT * FROM shift_recurrence_rules WHERE user_id=? AND (until_date IS NULL OR until_date>=?)')
+    .all(userId,previous.shift_date);
+  return rules.filter(rule=>scope==='future' ? rule.series_id===previous.series_id : JSON.parse(rule.template_json).code===previous.code);
+}
+function firstOccurrence(rule, from) {
+  const count=Math.max(0,Math.ceil((Date.parse(from+'T12:00:00Z')-Date.parse(rule.start_date+'T12:00:00Z'))/(rule.interval_days*86400000)));
+  return addDays(rule.start_date,count*rule.interval_days);
+}
+function targetsFor(userId, previous, scope) {
+  const condition=scope==='future' ? 'series_id=? AND shift_date>=?' : scope==='future_code' ? 'code=? AND shift_date>=?' : 'id=?';
+  const params=scope==='future' ? [previous.series_id,previous.shift_date] : scope==='future_code' ? [previous.code,previous.shift_date] : [previous.id];
+  return db.prepare('SELECT * FROM personal_shifts WHERE user_id=? AND '+condition).all(userId,...params);
+}
+router.put('/:id', (req,res)=>{
+  const id=Number(req.params.id), scope=req.body.scope || 'single';
+  if(!Number.isSafeInteger(id)||id<1) return res.status(400).json({error:'Turno non valido.'});
+  const previous=own.get(id,req.user.id);
+  if(!previous) return res.status(404).json({error:'Turno non trovato.'});
+  const shift=buildShift(req.body), follows=req.body.follow_catalog===true && shift.kind==='work';
+  if(!validateShift(shift)||!validShiftColor(shift.color)||!extrasOf(req.body)||!['single','future','future_code'].includes(scope)||
+    (scope==='future' && !previous.series_id)) return res.status(400).json({error:'Modifica non valida.'});
+  if(scope!=='single' && shift.shift_date!==previous.shift_date)
+    return res.status(400).json({error:'Per modificare la data di più turni, cambia le singole date.'});
+  const targets=targetsFor(req.user.id,previous,scope), rules=rulesFor(req.user.id,previous,scope);
+  const dated=date=>automaticExtras(follows ? fromCatalog(shift,date) : {...shift,shift_date:date},req.user,req.body.extras,req.body.extras_auto);
+  const entries=targets.map(target=>({target,shift:dated(scope==='single'?shift.shift_date:target.shift_date)}));
+  // Validate the first future occurrence too, even if never materialized.
+  const ruleEntries=rules.map(rule=>({rule,start:firstOccurrence(rule,previous.shift_date)}))
+    .filter(({rule,start})=>!rule.until_date||start<=rule.until_date)
+    .map(entry=>({...entry,shift:dated(entry.start)}));
+  if([...entries,...ruleEntries].some(entry=>!entry.shift||!validateShift(entry.shift)))
+    return res.status(400).json({error:'Nessun prospetto valido per una delle date. Nessun turno è stato modificato.'});
+  db.transaction(()=>{
+    const replacements=new Map();
+    for(const {rule,start,shift:template} of ruleEntries) {
+      const nextSeries=randomUUID();replacements.set(rule.series_id,nextSeries);
+      db.prepare('UPDATE shift_recurrence_rules SET until_date=? WHERE series_id=? AND user_id=?')
+        .run(addDays(previous.shift_date,-1),rule.series_id,req.user.id);
+      db.prepare(`INSERT INTO shift_recurrence_rules(series_id,user_id,start_date,interval_days,until_date,template_json,follow_catalog)
+        VALUES(?,?,?,?,?,?,?)`).run(nextSeries,req.user.id,start,rule.interval_days,rule.until_date,JSON.stringify(template),Number(follows));
+      db.prepare(`INSERT INTO shift_recurrence_exceptions(series_id,shift_date)
+        SELECT ?,shift_date FROM shift_recurrence_exceptions WHERE series_id=? AND shift_date>=?`)
+        .run(nextSeries,rule.series_id,previous.shift_date);
+    }
+    for(const {target,shift:entry} of entries) {
+      let series=target.series_id;
+      if(scope==='single' && series) {
+        if(db.prepare('SELECT 1 FROM shift_recurrence_rules WHERE series_id=?').get(series))exception.run(series,target.shift_date);
+        series=null;
+      } else if(replacements.has(series)) series=replacements.get(series);
+      writeRow(req.user.id,target.id,entry,series);
+    }
+    rememberShiftColor(req.user.id,shift);
+  })();
+  res.json({updated:entries.length});
 });
-
-router.delete('/:id', (req, res) => {
-  const id = Number(req.params.id), scope = String(req.query.scope || 'single');
-  if (!Number.isSafeInteger(id) || id < 1 || !['single', 'future', 'future_code'].includes(scope)) return res.status(400).json({ error: 'Richiesta non valida.' });
-  const previous = own.get(id, req.user.id);
-  if (!previous) return res.status(404).json({ error: 'Turno non trovato.' });
-  const rule = previous.series_id && db.prepare('SELECT * FROM shift_recurrence_rules WHERE series_id = ? AND user_id = ?').get(previous.series_id, req.user.id);
-  if (rule && scope === 'future') {
-    const deleted = db.transaction(() => {
-      db.prepare('UPDATE shift_recurrence_rules SET until_date = ? WHERE series_id = ?').run(addDays(previous.shift_date, -1), rule.series_id);
-      return db.prepare('DELETE FROM personal_shifts WHERE user_id = ? AND series_id = ? AND shift_date >= ?').run(req.user.id, rule.series_id, previous.shift_date).changes;
-    })();
-    return res.json({ deleted });
-  }
-  if (rule && scope === 'single') db.prepare('INSERT OR IGNORE INTO shift_recurrence_exceptions (series_id, shift_date) VALUES (?, ?)').run(rule.series_id, previous.shift_date);
-  const result = scope === 'future_code'
-    ? db.prepare('DELETE FROM personal_shifts WHERE user_id = ? AND code = ? AND shift_date >= ?').run(req.user.id, previous.code, previous.shift_date)
-    : scope === 'future' && previous.series_id
-    ? db.prepare('DELETE FROM personal_shifts WHERE user_id = ? AND series_id = ? AND shift_date >= ?').run(req.user.id, previous.series_id, previous.shift_date)
-    : db.prepare('DELETE FROM personal_shifts WHERE user_id = ? AND id = ?').run(req.user.id, id);
-  res.json({ deleted: result.changes });
+router.delete('/:id',(req,res)=>{
+  const id=Number(req.params.id),scope=String(req.query.scope||'single');
+  if(!Number.isSafeInteger(id)||id<1||!['single','future','future_code'].includes(scope))
+    return res.status(400).json({error:'Richiesta non valida.'});
+  const previous=own.get(id,req.user.id);
+  if(!previous)return res.status(404).json({error:'Turno non trovato.'});
+  if(scope==='future'&&!previous.series_id)return res.status(400).json({error:'Il turno non appartiene a una serie.'});
+  const deleted=db.transaction(()=>{
+    for(const rule of rulesFor(req.user.id,previous,scope))
+      db.prepare('UPDATE shift_recurrence_rules SET until_date=? WHERE series_id=? AND user_id=?')
+        .run(addDays(previous.shift_date,-1),rule.series_id,req.user.id);
+    const targets=targetsFor(req.user.id,previous,scope);
+    for(const target of targets) {
+      if(target.series_id && db.prepare('SELECT 1 FROM shift_recurrence_rules WHERE series_id=?').get(target.series_id))
+        exception.run(target.series_id,target.shift_date);
+      db.prepare('DELETE FROM personal_shifts WHERE id=? AND user_id=?').run(target.id,req.user.id);
+    }
+    return targets.length;
+  })();
+  res.json({deleted});
 });
-
 export default router;

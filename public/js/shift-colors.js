@@ -8,6 +8,9 @@ export const SHIFT_COLORS = [
   {id:'rose',label:'Rosa',hex:'#ffd1e1'},
   {id:'slate',label:'Grigio',hex:'#dce3ed'}
 ];
+export function colorPreferenceKey(kind,code) {
+  return kind==='work' ? 'work:'+(String(code||'').trim().toUpperCase()||'TURNO LIBERO') : 'kind:'+kind;
+}
 export function validShiftColor(value) {
   return typeof value==='string' && (SHIFT_COLORS.some(color=>color.id===value) || /^#[a-f\d]{6}$/i.test(value));
 }
@@ -40,22 +43,29 @@ export function applyShiftColor(node,id) {
   node.style.setProperty('--shift-fill',color.hex);
   node.style.setProperty('--shift-ink',color.foreground);
 }
-export function initShiftPalette(select,host) {
+export function initShiftPalette(select,host,preferences=()=>[]) {
   host.setAttribute('role','group');host.setAttribute('aria-label','Colore del turno');
-  const refresh=()=>{host.querySelectorAll('button[data-color]').forEach(button=>{
+  let quickSignature='';
+  const refresh=()=>{
+    const saved=preferences(),recent=saved.slice(0,3),frequent=[...saved].sort((a,b)=>b.uses-a.uses);
+    const quick=[...new Set([...recent,...frequent].map(item=>item.color))].slice(0,6);
+    const colors=quick.length?quick.map(id=>({...shiftColor(id),id})):SHIFT_COLORS;
+    const signature=colors.map(item=>item.id).join(',');
+    if(signature!==quickSignature){
+      quickSignature=signature;host.querySelectorAll('[data-color]').forEach(button=>button.remove());
+      for(const color of colors){
+        const button=document.createElement('button');button.type='button';button.className='shift-color-swatch';button.dataset.color=color.id;
+        button.setAttribute('aria-label',color.label+' '+color.hex.toUpperCase());button.title=color.label+' '+color.hex.toUpperCase();
+        button.innerHTML='<svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-check"/></svg>';applyShiftColor(button,color.id);
+        button.addEventListener('click',()=>{setShiftColorValue(select,color.id);select.dispatchEvent(new Event('change',{bubbles:true}));});
+        host.insertBefore(button,host.querySelector('[data-custom-trigger]'));
+      }
+    }
+    host.querySelectorAll('button[data-color]').forEach(button=>{
     const checked=button.dataset.color===select.value;
     button.setAttribute('aria-pressed',String(checked));
     const svg=button.querySelector('svg');if(svg)svg.toggleAttribute('hidden',!checked);
   });const label=host.querySelector('[data-custom-trigger] span');if(label)label.textContent=select.value.startsWith('#')?'Personalizzato '+select.value.toUpperCase():'Altro colore';};
-  for(const color of SHIFT_COLORS){
-    const button=document.createElement('button');button.type='button';
-    button.className='shift-color-swatch';button.dataset.color=color.id;
-    button.setAttribute('aria-label',color.label);button.title=color.label;
-    button.innerHTML='<svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-check"/></svg>';
-    applyShiftColor(button,color.id);
-    button.addEventListener('click',()=>{select.value=color.id;select.dispatchEvent(new Event('change',{bubbles:true}));});
-    host.append(button);
-  }
   const custom=document.createElement('button');custom.type='button';custom.className='btn btn-secondary';
   custom.dataset.customTrigger='true';
   custom.innerHTML='<svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-palette"/></svg><span>Altro colore</span>';
@@ -66,18 +76,22 @@ export function initShiftPalette(select,host) {
 
 // An owned, keyboard-accessible palette: no OS-dependent color dialog, no
 // external library. Only opaque #RRGGBB values cross the server boundary.
-const STANDARD_HEX=[
- '#ffffff','#e7e6e6','#bfbfbf','#808080','#404040','#000000',
- '#fce4d6','#f8cbad','#f4b183','#ed7d31','#c55a11','#833c0c',
- '#fff2cc','#ffe699','#ffd966','#ffc000','#bf9000','#7f6000',
- '#e2f0d9','#c6e0b4','#a9d18e','#70ad47','#548235','#375623',
- '#d9e2f3','#b4c6e7','#8ea9db','#4472c4','#2f5597','#203864',
- '#deebf7','#bdd7ee','#9dc3e6','#5b9bd5','#2e75b6','#1f4e78',
- '#f2d5e5','#e6b8d4','#d98aba','#c0508d','#913263','#612143',
- '#e4dfec','#ccc0da','#b1a0c7','#8064a2','#60497a','#403151'
+export const STANDARD_HEX=[
+ '#ffffff','#dce3ed','#9aa6b5','#485465','#101820',
+ '#ffe0df','#ffada8','#ee655f','#b42318','#701c20',
+ '#ffe8d6','#ffc394','#f08a35','#bb5810','#793811',
+ '#fff6cc','#ffe580','#ffd024','#a47a00','#665000',
+ '#f0f5cc','#d8e889','#b4cb35','#718915','#424f0e',
+ '#d9f2df','#a1dbb1','#50b777','#167347','#10492e',
+ '#d4f4eb','#92dfcb','#36b7a2','#147e70','#0c514a',
+ '#d7f4fa','#9cdce9','#35b8d4','#177d99','#105269',
+ '#dceaff','#a8caff','#6599ef','#285fc1','#1a3675',
+ '#ece1ff','#cfb1f1','#a77ad9','#7543a8','#482b69',
+ '#ffe1ef','#f5afd1','#df70ad','#ad357c','#6e2755',
+ '#f3e7dd','#d9b99b','#b48a68','#815c3e','#503c2c'
 ];
 let colorDialog;
-function openColorDialog(select,onApplied){
+export function openColorDialog(select,onApplied){
   colorDialog?.remove();
   colorDialog=document.createElement('div');colorDialog.className='modal-overlay';colorDialog.hidden=true;
   colorDialog.innerHTML='<section class="modal-body surface color-dialog" role="dialog" aria-modal="true" aria-labelledby="color-dialog-title"><div class="modal-header"><h2 id="color-dialog-title">Colore del turno</h2><button type="button" class="ibtn" aria-label="Chiudi scelta colore"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div><p class="muted">Scegli un colore o inserisci il codice esadecimale. Il testo si adatta automaticamente.</p><div class="standard-color-grid" role="group" aria-label="Colori standard"></div><div class="field"><label for="shift-custom-hex">Esadecimale</label><input id="shift-custom-hex" type="text" maxlength="7" spellcheck="false" autocomplete="off" placeholder="#2D6CDF" aria-describedby="color-format-help"></div><p id="color-format-help" class="muted">Formato #RRGGBB · sei cifre da 0 a 9 e da A a F</p><div class="color-preview"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-repeat"/></svg><strong>Anteprima turno</strong></div><p class="color-contrast-note muted" role="status"></p><div class="shift-form-actions"><button class="btn btn-primary" type="button" data-apply-color>Applica colore</button><button class="btn btn-secondary" type="button" data-cancel-color>Annulla</button></div></section>';
@@ -96,7 +110,8 @@ function openColorDialog(select,onApplied){
     button.setAttribute('aria-label',hex.toUpperCase());button.title=hex.toUpperCase();applyShiftColor(button,hex);
     button.addEventListener('click',()=>{field.value=hex.toUpperCase();refresh();});grid.append(button);
   }
-  const close=()=>{colorDialog.hidden=true;};
+  const returnFocus=document.activeElement;
+  const close=()=>{colorDialog.hidden=true;returnFocus?.focus();};
   colorDialog.querySelector('.ibtn').addEventListener('click',close);colorDialog.querySelector('[data-cancel-color]').addEventListener('click',close);
   colorDialog.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();close();}if(event.key==='Enter' && event.target===field && !apply.disabled){event.preventDefault();apply.click();}});
   apply.addEventListener('click',()=>{

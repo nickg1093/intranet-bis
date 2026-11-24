@@ -174,6 +174,7 @@ function levelAt(points, at) {
   return before.value + (after.value - before.value) * (at - before.time) / (after.time - before.time);
 }
 export function evaluatePassage(window, tide, threshold, now = Date.now()) {
+  if(tide?.available===false)return 'unknown';
   tide=withTideFreshness(tide||{},now);
   if (!Number.isFinite(threshold) || !tide?.available || !Number.isFinite(tide.livello_attuale)) return 'unknown';
   const start = Math.max(now, window.from);
@@ -204,7 +205,7 @@ export function transitAlerts(schedules, assignments, tide, now = Date.now()) {
   const evidence=withTideFreshness(tide||{},now);
   const byLine=Object.fromEntries(['B','A'].map(code=>[code,{
     available:schedules.some(schedule=>(schedule.trips||[]).some(trip=>trip.routeId===code)),
-    evidence_valid:Boolean(evidence.available && evidence.forecast_available),
+    evidence_valid:Boolean(tide?.available!==false && evidence.available && evidence.forecast_available),
     assessed:0,blocked:0,replacement:0,unknown:0,unassigned:0,unresolved:0
   }]));
   const missingByLine={A:new Set(),B:new Set()},unresolvedByLine={A:new Set(),B:new Set()};

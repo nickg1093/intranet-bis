@@ -15,6 +15,7 @@ let tokenExpiresAt = 0;
 let cache = null;
 let lastAttempt = 0;
 let flight = null;
+let lastCheckOk=null;
 
 async function readJson(response) {
   const length = Number(response.headers.get('content-length'));
@@ -39,13 +40,13 @@ async function readJson(response) {
   return JSON.parse(Buffer.concat(chunks, total).toString('utf8'));
 }
 
-async function authenticate(fetchFn, now) {
+async function authenticate(fetchFn, now, signal) {
   if (token && tokenExpiresAt > now + 60_000) return token;
   const response = await fetchFn(ROOT + '/auth', {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: JSON.stringify({ username: 'imbarcazione', password: null }),
-    signal: AbortSignal.timeout(TIMEOUT_MS)
+    signal: signal || AbortSignal.timeout(TIMEOUT_MS)
   });
   if (!response.ok) throw new Error('Autenticazione vePORTO HTTP ' + response.status);
   const header = response.headers.get('authorization');
@@ -79,7 +80,8 @@ function ageIsStale(value, now) {
   return !Number.isFinite(time) || now - time > MAX_AGE_MS || now - time < -5 * 60_000;
 }
 function reading(rows, key, type) {
-  for (const row of rows) {
+  const time=row=>{const value=Date.parse(row?.ultimoDato||'');return Number.isFinite(value)?value:-Infinity;};
+  for (const row of [...rows].sort((a,b)=>time(b)-time(a))) {
     if (stationName(row?.nome) !== key) continue;
     const item = Array.isArray(row.meterDetails)
       ? row.meterDetails.find(sensor => sensor?.tipo === type) : null;
@@ -116,39 +118,40 @@ function snapshot(now, available, error = null) {
   // La freschezza è calcolata sull'ora del singolo sensore, non sulla cache.
   const mark = items => items.map(item => ({
     ...item,
-    stale: !available || item.stale || ageIsStale(item.ultimoDato, now)
+    stale: item.stale || ageIsStale(item.ultimoDato, now)
   }));
   return {
-    enabled: true, available, fonte: 'vePORTO',
-    updatedAt: cache.updatedAt,
+    enabled:true, available:available && mark(cache.stazioni).some(item=>!item.stale&&Number.isFinite(item.visibilita)), fonte:'vePORTO',
+    last_check_ok:lastCheckOk,
+    updatedAt: cache.updatedAt, checked_at:lastAttempt ? new Date(lastAttempt).toISOString() : null,
     stazioni: mark(cache.stazioni),
     ...(error ? { error } : {})
   };
 }
 
 async function download(fetchFn, now) {
-  let jwt = await authenticate(fetchFn, now);
+  const signal=AbortSignal.timeout(18_000);
+  let jwt = await authenticate(fetchFn, now,signal);
   let response = await fetchFn(ROOT + '/meteo-station?limit=1000', {
-    headers: { Accept: 'application/json', Authorization: 'Bearer ' + jwt },
-    signal: AbortSignal.timeout(TIMEOUT_MS)
+    headers: { Accept: 'application/json', 'Cache-Control':'no-cache', Authorization: 'Bearer ' + jwt },
+    signal: signal || AbortSignal.timeout(TIMEOUT_MS)
   });
   if (response.status === 401) {
     token = null;
     tokenExpiresAt = 0;
-    jwt = await authenticate(fetchFn, now);
+    jwt = await authenticate(fetchFn, now,signal);
     response = await fetchFn(ROOT + '/meteo-station?limit=1000', {
-      headers: { Accept: 'application/json', Authorization: 'Bearer ' + jwt },
-      signal: AbortSignal.timeout(TIMEOUT_MS)
+      headers: { Accept: 'application/json', 'Cache-Control':'no-cache', Authorization: 'Bearer ' + jwt },
+      signal: signal || AbortSignal.timeout(TIMEOUT_MS)
     });
   }
   if (!response.ok) throw new Error('Misure vePORTO HTTP ' + response.status);
   const rows = await readJson(response);
   const stazioni = parseVisibility(rows, now);
-  if (!stazioni.some(item => item.ultimoDato && !item.stale)) {
-    throw new Error('Nessun visibilimetro selezionato vePORTO recente');
-  }
-  cache = { updatedAt: new Date(now).toISOString(), stazioni };
-  return snapshot(now, true);
+  lastCheckOk=true;
+  cache = { updatedAt: new Date(now).toISOString(), stazioni, rows };
+  const available=stazioni.some(item=>item.ultimoDato&&!item.stale);
+  return snapshot(now, available,available?null:'Nessun visibilimetro selezionato vePORTO recente');
 }
 
 export async function getVisibility({ fetchFn = fetch, now = Date.now(), enabled = process.env.VEPORTO_ENABLED === 'true' } = {}) {
@@ -159,6 +162,7 @@ export async function getVisibility({ fetchFn = fetch, now = Date.now(), enabled
   lastAttempt = now;
   flight = download(fetchFn, now)
     .catch(error => {
+      lastCheckOk=false;
       // Non esporre mai JWT o contenuti della risposta nei log.
       console.warn('Visibilità vePORTO:', error.message);
       return snapshot(now, false, 'Fonte temporaneamente non raggiungibile');
@@ -172,6 +176,14 @@ export function resetVisibilityForTest() {
   tokenExpiresAt = 0;
   cache = null;
   lastAttempt = 0;
-  flight = null;
+  flight = null;lastCheckOk=null;
 }
 
+
+export function visibilityHistoryRows(now=Date.now()) {
+  return (cache?.rows || []).flatMap(row=>parseVisibility([row],now).flatMap(reading=>{
+    const time=Date.parse(reading.ultimoDato);
+    return Number.isFinite(reading.visibilita)&&Number.isFinite(time)&&time>=now-48*3600000&&time<=now+5*60000 ?
+      [{source:'veporto',metric:'visibilita',station:reading.nome,observedAt:reading.ultimoDato,value:reading.visibilita}]:[];
+  }));
+}

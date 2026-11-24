@@ -1,2 +1,2 @@
-nome;targa;portata_passeggeri;equipaggio;tronchetto;scomenzera;guglie
-Motonave esempio;XX-001;50;2;80;70;65
+nome;targa;portata_passeggeri;equipaggio;tronchetto;scomenzera;guglie;lunghezza;materiale;radio_vhf;verifica_documenti
+Motonave esempio;XX-001;50;2;80;70;65;18,5;Acciaio;si;2026-11-24

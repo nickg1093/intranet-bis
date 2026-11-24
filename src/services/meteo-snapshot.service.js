@@ -4,9 +4,10 @@
  * richieste. Nessuna credenziale o risposta grezza viene salvata nel payload.
  */
 import db from '../config/database.js';
-import { getVisibility } from './visibility.service.js';
-import { getCpsmData } from './cpsm-meteo.service.js';
-import { getMetarVisibility, LIPZ_STATION, METAR_MAX_AGE_MS } from './metar-visibility.service.js';
+import {saveMeteoObservations,historyRowsFromSources} from './meteo-history.service.js';
+import { getVisibility,visibilityHistoryRows } from './visibility.service.js';
+import { getCpsmData,cpsmHistoryRows } from './cpsm-meteo.service.js';
+import { getMetarVisibility,metarHistoryRows, LIPZ_STATION, METAR_MAX_AGE_MS } from './metar-visibility.service.js';
 const METRICS = ['vento','pressione','tempacqua','umidita','temparia'];
 const MAX_AGE = 25 * 60_000;
 let cache = null, cachedAt = 0, flight = null;
@@ -49,7 +50,7 @@ function mergeReadings(live = [], saved = []) {
   const result = new Map(saved.map(row=>[row.nome,row]));
   for (const row of live) {
     const previous=result.get(row.nome);
-    if (!previous || hasValue(row) && Date.parse(row.ultimoDato)>=Date.parse(previous.ultimoDato)) result.set(row.nome,row);
+    if (!previous || Date.parse(row.ultimoDato)>=Date.parse(previous.ultimoDato)) result.set(row.nome,row);
   }
   return [...result.values()];
 }
@@ -68,6 +69,7 @@ async function refresh(now) {
     const saved=readStoredMeteo(now);
     const results=await Promise.allSettled([getVisibility(),getCpsmData(),getMetarVisibility()]);
     const [visibility,cpsm,metar]=results.map(result=>result.status==='fulfilled' ? result.value : null);
+    saveMeteoObservations([...historyRowsFromSources(visibility,cpsm,now),...visibilityHistoryRows(now),...cpsmHistoryRows(now),...metarHistoryRows(now)],now);
     cache={...mergeSource(visibility,saved),cpsm:mergeSource(cpsm,saved.cpsm,true),metar:mergeSource(metar,saved.metar)};
     if (!saved.enabled) { cache.stazioni=[];cache.available=false; }
     cachedAt=now; return cache;
@@ -78,7 +80,9 @@ export async function getMeteoSnapshot() {
   const now=Date.now();
   if (cache) {
     if (now-cachedAt >= 60_000) void refresh(now).catch(()=>{});
-    return ageSnapshot(cache,now);
+    const saved=readStoredMeteo(now);
+    const merged={...mergeSource(cache,saved),cpsm:mergeSource(cache.cpsm,saved.cpsm,true),metar:mergeSource(cache.metar,saved.metar)};
+    return ageSnapshot(merged,now);
   }
   const stored=readStoredMeteo(now);
   const hasStored=stored.stazioni.length || stored.metar.stazioni.length || Object.values(stored.cpsm.categorie).some(rows=>rows.length);

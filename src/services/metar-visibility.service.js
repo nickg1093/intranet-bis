@@ -4,14 +4,15 @@
  * La visibilità nel METAR è prevalente sull'aeroporto, non lagunare.
  * '9999' e 'CAVOK' significano >= 10.000 m, NON 10.000 m esatti.
  */
-const URL = 'https://aviationweather.gov/api/data/metar?ids=LIPZ&format=json';
+const URL = 'https://aviationweather.gov/api/data/metar?ids=LIPZ&format=json&hours=48';
 const CACHE_MS = 5 * 60_000;
 const RETRY_MS = 60_000;
 const MAX_AGE_MS = 100 * 60_000;
-const MAX_BYTES = 64_000;
+const MAX_BYTES = 256_000;
 let cache = null;
 let lastAttempt = 0;
 let flight = null;
+let lastCheckOk=null,validator=null;
 export const LIPZ_STATION = 'LIPZ · Marco Polo';
 
 export function decodeMetarVisibility(raw) {
@@ -121,16 +122,18 @@ function snapshot(now, error = null) {
   const stale = reading.stale || !Number.isFinite(age) ||
     now - age > MAX_AGE_MS || now - age < -5 * 60_000;
   return { fonte: 'NOAA Aviation Weather Center · METAR LIPZ',
-    updatedAt: cache?.updatedAt || null,
+    updatedAt: cache?.updatedAt || null, checked_at:lastAttempt ? new Date(lastAttempt).toISOString() : null,
+    last_check_ok:lastCheckOk,
     available: (reading.visibilita !== null || Number.isFinite(reading.velocitaKmh)) && !stale,
     stazioni: [{ ...reading, stale }],
     ...(error ? { error } : {}) };
 }
 async function getJson(fetchFn) {
   const response = await fetchFn(URL, {
-    headers: { Accept: 'application/json', 'User-Agent': 'Intranet-BIS/1.0 (METAR visibility)' },
+    headers: {Accept:'application/json','Cache-Control':'no-cache','User-Agent':'Intranet-BIS/1.1 (METAR visibility)',...(validator?.etag?{'If-None-Match':validator.etag}:{})},
     signal: AbortSignal.timeout(12_000)
   });
+  if(response.status===304&&validator)return validator.rows;
   if (!response.ok) throw new Error('METAR HTTP ' + response.status);
   if (Number(response.headers.get('content-length')) > MAX_BYTES)
     throw new Error('METAR risposta troppo grande');
@@ -142,6 +145,7 @@ async function getJson(fetchFn) {
   const body=Buffer.concat(chunks,total).toString('utf8');
   const json = JSON.parse(body);
   if (!Array.isArray(json)) throw new Error('METAR risposta non JSON array');
+  validator={etag:response.headers.get('etag'),rows:json};
   return json;
 }
 export async function getMetarVisibility({ fetchFn = fetch, now = Date.now() } = {}) {
@@ -153,15 +157,31 @@ export async function getMetarVisibility({ fetchFn = fetch, now = Date.now() } =
     try {
       const rows = await getJson(fetchFn);
       const reading = parseLipzMetar(rows, now);
-      cache = { updatedAt: new Date(now).toISOString(), reading };
+      lastCheckOk=true;
+      cache = { updatedAt: new Date(now).toISOString(), reading, rows };
       return snapshot(now);
     } catch (error) {
+      lastCheckOk=false;
       console.warn('METAR LIPZ:', error.message);
       return snapshot(now, 'METAR temporaneamente non disponibile');
     }
   })().finally(() => { flight = null; });
   return flight;
 }
-export function resetMetarForTest() { cache = null; lastAttempt = 0; flight = null; }
+export function resetMetarForTest() { cache = null; lastAttempt = 0; flight = null;lastCheckOk=null;validator=null; }
 export { MAX_AGE_MS as METAR_MAX_AGE_MS };
 
+
+export function metarHistoryRows(now=Date.now()) {
+  return (cache?.rows || []).flatMap(row=>{
+    const reading=parseLipzMetar([row],now),time=Date.parse(reading.ultimoDato);
+    if(!Number.isFinite(time)||time<now-48*3600000||time>now+5*60000)return [];
+    const base={source:'metar',station:LIPZ_STATION,observedAt:reading.ultimoDato};
+    return [
+      ...(Number.isFinite(reading.visibilita)?[{...base,metric:'visibilita',value:reading.visibilita,
+        qualifier:reading.limiteInferiore?'lower':reading.limiteSuperiore?'upper':'exact',code:reading.codice}]:[]),
+      ...(Number.isFinite(reading.velocitaKmh)?[{...base,metric:'vento',value:reading.velocitaKmh,
+        gust:reading.rafficaKmh,direction:reading.direzione,code:reading.codiceVento}]:[])
+    ];
+  });
+}

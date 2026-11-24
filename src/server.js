@@ -1,3 +1,4 @@
+import {startMoseCollector,stopMoseCollector} from './services/mose.service.js';
 import app from './app.js';
 import db, { persistInitialDatabase, persistPendingWrites } from './config/database.js';
 import { syncBoatsFromCsv } from './services/boats-csv.js';
@@ -24,6 +25,7 @@ const server = app.listen(PORT, () => {
 });
 startTideCollector();
 startMeteoCollector();
+startMoseCollector();
 
 // Stesso controllo leggero del progetto Venezia TPL. Il ping locale è utile
 // mentre il processo è vivo; il workflow GitHub resta il controllo esterno.
@@ -42,7 +44,7 @@ async function closeGracefully(signal) {
   const deadline=setTimeout(()=>{console.error('Tempo di chiusura esaurito: ultimo consolidamento non confermato.');process.exit(1);},25_000);
   deadline.unref();
   try {
-    await drainAndPersist(server,[stopTideCollector,stopMeteoCollector],persistPendingWrites);
+    await drainAndPersist(server,[stopTideCollector,stopMeteoCollector,stopMoseCollector],persistPendingWrites);
     db.pragma('wal_checkpoint(TRUNCATE)');db.close();clearTimeout(deadline);
     console.log('Archivio consolidato; chiusura completata.');process.exit(0);
   } catch { console.error('Consolidamento in chiusura non confermato.');process.exit(1); }

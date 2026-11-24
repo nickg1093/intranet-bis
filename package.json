@@ -1,6 +1,6 @@
 {
   "name": "intranet-imbarcazioni",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "ALI Utility: flotta, marea, orari e calendario personale",
   "main": "src/server.js",
   "type": "module",
@@ -12,7 +12,8 @@
     "gtfs:apply": "node scripts/prepare-gtfs.mjs --apply",
     "shifts:check": "node scripts/validate-shifts.mjs",
     "backup:verify": "node scripts/verify-backup.mjs",
-    "test": "node --import ./scripts/isolated-env.mjs --test"
+    "test": "node --import ./scripts/isolated-env.mjs --test",
+    "test:e2e": "node scripts/review-e2e.mjs"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

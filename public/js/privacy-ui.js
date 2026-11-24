@@ -130,7 +130,7 @@ export function initPrivacy() {
       const download=element('a','Scarica i miei dati','btn btn-secondary');download.href='/api/privacy/export';dialog.append(download);
       const close=element('button','Chiudi','btn btn-primary');close.type='button';close.addEventListener('click',()=>host.remove());dialog.append(close);host.append(dialog);document.body.append(host);close.focus();
     }catch(e){showNotice(e.message,'error');}
-  });document.querySelector('.nav-actions').prepend(button);
+  });const menu=document.getElementById('nav-more-actions');if(menu)button.append(element('span','Privacy e consensi'));(menu||document.querySelector('.nav-actions')).prepend(button);
 }
 export async function ensurePrivacy(key) {
   try { return await choose(key); } catch { return false; }

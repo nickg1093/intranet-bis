@@ -95,15 +95,42 @@ export function parseRecentCsv(csv, now = Date.now()) {
   return observations;
 }
 
-function saveHistory(rows) {
-  const insert = db.prepare('INSERT OR IGNORE INTO tide_observations (observed_at, value_cm) VALUES (?, ?)');
-  db.transaction(() => rows.forEach(row => insert.run(row.observedAt.toISOString(), row.level)))();
+function saveHistory(rows,source='cpsm-html') {
+  const insert=db.prepare(source==='cpsm-json' ? `INSERT INTO tide_observations(observed_at,value_cm) VALUES(?,?)
+    ON CONFLICT(observed_at) DO UPDATE SET value_cm=excluded.value_cm WHERE value_cm IS NOT excluded.value_cm` :
+    'INSERT OR IGNORE INTO tide_observations(observed_at,value_cm) VALUES(?,?)');
+  const sensor=db.prepare(`INSERT INTO tide_sensor_observations(source,station,observed_at,value_cm) VALUES(?,?,?,?)
+    ON CONFLICT(source,station,observed_at) DO UPDATE SET value_cm=excluded.value_cm WHERE value_cm IS NOT excluded.value_cm`);
+  db.transaction(()=>{
+    const timestamps=new Set(),sensors=new Set();
+    for(const row of rows){
+      const time=row.observedAt.toISOString(),station=row.station||PREFERRED_STATIONS[0],key=station+':'+time;
+      if(sensors.has(key))continue;sensors.add(key);
+      if(!timestamps.has(time)){insert.run(time,row.level);timestamps.add(time);}
+      sensor.run(source,station,time,row.level);
+    }
+    const cutoff=new Date(Date.now()-48*3600000).toISOString();
+    db.prepare('DELETE FROM tide_sensor_observations WHERE observed_at<?').run(cutoff);
+    db.prepare('DELETE FROM tide_observations WHERE observed_at<?').run(cutoff);
+  })();
+}
+export function saveJsonTideHistory(rows,now=Date.now()) {
+  const readings=[];
+  // Prefer the first configured sensor when two sensors share a timestamp;
+  // preserve both original measurements in the provenance table.
+  for(const station of PREFERRED_STATIONS)for(const row of rows){
+    if(String(row?.stazione||'').trim().toLowerCase()!==station.toLowerCase())continue;
+    const observedAt=parseSourceDate(row.data),level=valueInCentimetres(row.valore,100),time=+observedAt;
+    if(observedAt&&level!==null&&time>=now-48*3600000&&time<=now+5*60000)readings.push({station,observedAt,level});
+  }
+  saveHistory(readings,'cpsm-json');return readings.length;
 }
 
 async function refreshRecentHistory(now) {
   if (now - lastHistoryAt < 15 * 60 * 1000 || now - lastHistoryAttemptAt < 15 * 60 * 1000) return;
   lastHistoryAttemptAt = now;
   let failure = 'fonte non disponibile';
+  const historySignal=AbortSignal.timeout(20_000);
   // Render riceve talvolta una pagina di blocco (212/850 byte) invece della
   // tabella: una sola richiesta e un intervallo di recupero evitano traffico
   // e avvisi ogni quarto d'ora senza influire sulla misura JSON corrente.
@@ -111,7 +138,7 @@ async function refreshRecentHistory(now) {
     try {
       const response = await fetch(HISTORY_URL, {
         headers: { Accept: 'text/html', 'User-Agent': 'Mozilla/5.0 (compatible; Intranet-BIS/1.0)' },
-        signal: AbortSignal.timeout(12_000)
+        signal: historySignal
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const html = await readLimited(response, MAX_BODY_BYTES);
@@ -134,13 +161,13 @@ async function refreshRecentHistory(now) {
     try {
       const response = await fetch(ARCHIVE_URL, {
         headers: { Accept:'text/csv,application/octet-stream', Range:'bytes=-90000', 'User-Agent':'ALI-Utility/1.0' },
-        signal: AbortSignal.timeout(20_000)
+        signal: historySignal
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const csv = await readLimited(response, 2_500_000);
       const rows = parseRecentCsv(csv, now);
       if (rows.length < 12) throw new Error('CSV non aggiornato o non disponibile');
-      saveHistory(rows);
+      saveHistory(rows,'cpsm-csv');
       lastHistoryAt = now;
       tideCache.timestamp = 0;
       await persistPendingWrites().catch(error => console.warn('Persistenza cronologia marea:', error.message));
@@ -362,7 +389,11 @@ async function refreshTideData() {
   const forecastTask = officialForecast(now);
   let reading, sourceError;
   try {
-    reading = await fetchJson(LEVEL_URL, rows => pickCurrentReading(rows, Date.now()));
+    const rows=await fetchJson(LEVEL_URL,rows=>{
+      if(!Array.isArray(rows))throw Error('Formato misure Centro Maree non riconosciuto');return rows;
+    });
+    saveJsonTideHistory(rows,Date.now());
+    reading=pickCurrentReading(rows,Date.now());
   } catch (error) {
     sourceError = error.message;
   }

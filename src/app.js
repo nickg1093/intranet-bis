@@ -21,6 +21,7 @@ import adminRoutes from './routes/admin.routes.js';
 import shiftsRoutes from './routes/shifts.routes.js';
 import machineBoatsRoutes from './routes/machine-boats.routes.js';
 import privacyRoutes from './routes/privacy.routes.js';
+import preferencesRoutes from './routes/preferences.routes.js';
 import { requirePrivacy } from './services/privacy.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -93,6 +94,7 @@ app.use((req, res, next) => {
 // Se GitHub non conferma il commit cifrato, la modifica resta in coda e il
 // client riceve 503: non mostriamo una conferma che potrebbe andare persa.
 app.use((req, res, next) => {
+  if(['GET','HEAD','OPTIONS'].includes(req.method))return next();
   const originalEnd = res.end.bind(res);
   let ending = false;
   res.end = (...args) => {
@@ -123,6 +125,7 @@ app.use('/media', express.static(path.join(__dirname, '../public/media'), { maxA
 app.use(express.static(path.join(__dirname, '../public')));
 
 app.use('/api/privacy', privacyRoutes);
+app.use('/api/preferences', preferencesRoutes);
 app.use('/api/boats', requirePrivacy('operational'), boatsRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/gtfs', requirePrivacy('operational'), gtfsRoutes);

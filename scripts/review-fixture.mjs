@@ -1,0 +1,86 @@
+// Reproducible review server: disposable DB, synthetic users, no upstream or
+// encrypted-store access. Bind to loopback only. Never import server.js here.
+import {mkdtemp,readFile} from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+const root=path.resolve(import.meta.dirname,'..');
+process.env.NODE_ENV='test';process.env.GITHUB_TOKEN='';process.env.GITHUB_DATA_REPO='';process.env.DATA_ENCRYPTION_KEY='';
+process.env.JWT_SECRET='synthetic-local-review-fixture-only';
+process.env.DB_PATH=path.join(await mkdtemp(path.join(os.tmpdir(),'ali-review-')),'review.sqlite');
+const instant=Date.parse('2026-11-24T09:00:00Z'),NativeDate=Date;
+globalThis.Date=class extends NativeDate {constructor(...args){super(...(args.length?args:[instant]));}static now(){return instant;}};
+globalThis.fetch=async()=>{throw Error('External sources disabled in review fixture');};
+const {default:db}=await import('../src/config/database.js');
+const {default:bcrypt}=await import('bcryptjs');
+const {policies,policyHash}=await import('../src/services/privacy.js');
+const {reminderVersions}=await import('../src/services/reminder-preferences.js');
+const {syncBoatsFromCsv}=await import('../src/services/boats-csv.js');
+const {getDepartures}=await import('../src/services/gtfs.service.js');
+const {transitAlerts}=await import('../src/services/schedule-transit.service.js');
+const {default:express}=await import('express');
+const {default:cookieParser}=await import('cookie-parser');
+const {requireAuth}=await import('../src/middleware/auth.js');
+const {default:app}=await import('../src/app.js');
+await syncBoatsFromCsv(db,path.join(root,'resources/boats.csv'));
+for(const [matricola,role,profession] of [['DEMO','admin','captain'],['DEMO2','member','sailor']]){
+  const user=db.prepare(`INSERT INTO users(matricola,nome,cognome,email,password_hash,verified,approved_at,professional_role,role)
+    VALUES(?,'Utente','Dimostrazione',?,?,1,CURRENT_TIMESTAMP,?,?)`).run(matricola,matricola+'@example.invalid',bcrypt.hashSync('DemoPassword!8',4),profession,role).lastInsertRowid;
+  for(const [purpose,policy]of Object.entries(policies))db.prepare('INSERT INTO privacy_events(user_id,purpose,choice,version,policy_hash,policy_text) VALUES(?,?,?,?,?,?)')
+    .run(user,purpose,'accept',policy.version,policyHash(purpose),JSON.stringify(policy));
+  for(const [notice,version]of Object.entries(reminderVersions))db.prepare('INSERT INTO user_notice_preferences(user_id,notice_id,version) VALUES(?,?,?)').run(user,notice,version);
+  if(matricola==='DEMO'){
+    for(const [date,code,kind,color]of [['2026-11-21','Ferie','vacation','#ffe580'],['2026-11-24','LAA1','work','#285fc1'],['2026-11-25','Riposo compensativo','comp_rest','#d9f2df']])
+      db.prepare(`INSERT INTO personal_shifts(user_id,shift_date,code,kind,start_time,end_time,paid_minutes,color,series_id,note)
+        VALUES(?,?,?,?,'06:00','12:30',?,?,?,'Nota privata dimostrativa')`).run(user,date,code,kind,kind==='work'?390:0,color,kind==='work'?'demo-series':null);
+  }
+}
+const user=db.prepare("SELECT id FROM users WHERE matricola='DEMO'").get().id;
+const boat=db.prepare("SELECT * FROM boats WHERE soglia_tronchetto BETWEEN 50 AND 89 LIMIT 1").get();
+// A known test threshold for both lines. This modifies the disposable DB only.
+db.prepare('UPDATE boats SET soglia_guglie=75 WHERE id=?').run(boat.id);
+// Add a descriptive field only in the disposable DB, never to resources/boats.csv.
+db.prepare('UPDATE boats SET attributes_json=? WHERE id=?').run(JSON.stringify([{key:'materiale',label:'Materiale',type:'text',unit:'',value:'Dato dimostrativo',visible:true}]),boat.id);
+for(const machine of new Set(getDepartures('2026-11-24').trips.map(trip=>trip.machineShift).filter(Boolean)))
+  db.prepare('INSERT INTO machine_boats(service_date,machine_code,boat_id,updated_by) VALUES(?,?,?,?)').run('2026-11-24',machine,boat.id,user);
+let scenario={level:90,available:true},revision=1;
+function tide(){
+  const now=Date.now(),value=scenario.level;
+  return {version:'review-'+revision,available:scenario.available,forecast_available:scenario.available,livello_attuale:scenario.available?value:null,
+    updated_at:new Date(now-4*60000).toISOString(),checked_at:new Date(now).toISOString(),forecast_updated_at:new Date(now-3600000).toISOString(),
+    forecast_covered_until:new Date(now+18*3600000).toISOString(),trend:{dir:'up',rate:2.5},source:'Dati simulati · fixture isolata',
+    estremi:[{time:new Date(now+2*3600000).toISOString(),valore:value+8,tipo:'max'},{time:new Date(now+8*3600000).toISOString(),valore:value-30,tipo:'min'}],
+    punti:scenario.available?Array.from({length:97},(_,i)=>({time:new Date(now+(i-24)*15*60000).toISOString(),valore:value,tipo:i<=24?'osservazione':'previsione'})):[]};
+}
+const fixture=express();fixture.use(express.json());fixture.use(cookieParser());
+fixture.get('/__qa/clock.js',(_req,res)=>res.type('js').send(`const NativeDate=Date;const instant=${instant};globalThis.Date=class extends NativeDate{constructor(...args){super(...(args.length?args:[instant]));}static now(){return instant;}};`));
+fixture.put('/__qa/scenario',(req,res)=>{
+  if(req.body.level!=null&&Number.isFinite(req.body.level))scenario.level=req.body.level;
+  if(typeof req.body.available==='boolean')scenario.available=req.body.available;
+  revision++;res.json({scenario,revision});
+});
+fixture.get('/api/tide/version',requireAuth,(_req,res)=>res.json({version:'review-'+revision,checked_at:new Date().toISOString()}));
+fixture.get('/api/tide',requireAuth,(_req,res)=>res.json(tide()));
+fixture.get('/api/machine-boats/alerts',requireAuth,(_req,res)=>{
+  const schedule=getDepartures('2026-11-24'),assigned=new Map(db.prepare(`SELECT m.service_date,m.machine_code,b.* FROM machine_boats m JOIN boats b ON b.id=m.boat_id`).all()
+    .map(row=>[row.service_date+':'+row.machine_code,row]));
+  const summary=transitAlerts([schedule],assigned,tide());
+  res.json({...summary,updated_at:new Date().toISOString(),tide_updated_at:tide().updated_at,forecast_updated_at:tide().forecast_updated_at,
+    tide_available:scenario.available,forecast_available:scenario.available,tripAlerts:summary.items.filter(item=>item.kind==='corsa').map(item=>({...item,serviceDate:item.serviceDate,tripId:item.tripId}))});
+});
+fixture.get('/api/mose',requireAuth,(_req,res)=>res.json({available:true,stale:false,stato:'recesso',colore:'verde',titolo:'MOSE non attivo: paratoie in recesso',letto:new Date().toISOString(),barriere:[],fonte:'Fixture isolata'}));
+fixture.get('/api/visibility',requireAuth,(_req,res)=>{
+  const reading=(nome,value,stale=false)=>({nome,...value,ultimoDato:new Date(Date.now()-(stale?50:4)*60000).toISOString(),stale});
+  const checked_at=new Date().toISOString();
+  res.json({enabled:true,checked_at,stazioni:[reading('San Servolo',{visibilita:1200}),reading('Marittima',{visibilita:140}),reading("Sant'Andrea",{visibilita:800},true)],
+    metar:{checked_at,stazioni:[reading('LIPZ · Marco Polo',{visibilita:10000,limiteInferiore:true,velocitaKmh:14,rafficaKmh:21,direzione:90})]},
+    cpsm:{checked_at,categorie:{vento:['San Giorgio','Misericordia','Marittima',"Sant'Andrea"].map((name,i)=>reading(name,{velocitaKmh:18+i*12,rafficaKmh:25+i*12,direzione:45+i*30})),
+      temparia:['Palazzo Cavalli','San Giorgio'].map(name=>reading(name,{valore:12.5})),umidita:['Palazzo Cavalli','San Giorgio'].map(name=>reading(name,{valore:82})),
+      pressione:[reading('Palazzo Cavalli',{valore:1015})],tempacqua:[reading('Punta Salute',{valore:14.5})]}}});
+});
+fixture.get('/api/visibility/history',requireAuth,(req,res)=>res.json({metric:req.query.metric,station:req.query.station,hours:Number(req.query.hours),unit:req.query.metric==='vento'?'km/h':req.query.metric==='visibilita'?'m':'°C',points:Array.from({length:36},(_,i)=>({time:new Date(Date.now()-(35-i)*5*60000).toISOString(),value:req.query.metric==='visibilita'?800+i*12:20+Math.sin(i/4)*7,gust:30+Math.sin(i/4)*7,direction:90}))}));
+const publicRoot=process.env.REVIEW_PUBLIC_ROOT || path.join(root,'public');
+fixture.get(['/', '/index.html'],requireAuth,async(_req,res)=>res.type('html').send((await readFile(path.join(publicRoot,'index.html'),'utf8')).replace('</head>','<script src="/__qa/clock.js"></script></head>')));
+if(process.env.REVIEW_PUBLIC_ROOT)fixture.use(express.static(publicRoot));
+fixture.use(app);
+const server=fixture.listen(Number(process.env.REVIEW_PORT)||3135,'127.0.0.1',()=>console.log('Disposable review fixture ready on '+server.address().port));
+process.on('SIGINT',()=>{server.closeAllConnections();server.close(()=>{db.close();process.exit(0);});});

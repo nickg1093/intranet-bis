@@ -109,7 +109,7 @@ export function parseCpsmData(data, now = Date.now()) {
 }
 async function fetchJson(url, fetchFn) {
   const prior=validators.get(url);
-  const response = await fetchFn(url, { headers: { Accept: 'application/json', 'User-Agent': 'Intranet-BIS/1.0',
+  const response = await fetchFn(url, { headers: { Accept: 'application/json', 'User-Agent': 'Intranet-BIS/1.0', 'Cache-Control':'no-cache',
     ...(prior?.etag ? {'If-None-Match':prior.etag} : {}), ...(prior?.modified ? {'If-Modified-Since':prior.modified} : {}) },
     signal: AbortSignal.timeout(12_000) });
   if(response.status===304 && prior)return prior.rows;
@@ -140,7 +140,8 @@ async function fetchJson(url, fetchFn) {
 function refreshedSnapshot(now) {
   const updated = parseCpsmData(cache?.raw || {}, now);
   return { fonte: 'Centro Maree · Comune di Venezia (Open Data)',
-    updatedAt: cache?.updatedAt || null,
+    updatedAt: cache?.updatedAt || null, checked_at:lastAttempt?new Date(lastAttempt).toISOString():null,
+    checks:cache?.checks || {},
     categorie: updated.categorie,
     available: Object.values(updated.categorie).some(items => items.some(item => !item.stale)) };
 }
@@ -150,14 +151,16 @@ export async function getCpsmData({ fetchFn = fetch, now = Date.now() } = {}) {
   if (lastAttempt && now - lastAttempt < RETRY_MS) return refreshedSnapshot(now);
   lastAttempt = now;
   inFlight = (async () => {
+    const checks={};
     const entries = await Promise.all(Object.entries(SOURCES).map(async ([key, name]) => {
-      try { return [key, await fetchJson(ROOT + name, fetchFn)]; }
+      try { const rows=await fetchJson(ROOT + name, fetchFn);checks[key]={checked_at:new Date(now).toISOString(),ok:true};return [key,rows]; }
       catch (error) {
+        checks[key]={checked_at:new Date(now).toISOString(),ok:false};
         console.warn('CPSM ' + key + ': ' + error.message);
         return [key, cache?.raw?.[key] ?? []];
       }
     }));
-    cache = { updatedAt: new Date(now).toISOString(), raw: Object.fromEntries(entries) };
+    cache = { updatedAt: new Date(now).toISOString(), raw: Object.fromEntries(entries), checks };
     return refreshedSnapshot(now);
   })().finally(() => { inFlight = null; });
   return inFlight;

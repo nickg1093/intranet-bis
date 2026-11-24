@@ -1,3 +1,4 @@
+import { userPreferences } from '../services/user-preferences.js';
 import { Router } from 'express';
 import db from '../config/database.js';
 import { policies, policyHash, privacyState } from '../services/privacy.js';
@@ -20,6 +21,7 @@ router.post('/', (req,res) => {
       if (purpose === 'calendar') {
         db.prepare('DELETE FROM shift_recurrence_rules WHERE user_id=?').run(req.user.id);
         db.prepare('DELETE FROM personal_shifts WHERE user_id=?').run(req.user.id);
+        db.prepare('DELETE FROM user_shift_colors WHERE user_id=?').run(req.user.id);
       }
       if (purpose === 'discussion') {
         db.prepare("UPDATE boat_chat_messages SET body='', deleted_at=COALESCE(deleted_at,CURRENT_TIMESTAMP) WHERE user_id=?").run(req.user.id);
@@ -35,11 +37,14 @@ router.post('/', (req,res) => {
 });
 router.get('/export', (req,res) => {
   res.set('Cache-Control','no-store').attachment('miei-dati.json').json({
+    preferences:userPreferences(req.user.id),
     account:db.prepare('SELECT matricola,nome,cognome,email,professional_role FROM users WHERE id=?').get(req.user.id),
     assignment_history:db.prepare('SELECT service_date,machine_code,old_boat_id,new_boat_id,source,created_at FROM machine_assignment_events WHERE changed_by=? ORDER BY id').all(req.user.id),
     reminders:db.prepare('SELECT notice_id,version FROM user_notice_preferences WHERE user_id=?').all(req.user.id),
     calendar:db.prepare('SELECT * FROM personal_shifts WHERE user_id=?').all(req.user.id),
     recurrence:db.prepare('SELECT * FROM shift_recurrence_rules WHERE user_id=?').all(req.user.id),
+    recurrence_exceptions:db.prepare(`SELECT e.series_id,e.shift_date FROM shift_recurrence_exceptions e
+      JOIN shift_recurrence_rules r USING(series_id) WHERE r.user_id=? ORDER BY e.series_id,e.shift_date`).all(req.user.id),
     messages:db.prepare('SELECT id,boat_id,body,created_at,reply_to,deleted_at FROM boat_chat_messages WHERE user_id=?').all(req.user.id),
     privacy:db.prepare('SELECT purpose,choice,version,policy_hash,policy_text,created_at FROM privacy_events WHERE user_id=? ORDER BY id').all(req.user.id)
     ,notices:db.prepare(`SELECT hash,version,html FROM privacy_notice_documents WHERE hash IN (

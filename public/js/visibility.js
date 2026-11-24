@@ -46,6 +46,7 @@ function emptyMessage(text) {
 function readingCard({ station, value, unit, observedAt, stale, valid, extra = [], metric, lowerBound = false, upperBound = false, source = null, restored = false }) {
   stale = weatherReadingStale({nome:station,ultimoDato:observedAt,stale});
   const card = el('article', 'meteo-reading');
+  card.dataset.readingKey=metric+':'+station;
   card.dataset.state = !valid ? 'missing' : stale ? 'stale' : 'current';
 
   const heading = el('div', 'meteo-reading-top');
@@ -76,7 +77,7 @@ function readingCard({ station, value, unit, observedAt, stale, valid, extra = [
   metricDisplay.append(el('strong', 'meteo-reading-value', visibleValue));
   if (valid) metricDisplay.append(el('span', 'meteo-reading-unit', unit));
   const timestamp = el('p', 'meteo-reading-time');
-  timestamp.append(el('span', null, 'Rilevazione'));
+  timestamp.setAttribute('aria-label','Orario della misura');
   timestamp.append(el('time', null, safeTime(observedAt)));
   timestamp.querySelector('time').dateTime = observedAt || '';
   metricDisplay.append(timestamp);
@@ -375,12 +376,17 @@ export async function loadVisibility(force = false) {
             r.velocitaKmh, r.rafficaKmh, r.direzione, r.stale]))
       ]);
       const checkedAt = Date.now();
+      const checks=[['vePORTO',data.checked_at,data.last_check_ok===false],['CPSM',data.cpsm?.checked_at,Object.values(data.cpsm?.checks||{}).some(check=>check.ok===false)],['METAR',data.metar?.checked_at,data.metar?.last_check_ok===false]]
+        .map(([label,time,failed])=>label+' '+(time?safeTime(time):'non disponibile')+(failed?' · fonte non raggiungibile':''));
+      document.getElementById('meteo-check-time').textContent='Ultimo controllo · '+checks.join(' · ')+'. Orari nelle righe: misura originale.';
       if (shouldRefreshMeteoView(signature, lastMeasurementsSignature, lastCardsDrawnAt, checkedAt)) {
         lastMeasurementsSignature = signature;
         lastCardsDrawnAt = checkedAt;
+        const focusKey=document.activeElement?.dataset.readingKey;
         renderVisibility(vis);
         renderCpsm({ ...cpsm, categorie: { ...cpsm?.categorie, vento: windRows } });
         refreshMeteoPreview(vis, windRows);
+        if(focusKey)[...document.querySelectorAll('[data-reading-key]')].find(node=>node.dataset.readingKey===focusKey)?.focus({preventScroll:true});
       }
       // Ricarica gli storici alla comparsa di nuovi timestamp o, comunque,
       // almeno ogni cinque minuti per aggiornare la finestra mobile.

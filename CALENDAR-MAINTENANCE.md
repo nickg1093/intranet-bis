@@ -16,3 +16,19 @@ La manutenzione strutturale avviene soltanto nei tre CSV: shift-catalog.csv, shi
 
 ## Verifica
 Usare npm test (precaricamento dell’ambiente isolato obbligatorio). I test non aprono il database degli utenti e non inviano snapshot al ramo dati. Il calcolo ordinario di 390 minuti e tutte le formule restano invariati.
+
+## Revisione 1.1.0
+
+Calendario e Riepilogo restano due tab; l'inserimento è un pulsante separato.
+Il cambio causale normalizza l'adattamento al catalogo sia nel client sia nel
+server. Mancato riposo mantiene orari e durata, senza adattamento automatico.
+Le modifiche singole diventano eccezioni distaccate dalla serie. Le operazioni
+per codice sono esplicite e coprono anche altre serie dello stesso codice;
+quelle per serie conservano le eccezioni. Nessuna data viene rigenerata dopo
+spostamento o eliminazione. In assenza del prospetto per una futura occorrenza
+non vengono inventati orari: il calendario segnala le date non materializzate.
+
+Le preferenze dei colori vengono salvate per account solo dopo una modifica
+valida, senza cambiare retroattivamente i turni. Gestione e ripristino sono
+nell'area personale; revoca ed esportazione calendario le comprendono.
+Dettagli e collaudo: `docs/revision-organic-2026-11-24.md`.

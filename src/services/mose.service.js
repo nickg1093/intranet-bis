@@ -1,3 +1,4 @@
+import db from '../config/database.js';
 /**
  * Stato delle barriere dalla sola tabella pubblica dell'Autorità per la Laguna.
  * Una cache e una richiesta condivise servono tutti gli utenti del processo:
@@ -91,6 +92,13 @@ let current = null;
 let fetchedAt = 0;
 let failedAt = 0;
 let inFlight = null;
+let restored=false;
+try {
+  const saved=JSON.parse(db.prepare("SELECT value FROM app_settings WHERE key='mose_snapshot_v1'").get()?.value || 'null');
+  if(saved?.state?.barriere?.length===4 && Number.isFinite(Date.parse(saved.checked_at))) {
+    current=saved.state;fetchedAt=Date.parse(saved.checked_at);restored=true;
+  }
+}catch { /* Corrupt optional cache never blocks startup. */ }
 
 async function boundedHtml(response) {
   if (Number(response.headers.get('content-length')) > MAX_HTML_BYTES) throw new Error('Pagina troppo grande');
@@ -126,21 +134,32 @@ export async function refreshMose({ fetchFn = globalThis.fetch, now = Date.now()
       const parsed = parseMose(await boundedHtml(response));
       if (!parsed) throw new Error('Tabella MOSE non riconosciuta');
       current = parsed;
-      fetchedAt = Date.now();
+      fetchedAt = now;restored=false;
+      db.prepare("INSERT INTO app_settings(key,value) VALUES('mose_snapshot_v1',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+        .run(JSON.stringify({state:parsed,checked_at:new Date(now).toISOString()}));
       failedAt = 0;
     } catch (error) {
-      failedAt = Date.now();
+      failedAt = now;
       console.warn('Stato MOSE:', error.message);
     } finally { inFlight = null; }
-    return snapshotMose();
+    return snapshotMose(now);
   })();
   return inFlight;
 }
 
 export function snapshotMose(now = Date.now()) {
-  if (!current) return { available: false, stale: true, fonte: MOSE_SOURCE };
-  return { ...current, available: true, stale: now - fetchedAt > STALE_AFTER,
+  if (!current) return { available:false,stale:true,fonte:MOSE_SOURCE,
+    checked_at:failedAt ? new Date(failedAt).toISOString() : null,last_check_ok:failedAt ? false : null };
+  return { ...current, available:true,restored,checked_at:new Date(Math.max(fetchedAt,failedAt)).toISOString(),last_check_ok:failedAt<=fetchedAt, stale: now - fetchedAt > STALE_AFTER,
     letto: new Date(fetchedAt).toISOString(), fonte: MOSE_SOURCE };
 }
 
-export function resetMoseForTest() { current = null; fetchedAt = 0; failedAt = 0; inFlight = null; }
+export function resetMoseForTest() { current = null; fetchedAt = 0; failedAt = 0; inFlight = null;restored=false; }
+
+let collector=null;
+export function startMoseCollector(){
+  if(collector)return;
+  const collect=()=>refreshMose().catch(()=>{});collect();
+  collector=setInterval(collect,60000);collector.unref();
+}
+export async function stopMoseCollector(){clearInterval(collector);collector=null;await inFlight;}
