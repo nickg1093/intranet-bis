@@ -17,6 +17,7 @@ const {reminderVersions}=await import('../src/services/reminder-preferences.js')
 const {syncBoatsFromCsv}=await import('../src/services/boats-csv.js');
 const {getDepartures}=await import('../src/services/gtfs.service.js');
 const {transitAlerts}=await import('../src/services/schedule-transit.service.js');
+const {tideInternals}=await import('../src/services/tide.service.js');
 const {default:express}=await import('express');
 const {default:cookieParser}=await import('cookie-parser');
 const {requireAuth}=await import('../src/middleware/auth.js');
@@ -45,11 +46,18 @@ for(const machine of new Set(getDepartures('2026-11-24').trips.map(trip=>trip.ma
 let scenario={level:90,available:true},revision=1;
 function tide(){
   const now=Date.now(),value=scenario.level;
+  const forecast=[2,8,14,20].map((hours,index)=>({time:new Date(now+hours*3600000),value:index%2?value-30:value+8,type:index%2?'min':'max'}));
+  const anchors=[{time:new Date(now),value},...forecast];
+  const observations=Array.from({length:24},(_,index)=>({time:new Date(now-(24-index)*15*60000).toISOString(),
+    valore:Math.round(value-(24-index)*.625),tipo:'osservazione'}));
+  observations.push({time:new Date(now-4*60000).toISOString(),valore:value,tipo:'osservazione'});
+  const predictions=Array.from({length:72},(_,index)=>{const time=now+(index+1)*15*60000;
+    return {time:new Date(time).toISOString(),valore:Math.round(tideInternals.interpolate(anchors,time)),tipo:'previsione'};});
   return {version:'review-'+revision,available:scenario.available,forecast_available:scenario.available,livello_attuale:scenario.available?value:null,
     updated_at:new Date(now-4*60000).toISOString(),checked_at:new Date(now).toISOString(),forecast_updated_at:new Date(now-3600000).toISOString(),
     forecast_covered_until:new Date(now+18*3600000).toISOString(),trend:{dir:'up',rate:2.5},source:'Dati simulati · fixture isolata',
-    estremi:[{time:new Date(now+2*3600000).toISOString(),valore:value+8,tipo:'max'},{time:new Date(now+8*3600000).toISOString(),valore:value-30,tipo:'min'}],
-    punti:scenario.available?Array.from({length:97},(_,i)=>({time:new Date(now+(i-24)*15*60000).toISOString(),valore:value,tipo:i<=24?'osservazione':'previsione'})):[]};
+    estremi:scenario.available?forecast.map(point=>({time:point.time.toISOString(),valore:point.value,tipo:point.type})):[],
+    punti:scenario.available?[...observations,...predictions]:[]};
 }
 const fixture=express();fixture.use(express.json());fixture.use(cookieParser());
 fixture.get('/__qa/clock.js',(_req,res)=>res.type('js').send(`const NativeDate=Date;const instant=${instant};globalThis.Date=class extends NativeDate{constructor(...args){super(...(args.length?args:[instant]));}static now(){return instant;}};`));
