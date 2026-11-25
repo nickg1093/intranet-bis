@@ -29,10 +29,14 @@ function doPost(event) {
     }
 
     const subject = type === 'REGISTER'
-      ? 'Codice di Conferma Registrazione ALI Utility'
-      : 'ALI Utility — codice di sicurezza per il profilo';
-    const body = 'Il tuo codice di sicurezza OTP è: ' + code +
-      '. Scade tra 10 minuti.\n\nSe non hai richiesto questo codice, ignora questa email.';
+      ? 'ALI Utility: codice per la registrazione richiesta'
+      : 'ALI Utility: codice per la modifica del profilo richiesta';
+    const purpose = type === 'REGISTER'
+      ? 'Hai richiesto la registrazione alla piattaforma ALI Utility.'
+      : 'Hai richiesto una modifica al tuo profilo sulla piattaforma ALI Utility.';
+    const body = purpose + '\n\nIl tuo codice di conferma è: ' + code +
+      '. Scade tra 10 minuti.\n\nSe non hai effettuato questa richiesta, ignora questa email.' +
+      '\n\nALI Utility è una piattaforma indipendente, senza alcun legame con l’azienda.';
     MailApp.sendEmail({ to: email, subject: subject, body: body, name: 'ALI Utility' });
     return json({ ok: true });
   } catch (error) {

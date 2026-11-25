@@ -16,10 +16,15 @@ const transporter = nodemailer.createTransport({
 
 export async function sendOTP(toEmail, code, type) {
   const subject = type === 'REGISTER'
-    ? 'Codice di Conferma Registrazione ALI Utility'
-    : 'ALI Utility — codice di sicurezza per il profilo';
+    ? 'ALI Utility: codice per la registrazione richiesta'
+    : 'ALI Utility: codice per la modifica del profilo richiesta';
 
-  const text = `Il tuo codice di sicurezza OTP è: ${code}. Scade tra 10 minuti.\n\nSe non hai richiesto questo codice, ignora questa email.`;
+  const purpose = type === 'REGISTER'
+    ? 'Hai richiesto la registrazione alla piattaforma ALI Utility.'
+    : 'Hai richiesto una modifica al tuo profilo sulla piattaforma ALI Utility.';
+  const text = purpose + '\n\nIl tuo codice di conferma è: ' + code +
+    '. Scade tra 10 minuti.\n\nSe non hai effettuato questa richiesta, ignora questa email.' +
+    '\n\nALI Utility è una piattaforma indipendente, senza alcun legame con l’azienda.';
 
   const bridgeUrl = process.env.GMAIL_BRIDGE_URL?.trim();
   const bridgeSecret = process.env.GMAIL_BRIDGE_SECRET?.trim();
