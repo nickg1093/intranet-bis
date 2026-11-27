@@ -29,6 +29,38 @@ let lastArchiveAttemptAt = 0;
 let historyUnavailableUntil = 0;
 let inFlight = null;
 let collector = null, historyWork = null;
+let tableCache = { timestamp: 0, rows: [] }, tableInFlight = null;
+let tableRetryAt = 0, tableError = null;
+
+// The official HTML table remains useful when the JSON host returns a WAF
+// page. Share the bounded request with history recovery; never renew timestamps.
+async function readOfficialTable() {
+  if (Date.now() - tableCache.timestamp < CACHE_MS) return tableCache.rows;
+  if (Date.now() < tableRetryAt) throw tableError;
+  if (!tableInFlight) tableInFlight = (async () => {
+    const response = await fetch(HISTORY_URL, {
+      headers: { Accept: 'text/html', 'Cache-Control': 'no-cache', 'User-Agent': 'ALI-Utility/1.0' },
+      signal: AbortSignal.timeout(6_000)
+    });
+    if (!response.ok) { await response.body?.cancel(); throw new Error(`HTTP ${response.status}`); }
+    const rows = parseRecentHistory(await readLimited(response, MAX_BODY_BYTES));
+    if (!rows.length) throw new Error('Tabella Centro Maree non disponibile');
+    tableCache = { timestamp: Date.now(), rows };
+    return rows;
+  })().catch(error => {
+    tableError = error;
+    tableRetryAt = Date.now() + CACHE_MS;
+    throw error;
+  }).finally(() => { tableInFlight = null; });
+  return tableInFlight;
+}
+
+function currentTableReading(rows, now = Date.now()) {
+  const latest = rows.filter(row => now - +row.observedAt >= -5 * 60_000 && now - +row.observedAt <= MAX_MEASUREMENT_AGE_MS)
+    .sort((a, b) => b.observedAt - a.observedAt)[0];
+  if (!latest) throw new Error('Tabella Centro Maree senza misure recenti');
+  return { ...latest, station: 'Punta Salute Canal Grande · tabella ufficiale' };
+}
 
 function parseSourceDate(value) {
   return parseTideTime(value);
@@ -136,14 +168,8 @@ async function refreshRecentHistory(now) {
   // e avvisi ogni quarto d'ora senza influire sulla misura JSON corrente.
   if (now >= historyUnavailableUntil) {
     try {
-      const response = await fetch(HISTORY_URL, {
-        headers: { Accept: 'text/html', 'User-Agent': 'Mozilla/5.0 (compatible; Intranet-BIS/1.0)' },
-        signal: historySignal
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const html = await readLimited(response, MAX_BODY_BYTES);
-      const rows = parseRecentHistory(html, now);
-      if (rows.length < 12) throw new Error(`tabella non disponibile (${html.length} caratteri)`);
+      const rows = await readOfficialTable();
+      if (rows.length < 12) throw new Error('Tabella senza cronologia sufficiente');
       saveHistory(rows);
       lastHistoryAt = now;
       tideCache.timestamp = 0;
@@ -390,12 +416,21 @@ async function refreshTideData() {
   let reading, sourceError;
   try {
     const rows=await fetchJson(LEVEL_URL,rows=>{
-      if(!Array.isArray(rows))throw Error('Formato misure Centro Maree non riconosciuto');return rows;
+      pickCurrentReading(rows, Date.now());
+      return rows;
     });
     saveJsonTideHistory(rows,Date.now());
     reading=pickCurrentReading(rows,Date.now());
   } catch (error) {
     sourceError = error.message;
+    try {
+      const rows = await readOfficialTable();
+      reading = currentTableReading(rows);
+      saveHistory(rows, 'cpsm-html');
+      sourceError = null;
+    } catch (fallbackError) {
+      sourceError += `; tabella ufficiale: ${fallbackError.message}`;
+    }
   }
   if (reading) saveObservation(reading);
   const { points: forecast, cached: forecastCached } = await forecastTask;
@@ -445,4 +480,4 @@ export function startTideCollector() {
 export async function stopTideCollector() { clearInterval(collector); collector=null; await Promise.allSettled([inFlight,historyWork]); }
 
 // Exportate per testare parsing e interpolazione senza fare richieste esterne.
-export const tideInternals = { parseSourceDate, valueInCentimetres, interpolate, parseForecast, parseRecentHistory, parseRecentCsv, makePoints, pickCurrentReading };
+export const tideInternals = { parseSourceDate, valueInCentimetres, interpolate, parseForecast, parseRecentHistory, parseRecentCsv, makePoints, pickCurrentReading, currentTableReading };
