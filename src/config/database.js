@@ -415,12 +415,28 @@ const trackedDb = new Proxy(nativeDb, {
   }
 });
 
+let archiveConflict = null;
+const archiveConflictListeners = new Set();
+export function hasArchiveConflict() { return archiveConflict !== null; }
+export function onArchiveConflict(listener) {
+  archiveConflictListeners.add(listener);
+  if (archiveConflict) queueMicrotask(() => listener(archiveConflict));
+  return () => archiveConflictListeners.delete(listener);
+}
+
 export async function persistPendingWrites() {
+  if (archiveConflict) throw archiveConflict;
   if (!store || dirtyVersion <= persistedVersion) return;
-  await store.persistDatabase(nativeDb, () => dirtyVersion, persistedRef, (version) => {
+  try { await store.persistDatabase(nativeDb, () => dirtyVersion, persistedRef, (version) => {
     persistedVersion = Math.max(persistedVersion, version);
     persistedRef.current = persistedVersion;
-  }, databasePath);
+  }, databasePath); } catch (error) {
+    if (error.status === 409 && !archiveConflict) {
+      archiveConflict = error;
+      for (const listener of archiveConflictListeners) queueMicrotask(() => listener(error));
+    }
+    throw error;
+  }
 }
 
 // In locale SQLite è già persistente sul disco del PC. In cloud il server

@@ -1,6 +1,6 @@
 import {startMoseCollector,stopMoseCollector} from './services/mose.service.js';
 import app from './app.js';
-import db, { persistInitialDatabase, persistPendingWrites } from './config/database.js';
+import db, { persistInitialDatabase, persistPendingWrites, hasArchiveConflict, onArchiveConflict } from './config/database.js';
 import { syncBoatsFromCsv } from './services/boats-csv.js';
 import { startTideCollector, stopTideCollector } from './services/tide.service.js';
 import { startMeteoCollector, stopMeteoCollector } from './services/meteo-history.service.js';
@@ -44,11 +44,23 @@ async function closeGracefully(signal) {
   const deadline=setTimeout(()=>{console.error('Tempo di chiusura esaurito: ultimo consolidamento non confermato.');process.exit(1);},25_000);
   deadline.unref();
   try {
-    await drainAndPersist(server,[stopTideCollector,stopMeteoCollector,stopMoseCollector],persistPendingWrites);
+    await drainAndPersist(server,[stopTideCollector,stopMeteoCollector,stopMoseCollector],async () => {
+      // A stale instance must never flush its database over the newer archive.
+      // Requests not durably saved receive 503; Render restarts and restores
+      // the authoritative snapshot before accepting traffic again.
+      if (hasArchiveConflict()) return;
+      try { await persistPendingWrites(); }
+      catch (error) { if (!hasArchiveConflict()) throw error; }
+    });
     db.pragma('wal_checkpoint(TRUNCATE)');db.close();clearTimeout(deadline);
+    if (hasArchiveConflict()) {
+      console.error('Conflitto archivio: istanza obsoleta arrestata senza sovrascrivere dati; necessario nuovo ripristino.');
+      process.exit(1);
+    }
     console.log('Archivio consolidato; chiusura completata.');process.exit(0);
   } catch { console.error('Consolidamento in chiusura non confermato.');process.exit(1); }
 }
 
 process.on('SIGTERM', () => closeGracefully('SIGTERM'));
 process.on('SIGINT', () => closeGracefully('SIGINT'));
+onArchiveConflict(() => closeGracefully('conflitto archivio remoto'));
