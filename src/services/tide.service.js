@@ -39,7 +39,7 @@ async function readOfficialTable() {
   if (Date.now() < tableRetryAt) throw tableError;
   if (!tableInFlight) tableInFlight = (async () => {
     const response = await fetch(HISTORY_URL, {
-      headers: { Accept: 'text/html', 'Cache-Control': 'no-cache', 'User-Agent': 'ALI-Utility/1.0' },
+      headers: { Accept: 'text/html', 'Cache-Control': 'no-cache', 'User-Agent': 'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/)' },
       signal: AbortSignal.timeout(6_000)
     });
     if (!response.ok) { await response.body?.cancel(); throw new Error(`HTTP ${response.status}`); }
@@ -186,7 +186,7 @@ async function refreshRecentHistory(now) {
     lastArchiveAttemptAt = now;
     try {
       const response = await fetch(ARCHIVE_URL, {
-        headers: { Accept:'text/csv,application/octet-stream', Range:'bytes=-90000', 'User-Agent':'ALI-Utility/1.0' },
+        headers: { Accept:'text/csv,application/octet-stream', Range:'bytes=-90000', 'User-Agent':'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/)' },
         signal: historySignal
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);

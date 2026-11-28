@@ -130,7 +130,7 @@ function snapshot(now, error = null) {
 }
 async function getJson(fetchFn) {
   const response = await fetchFn(URL, {
-    headers: {Accept:'application/json','Cache-Control':'no-cache','User-Agent':'Intranet-BIS/1.1 (METAR visibility)',...(validator?.etag?{'If-None-Match':validator.etag}:{})},
+    headers: {Accept:'application/json','Cache-Control':'no-cache','User-Agent':'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/)',...(validator?.etag?{'If-None-Match':validator.etag}:{})},
     signal: AbortSignal.timeout(12_000)
   });
   if(response.status===304&&validator)return validator.rows;
