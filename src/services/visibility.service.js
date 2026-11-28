@@ -1,3 +1,4 @@
+import {withReserve,enabled as hubEnabled} from './hub-reserve.js';
 /**
  * Solo visibilimetri selezionati vePORTO. Il recupero è controllato
  * dall'impostazione server-side VEPORTO_ENABLED=true, senza token nel frontend.
@@ -131,7 +132,7 @@ function snapshot(now, available, error = null) {
   };
 }
 
-async function download(fetchFn, now) {
+async function directRows(fetchFn, now) {
   const signal=AbortSignal.timeout(18_000);
   let jwt = await authenticate(fetchFn, now,signal);
   let response = await fetchFn(ROOT + '/meteo-station?limit=1000', {
@@ -148,7 +149,11 @@ async function download(fetchFn, now) {
     });
   }
   if (!response.ok) throw new Error('Misure vePORTO HTTP ' + response.status);
-  const rows = await readJson(response);
+  return readJson(response);
+}
+async function download(fetchFn,now){
+  const validate=rows=>{if(!Array.isArray(rows)||!parseVisibility(rows,now).some(item=>!item.stale))throw Error('Misura vePORTO non recente');return rows;};
+  const rows=await withReserve(async()=>{const r=await directRows(fetchFn,now);return hubEnabled()?validate(r):r;},ROOT+'/meteo-station?limit=1000',{fetchFn,maxBytes:MAX_BODY_BYTES,now,parse:body=>validate(JSON.parse(body))});
   const stazioni = parseVisibility(rows, now);
   lastCheckOk=true;
   cache = { updatedAt: new Date(now).toISOString(), stazioni, rows };

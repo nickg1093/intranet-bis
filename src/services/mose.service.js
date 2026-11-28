@@ -1,3 +1,4 @@
+import {withReserve,enabled as hubEnabled} from './hub-reserve.js';
 import db from '../config/database.js';
 /**
  * Stato delle barriere dalla sola tabella pubblica dell'Autorità per la Laguna.
@@ -126,17 +127,11 @@ export async function refreshMose({ fetchFn = globalThis.fetch, now = Date.now()
   if (now - fetchedAt < ttl || now - failedAt < TTL_ERROR) return snapshotMose(now);
   inFlight = (async () => {
     try {
-      const response = await fetchFn(MOSE_SOURCE, {
-        headers: { Accept: 'text/html', 'User-Agent': 'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/about-data.html)' },
-        signal: AbortSignal.timeout(12_000)
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const parsed = parseMose(await boundedHtml(response));
-      if (!parsed) throw new Error('Tabella MOSE non riconosciuta');
-      current = parsed;
-      fetchedAt = now;restored=false;
+      const validate=html=>{const p=parseMose(html);if(!p)throw Error('Tabella MOSE non riconosciuta');return p;};
+      const result=await withReserve(async()=>{const response=await fetchFn(MOSE_SOURCE,{headers:{Accept:'text/html','User-Agent':'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/about-data.html)'},signal:AbortSignal.timeout(12000)});if(!response.ok)throw Error('HTTP '+response.status);return {p:validate(await boundedHtml(response)),at:now};},MOSE_SOURCE,{fetchFn,maxBytes:MAX_HTML_BYTES,now,parse:(html,meta)=>{if(!Number.isFinite(meta.checkedAt)||meta.checkedAt>now+300000||now-meta.checkedAt>STALE_AFTER)throw Error('MOSE Hub obsoleto');return {p:validate(html),at:meta.checkedAt};}});
+      if(!current||result.at>=fetchedAt){current=result.p;fetchedAt=result.at;restored=false;}
       db.prepare("INSERT INTO app_settings(key,value) VALUES('mose_snapshot_v1',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
-        .run(JSON.stringify({state:parsed,checked_at:new Date(now).toISOString()}));
+        .run(JSON.stringify({state:current,checked_at:new Date(fetchedAt).toISOString()}));
       failedAt = 0;
     } catch (error) {
       failedAt = now;

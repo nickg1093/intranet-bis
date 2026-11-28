@@ -1,3 +1,4 @@
+import {withReserve,enabled as hubEnabled} from './hub-reserve.js';
 /**
  * CPSM Comune di Venezia — dati meteo-marini pubblicati come Open Data.
  * Vento: 1039 San Giorgio, 1029 Venezia Misericordia,
@@ -151,13 +152,13 @@ function refreshedSnapshot(now) {
 export async function getCpsmData({ fetchFn = fetch, now = Date.now() } = {}) {
   if (cache && now - Date.parse(cache.updatedAt) < CACHE_MS) return refreshedSnapshot(now);
   if (inFlight) return inFlight;
-  if (Date.now() < cpsmGate.state.until && cache && Object.values(cache.checks || {}).every(x=>!x.ok)) return refreshedSnapshot(now);
+  if (!hubEnabled() && Date.now() < cpsmGate.state.until && cache && Object.values(cache.checks || {}).every(x=>!x.ok)) return refreshedSnapshot(now);
   if (lastAttempt && now - lastAttempt < RETRY_MS) return refreshedSnapshot(now);
   lastAttempt = now;
   inFlight = (async () => {
     const checks={};
     const entries = await Promise.all(Object.entries(SOURCES).map(async ([key, name]) => {
-      try { const rows=await fetchJson(ROOT + name, fetchFn);checks[key]={checked_at:new Date(now).toISOString(),ok:true};return [key,rows]; }
+      try { const validate=rows=>{if(!Array.isArray(rows)||!parseCpsmData({[key]:rows},now).categorie[key].some(item=>!item.stale))throw Error('Misura CPSM non recente');return rows;};const rows=await withReserve(async()=>{const r=await fetchJson(ROOT+name,fetchFn);return hubEnabled()?validate(r):r;},ROOT+name,{fetchFn,maxBytes:MAX_BYTES,now,parse:body=>validate(JSON.parse(body))});checks[key]={checked_at:new Date(now).toISOString(),ok:true};return [key,rows]; }
       catch (error) {
         checks[key]={checked_at:new Date(now).toISOString(),ok:false};
         console.warn('CPSM ' + key + ': ' + error.message);

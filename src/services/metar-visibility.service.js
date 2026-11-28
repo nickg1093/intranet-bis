@@ -1,3 +1,4 @@
+import {withReserve,enabled as hubEnabled} from './hub-reserve.js';
 /**
  * METAR LIPZ (Venezia Marco Polo), fonte NOAA Aviation Weather Center.
  * https://aviationweather.gov/api/data/metar?ids=LIPZ&format=json
@@ -155,7 +156,8 @@ export async function getMetarVisibility({ fetchFn = fetch, now = Date.now() } =
   lastAttempt = now;
   flight = (async () => {
     try {
-      const rows = await getJson(fetchFn);
+      const validate=rows=>{if(parseLipzMetar(rows,now).stale)throw Error('METAR non recente');return rows;};
+      const rows=await withReserve(async()=>{const r=await getJson(fetchFn);return hubEnabled()?validate(r):r;},URL,{fetchFn,maxBytes:MAX_BYTES,now,parse:body=>validate(JSON.parse(body))});
       const reading = parseLipzMetar(rows, now);
       lastCheckOk=true;
       cache = { updatedAt: new Date(now).toISOString(), reading, rows };

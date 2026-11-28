@@ -1,3 +1,4 @@
+import {withReserve,enabled as hubEnabled} from './hub-reserve.js';
 /**
  * Lettura marea dal feed open data del Centro Maree.
  * Il feed delle misure riporta i livelli in metri, quello delle previsioni
@@ -269,11 +270,8 @@ function storedForecast(now) {
 async function officialForecast(now) {
   const saved = storedForecast(now);
   try {
-    const fresh = await fetchJson(FORECAST_URL, rows => {
-      const parsed = parseForecast(rows, now);
-      if (!parsed.length) throw new Error('Previsione ufficiale scaduta o senza estremi futuri');
-      return { rows, parsed };
-    });
+    const validate=rows=>{const parsed=parseForecast(rows,Date.now());if(!parsed.length)throw Error('Previsione ufficiale scaduta o senza estremi futuri');return {rows,parsed};};
+    const fresh=await withReserve(()=>fetchJson(FORECAST_URL,validate),FORECAST_URL,{parse:body=>validate(JSON.parse(body))});
     // Una risposta CDN ritardata non deve sovrascrivere un bollettino più nuovo.
     if (saved.length && saved[0].issuedAt > fresh.parsed[0].issuedAt)
       return { points: saved, cached: true };
@@ -436,7 +434,8 @@ async function refreshTideData() {
   // History recovery never blocks the current measure or the API response.
   if (!historyWork) historyWork = refreshRecentHistory(now).catch(error =>
     console.warn('Recupero cronologia Centro Maree:', error.message)).finally(() => { historyWork = null; });
-  const levelTask=fetchJson(LEVEL_URL,rows=>{pickCurrentReading(rows,Date.now());return rows;});
+  const levelValidate=rows=>{pickCurrentReading(rows,Date.now());return rows;};
+  const levelTask=withReserve(()=>fetchJson(LEVEL_URL,levelValidate),LEVEL_URL,{parse:body=>levelValidate(JSON.parse(body))});
   const forecastTask=officialForecast(now);
   let reading, sourceError;
   try {
@@ -446,7 +445,8 @@ async function refreshTideData() {
   } catch (error) {
     sourceError = error.message;
     try {
-      const rows = await readOfficialTable();
+      const validateTable=rows=>{currentTableReading(rows);return rows;};
+      const rows=await withReserve(async()=>validateTable(await readOfficialTable()),HISTORY_URL,{parse:body=>validateTable(parseRecentHistory(body))});
       reading = currentTableReading(rows);
       saveHistory(rows, 'cpsm-html');
       sourceError = null;
