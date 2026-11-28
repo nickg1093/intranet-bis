@@ -10,6 +10,7 @@ export function requireAuth(req, res, next) {
   const publicPaths = [
     '/login.html',
     '/legal.html',
+    '/about-data.html',
     '/api/auth/login',
     '/api/auth/register',
     '/api/auth/verify-otp',

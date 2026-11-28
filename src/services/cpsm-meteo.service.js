@@ -7,6 +7,7 @@
  * Misure in ora solare fissa UTC+1.
  * I feed sono automatici e non validati; -999 e campi assenti sono null.
  */
+import { cpsmGate } from './cpsm-access.js';
 const ROOT = 'https://dati.venezia.it/sites/default/files/dataset/opendata/';
 const SOURCES = Object.freeze({
   vento: 'vento.json',
@@ -108,12 +109,13 @@ export function parseCpsmData(data, now = Date.now()) {
   return { categorie: categories };
 }
 async function fetchJson(url, fetchFn) {
+  return cpsmGate.run(async check => {
   const prior=validators.get(url);
-  const response = await fetchFn(url, { headers: { Accept: 'application/json', 'User-Agent': 'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/)', 'Cache-Control':'no-cache',
+  const response = await check(await fetchFn(url, { headers: { Accept: 'application/json', 'User-Agent': 'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/)', 'Cache-Control':'no-cache',
     ...(prior?.etag ? {'If-None-Match':prior.etag} : {}), ...(prior?.modified ? {'If-Modified-Since':prior.modified} : {}) },
-    signal: AbortSignal.timeout(12_000) });
+    signal: AbortSignal.timeout(12_000), redirect:'error' }));
   if(response.status===304 && prior)return prior.rows;
-  if (!response.ok) throw new Error('CPSM HTTP ' + response.status);
+  if (!response.ok) { try { await response.body?.cancel(); } catch {} throw new Error('CPSM HTTP ' + response.status); }
   if (Number(response.headers.get('content-length')) > MAX_BYTES) throw new Error('CPSM risposta eccessiva');
   if (!response.body) throw new Error('CPSM risposta vuota');
   const reader = response.body.getReader();
@@ -136,6 +138,7 @@ async function fetchJson(url, fetchFn) {
   if (!Array.isArray(result)) throw new Error('CPSM formato JSON non valido');
   validators.set(url,{etag:response.headers.get('etag'),modified:response.headers.get('last-modified'),rows:result});
   return result;
+  },2);
 }
 function refreshedSnapshot(now) {
   const updated = parseCpsmData(cache?.raw || {}, now);
@@ -148,6 +151,7 @@ function refreshedSnapshot(now) {
 export async function getCpsmData({ fetchFn = fetch, now = Date.now() } = {}) {
   if (cache && now - Date.parse(cache.updatedAt) < CACHE_MS) return refreshedSnapshot(now);
   if (inFlight) return inFlight;
+  if (Date.now() < cpsmGate.state.until && cache && Object.values(cache.checks || {}).every(x=>!x.ok)) return refreshedSnapshot(now);
   if (lastAttempt && now - lastAttempt < RETRY_MS) return refreshedSnapshot(now);
   lastAttempt = now;
   inFlight = (async () => {

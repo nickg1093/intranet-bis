@@ -7,6 +7,7 @@
 import db, { persistPendingWrites } from '../config/database.js';
 import { withTideFreshness, MAX_TIDE_AGE_MS } from '../../public/js/tide-freshness.js';
 import { createTideHttp } from './tide-http.js';
+import { municipalFilesGate } from './cpsm-access.js';
 import { parseTideTime } from './tide-time.js';
 
 const LEVEL_URL = 'https://dati.venezia.it/sites/default/files/dataset/opendata/livello.json';
@@ -37,19 +38,19 @@ let tableRetryAt = 0, tableError = null;
 async function readOfficialTable() {
   if (Date.now() - tableCache.timestamp < CACHE_MS) return tableCache.rows;
   if (Date.now() < tableRetryAt) throw tableError;
-  if (!tableInFlight) tableInFlight = (async () => {
-    const response = await fetch(HISTORY_URL, {
+  if (!tableInFlight) tableInFlight = municipalFilesGate.run(async check => {
+    const response = await check(await fetch(HISTORY_URL, {
       headers: { Accept: 'text/html', 'Cache-Control': 'no-cache', 'User-Agent': 'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/)' },
-      signal: AbortSignal.timeout(6_000)
-    });
+      signal: AbortSignal.timeout(6_000), redirect:'error'
+    }));
     if (!response.ok) { await response.body?.cancel(); throw new Error(`HTTP ${response.status}`); }
     const rows = parseRecentHistory(await readLimited(response, MAX_BODY_BYTES));
     if (!rows.length) throw new Error('Tabella Centro Maree non disponibile');
     tableCache = { timestamp: Date.now(), rows };
     return rows;
-  })().catch(error => {
+  },0).catch(error => {
     tableError = error;
-    tableRetryAt = Date.now() + CACHE_MS;
+    tableRetryAt = Math.max(Date.now() + CACHE_MS, error.retryAt || 0);
     throw error;
   }).finally(() => { tableInFlight = null; });
   return tableInFlight;
@@ -185,13 +186,15 @@ async function refreshRecentHistory(now) {
   if (now - lastArchiveAttemptAt >= 6 * 60 * 60 * 1000) {
     lastArchiveAttemptAt = now;
     try {
-      const response = await fetch(ARCHIVE_URL, {
+      const rows = await municipalFilesGate.run(async check => {
+      const response = await check(await fetch(ARCHIVE_URL, {
         headers: { Accept:'text/csv,application/octet-stream', Range:'bytes=-90000', 'User-Agent':'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/)' },
-        signal: historySignal
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        signal: historySignal, redirect:'error'
+      }));
+      if (!response.ok) { try { await response.body?.cancel(); } catch {} throw new Error(`HTTP ${response.status}`); }
       const csv = await readLimited(response, 2_500_000);
-      const rows = parseRecentCsv(csv, now);
+      return parseRecentCsv(csv, now);
+      },2);
       if (rows.length < 12) throw new Error('CSV non aggiornato o non disponibile');
       saveHistory(rows,'cpsm-csv');
       lastHistoryAt = now;

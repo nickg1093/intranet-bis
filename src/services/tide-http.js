@@ -2,7 +2,8 @@
  * at most two hosts per attempt, exponential cooldown after failures.
  * Validators are reapplied on 304: HTTP freshness never means sensor freshness.
  */
-export function createTideHttp({ fetchImpl = (...args) => fetch(...args), now = Date.now, readBody } = {}) {
+import { cpsmGate } from './cpsm-access.js';
+export function createTideHttp({ fetchImpl = (...args) => fetch(...args), now = Date.now, readBody, gate = cpsmGate } = {}) {
   const states = new Map();
   return function read(url, validate) {
     let state = states.get(url);
@@ -17,22 +18,25 @@ export function createTideHttp({ fetchImpl = (...args) => fetch(...args), now = 
           const headers = { Accept:'application/json', 'User-Agent':'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/)', 'Cache-Control':'no-cache' };
           if (saved?.etag) headers['If-None-Match'] = saved.etag;
           if (saved?.modified) headers['If-Modified-Since'] = saved.modified;
-          const response = await fetchImpl(candidate, { headers, signal:AbortSignal.timeout(6_000) });
+          const rows = await gate.run(async check => {
+          const response = await check(await fetchImpl(candidate, { headers, signal:AbortSignal.timeout(6_000), redirect:'error' }));
           if (response.status !== 304 && !response.ok) {
             await response.body?.cancel();
             throw new Error(`Centro Maree HTTP ${response.status}`);
           }
-          const rows = response.status === 304 && saved ? saved.rows : JSON.parse(await readBody(response));
-          validate(rows);
-          state.hosts.set(candidate, { rows, etag:response.headers.get('etag') || saved?.etag,
+          const result = response.status === 304 && saved ? saved.rows : JSON.parse(await readBody(response));
+          validate(result);
+          state.hosts.set(candidate, { rows:result, etag:response.headers.get('etag') || saved?.etag,
             modified:response.headers.get('last-modified') || saved?.modified });
+          return result;
+          },0);
           state.failures = 0;
           state.nextAt = 0;
           return rows;
-        } catch (error) { lastError = error; }
+        } catch (error) { lastError = error; if(error.blocked) break; }
       }
       state.failures = Math.min(4, state.failures + 1);
-      state.nextAt = now() + Math.min(5 * 60_000, 30_000 * 2 ** (state.failures - 1));
+      state.nextAt = Math.max(lastError?.retryAt || 0, now() + Math.min(5 * 60_000, 30_000 * 2 ** (state.failures - 1)));
       throw lastError;
     })().finally(() => { state.pending = null; });
     return state.pending.then(validate);
