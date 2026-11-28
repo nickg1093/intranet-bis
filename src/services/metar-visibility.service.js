@@ -174,8 +174,8 @@ export function resetMetarForTest() { cache = null; lastAttempt = 0; flight = nu
 export { MAX_AGE_MS as METAR_MAX_AGE_MS };
 
 
-export function metarHistoryRows(now=Date.now()) {
-  return (cache?.rows || []).flatMap(row=>{
+export function metarHistoryRows(now=Date.now(),rows=cache?.rows||[]) {
+  return rows.flatMap(row=>{
     const reading=parseLipzMetar([row],now),time=Date.parse(reading.ultimoDato);
     if(!Number.isFinite(time)||time<now-48*3600000||time>now+5*60000)return [];
     const base={source:'metar',station:LIPZ_STATION,observedAt:reading.ultimoDato};

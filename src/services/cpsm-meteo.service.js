@@ -1,4 +1,5 @@
-import {withReserve,enabled as hubEnabled} from './hub-reserve.js';
+import {EXPECTED,mergeSensors} from './sensor-merge.js';
+import {withReserve,readHub,enabled as hubEnabled} from './hub-reserve.js';
 /**
  * CPSM Comune di Venezia — dati meteo-marini pubblicati come Open Data.
  * Vento: 1039 San Giorgio, 1029 Venezia Misericordia,
@@ -158,7 +159,7 @@ export async function getCpsmData({ fetchFn = fetch, now = Date.now() } = {}) {
   inFlight = (async () => {
     const checks={};
     const entries = await Promise.all(Object.entries(SOURCES).map(async ([key, name]) => {
-      try { const validate=rows=>{if(!Array.isArray(rows)||!parseCpsmData({[key]:rows},now).categorie[key].some(item=>!item.stale))throw Error('Misura CPSM non recente');return rows;};const rows=await withReserve(async()=>{const r=await fetchJson(ROOT+name,fetchFn);return hubEnabled()?validate(r):r;},ROOT+name,{fetchFn,maxBytes:MAX_BYTES,now,parse:body=>validate(JSON.parse(body))});checks[key]={checked_at:new Date(now).toISOString(),ok:true};return [key,rows]; }
+      try { const validate=rows=>{if(!Array.isArray(rows)||!parseCpsmData({[key]:rows},now).categorie[key].some(item=>!item.stale))throw Error('Misura CPSM non recente');return rows;};let rows=await withReserve(async()=>{const r=await fetchJson(ROOT+name,fetchFn);return hubEnabled()?validate(r):r;},ROOT+name,{fetchFn,maxBytes:MAX_BYTES,now,parse:body=>validate(JSON.parse(body))});if(hubEnabled()){const inspect=row=>{const id=String(row?.ID_stazione??'').trim(),stamp=Date.parse(parseCpsmTime(row?.data));if(!EXPECTED[key].includes(id))return null;const p=parseCpsmData({[key]:[row]},now).categorie[key].find(x=>x.ultimoDato===parseCpsmTime(row?.data));return {id,stamp,valid:Boolean(p&&!p.stale)};};if(mergeSensors(rows,[],inspect,EXPECTED[key],now,MAX_AGE_MS).missing.length){try{const reserve=await readHub(ROOT+name,{fetchFn,maxBytes:MAX_BYTES,now});rows=mergeSensors(rows,reserve,inspect,EXPECTED[key],now,MAX_AGE_MS).rows;}catch{}}}checks[key]={checked_at:new Date(now).toISOString(),ok:true};return [key,rows]; }
       catch (error) {
         checks[key]={checked_at:new Date(now).toISOString(),ok:false};
         console.warn('CPSM ' + key + ': ' + error.message);
@@ -174,9 +175,9 @@ export function resetCpsmForTest() { cache = null; lastAttempt = 0; inFlight = n
 
 // Lo storico usa tutti i campioni pubblicati, non solo il più recente di
 // ciascun sensore. Il timestamp originale resta la chiave di deduplicazione.
-export function cpsmHistoryRows(now=Date.now()) {
+export function cpsmHistoryRows(now=Date.now(),raw=cache?.raw||{}) {
   const result=[];
-  for(const [metric,rows] of Object.entries(cache?.raw || {})) for(const row of rows) {
+  for(const [metric,rows] of Object.entries(raw)) for(const row of rows) {
     const time=parseCpsmTime(row?.data), timestamp=Date.parse(time);
     if(!Number.isFinite(timestamp)||timestamp>now+5*60_000||timestamp<now-48*3600_000)continue;
     const parsed=parseCpsmData({[metric]:[row]},timestamp).categorie[metric] || [];

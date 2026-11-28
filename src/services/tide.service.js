@@ -1,4 +1,5 @@
 import {withReserve,enabled as hubEnabled} from './hub-reserve.js';
+import {readHistory} from './hub-history.js';
 /**
  * Lettura marea dal feed open data del Centro Maree.
  * Il feed delle misure riporta i livelli in metri, quello delle previsioni
@@ -33,7 +34,7 @@ let lastHistoryAttemptAt = 0;
 let lastArchiveAttemptAt = 0;
 let historyUnavailableUntil = 0;
 let inFlight = null;
-let collector = null, historyWork = null;
+let collector = null, historyWork = null, hubHistoryWork=null;
 let tableCache = { timestamp: 0, rows: [] }, tableInFlight = null;
 let tableRetryAt = 0, tableError = null;
 
@@ -132,11 +133,11 @@ export function parseRecentCsv(csv, now = Date.now()) {
   return observations;
 }
 
-function saveHistory(rows,source='cpsm-html') {
-  const insert=db.prepare(source==='cpsm-json' ? `INSERT INTO tide_observations(observed_at,value_cm) VALUES(?,?)
+function saveHistory(rows,source='cpsm-html',missingOnly=false) {
+  const insert=db.prepare(!missingOnly&&source==='cpsm-json' ? `INSERT INTO tide_observations(observed_at,value_cm) VALUES(?,?)
     ON CONFLICT(observed_at) DO UPDATE SET value_cm=excluded.value_cm WHERE value_cm IS NOT excluded.value_cm` :
     'INSERT OR IGNORE INTO tide_observations(observed_at,value_cm) VALUES(?,?)');
-  const sensor=db.prepare(`INSERT INTO tide_sensor_observations(source,station,observed_at,value_cm) VALUES(?,?,?,?)
+  const sensor=db.prepare(missingOnly?'INSERT OR IGNORE INTO tide_sensor_observations(source,station,observed_at,value_cm) VALUES(?,?,?,?)':`INSERT INTO tide_sensor_observations(source,station,observed_at,value_cm) VALUES(?,?,?,?)
     ON CONFLICT(source,station,observed_at) DO UPDATE SET value_cm=excluded.value_cm WHERE value_cm IS NOT excluded.value_cm`);
   db.transaction(()=>{
     const timestamps=new Set(),sensors=new Set();
@@ -163,6 +164,22 @@ export function saveJsonTideHistory(rows,now=Date.now()) {
   saveHistory(readings,'cpsm-json');return readings.length;
 }
 
+let hubHistoryAt=0;
+async function recoverHubTide(now){
+ if(!hubEnabled()||now-hubHistoryAt<15*60000)return;
+ hubHistoryAt=now;
+ const full=now-(recoverHubTide.fullAt||0)>=6*3600000,from=now-(full?48:6)*3600000;
+ let complete=true;
+ for(const key of ['livello','cpsm-table','ispra-level']){
+  try{await readHistory(key,from,now,{onPage:items=>{
+   const rows=items.flatMap(x=>{const level=x.data.cm;if(!Number.isFinite(level)||Math.abs(level)>300)return [];let station;if(key==='livello'){station=x.station==='1025'?PREFERRED_STATIONS[0]:x.station==='1045'?PREFERRED_STATIONS[1]:null;if(!station)return [];}else if(key==='cpsm-table')station=PREFERRED_STATIONS[0];else if(x.station==='I129')station=ISPRA_STATION;else return [];return [{station,observedAt:new Date(x.timestamp),level}];});
+   if(rows.length)saveHistory(rows,key==='livello'?'cpsm-json':key==='cpsm-table'?'cpsm-html':'ispra',true);
+  }});}catch{complete=false;}
+ }
+ if(full&&complete)recoverHubTide.fullAt=now;
+ tideCache.timestamp=0;
+ await persistPendingWrites().catch(()=>{});
+}
 async function refreshRecentHistory(now) {
   if (now - lastHistoryAt < 15 * 60 * 1000 || now - lastHistoryAttemptAt < 15 * 60 * 1000) return;
   lastHistoryAttemptAt = now;
@@ -434,6 +451,7 @@ async function refreshTideData() {
   // History recovery never blocks the current measure or the API response.
   if (!historyWork) historyWork = refreshRecentHistory(now).catch(error =>
     console.warn('Recupero cronologia Centro Maree:', error.message)).finally(() => { historyWork = null; });
+  if(hubEnabled()&&!hubHistoryWork)hubHistoryWork=recoverHubTide(now).catch(()=>{}).finally(()=>{hubHistoryWork=null;});
   const levelValidate=rows=>{pickCurrentReading(rows,Date.now());return rows;};
   const levelTask=withReserve(()=>fetchJson(LEVEL_URL,levelValidate),LEVEL_URL,{parse:body=>levelValidate(JSON.parse(body))});
   const forecastTask=officialForecast(now);
@@ -504,7 +522,7 @@ export function startTideCollector() {
   collector=setInterval(() => collect().catch(error => console.warn('Raccolta marea:', error.message)), 60_000);
   collector.unref();
 }
-export async function stopTideCollector() { clearInterval(collector); collector=null; await Promise.allSettled([inFlight,historyWork]); }
+export async function stopTideCollector() { clearInterval(collector); collector=null; await Promise.allSettled([inFlight,historyWork,hubHistoryWork]); }
 
 // Exportate per testare parsing e interpolazione senza fare richieste esterne.
 export const tideInternals = { parseSourceDate, valueInCentimetres, interpolate, parseForecast, parseRecentHistory, parseRecentCsv, makePoints, pickCurrentReading, currentTableReading };

@@ -50,7 +50,7 @@ function mergeReadings(live = [], saved = []) {
   const result = new Map(saved.map(row=>[row.nome,row]));
   for (const row of live) {
     const previous=result.get(row.nome);
-    if (!previous || Date.parse(row.ultimoDato)>=Date.parse(previous.ultimoDato)) result.set(row.nome,row);
+    if(!previous || (hasValue(row)&&(!hasValue(previous)||Date.parse(row.ultimoDato)>=Date.parse(previous.ultimoDato))) || (!hasValue(previous)&&Date.parse(row.ultimoDato)>=Date.parse(previous.ultimoDato)))result.set(row.nome,row);
   }
   return [...result.values()];
 }

@@ -1,4 +1,5 @@
-import {withReserve,enabled as hubEnabled} from './hub-reserve.js';
+import {EXPECTED,mergeSensors} from './sensor-merge.js';
+import {withReserve,readHub,enabled as hubEnabled} from './hub-reserve.js';
 /**
  * Solo visibilimetri selezionati vePORTO. Il recupero è controllato
  * dall'impostazione server-side VEPORTO_ENABLED=true, senza token nel frontend.
@@ -153,7 +154,9 @@ async function directRows(fetchFn, now) {
 }
 async function download(fetchFn,now){
   const validate=rows=>{if(!Array.isArray(rows)||!parseVisibility(rows,now).some(item=>!item.stale))throw Error('Misura vePORTO non recente');return rows;};
-  const rows=await withReserve(async()=>{const r=await directRows(fetchFn,now);return hubEnabled()?validate(r):r;},ROOT+'/meteo-station?limit=1000',{fetchFn,maxBytes:MAX_BODY_BYTES,now,parse:body=>validate(JSON.parse(body))});
+  const url=ROOT+'/meteo-station?limit=1000';
+  let rows=await withReserve(async()=>{const r=await directRows(fetchFn,now);return hubEnabled()?validate(r):r;},url,{fetchFn,maxBytes:MAX_BODY_BYTES,now,parse:body=>validate(JSON.parse(body))});
+  if(hubEnabled()){const inspect=row=>{const id=String(row?.nome||'').trim().toUpperCase().replace(/[’‘]/g,"'");if(!EXPECTED.veporto.includes(id))return null;const p=parseVisibility([row],now).find(x=>x.ultimoDato&&Number.isFinite(x.visibilita));return {id,stamp:Date.parse(row?.ultimoDato||''),valid:Boolean(p&&!p.stale)};};if(mergeSensors(rows,[],inspect,EXPECTED.veporto,now,MAX_AGE_MS).missing.length){try{const reserve=await readHub(url,{fetchFn,maxBytes:MAX_BODY_BYTES,now});rows=mergeSensors(rows,reserve,inspect,EXPECTED.veporto,now,MAX_AGE_MS).rows;}catch{}}}
   const stazioni = parseVisibility(rows, now);
   lastCheckOk=true;
   cache = { updatedAt: new Date(now).toISOString(), stazioni, rows };
@@ -187,8 +190,8 @@ export function resetVisibilityForTest() {
 }
 
 
-export function visibilityHistoryRows(now=Date.now()) {
-  return (cache?.rows || []).flatMap(row=>parseVisibility([row],now).flatMap(reading=>{
+export function visibilityHistoryRows(now=Date.now(),rows=cache?.rows||[]) {
+  return rows.flatMap(row=>parseVisibility([row],now).flatMap(reading=>{
     const time=Date.parse(reading.ultimoDato);
     return Number.isFinite(reading.visibilita)&&Number.isFinite(time)&&time>=now-48*3600000&&time<=now+5*60000 ?
       [{source:'veporto',metric:'visibilita',station:reading.nome,observedAt:reading.ultimoDato,value:reading.visibilita}]:[];

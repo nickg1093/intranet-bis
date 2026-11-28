@@ -4,6 +4,8 @@
  * SQLite locale nello staging è effimero, in produzione segue lo storage
  * cifrato GitHub già presente. Finestra mobile di 48 ore.
  */
+import {readHistory} from './hub-history.js';
+import {enabled as hubEnabled} from './hub-reserve.js';
 import db, { persistPendingWrites } from '../config/database.js';
 import { getVisibility, visibilityHistoryRows } from './visibility.service.js';
 import { getCpsmData, cpsmHistoryRows } from './cpsm-meteo.service.js';
@@ -50,14 +52,14 @@ export function historyRowsFromSources(visibility, cpsm, now = Date.now()) {
   return rows;
 }
 
-export function saveMeteoObservations(readings, now = Date.now()) {
-  const insert = db.prepare(`INSERT INTO meteo_observations
+export function saveMeteoObservations(readings, now = Date.now(), missingOnly=false) {
+  const insert = db.prepare(missingOnly?`INSERT OR IGNORE INTO meteo_observations(source,metric,station,observed_at,value,gust,direction) VALUES(?,?,?,?,?,?,?)`:`INSERT INTO meteo_observations
     (source, metric, station, observed_at, value, gust, direction)
     VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(source,metric,station,observed_at) DO UPDATE SET value=excluded.value,gust=excluded.gust,direction=excluded.direction
     WHERE value IS NOT excluded.value OR gust IS NOT excluded.gust OR direction IS NOT excluded.direction`);
 
-  const metarInsert = db.prepare(`INSERT INTO meteo_observations
+  const metarInsert = db.prepare(missingOnly?`INSERT OR IGNORE INTO meteo_observations(source,metric,station,observed_at,value,gust,direction,qualifier,code) VALUES(?,?,?,?,?,?,?,?,?)`:`INSERT INTO meteo_observations
     (source, metric, station, observed_at, value, gust, direction, qualifier, code)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(source,metric,station,observed_at) DO UPDATE SET value=excluded.value,gust=excluded.gust,direction=excluded.direction,qualifier=excluded.qualifier,code=excluded.code
@@ -146,13 +148,21 @@ export async function collectMeteoHistory(now = Date.now(), sources = {}) {
   return inFlight;
 }
 
+let hubAt=0,hubFullAt=0,hubWork=null;
+export function recoverHubMeteo(now=Date.now()){
+ if(!hubEnabled()||hubWork||now-hubAt<15*60000)return hubWork;
+ hubAt=now;const full=now-hubFullAt>=6*3600000,from=now-(full?48:2)*3600000;
+ hubWork=(async()=>{let complete=true;const keys=['vento','pressione','tempacqua','umidita','temparia','metar',...(process.env.VEPORTO_ENABLED==='true'?['veporto']:[])];
+  for(const key of keys){try{await readHistory(key,from,now,{onPage:items=>{const rows=items.flatMap(x=>{const raw=x.data.raw;if(!raw||typeof raw!=='object')return [];const parsed=key==='veporto'?visibilityHistoryRows(now,[raw]):key==='metar'?metarHistoryRows(now,[raw]):cpsmHistoryRows(now,{[key]:[raw]});return parsed.filter(p=>Date.parse(p.observedAt)===x.timestamp);});if(rows.length)saveMeteoObservations(rows,now,true);}});}catch{complete=false;}}
+  if(full&&complete)hubFullAt=now;
+ })().finally(()=>{hubWork=null;});return hubWork;
+}
 export function startMeteoCollector() {
   if (collectorStarted) return;
   collectorStarted = true;
-  const run = () => collectMeteoHistory().catch(error =>
-    console.warn('Raccolta storico meteo:', error.message));
+  const run = () => {collectMeteoHistory().catch(error=>console.warn('Raccolta storico meteo:',error.message));void recoverHubMeteo()?.catch(()=>{});};
   run();
   collector=setInterval(run, COLLECT_MS); collector.unref();
 }
-export async function stopMeteoCollector() { clearInterval(collector);collector=null;collectorStarted=false;await inFlight;await storeFlight; }
+export async function stopMeteoCollector() { clearInterval(collector);collector=null;collectorStarted=false;await inFlight;await hubWork;await storeFlight; }
 
