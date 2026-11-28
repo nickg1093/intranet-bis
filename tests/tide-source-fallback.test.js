@@ -14,7 +14,14 @@ test('blocked JSON uses the official table; stale primary tries alias; stale sou
     if (url.includes('livello.json')) {
       if (url.includes('www.dati.')) aliasCalls++;
       if (mode === 'blocked') return new Response('<html>blocked</html>');
+       if (mode === 'denied') return new Response(null,{status:403,headers:{'Retry-After':'60'}});
+       if (mode === 'recovered') return Response.json([{stazione:'Punta Salute Canal Grande',data:new Date(now-60000).toISOString(),valore:'0.81'}]);
       return Response.json([{stazione:'Punta Salute Canal Grande', data: mode === 'alias' && url.includes('www.dati.') ? new Date(now-60_000).toISOString() : '2026-11-27 08:50:00', valore:'0.70'}]);
+    }
+    if(url.includes('isprambiente') && mode==='denied') {
+      const dt=new Date(now-60000+3600000),pad=n=>String(n).padStart(2,'0');
+      const stamp=pad(dt.getUTCDate())+'/'+pad(dt.getUTCMonth()+1)+'/'+dt.getUTCFullYear()+' '+pad(dt.getUTCHours())+':'+pad(dt.getUTCMinutes())+':00';
+      return new Response('<marker id="129"><instrument type="Marea"><value datetime="'+stamp+'">75</value></instrument></marker>');
     }
     throw new Error('Source unavailable');
   };
@@ -37,6 +44,9 @@ test('blocked JSON uses the official table; stale primary tries alias; stale sou
     assert.equal(stale.updated_at,fromAlias.updated_at);
     assert.ok(stale.error);
     assert.throws(()=>tideInternals.currentTableReading(tideInternals.parseRecentHistory(table,now),now),/senza misure recenti/);
+    now+=20*60000;mode='denied';const beforeAlias=aliasCalls;
+    const reserve=await getTideData({force:true});assert.equal(reserve.livello_attuale,75);assert.equal(reserve.available,true);assert.match(reserve.source,/ISPRA/);assert.equal(aliasCalls,beforeAlias);
+    now+=20*60000;mode='recovered';const recovered=await getTideData({force:true});assert.equal(recovered.livello_attuale,81);assert.match(recovered.source,/Centro Maree/);
   } finally {
     await stopTideCollector(); globalThis.fetch=originalFetch; Date.now=originalNow; db.close();
   }

@@ -25,6 +25,7 @@ export function createTideHttp({ fetchImpl = (...args) => fetch(...args), now = 
             throw new Error(`Centro Maree HTTP ${response.status}`);
           }
           const result = response.status === 304 && saved ? saved.rows : JSON.parse(await readBody(response));
+          if(!Array.isArray(result))throw new Error('Formato JSON Centro Maree non valido');
           validate(result);
           state.hosts.set(candidate, { rows:result, etag:response.headers.get('etag') || saved?.etag,
             modified:response.headers.get('last-modified') || saved?.modified });

@@ -10,3 +10,5 @@ Progetto indipendente: https://intranet-imbarcazioni-aziendali.onrender.com/abou
 - Le fonti, la licenza e le elaborazioni sono descritte nella pagina pubblica. Il recapito del referente si trova nell'informativa già esistente. Nessun dato interno viene esposto nella nuova pagina.
 
 Riferimento ufficiale: https://www.comune.venezia.it/it/node/7429
+
+- Livello: CPSM JSON prioritario, tabella ufficiale CPSM se non disponibile, ISPRA Punta della Salute come ulteriore riserva (solo misure entro la soglia operativa preesistente). Conservazione e provenienza nell'archivio cifrato esistente. Previsioni esclusivamente CPSM. `ISPRA_TIDE_ENABLED=false` disattiva la riserva.

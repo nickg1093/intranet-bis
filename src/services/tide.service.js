@@ -9,6 +9,7 @@ import { withTideFreshness, MAX_TIDE_AGE_MS } from '../../public/js/tide-freshne
 import { createTideHttp } from './tide-http.js';
 import { municipalFilesGate } from './cpsm-access.js';
 import { parseTideTime } from './tide-time.js';
+import { readIspraTide, ISPRA_STATION } from './ispra-tide.service.js';
 
 const LEVEL_URL = 'https://dati.venezia.it/sites/default/files/dataset/opendata/livello.json';
 const FORECAST_URL = 'https://dati.venezia.it/sites/default/files/dataset/opendata/previsione.json';
@@ -212,7 +213,8 @@ async function refreshRecentHistory(now) {
 }
 
 function valueInCentimetres(value, multiplier = 1) {
-  const number = Number.parseFloat(String(value ?? '').replace(',', '.'));
+  const match=/^\s*(-?\d+(?:[.,]\d+)?)\s*(?:cm|m)?\s*$/i.exec(String(value ?? ''));
+  const number=match?Number(match[1].replace(',','.')):NaN;
   return Number.isFinite(number) && number !== -999 && Math.abs(number * multiplier) <= 300 ? number * multiplier : null;
 }
 
@@ -220,7 +222,7 @@ function pickCurrentReading(rows, now = Date.now()) {
   if (!Array.isArray(rows)) throw new Error('Formato misure Centro Maree non riconosciuto');
   const readings = [];
   for (const name of PREFERRED_STATIONS) {
-    const candidates = rows.filter(row => String(row.stazione || '').trim().toLocaleLowerCase('it') === name.toLocaleLowerCase('it'));
+    const candidates = rows.filter(row => String(row?.stazione || '').trim().toLocaleLowerCase('it') === name.toLocaleLowerCase('it'));
     for (const station of candidates) {
       const observedAt = parseSourceDate(station.data);
       const level = valueInCentimetres(station.valore, 100);
@@ -237,13 +239,13 @@ function pickCurrentReading(rows, now = Date.now()) {
 
 function parseForecast(rows, now) {
   if (!Array.isArray(rows)) throw new Error('Formato previsione Centro Maree non riconosciuto');
-  const valid = rows.map(row => ({
+  const valid = rows.filter(row=>row && typeof row==='object').map(row => ({
     time: parseTideTime(row.DATA_ESTREMALE, true),
     value: valueInCentimetres(row.VALORE),
     issuedAt: parseTideTime(row.DATA_PREVISIONE, true),
     type: String(row.TIPO_ESTREMALE || '').trim().toLocaleLowerCase('it'),
     title: String(row.TITOLO || '').trim()
-  })).filter(point => point.time && point.value !== null && point.issuedAt);
+  })).filter(point => point.time && point.value !== null && point.issuedAt && /^(?:max|min|alt[ae]|bass[ae])/.test(point.type));
 
   const latestIssue = Math.max(0, ...valid.map(point => point.issuedAt.getTime()));
   if (!latestIssue || latestIssue - now > 5 * 60 * 1000 || now - latestIssue > MAX_FORECAST_AGE_MS) return [];
@@ -360,12 +362,16 @@ function makePoints(reading, forecast, now) {
   return { points: [...rows, ...points], forecastCoveredUntil, hasForecast: true };
 }
 
+function storedStation(timestamp,value) {
+  const row=db.prepare(`SELECT source,station FROM tide_sensor_observations WHERE observed_at=? AND value_cm=? ORDER BY CASE source WHEN 'cpsm-json' THEN 0 WHEN 'cpsm-html' THEN 1 WHEN 'cpsm-csv' THEN 2 WHEN 'ispra' THEN 3 ELSE 4 END LIMIT 1`).get(timestamp,value);
+  return row?.source==='ispra'?ISPRA_STATION:'Punta Salute · misura archiviata';
+}
 export function readStoredTideData(now = Date.now()) {
   const last = db.prepare('SELECT observed_at,value_cm FROM tide_observations WHERE observed_at <= ? ORDER BY observed_at DESC LIMIT 1')
     .get(new Date(now + 5 * 60_000).toISOString());
   const forecast = storedForecast(now);
   if (!last && !forecast.length) return null;
-  const reading = last ? {observedAt:new Date(last.observed_at), level:last.value_cm, station:'Punta Salute · misura archiviata'} : null;
+  const reading = last ? {observedAt:new Date(last.observed_at), level:last.value_cm, station:storedStation(last.observed_at,last.value_cm)} : null;
   return { ...tidePayload(reading, forecast, true, now), restored:true };
 }
 function tidePayload(reading, forecast, forecastCached, now) {
@@ -387,7 +393,7 @@ function tidePayload(reading, forecast, forecastCached, now) {
     forecast_updated_at:forecast[0]?.issuedAt.toISOString() ?? null,
     forecast_cached:forecastCached,
     forecast_covered_until:chart.hasForecast ? new Date(chart.forecastCoveredUntil).toISOString() : null,
-    source:`Centro Maree · ${reading?.station || 'previsione archiviata'}`
+    source:reading?.station===ISPRA_STATION ? `ISPRA · ${ISPRA_STATION} · riserva` : `Centro Maree · ${reading?.station || 'previsione archiviata'}`
   };
 }
 function localOnlyData(errorMessage) {
@@ -405,7 +411,7 @@ function localOnlyData(errorMessage) {
     max_previsione_18h: null,
     punti: history,
     updated_at: latest?.time ?? null,
-    source: 'Centro Maree',
+    source: latest && storedStation(latest.time,latest.valore)===ISPRA_STATION ? 'ISPRA · Punta della Salute · riserva archiviata' : 'Centro Maree',
     error: errorMessage
   };
 }
@@ -415,13 +421,11 @@ async function refreshTideData() {
   // History recovery never blocks the current measure or the API response.
   if (!historyWork) historyWork = refreshRecentHistory(now).catch(error =>
     console.warn('Recupero cronologia Centro Maree:', error.message)).finally(() => { historyWork = null; });
-  const forecastTask = officialForecast(now);
+  const levelTask=fetchJson(LEVEL_URL,rows=>{pickCurrentReading(rows,Date.now());return rows;});
+  const forecastTask=officialForecast(now);
   let reading, sourceError;
   try {
-    const rows=await fetchJson(LEVEL_URL,rows=>{
-      pickCurrentReading(rows, Date.now());
-      return rows;
-    });
+    const rows=await levelTask;
     saveJsonTideHistory(rows,Date.now());
     reading=pickCurrentReading(rows,Date.now());
   } catch (error) {
@@ -433,6 +437,11 @@ async function refreshTideData() {
       sourceError = null;
     } catch (fallbackError) {
       sourceError += `; tabella ufficiale: ${fallbackError.message}`;
+      try {
+        reading=await readIspraTide(MAX_MEASUREMENT_AGE_MS);
+        saveHistory([reading],'ispra');
+        sourceError=null;
+      } catch(ispraError){sourceError += `; ISPRA: ${ispraError.message}`;}
     }
   }
   if (reading) saveObservation(reading);
@@ -442,7 +451,7 @@ async function refreshTideData() {
   // saveObservation already protects SQLite. Apply the same monotonic rule
   // to the response/cache (including observations recovered by history).
   if (stored?.updated_at && (!reading || Date.parse(stored.updated_at) > +reading.observedAt))
-    reading = { observedAt:new Date(stored.updated_at), level:stored.livello_attuale, station:'Punta Salute · misura archiviata' };
+    reading = { observedAt:new Date(stored.updated_at), level:stored.livello_attuale, station:storedStation(stored.updated_at,stored.livello_attuale) };
   const result = { ...tidePayload(reading, forecast, forecastCached, completedAt),
     checked_at:new Date(completedAt).toISOString(), ...(sourceError ? { error:sourceError } : {}) };
   tideCache = { timestamp:completedAt, data:result };
