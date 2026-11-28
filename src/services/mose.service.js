@@ -127,7 +127,7 @@ export async function refreshMose({ fetchFn = globalThis.fetch, now = Date.now()
   inFlight = (async () => {
     try {
       const response = await fetchFn(MOSE_SOURCE, {
-        headers: { Accept: 'text/html', 'User-Agent': 'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/)' },
+        headers: { Accept: 'text/html', 'User-Agent': 'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/about-data.html)' },
         signal: AbortSignal.timeout(12_000)
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);

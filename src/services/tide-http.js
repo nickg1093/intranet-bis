@@ -15,7 +15,7 @@ export function createTideHttp({ fetchImpl = (...args) => fetch(...args), now = 
       for (const candidate of [url, url.replace('://dati.', '://www.dati.')]) {
         const saved = state.hosts.get(candidate);
         try {
-          const headers = { Accept:'application/json', 'User-Agent':'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/)', 'Cache-Control':'no-cache' };
+          const headers = { Accept:'application/json', 'User-Agent':'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/about-data.html)', 'Cache-Control':'no-cache' };
           if (saved?.etag) headers['If-None-Match'] = saved.etag;
           if (saved?.modified) headers['If-Modified-Since'] = saved.modified;
           const rows = await gate.run(async check => {

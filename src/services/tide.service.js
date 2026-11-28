@@ -40,7 +40,7 @@ async function readOfficialTable() {
   if (Date.now() < tableRetryAt) throw tableError;
   if (!tableInFlight) tableInFlight = municipalFilesGate.run(async check => {
     const response = await check(await fetch(HISTORY_URL, {
-      headers: { Accept: 'text/html', 'Cache-Control': 'no-cache', 'User-Agent': 'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/)' },
+      headers: { Accept: 'text/html', 'Cache-Control': 'no-cache', 'User-Agent': 'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/about-data.html)' },
       signal: AbortSignal.timeout(6_000), redirect:'error'
     }));
     if (!response.ok) { await response.body?.cancel(); throw new Error(`HTTP ${response.status}`); }
@@ -188,7 +188,7 @@ async function refreshRecentHistory(now) {
     try {
       const rows = await municipalFilesGate.run(async check => {
       const response = await check(await fetch(ARCHIVE_URL, {
-        headers: { Accept:'text/csv,application/octet-stream', Range:'bytes=-90000', 'User-Agent':'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/)' },
+        headers: { Accept:'text/csv,application/octet-stream', Range:'bytes=-90000', 'User-Agent':'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/about-data.html)' },
         signal: historySignal, redirect:'error'
       }));
       if (!response.ok) { try { await response.body?.cancel(); } catch {} throw new Error(`HTTP ${response.status}`); }

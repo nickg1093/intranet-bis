@@ -44,7 +44,7 @@ async function authenticate(fetchFn, now, signal) {
   if (token && tokenExpiresAt > now + 60_000) return token;
   const response = await fetchFn(ROOT + '/auth', {
     method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'User-Agent': 'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/)' },
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'User-Agent': 'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/about-data.html)' },
     body: JSON.stringify({ username: 'imbarcazione', password: null }),
     signal: signal || AbortSignal.timeout(TIMEOUT_MS)
   });
@@ -135,7 +135,7 @@ async function download(fetchFn, now) {
   const signal=AbortSignal.timeout(18_000);
   let jwt = await authenticate(fetchFn, now,signal);
   let response = await fetchFn(ROOT + '/meteo-station?limit=1000', {
-    headers: { Accept: 'application/json', 'Cache-Control':'no-cache', 'User-Agent': 'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/)', Authorization: 'Bearer ' + jwt },
+    headers: { Accept: 'application/json', 'Cache-Control':'no-cache', 'User-Agent': 'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/about-data.html)', Authorization: 'Bearer ' + jwt },
     signal: signal || AbortSignal.timeout(TIMEOUT_MS)
   });
   if (response.status === 401) {
@@ -143,7 +143,7 @@ async function download(fetchFn, now) {
     tokenExpiresAt = 0;
     jwt = await authenticate(fetchFn, now,signal);
     response = await fetchFn(ROOT + '/meteo-station?limit=1000', {
-      headers: { Accept: 'application/json', 'Cache-Control':'no-cache', 'User-Agent': 'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/)', Authorization: 'Bearer ' + jwt },
+      headers: { Accept: 'application/json', 'Cache-Control':'no-cache', 'User-Agent': 'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/about-data.html)', Authorization: 'Bearer ' + jwt },
       signal: signal || AbortSignal.timeout(TIMEOUT_MS)
     });
   }

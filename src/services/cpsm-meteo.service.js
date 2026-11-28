@@ -111,7 +111,7 @@ export function parseCpsmData(data, now = Date.now()) {
 async function fetchJson(url, fetchFn) {
   return cpsmGate.run(async check => {
   const prior=validators.get(url);
-  const response = await check(await fetchFn(url, { headers: { Accept: 'application/json', 'User-Agent': 'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/)', 'Cache-Control':'no-cache',
+  const response = await check(await fetchFn(url, { headers: { Accept: 'application/json', 'User-Agent': 'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/about-data.html)', 'Cache-Control':'no-cache',
     ...(prior?.etag ? {'If-None-Match':prior.etag} : {}), ...(prior?.modified ? {'If-Modified-Since':prior.modified} : {}) },
     signal: AbortSignal.timeout(12_000), redirect:'error' }));
   if(response.status===304 && prior)return prior.rows;
