@@ -1,7 +1,7 @@
 name: Hub reserve regression
 on:
   push:
-    branches: ['feature/meteo-hub-fallback','feature/hub-continuity']
+    branches: [main, 'feature/meteo-hub-fallback','feature/hub-continuity','feature/hub-audit']
 permissions:
   contents: read
 jobs:
