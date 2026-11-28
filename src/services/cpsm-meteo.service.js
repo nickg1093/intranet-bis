@@ -10,6 +10,7 @@ import {withReserve,readHub,enabled as hubEnabled} from './hub-reserve.js';
  * I feed sono automatici e non validati; -999 e campi assenti sono null.
  */
 import { cpsmGate } from './cpsm-access.js';
+import {cpsmMs,numero,ventoCpsm} from './meteo-source-contract.js';
 const ROOT = 'https://dati.venezia.it/sites/default/files/dataset/opendata/';
 const SOURCES = Object.freeze({
   vento: 'vento.json',
@@ -38,24 +39,8 @@ let inFlight = null;
 const validators=new Map();
 
 // I timestamp ufficiali sono sempre UTC+1, non il fuso Europe/Rome.
-export function parseCpsmTime(value) {
-  if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)$/.exec(value.trim());
-  if (!match) return null;
-  const [, year, month, day, hour, minute, second] = match.map(Number);
-  const millis = Date.UTC(year, month - 1, day, hour - 1, minute, second);
-  const check = new Date(millis + 60 * 60_000);
-  if (check.getUTCFullYear() !== year || check.getUTCMonth() + 1 !== month ||
-      check.getUTCDate() !== day || check.getUTCHours() !== hour ||
-      check.getUTCMinutes() !== minute || check.getUTCSeconds() !== second) return null;
-  return new Date(millis).toISOString();
-}
-function validNumber(value, min, max) {
-  const match = /^\s*(-?\d+(?:[.,]\d+)?)\s*(?:°C|hPa|%|W\/mq|W\/m2)?\s*$/i.exec(String(value ?? ''));
-  if (!match) return null;
-  const n = Number(match[1].replace(',', '.'));
-  return Number.isFinite(n) && n !== -999 && n >= min && n <= max ? n : null;
-}
+export function parseCpsmTime(value){const ms=cpsmMs(value);return ms===null?null:new Date(ms).toISOString();}
+function validNumber(value,min,max){return numero(value,min,max);}
 function stale(time, now) {
   const timeMs = Date.parse(time || '');
   return !Number.isFinite(timeMs) || timeMs > now + 5 * 60_000 || now - timeMs > MAX_AGE_MS;
@@ -85,17 +70,10 @@ function kmh(ms) { return ms === null ? null : Math.round(ms * 3.6 * 10) / 10; }
 export function parseCpsmWind(rows, now = Date.now(), id = '1039', nome = 'San Giorgio') {
   const row = rowFor(rows, id);
   const ultimoDato = parseCpsmTime(row?.data);
-  const value = typeof row?.valore === 'string' ? row.valore : '';
-  // Formato ufficiale: "76 gradi, 5.5 m/s, 7.6 m/s".
-  // Accetta anche gradi/°, spazi Unicode e virgole decimali senza confondere
-  // media e raffica; rifiuta testi con numero di campi inatteso.
-  const normalized = value.replace(/[\u00a0\u202f]/g, ' ');
-  const match = /^\s*(\d+(?:[.,]\d+)?)\s*(?:gradi|°|deg)\s*,\s*(-?\d+(?:[.,]\d+)?)\s*m\s*\/\s*s\s*,\s*(-?\d+(?:[.,]\d+)?)\s*m\s*\/\s*s\s*$/i.exec(normalized);
-  const direzione = match ? validNumber(match[1], 0, 360) : null;
-  const avg = match ? validNumber(match[2], 0, 150) : null;
-  const max = match ? validNumber(match[3], 0, 150) : null;
-  return { nome, direzione, velocitaKmh: kmh(avg), rafficaKmh: kmh(max),
-    ultimoDato, stale: avg === null || stale(ultimoDato, now) };
+  const parsed=ventoCpsm(row?.valore);
+  const direction=/^\s*(\d+(?:[.,]\d+)?)\s*(?:gradi|°|deg)/i.exec(String(row?.valore??''));
+  const direzione=parsed&&direction?numero(direction[1],0,360):null;
+  return {nome,direzione,velocitaKmh:parsed?.velocita??null,rafficaKmh:parsed?.raffica??null,ultimoDato,stale:!parsed||stale(ultimoDato,now)};
 }
 export function parseCpsmData(data, now = Date.now()) {
   const measurement = (rows, id, nome, min, max) => ({

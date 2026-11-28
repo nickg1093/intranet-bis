@@ -1,4 +1,5 @@
 import {EXPECTED,mergeSensors} from './sensor-merge.js';
+import {parseVeporto} from './meteo-source-contract.js';
 import {withReserve,readHub,enabled as hubEnabled} from './hub-reserve.js';
 /**
  * Solo visibilimetri selezionati vePORTO. Il recupero è controllato
@@ -102,13 +103,7 @@ function numeric(value, maximum) {
 
 export function parseVisibility(rows, now = Date.now()) {
   if (!Array.isArray(rows)) throw new Error('Formato stazioni vePORTO non riconosciuto');
-  return VIS_STATIONS.map(([key, nome]) => {
-    const hit = reading(rows, key, 'VISIBILIMETER');
-    const value = hit ? numeric(hit.item.visibilita, 100_000) : null;
-    const ultimoDato = hit ? sourceTime(hit.row) : null;
-    return { nome, visibilita: value === null ? null : Math.round(value),
-      ultimoDato, stale: value === null || ageIsStale(ultimoDato, now) };
-  });
+  return parseVeporto(rows).map(reading=>{const ultimoDato=Number.isFinite(reading.misuratoMs)?new Date(reading.misuratoMs).toISOString():null;return {nome:reading.stazione,visibilita:reading.valore,ultimoDato,stale:reading.valore===null||ageIsStale(ultimoDato,now)};});
 }
 
 function snapshot(now, available, error = null) {

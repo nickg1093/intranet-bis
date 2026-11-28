@@ -172,7 +172,7 @@ async function recoverHubTide(now){
  let complete=true;
  for(const key of ['livello','cpsm-table','ispra-level']){
   try{await readHistory(key,from,now,{onPage:items=>{
-   const rows=items.flatMap(x=>{const level=x.data.cm;if(!Number.isFinite(level)||Math.abs(level)>300)return [];let station;if(key==='livello'){station=x.station==='1025'?PREFERRED_STATIONS[0]:x.station==='1045'?PREFERRED_STATIONS[1]:null;if(!station)return [];}else if(key==='cpsm-table')station=PREFERRED_STATIONS[0];else if(x.station==='I129')station=ISPRA_STATION;else return [];return [{station,observedAt:new Date(x.timestamp),level}];});
+   const rows=items.flatMap(x=>{const level=x.data.cm;if(!Number.isFinite(level)||Math.abs(level)>300)return [];let station;if(key==='livello'){station=PREFERRED_STATIONS.find(name=>name.toLowerCase()===String(x.data.station||'').trim().toLowerCase());if(!station)return [];}else if(key==='cpsm-table')station=PREFERRED_STATIONS[0];else if(x.station==='I129')station=ISPRA_STATION;else return [];return [{station,observedAt:new Date(x.timestamp),level}];});
    if(rows.length)saveHistory(rows,key==='livello'?'cpsm-json':key==='cpsm-table'?'cpsm-html':'ispra',true);
   }});}catch{complete=false;}
  }
