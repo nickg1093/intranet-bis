@@ -8,6 +8,7 @@ import db, { persistPendingWrites } from '../config/database.js';
 import { withTideFreshness, MAX_TIDE_AGE_MS } from '../../public/js/tide-freshness.js';
 import { createTideHttp } from './tide-http.js';
 import { municipalFilesGate } from './cpsm-access.js';
+import { createWebForecastReader, URL as WEB_FORECAST_URL, LICENSE_URL as WEB_FORECAST_LICENSE } from './cpsm-web-forecast.js';
 import { parseTideTime } from './tide-time.js';
 import { readIspraTide, ISPRA_STATION } from './ispra-tide.service.js';
 
@@ -21,6 +22,7 @@ const MAX_BODY_BYTES = 1_000_000;
 const MAX_MEASUREMENT_AGE_MS = MAX_TIDE_AGE_MS;
 const MAX_FORECAST_AGE_MS = 72 * 60 * 60 * 1000;
 const FORECAST_CACHE_KEY = 'tide_forecast_official_v1';
+const readWebForecast=createWebForecastReader({gate:municipalFilesGate,userAgent:'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/about-data.html)'});
 const PREFERRED_STATIONS = ['Punta Salute Canal Grande', 'Punta Salute Canale Giudecca'];
 
 let tideCache = { timestamp: 0, data: null };
@@ -244,7 +246,8 @@ function parseForecast(rows, now) {
     value: valueInCentimetres(row.VALORE),
     issuedAt: parseTideTime(row.DATA_PREVISIONE, true),
     type: String(row.TIPO_ESTREMALE || '').trim().toLocaleLowerCase('it'),
-    title: String(row.TITOLO || '').trim()
+    title: String(row.TITOLO || '').trim(),
+    origin: row.FORECAST_SOURCE==='cpsm-web'?'cpsm-web':'cpsm-json'
   })).filter(point => point.time && point.value !== null && point.issuedAt && /^(?:max|min|alt[ae]|bass[ae])/.test(point.type));
 
   const latestIssue = Math.max(0, ...valid.map(point => point.issuedAt.getTime()));
@@ -279,6 +282,15 @@ async function officialForecast(now) {
       ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE value <> excluded.value`).run(FORECAST_CACHE_KEY, serialized);
     return { points: fresh.parsed, cached: false };
   } catch (error) {
+    try {
+      const web=await readWebForecast();
+      const parsed=parseForecast(web.rows,Date.now());
+      if(!parsed.length || (saved.length && saved[0].issuedAt>parsed[0].issuedAt))throw Error('Bollettino web non valido o precedente');
+      const serialized=JSON.stringify(web.rows);
+      db.prepare(`INSERT INTO app_settings (key, value) VALUES (?, ?)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE value <> excluded.value`).run(FORECAST_CACHE_KEY,serialized);
+      return {points:parsed,cached:false};
+    } catch { /* use only the last valid official bulletin */ }
     if (saved.length) return { points: saved, cached: true };
     console.warn('Previsione Centro Maree:', error.message);
     return { points: [], cached: false };
@@ -392,6 +404,9 @@ function tidePayload(reading, forecast, forecastCached, now) {
     updated_at:reading?.observedAt.toISOString() ?? null,
     forecast_updated_at:forecast[0]?.issuedAt.toISOString() ?? null,
     forecast_cached:forecastCached,
+    forecast_source:forecast[0]?.origin || null,
+    forecast_source_url:forecast[0]?.origin==='cpsm-web'?WEB_FORECAST_URL:null,
+    forecast_license_url:forecast[0]?.origin==='cpsm-web'?WEB_FORECAST_LICENSE:null,
     forecast_covered_until:chart.hasForecast ? new Date(chart.forecastCoveredUntil).toISOString() : null,
     source:reading?.station===ISPRA_STATION ? `ISPRA · ${ISPRA_STATION} · riserva` : `Centro Maree · ${reading?.station || 'previsione archiviata'}`
   };

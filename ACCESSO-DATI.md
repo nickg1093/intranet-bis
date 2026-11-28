@@ -12,3 +12,5 @@ Progetto indipendente: https://intranet-imbarcazioni-aziendali.onrender.com/abou
 Riferimento ufficiale: https://www.comune.venezia.it/it/node/7429
 
 - Livello: CPSM JSON prioritario, tabella ufficiale CPSM se non disponibile, ISPRA Punta della Salute come ulteriore riserva (solo misure entro la soglia operativa preesistente). Conservazione e provenienza nell'archivio cifrato esistente. Previsioni esclusivamente CPSM. `ISPRA_TIDE_ENABLED=false` disattiva la riserva.
+
+- Previsioni: prima `previsione.json`; se indisponibile o non valida, bollettino pubblico CPSM (https://www.comune.venezia.it/it/content/centro-previsioni-e-segnalazioni-maree-beta), senza leggere il file della segreteria escluso da robots.txt. Si acquisiscono solo gli estremi numerici del testo pubblico e si conserva l'emissione originale e la fonte nell'archivio cifrato esistente. Dati del bollettino web e relative elaborazioni CC BY-NC-SA 3.0 IT (https://creativecommons.org/licenses/by-nc-sa/3.0/it/). Cache di cinque minuti, rispetto dei blocchi. `CPSM_WEB_FORECAST_ENABLED=false` disattiva la riserva web. ISPRA previsione non integrata: formato numerico non ancora verificato.

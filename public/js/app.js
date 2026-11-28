@@ -423,6 +423,11 @@ function paintTide(redraw = true) {
           ? `${forecastNotice} Previsione ufficiale disponibile fino alle ${new Date(tide.forecast_covered_until).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}.`.trim()
           : forecastNotice;
     document.getElementById('tide-message').textContent=restoreNotice+document.getElementById('tide-message').textContent;
+    if(tide.forecast_available&&tide.forecast_source==='cpsm-web'){
+      const message=document.getElementById('tide-message');
+      const source=document.createElement('a');source.href='https://www.comune.venezia.it/it/content/centro-previsioni-e-segnalazioni-maree-beta';source.target='_blank';source.rel='noopener noreferrer';source.textContent='Bollettino CPSM (riserva web)';
+      const license=document.createElement('a');license.href='https://creativecommons.org/licenses/by-nc-sa/3.0/it/';license.target='_blank';license.rel='noopener noreferrer';license.textContent='CC BY-NC-SA 3.0 IT';message.append(' ',source,' · ',license,'.');
+    }
     renderTideExtrema(tide.estremi || []);
     if (redraw || previousAvailable !== tide.available || previousForecast !== tide.forecast_available) {
       renderTideSVG(tide.punti, selectedBoat());

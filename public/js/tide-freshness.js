@@ -28,7 +28,7 @@ export function mergeTideSnapshots(previous, next) {
     (!next.forecast_updated_at || Date.parse(next.forecast_updated_at) < Date.parse(previous.forecast_updated_at));
   const result = {...next};
   if (olderMeasure) for (const key of ['livello_attuale','updated_at','trend','source']) result[key] = previous[key];
-  if (olderForecast) for (const key of ['forecast_updated_at','forecast_available','forecast_cached','forecast_covered_until','estremi','max_previsione_18h']) result[key] = previous[key];
+  if (olderForecast) for (const key of ['forecast_updated_at','forecast_available','forecast_cached','forecast_source','forecast_source_url','forecast_license_url','forecast_covered_until','estremi','max_previsione_18h']) result[key] = previous[key];
   const observations = new Map([...(previous.punti || []), ...(next.punti || [])]
     .filter(point=>point.tipo==='osservazione').map(point=>[point.time,point]));
   result.punti = [...observations.values(), ...((olderForecast ? previous : next).punti || []).filter(point=>point.tipo==='previsione')]
