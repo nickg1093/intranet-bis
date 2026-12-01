@@ -6,6 +6,8 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import db from '../src/config/database.js';
 import {mergeTideSnapshots} from '../public/js/tide-freshness.js';
+import {evaluateTransit} from '../public/js/transit.js';
+import {tideCategory} from '../public/js/tide-category.js';
 
 test('CPSM reference → ACTV consultation → ISPRA → CPSM recovery; history and ACTV forecast survive restart',async()=>{
   const originalFetch=globalThis.fetch, originalNow=Date.now;
@@ -32,9 +34,13 @@ test('CPSM reference → ACTV consultation → ISPRA → CPSM recovery; history 
     const first=await getTideData({force:true});assert.equal(first.livello_attuale,61);assert.equal(actvCalls,0);assert.equal(ispraCalls,0);
     now+=20*60000;mode='actv';
     const fallback=await getTideData({force:true});
-    assert.equal(fallback.livello_attuale,30);assert.equal(fallback.consulted,true);assert.equal(fallback.updated_at,null);assert.equal(fallback.available,false);
+    assert.equal(fallback.livello_attuale,30);assert.equal(fallback.consulted,true);assert.equal(fallback.updated_at,fallback.consulted_at);assert.equal(fallback.measurement_at,null);assert.equal(fallback.available,true);assert.equal(fallback.trend.dir,'down');
     assert.equal(fallback.forecast_source,'actv');assert.equal(fallback.forecast_available,true);assert.equal(actvCalls,1);assert.equal(ispraCalls,0);
     assert.equal(mergeTideSnapshots(first,fallback).livello_attuale,30);
+    assert.equal(tideCategory(fallback.livello_attuale).css,tideCategory(30).css);
+    assert.equal(evaluateTransit(fallback,80,now).allowed,true);
+    assert.equal(evaluateTransit(fallback,20,now).allowed,false);
+    assert.equal(evaluateTransit(fallback,80,now+16*60000),null);
     assert.equal(db.prepare('SELECT COUNT(*) n FROM tide_observations WHERE value_cm=30').get().n,0);
     directory=await mkdtemp(path.join(os.tmpdir(),'ali-hierarchy-'));const snapshot=path.join(directory,'restart.sqlite');await db.backup(snapshot);
     const script=`globalThis.fetch=()=>{throw Error('Network forbidden');};const {readStoredTideData}=await import('./src/services/tide.service.js');console.log(JSON.stringify(readStoredTideData(${now})));`;
@@ -45,6 +51,7 @@ test('CPSM reference → ACTV consultation → ISPRA → CPSM recovery; history 
     assert.ok(restored.punti.some(p=>p.tipo==='previsione'));
     now+=20*60000;mode='ispra';const lastReserve=await getTideData({force:true});assert.equal(lastReserve.livello_attuale,55);assert.match(lastReserve.source,/ISPRA/);assert.equal(lastReserve.available,true);
     now+=20*60000;mode='recovered';const recovered=await getTideData({force:true});assert.equal(recovered.livello_attuale,63);assert.equal(recovered.forecast_source,'cpsm-json');assert.equal(recovered.consulted,false);
+    assert.equal(mergeTideSnapshots(fallback,recovered).livello_attuale,63);
     const chart=tideInternals.makePoints({observedAt:new Date(now),level:63},tideInternals.parseForecast(forecasts(),now),now);
     for(const extreme of tideInternals.parseForecast(forecasts(),now))assert.ok(chart.points.some(p=>+p.time===+extreme.time&&p.valore===extreme.value));
   }finally{await stopTideCollector();globalThis.fetch=originalFetch;Date.now=originalNow;db.close();if(directory)await rm(directory,{recursive:true,force:true});}

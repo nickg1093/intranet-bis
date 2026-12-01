@@ -429,19 +429,6 @@ function paintTide(redraw = true) {
       const license=document.createElement('a');license.href='https://creativecommons.org/licenses/by-nc-sa/3.0/it/';license.target='_blank';license.rel='noopener noreferrer';license.textContent='CC BY-NC-SA 3.0 IT';message.append(' ',source,' · ',license,'.');
     }
     renderTideExtrema(tide.estremi || []);
-    if(tide.forecast_available && tide.forecast_source==='actv') {
-      const source=document.createElement('a');source.href=tide.forecast_source_url;source.target='_blank';source.rel='noopener noreferrer';source.textContent='Previsione ACTV (riserva)';
-      document.getElementById('tide-message').append(' ',source,'.');
-    }
-    if(tide.consulted) {
-      document.getElementById('home-tide-condition').textContent='ACTV · valore consultato';
-      document.getElementById('home-tide-time').textContent='Consultato '+compactMeasureTime(tide.consulted_at);
-      document.getElementById('home-tide-time').dateTime=tide.consulted_at;
-      document.getElementById('home-tide-time').title='Ora della misura non fornita da ACTV';
-      document.getElementById('tide-updated').textContent='Ora della misura non fornita da ACTV';
-      document.getElementById('tide-category').textContent='ACTV · valore consultato';
-      document.getElementById('tide-message').prepend('Valore ACTV consultato: non è una misura con orario verificabile e non determina i transiti. ');
-    }
     if (redraw || previousAvailable !== tide.available || previousForecast !== tide.forecast_available) {
       renderTideSVG(tide.punti, selectedBoat());
       renderBoatSummary();

@@ -6,7 +6,7 @@ Prima dell'intervento, main ALI Utility era avanzato a c303a673: gia presenti CP
 Livello:
 1. CPSM JSON diretto, riserva Hub gia configurata; Punta Salute Canal Grande, poi Giudecca, poi Misericordia, solo misure recenti.
 2. Tabella ufficiale Punta Salute gia esistente, con riserva Hub.
-3. Riquadro ACTV: valore consultato con ora di consultazione, nessuna ora di osservazione inventata, nessun punto salvato nello storico e nessun transito autorizzato.
+3. Riquadro ACTV: valore consultato con ora di consultazione, nessuna ora di osservazione inventata, nessun punto salvato nello storico e ora di consultazione utilizzata per freschezza, tendenza da previsione e transiti, come per CPSM.
 4. ISPRA Punta della Salute (misura con timestamp), con riserva Hub gia configurata.
 5. Ultime osservazioni archiviate, con timestamp originale e stato di freschezza ricalcolato.
 Una misura archiviata ancora recente prevale su un valore ACTV privo di ora verificabile.
@@ -26,3 +26,5 @@ Provenienza dei sensori conservata: la misura di un sensore secondario piu recen
 Test di processo nuovo senza rete verificano recupero del livello osservato, timestamp, storico e bollettino ACTV salvato; la consultazione ACTV non contamina la linea osservata.
 
 Consegna solo su main con [skip render]. Il deploy in produzione richiede una nuova autorizzazione.
+
+Aggiornamento visualizzazione ACTV: nessuna etichetta o avvertenza aggiuntiva nel pannello; colori, orario e funzioni standard. updated_at usa l’ora di consultazione quando manca quella della misura, anche nei passaggi. measurement_at resta separato; nessun punto ACTV viene spacciato per osservazione strumentale nello storico.

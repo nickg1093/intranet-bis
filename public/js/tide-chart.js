@@ -75,7 +75,9 @@ export function renderTideChart(data, boat = null, mose = null, {bridgeKey = nul
     .filter(p => Number.isFinite(p.t) && Number.isFinite(p.v)).sort((a, b) => a.t - b.t);
   const observed = normalize('osservazione').filter(p => p.t >= from && p.t <= now + 5 * MINUTE);
   const allForecast = normalize('previsione').filter(p => p.t >= now);
-  if (data?.available && Number.isFinite(data.livello_attuale) && data.updated_at) {
+  if(data?.consulted && data.available && Number.isFinite(data.livello_attuale) && allForecast.length)
+    allForecast.unshift({t:now,v:data.livello_attuale});
+  if (data?.available && !data.consulted && Number.isFinite(data.livello_attuale) && data.updated_at) {
     const t = Date.parse(data.updated_at);
     if (Number.isFinite(t) && !observed.some(point => point.t === t)) observed.push({ t, v: data.livello_attuale });
     observed.sort((a, b) => a.t - b.t);
@@ -113,7 +115,7 @@ export function renderTideChart(data, boat = null, mose = null, {bridgeKey = nul
   const eventX = planned ? X(eventTime) : null;
   const pointPath = points => points.map((p, i) => `${i ? 'L' : 'M'}${X(p.t).toFixed(1)} ${Y(p.v).toFixed(1)}`).join(' ');
   const obsPaths = segments(observed, 20 * MINUTE).map(group => `<path class="tide-observed" d="${pointPath(group)}"/>`).join('');
-  const forecastStart = observed.at(-1) && now - observed.at(-1).t <= 30 * MINUTE ? [observed.at(-1), ...forecast] : forecast;
+  const forecastStart = !data?.consulted && observed.at(-1) && now - observed.at(-1).t <= 30 * MINUTE ? [observed.at(-1), ...forecast] : forecast;
   const forecastPath = forecastStart.length > 1 ? `<path class="tide-forecast" d="${pointPath(forecastStart)}"/>` : '';
   const gridStep = high - low > 130 ? 40 : 20;
   let grid = '';

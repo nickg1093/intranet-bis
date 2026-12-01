@@ -393,7 +393,7 @@ function makePoints(reading, forecast, now) {
     .all(new Date(historyStart).toISOString())
     .map(row => ({ time: new Date(row.observed_at), valore: row.value_cm, tipo: 'osservazione' }));
 
-  if (reading && !rows.some(point => point.time.getTime() === reading.observedAt.getTime())) {
+  if (reading && !reading.consultedAt && !rows.some(point => point.time.getTime() === reading.observedAt.getTime())) {
     rows.push({ time: reading.observedAt, valore: reading.level, tipo: 'osservazione' });
   }
   rows.sort((a, b) => a.time - b.time);
@@ -406,7 +406,7 @@ function makePoints(reading, forecast, now) {
     ...(reading ? [{ time: new Date(now), value: reading.level }] : []),
     ...forecast.map(point => ({ time: point.time, value: point.value }))
   ];
-  const points = [];
+  const points = reading?.consultedAt ? [{time:new Date(now),valore:reading.level,tipo:'previsione'}] : [];
   // Campionamento più rado dopo il primo giorno: curva completa con meno banda.
   const coveredEnd = Math.min(forecastCoveredUntil, now + 18 * 60 * 60 * 1000);
   for (let time = reading ? now + 15 * 60 * 1000 : Math.max(now, anchors[0].time.getTime()); time <= coveredEnd;) {
@@ -432,21 +432,23 @@ export function readStoredTideData(now = Date.now()) {
   return { ...tidePayload(reading, forecast, true, now), restored:true };
 }
 function tidePayload(reading, forecast, forecastCached, now) {
-  const age = reading?.observedAt ? now-reading.observedAt.getTime() : Infinity;
+  const timestamp=reading?.observedAt?.toISOString() || reading?.consultedAt || null;
+  const age = timestamp ? now-Date.parse(timestamp) : Infinity;
   const available=Boolean(reading && age>=-5*60_000 && age<=MAX_MEASUREMENT_AGE_MS);
   // Senza una misura recente non ancoriamo la curva prevista a un livello vecchio.
   const chart=makePoints(available ? reading : null, forecast, now);
   const observed=chart.points.filter(point=>point.tipo==='osservazione');
   const predicted=chart.points.filter(point=>point.tipo==='previsione');
-  return { ...withTideFreshness({livello_attuale:reading?.level, updated_at:reading?.observedAt?.toISOString()}, now),
+  return { ...withTideFreshness({livello_attuale:reading?.level, updated_at:timestamp}, now),
     available, forecast_available:chart.hasForecast,
     livello_attuale:reading ? Math.round(reading.level) : null,
-    trend:available ? trendOf(observed) : null,
+    trend:available ? reading?.consultedAt ? forecast.length ? {dir:/^(min|bass)/.test(forecast[0].type)?'down':'up',rate:null,basis:'previsione'} : null : trendOf(observed) : null,
     max_previsione_18h:predicted.length ? Math.max(...predicted.map(point=>point.valore)) : null,
     estremi:forecast.map(point=>({time:point.time.toISOString(),valore:Math.round(point.value),
       tipo:point.type.includes('min') || point.type.includes('bass') ? 'min' : 'max',titolo:point.title})),
     punti:chart.points.map(point=>({time:point.time.toISOString(),valore:Math.round(point.valore),tipo:point.tipo,estremo:Boolean(point.estremo)})),
-    updated_at:reading?.observedAt?.toISOString() ?? null,
+    updated_at:timestamp,
+    measurement_at:reading?.observedAt?.toISOString() ?? null,
     consulted:Boolean(reading?.consultedAt), consulted_at:reading?.consultedAt || null,
     forecast_updated_at:forecast[0]?.issuedAt.toISOString() ?? null,
     forecast_cached:forecastCached,
