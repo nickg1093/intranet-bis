@@ -9,7 +9,8 @@ const versionOf = tide => createHash('sha256').update(JSON.stringify({
   available: tide.available, freshness:tide.freshness, level: tide.livello_attuale,
   trend: tide.trend,
   observed: tide.updated_at, forecast: tide.forecast_updated_at,
-  forecastCached: tide.forecast_cached, source: tide.source,
+  forecastCached: tide.forecast_cached, forecastSource:tide.forecast_source, source: tide.source,
+  consulted:tide.consulted, consultedAt:tide.consulted_at,
   extrema: tide.estremi?.map(point => [point.time, point.valore]),
   history: tide.punti?.filter(point => point.tipo === 'osservazione').map(point => [point.time, point.valore])
 })).digest('hex').slice(0, 16);

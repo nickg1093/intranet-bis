@@ -9,7 +9,8 @@ import {readHistory} from './hub-history.js';
 import db, { persistPendingWrites } from '../config/database.js';
 import { withTideFreshness, MAX_TIDE_AGE_MS } from '../../public/js/tide-freshness.js';
 import { createTideHttp } from './tide-http.js';
-import { municipalFilesGate } from './cpsm-access.js';
+import { municipalFilesGate, createSourceGate } from './cpsm-access.js';
+import { createActvTideReader, ACTV_URL } from './actv-tide.service.js';
 import { createWebForecastReader, URL as WEB_FORECAST_URL, LICENSE_URL as WEB_FORECAST_LICENSE } from './cpsm-web-forecast.js';
 import { parseTideTime } from './tide-time.js';
 import { readIspraTide, ISPRA_STATION } from './ispra-tide.service.js';
@@ -24,8 +25,9 @@ const MAX_BODY_BYTES = 1_000_000;
 const MAX_MEASUREMENT_AGE_MS = MAX_TIDE_AGE_MS;
 const MAX_FORECAST_AGE_MS = 72 * 60 * 60 * 1000;
 const FORECAST_CACHE_KEY = 'tide_forecast_official_v1';
-const readWebForecast=createWebForecastReader({gate:municipalFilesGate,userAgent:'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/about-data.html)'});
-const PREFERRED_STATIONS = ['Punta Salute Canal Grande', 'Punta Salute Canale Giudecca'];
+const readWebForecast=createWebForecastReader({gate:createSourceGate({gapMs:process.env.NODE_TEST_CONTEXT?0:10000}),userAgent:'Intranet-BIS/1.0 (+https://intranet-imbarcazioni-aziendali.onrender.com/about-data.html)'});
+const readActv = createActvTideReader({readBody:response=>readLimited(response,500_000)});
+const PREFERRED_STATIONS = ['Punta Salute Canal Grande', 'Punta Salute Canale Giudecca', 'Misericordia'];
 
 let tideCache = { timestamp: 0, data: null };
 let lastArchiveAt = 0;
@@ -133,7 +135,7 @@ export function parseRecentCsv(csv, now = Date.now()) {
   return observations;
 }
 
-function saveHistory(rows,source='cpsm-html',missingOnly=false) {
+function saveHistory(rows,source='cpsm-html',missingOnly=false,aggregateStation=null) {
   const insert=db.prepare(!missingOnly&&source==='cpsm-json' ? `INSERT INTO tide_observations(observed_at,value_cm) VALUES(?,?)
     ON CONFLICT(observed_at) DO UPDATE SET value_cm=excluded.value_cm WHERE value_cm IS NOT excluded.value_cm` :
     'INSERT OR IGNORE INTO tide_observations(observed_at,value_cm) VALUES(?,?)');
@@ -144,7 +146,7 @@ function saveHistory(rows,source='cpsm-html',missingOnly=false) {
     for(const row of rows){
       const time=row.observedAt.toISOString(),station=row.station||PREFERRED_STATIONS[0],key=station+':'+time;
       if(sensors.has(key))continue;sensors.add(key);
-      if(!timestamps.has(time)){insert.run(time,row.level);timestamps.add(time);}
+      if((!aggregateStation || station===aggregateStation) && !timestamps.has(time)){insert.run(time,row.level);timestamps.add(time);}
       sensor.run(source,station,time,row.level);
     }
     const cutoff=new Date(Date.now()-48*3600000).toISOString();
@@ -161,7 +163,9 @@ export function saveJsonTideHistory(rows,now=Date.now()) {
     const observedAt=parseSourceDate(row.data),level=valueInCentimetres(row.valore,100),time=+observedAt;
     if(observedAt&&level!==null&&time>=now-48*3600000&&time<=now+5*60000)readings.push({station,observedAt,level});
   }
-  saveHistory(readings,'cpsm-json');return readings.length;
+  const selected=PREFERRED_STATIONS.find(station=>readings.some(row=>row.station===station && now-+row.observedAt<=MAX_MEASUREMENT_AGE_MS))
+    || readings[0]?.station;
+  saveHistory(readings,'cpsm-json',false,selected);return readings.length;
 }
 
 let hubHistoryAt=0;
@@ -251,9 +255,12 @@ function pickCurrentReading(rows, now = Date.now()) {
         readings.push({ observedAt, level, station: station.stazione });
     }
   }
-  // The newest valid station wins; input ordering and stale CDN duplicates
-  // cannot replace a more recent Punta Salute observation.
-  if (readings.length) return readings.sort((a,b) => b.observedAt - a.observedAt)[0];
+  // The reference station wins while fresh, then Giudecca and Misericordia.
+  // Within a station, input ordering cannot select a stale duplicate.
+  for (const name of PREFERRED_STATIONS) {
+    const newest=readings.filter(row=>row.station.trim().toLowerCase()===name.toLowerCase()).sort((a,b)=>b.observedAt-a.observedAt)[0];
+    if(newest)return newest;
+  }
   throw new Error('Misura recente di Punta della Salute non disponibile');
 }
 
@@ -265,14 +272,22 @@ function parseForecast(rows, now) {
     issuedAt: parseTideTime(row.DATA_PREVISIONE, true),
     type: String(row.TIPO_ESTREMALE || '').trim().toLocaleLowerCase('it'),
     title: String(row.TITOLO || '').trim(),
-    origin: row.FORECAST_SOURCE==='cpsm-web'?'cpsm-web':'cpsm-json'
-  })).filter(point => point.time && point.value !== null && point.issuedAt && /^(?:max|min|alt[ae]|bass[ae])/.test(point.type));
+    origin: ['cpsm-web','actv'].includes(row.FORECAST_SOURCE)?row.FORECAST_SOURCE:'cpsm-json'
+  })).filter(point => point.time && point.value !== null && point.issuedAt && point.time-point.issuedAt>=-86_400_000 && point.time-point.issuedAt<=96*3_600_000 && /^(?:max|min|alt[ae]|bass[ae])/.test(point.type));
 
   const latestIssue = Math.max(0, ...valid.map(point => point.issuedAt.getTime()));
   if (!latestIssue || latestIssue - now > 5 * 60 * 1000 || now - latestIssue > MAX_FORECAST_AGE_MS) return [];
-  return valid
+  return [...new Map(valid
     .filter(point => point.issuedAt.getTime() === latestIssue && point.time.getTime() > now)
-    .sort((a, b) => a.time - b.time);
+    .map(point=>[+point.time,point])).values()].sort((a, b) => a.time - b.time);
+}
+
+function validateForecast(rows, now=Date.now()) {
+  const parsed=parseForecast(rows,now);
+  if(parsed.length<2 || +parsed[0].time-now>14*3_600_000 || parsed.some((point,index)=>index &&
+    (point.time-parsed[index-1].time>14*3_600_000 || /^(min|bass)/.test(point.type)===/^(min|bass)/.test(parsed[index-1].type))))
+    throw Error('Estremali futuri incompleti o incoerenti');
+  return {rows,parsed};
 }
 
 function storedForecast(now) {
@@ -284,10 +299,17 @@ function storedForecast(now) {
   }
   return saved;
 }
+let nextForecastAt=0;
 async function officialForecast(now) {
+  if(now<nextForecastAt)return {points:storedForecast(now),cached:true};
+  const result=await refreshOfficialForecast(now);
+  nextForecastAt=Date.now()+(!result.cached && result.points[0]?.origin==='cpsm-json'?20*60_000:120_000);
+  return result;
+}
+async function refreshOfficialForecast(now) {
   const saved = storedForecast(now);
   try {
-    const validate=rows=>{const parsed=parseForecast(rows,Date.now());if(!parsed.length)throw Error('Previsione ufficiale scaduta o senza estremi futuri');return {rows,parsed};};
+    const validate=rows=>validateForecast(rows);
     const fresh=await withReserve(()=>fetchJson(FORECAST_URL,validate),FORECAST_URL,{parse:body=>validate(JSON.parse(body))});
     // Una risposta CDN ritardata non deve sovrascrivere un bollettino più nuovo.
     if (saved.length && saved[0].issuedAt > fresh.parsed[0].issuedAt)
@@ -299,13 +321,21 @@ async function officialForecast(now) {
   } catch (error) {
     try {
       const web=await readWebForecast();
-      const parsed=parseForecast(web.rows,Date.now());
+      const {parsed}=validateForecast(web.rows);
       if(!parsed.length || (saved.length && saved[0].issuedAt>parsed[0].issuedAt))throw Error('Bollettino web non valido o precedente');
       const serialized=JSON.stringify(web.rows);
       db.prepare(`INSERT INTO app_settings (key, value) VALUES (?, ?)
         ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE value <> excluded.value`).run(FORECAST_CACHE_KEY,serialized);
       return {points:parsed,cached:false};
     } catch { /* use only the last valid official bulletin */ }
+    try {
+      const actv=await readActv();
+      const {parsed}=validateForecast(actv.rows);
+      if(saved.length && saved[0].issuedAt>parsed[0].issuedAt)throw Error('Bollettino ACTV precedente');
+      db.prepare(`INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE value<>excluded.value`)
+        .run(FORECAST_CACHE_KEY,JSON.stringify(actv.rows));
+      return {points:parsed,cached:false};
+    } catch { /* preserve the last valid bulletin with its original issue */ }
     if (saved.length) return { points: saved, cached: true };
     console.warn('Previsione Centro Maree:', error.message);
     return { points: [], cached: false };
@@ -391,7 +421,7 @@ function makePoints(reading, forecast, now) {
 
 function storedStation(timestamp,value) {
   const row=db.prepare(`SELECT source,station FROM tide_sensor_observations WHERE observed_at=? AND value_cm=? ORDER BY CASE source WHEN 'cpsm-json' THEN 0 WHEN 'cpsm-html' THEN 1 WHEN 'cpsm-csv' THEN 2 WHEN 'ispra' THEN 3 ELSE 4 END LIMIT 1`).get(timestamp,value);
-  return row?.source==='ispra'?ISPRA_STATION:'Punta Salute · misura archiviata';
+  return row?.source==='ispra'?ISPRA_STATION:row?.station ? row.station+' · misura archiviata' : 'Punta Salute · misura archiviata';
 }
 export function readStoredTideData(now = Date.now()) {
   const last = db.prepare('SELECT observed_at,value_cm FROM tide_observations WHERE observed_at <= ? ORDER BY observed_at DESC LIMIT 1')
@@ -402,13 +432,13 @@ export function readStoredTideData(now = Date.now()) {
   return { ...tidePayload(reading, forecast, true, now), restored:true };
 }
 function tidePayload(reading, forecast, forecastCached, now) {
-  const age = reading ? now-reading.observedAt.getTime() : Infinity;
+  const age = reading?.observedAt ? now-reading.observedAt.getTime() : Infinity;
   const available=Boolean(reading && age>=-5*60_000 && age<=MAX_MEASUREMENT_AGE_MS);
   // Senza una misura recente non ancoriamo la curva prevista a un livello vecchio.
   const chart=makePoints(available ? reading : null, forecast, now);
   const observed=chart.points.filter(point=>point.tipo==='osservazione');
   const predicted=chart.points.filter(point=>point.tipo==='previsione');
-  return { ...withTideFreshness({livello_attuale:reading?.level, updated_at:reading?.observedAt.toISOString()}, now),
+  return { ...withTideFreshness({livello_attuale:reading?.level, updated_at:reading?.observedAt?.toISOString()}, now),
     available, forecast_available:chart.hasForecast,
     livello_attuale:reading ? Math.round(reading.level) : null,
     trend:available ? trendOf(observed) : null,
@@ -416,14 +446,15 @@ function tidePayload(reading, forecast, forecastCached, now) {
     estremi:forecast.map(point=>({time:point.time.toISOString(),valore:Math.round(point.value),
       tipo:point.type.includes('min') || point.type.includes('bass') ? 'min' : 'max',titolo:point.title})),
     punti:chart.points.map(point=>({time:point.time.toISOString(),valore:Math.round(point.valore),tipo:point.tipo,estremo:Boolean(point.estremo)})),
-    updated_at:reading?.observedAt.toISOString() ?? null,
+    updated_at:reading?.observedAt?.toISOString() ?? null,
+    consulted:Boolean(reading?.consultedAt), consulted_at:reading?.consultedAt || null,
     forecast_updated_at:forecast[0]?.issuedAt.toISOString() ?? null,
     forecast_cached:forecastCached,
     forecast_source:forecast[0]?.origin || null,
-    forecast_source_url:forecast[0]?.origin==='cpsm-web'?WEB_FORECAST_URL:null,
+    forecast_source_url:forecast[0]?.origin==='actv'?ACTV_URL:forecast[0]?.origin==='cpsm-web'?WEB_FORECAST_URL:null,
     forecast_license_url:forecast[0]?.origin==='cpsm-web'?WEB_FORECAST_LICENSE:null,
     forecast_covered_until:chart.hasForecast ? new Date(chart.forecastCoveredUntil).toISOString() : null,
-    source:reading?.station===ISPRA_STATION ? `ISPRA · ${ISPRA_STATION} · riserva` : `Centro Maree · ${reading?.station || 'previsione archiviata'}`
+    source:reading?.consultedAt ? 'ACTV · Punta della Salute · valore consultato' : reading?.station===ISPRA_STATION ? `ISPRA · ${ISPRA_STATION} · riserva` : `Centro Maree · ${reading?.station || 'previsione archiviata'}`
   };
 }
 function localOnlyData(errorMessage) {
@@ -471,19 +502,26 @@ async function refreshTideData() {
     } catch (fallbackError) {
       sourceError += `; tabella ufficiale: ${fallbackError.message}`;
       try {
-        reading=await readIspraTide(MAX_MEASUREMENT_AGE_MS);
-        saveHistory([reading],'ispra');
+        const actv=await readActv();
+        if(actv.level===null)throw Error('Livello ACTV non disponibile');
+        reading={level:actv.level,observedAt:null,consultedAt:actv.checkedAt,station:'Punta della Salute (ACTV)'};
         sourceError=null;
-      } catch(ispraError){sourceError += `; ISPRA: ${ispraError.message}`;}
+      } catch(actvError){
+        sourceError+=`; ACTV: ${actvError.message}`;
+        try {
+          reading=await readIspraTide(MAX_MEASUREMENT_AGE_MS);
+          saveHistory([reading],'ispra');sourceError=null;
+        } catch(ispraError){sourceError += `; ISPRA: ${ispraError.message}`;}
+      }
     }
   }
-  if (reading) saveObservation(reading);
+  if (reading?.observedAt) saveObservation(reading);
   const { points: forecast, cached: forecastCached } = await forecastTask;
   const completedAt = Date.now();
   const stored = readStoredTideData(completedAt);
   // saveObservation already protects SQLite. Apply the same monotonic rule
   // to the response/cache (including observations recovered by history).
-  if (stored?.updated_at && (!reading || Date.parse(stored.updated_at) > +reading.observedAt))
+  if (stored?.updated_at && (!reading || (reading.consultedAt ? stored.available : Date.parse(stored.updated_at) > +reading.observedAt)))
     reading = { observedAt:new Date(stored.updated_at), level:stored.livello_attuale, station:storedStation(stored.updated_at,stored.livello_attuale) };
   const result = { ...tidePayload(reading, forecast, forecastCached, completedAt),
     checked_at:new Date(completedAt).toISOString(), ...(sourceError ? { error:sourceError } : {}) };
