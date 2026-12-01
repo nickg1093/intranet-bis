@@ -3,7 +3,8 @@ import { parseTideTime } from './tide-time.js';
 export const ACTV_URL = 'https://actv.avmspa.it/it/content/acqua-alta-servizi-di-navigazione-previsti';
 const HOUR = 3_600_000;
 // Same visible widget and civil-time rules as Venezia TPL. The current level
-// has no observation timestamp: checkedAt must never become an observed point.
+// has no observation timestamp. History keeps checkedAt as acquisition time,
+// with source ACTV and a separate acquisition flag.
 export function parseActvTide(html, now = Date.now()) {
   const widget = /<section\b[^>]*id="block-actv-tide-actv-tide"[^>]*>([\s\S]*?)<\/section>/i.exec(html)?.[1];
   if (!widget) throw Error('Riquadro marea ACTV assente');

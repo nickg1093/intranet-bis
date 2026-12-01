@@ -389,9 +389,14 @@ export function trendOf(observations) {
 
 function makePoints(reading, forecast, now) {
   const historyStart = now - HISTORY_MS;
-  const rows = db.prepare('SELECT observed_at, value_cm FROM tide_observations WHERE observed_at >= ? ORDER BY observed_at')
+  const rows = db.prepare(`SELECT o.observed_at, o.value_cm,
+    (SELECT s.source FROM tide_sensor_observations s
+      WHERE s.observed_at=o.observed_at AND s.value_cm=o.value_cm
+      ORDER BY CASE s.source WHEN 'cpsm-json' THEN 0 WHEN 'cpsm-html' THEN 1 WHEN 'cpsm-csv' THEN 2 WHEN 'ispra' THEN 3 ELSE 4 END LIMIT 1) AS source
+    FROM tide_observations o WHERE o.observed_at >= ? ORDER BY o.observed_at`)
     .all(new Date(historyStart).toISOString())
-    .map(row => ({ time: new Date(row.observed_at), valore: row.value_cm, tipo: 'osservazione' }));
+    .map(row => ({ time: new Date(row.observed_at), valore: row.value_cm, tipo: 'osservazione',
+      ...(row.source ? { fonte: row.source, acquisito: row.source === 'actv' } : {}) }));
 
   if (reading && !reading.consultedAt && !rows.some(point => point.time.getTime() === reading.observedAt.getTime())) {
     rows.push({ time: reading.observedAt, valore: reading.level, tipo: 'osservazione' });
@@ -419,16 +424,25 @@ function makePoints(reading, forecast, now) {
   return { points: [...rows, ...points], forecastCoveredUntil, hasForecast: true };
 }
 
-function storedStation(timestamp,value) {
+function storedSource(timestamp,value) {
   const row=db.prepare(`SELECT source,station FROM tide_sensor_observations WHERE observed_at=? AND value_cm=? ORDER BY CASE source WHEN 'cpsm-json' THEN 0 WHEN 'cpsm-html' THEN 1 WHEN 'cpsm-csv' THEN 2 WHEN 'ispra' THEN 3 ELSE 4 END LIMIT 1`).get(timestamp,value);
+  return row;
+}
+function storedStation(timestamp,value) {
+  const row=storedSource(timestamp,value);
   return row?.source==='ispra'?ISPRA_STATION:row?.station ? row.station+' · misura archiviata' : 'Punta Salute · misura archiviata';
+}
+function storedReading(timestamp, level) {
+  const source = storedSource(timestamp, level);
+  return source?.source === 'actv' ? { level, observedAt: null, consultedAt: timestamp, station: source.station } :
+    { observedAt: new Date(timestamp), level, station: storedStation(timestamp, level) };
 }
 export function readStoredTideData(now = Date.now()) {
   const last = db.prepare('SELECT observed_at,value_cm FROM tide_observations WHERE observed_at <= ? ORDER BY observed_at DESC LIMIT 1')
     .get(new Date(now + 5 * 60_000).toISOString());
   const forecast = storedForecast(now);
   if (!last && !forecast.length) return null;
-  const reading = last ? {observedAt:new Date(last.observed_at), level:last.value_cm, station:storedStation(last.observed_at,last.value_cm)} : null;
+  const reading = last ? storedReading(last.observed_at,last.value_cm) : null;
   return { ...tidePayload(reading, forecast, true, now), restored:true };
 }
 function tidePayload(reading, forecast, forecastCached, now) {
@@ -446,7 +460,8 @@ function tidePayload(reading, forecast, forecastCached, now) {
     max_previsione_18h:predicted.length ? Math.max(...predicted.map(point=>point.valore)) : null,
     estremi:forecast.map(point=>({time:point.time.toISOString(),valore:Math.round(point.value),
       tipo:point.type.includes('min') || point.type.includes('bass') ? 'min' : 'max',titolo:point.title})),
-    punti:chart.points.map(point=>({time:point.time.toISOString(),valore:Math.round(point.valore),tipo:point.tipo,estremo:Boolean(point.estremo)})),
+    punti:chart.points.map(point=>({time:point.time.toISOString(),valore:Math.round(point.valore),tipo:point.tipo,estremo:Boolean(point.estremo),
+      ...(point.fonte ? {fonte:point.fonte,acquisito:Boolean(point.acquisito)} : {})})),
     updated_at:timestamp,
     measurement_at:reading?.observedAt?.toISOString() ?? null,
     consulted:Boolean(reading?.consultedAt), consulted_at:reading?.consultedAt || null,
@@ -507,6 +522,8 @@ async function refreshTideData() {
         const actv=await readActv();
         if(actv.level===null)throw Error('Livello ACTV non disponibile');
         reading={level:actv.level,observedAt:null,consultedAt:actv.checkedAt,station:'Punta della Salute (ACTV)'};
+        // Il valore corrente entra nello storico all'ora di acquisizione, distinta dalla misura originale.
+        saveHistory([{ level: reading.level, observedAt: new Date(reading.consultedAt), station: reading.station }], 'actv');
         sourceError=null;
       } catch(actvError){
         sourceError+=`; ACTV: ${actvError.message}`;
@@ -523,8 +540,9 @@ async function refreshTideData() {
   const stored = readStoredTideData(completedAt);
   // saveObservation already protects SQLite. Apply the same monotonic rule
   // to the response/cache (including observations recovered by history).
-  if (stored?.updated_at && (!reading || (reading.consultedAt ? stored.available : Date.parse(stored.updated_at) > +reading.observedAt)))
-    reading = { observedAt:new Date(stored.updated_at), level:stored.livello_attuale, station:storedStation(stored.updated_at,stored.livello_attuale) };
+  if (stored?.updated_at && (!reading ||
+      (!stored.consulted && (reading.consultedAt ? stored.available : Date.parse(stored.updated_at) > +reading.observedAt))))
+    reading = storedReading(stored.updated_at,stored.livello_attuale);
   const result = { ...tidePayload(reading, forecast, forecastCached, completedAt),
     checked_at:new Date(completedAt).toISOString(), ...(sourceError ? { error:sourceError } : {}) };
   tideCache = { timestamp:completedAt, data:result };
