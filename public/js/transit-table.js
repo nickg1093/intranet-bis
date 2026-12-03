@@ -30,6 +30,42 @@ export function initTransitLegend() {
   legend.append(dialog);document.body.append(legend);
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!legend.hidden){event.preventDefault();legend.hidden=true;}});
 }
+export function renderTransitPassages(host,{boat,tide,basis,onGraph}) {
+  const active = host.contains(document.activeElement) ? document.activeElement.dataset.transitAction : null;
+  const rows = el('div','transit-passage-list');
+  for (const [key,name] of boatPassages(boat)) {
+    const {now,future,threshold} = transitSignals(tide,boat['soglia_'+key]);
+    const row = el('section','transit-passage');
+    const heading = el('div','transit-passage-heading');
+    const nameBlock = el('div');
+    nameBlock.append(el('h3',null,name),el('small','measurement-meta',threshold === null ? 'Soglia mancante' : `Soglia marea ${threshold} cm`));
+    heading.append(nameBlock);
+    if (threshold !== null) {
+      const graph = el('button','detail-control','Sul grafico'); graph.type = 'button';
+      graph.dataset.transitAction = key;
+      graph.setAttribute('aria-label',`Mostra ${name} sul grafico`);
+      graph.onclick = () => onGraph(key);
+      heading.append(graph);
+    }
+    row.append(heading);
+    for (const [period,state] of [['Adesso',now],['Prossime 2 ore',future]]) {
+      const status = el('div','transit-passage-state');
+      const label = state.color === 'gray' ? 'Non valutabile' : state.changes ? state.changes[0].label : state.label;
+      const signal = signalIcon(state,label); signal.setAttribute('aria-hidden','true');
+      const result = el('strong','transit-passage-result');
+      result.append(signal,document.createTextNode(label));
+      status.append(el('small','measurement-meta',period),result);
+      for (const change of state.changes?.slice(1) || []) status.append(el('small','measurement-meta',change.label));
+      if (state.partial) status.append(el('small','measurement-meta','Previsione parziale'));
+      if (state.color === 'gray' && threshold !== null) status.append(el('small','measurement-meta',state.label));
+      row.append(status);
+    }
+    rows.append(row);
+  }
+  host.replaceChildren(el('p','measurement-meta',basis),rows,
+    el('p','measurement-meta transit-passage-note','La soglia indica il livello di marea di riferimento. Il confronto non costituisce un’autorizzazione al transito.'));
+  if(active) [...host.querySelectorAll('button')].find(button=>button.dataset.transitAction===active)?.focus({preventScroll:true});
+}
 export function renderTransitTable(host,{boat,tide,basis,onGraph}) {
   const focused=host.contains(document.activeElement)?document.activeElement.dataset.transitAction:null;
   initTransitLegend();host.replaceChildren();host.classList.remove('is-empty');

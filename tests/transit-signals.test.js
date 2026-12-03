@@ -23,6 +23,18 @@ test('semafori: superamento futuro e rientro indicano l’istante del cambio',()
  const falling=transitSignals(tide(90,[85,75,70,65,60,60,60,60]),80,now);
  assert.equal(falling.now.color,'red');assert.equal(falling.future.color,'amber');assert.match(falling.future.short,/Rientra/);
 });
+test('semafori: tutti gli attraversamenti sono ordinati e le finestre istantanee sono escluse',()=>{
+ const signal=transitSignals(tide(70,[90,70,90,90,80,90,90,90]),80,now);
+ assert.deepEqual(signal.future.changes.map(change=>change.time),[7.5,22.5,37.5].map(minutes=>now+minutes*60_000));
+ assert.match(signal.future.changes[1].label,/Rientro in soglia/);
+});
+test('semafori: un rientro rilevato dopo un buco resta una previsione parziale',()=>{
+ const data=tide(70,[70,70,70,90,70,70,70,70]);
+ data.punti=data.punti.slice(3);
+ const signal=transitSignals(data,80,now);
+ assert.equal(signal.future.partial,true);
+ assert.match(signal.future.changes[0].label,/Rientro in soglia/);
+});
 test('semafori: dati obsoleti, soglia assente e previsione insufficiente non producono verde',()=>{
  const stale=transitSignals({...tide(60),updated_at:new Date(now-16*60_000).toISOString()},80,now);
  assert.equal(stale.now.color,'gray');assert.equal(stale.future.color,'gray');

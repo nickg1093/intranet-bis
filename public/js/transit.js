@@ -33,14 +33,19 @@ export function evaluateTransit(tide, threshold, now = Date.now()) {
   const after = predicted.find(point=>point.time>end), last=future.at(-1);
   if (last.time<end && after && after.time-last.time<=30*MINUTE) future.push({time:end,
     value:last.value+(after.value-last.value)*(end-last.time)/(after.time-last.time)});
-  let change = null;
+  const changes = [];
   for (let index = 1; index < future.length; index++) {
     const left = future[index - 1], right = future[index];
     if (right.time-left.time>30*MINUTE) continue;
-    const crosses = allowed ? left.value <= threshold && right.value > threshold : left.value > threshold && right.value <= threshold;
-    if (crosses) { change = crossing(left, right, threshold); break; }
+    const above = right.value > threshold;
+    if ((left.value > threshold) === above) continue;
+    const time = crossing(left, right, threshold);
+    const kind = above ? 'superamento' : 'rientro';
+    // Un contatto istantaneo con la soglia non apre una finestra di rientro.
+    if (changes.at(-1)?.time === time && changes.at(-1).kind !== kind) changes.pop();
+    else changes.push({ time, kind });
   }
   const covered = tide.forecast_available && Date.parse(tide.forecast_covered_until)>=end && future.at(-1).time>=end &&
     future.every((point,index)=>!index || point.time-future[index-1].time<=30*MINUTE);
-  return { allowed, since, change, changeKind: allowed ? 'superamento' : 'rientro', covered };
+  return { allowed, since, change:changes[0]?.time ?? null, changeKind:changes[0]?.kind ?? null, changes, covered };
 }

@@ -3,7 +3,7 @@ import { tideCategory } from './tide-category.js';
 import { initUiPreferences } from './preferences-ui.js';
 import { initDashboardLayout } from './dashboard-layout.js';
 import { initExternalLinks } from './external-links.js';
-import { renderTransitTable } from './transit-table.js';
+import { renderTransitPassages, renderTransitTable } from './transit-table.js';
 import { withTideFreshness, mergeTideSnapshots } from './tide-freshness.js';
 import { initDisclosures } from './disclosures.js';
 import { initDialogFocus } from './dialog-focus.js';
@@ -38,6 +38,17 @@ document.addEventListener('DOMContentLoaded', () => {
     button.addEventListener('click', () => document.getElementById(button.dataset.tideDialog).showModal());
   });
   document.getElementById('tide-interval').addEventListener('change', renderTideSVG);
+  document.getElementById('tide-open-operational').addEventListener('click', () => {
+    document.getElementById('tide-transit-dialog').close();
+    openView('orari');
+    const tab = document.getElementById('schedule-tab-transit');
+    tab.click(); tab.focus();
+  });
+  document.getElementById('schedule-check-vessel-transits').addEventListener('click', () => {
+    openView('marea');
+    const trigger = document.querySelector('[data-tide-dialog="tide-transit-dialog"]');
+    trigger.focus(); trigger.click();
+  });
   initDialogFocus();
   initPrivacy();
   initReminders();
@@ -613,9 +624,13 @@ function transitBasis() {
 function renderTideTransitCards() {
   const container = document.getElementById('tide-transit-cards');
   const boat = selectedBoat();
+  document.getElementById('tide-transit-preview').textContent = boat ? `${boat.nome} · Adesso e prossime 2 ore` : 'Misura attuale e prossime 2 ore';
   container.classList.toggle('is-empty', !boat);
   if (!boat) { container.textContent = 'Seleziona un’imbarcazione per vedere i transiti.'; return; }
-  renderTransitTable(container,{boat,tide:tideData,basis:transitBasis(),onGraph:focusTideGraph});
+  renderTransitPassages(container,{boat,tide:tideData,basis:transitBasis(),onGraph:key=>{
+    document.getElementById('tide-transit-dialog').close();
+    focusTideGraph(key);
+  }});
 }
 let graphBridge = null;
 function focusTideGraph(key) {

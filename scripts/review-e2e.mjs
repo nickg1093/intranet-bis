@@ -46,7 +46,12 @@ try{
       const page=await context.newPage();page.on('pageerror',error=>errors.push({version,width,theme,message:error.message}));
       await page.goto(url+'/login.html');await shot(page,version,'login',width,theme);
       await login(page,url);await shot(page,version,'home',width,theme);
-      await open(page,'marea');await page.locator('#tide-vessel-query').fill('ALILAGUNA 2');await page.locator('#tide-vessel-suggestions button').first().click();
+      await open(page,'marea');
+      const transitTrigger=page.getByRole('button',{name:'Verifica transiti',exact:true});
+      const transitDialog=await transitTrigger.isVisible();
+      if(transitDialog)await transitTrigger.click();
+      await page.locator('#tide-vessel-query').fill('ALILAGUNA 2');await page.locator('#tide-vessel-suggestions button').first().click();
+      if(transitDialog){await shot(page,version,'verifica-transiti',width,theme);await page.getByRole('button',{name:'Chiudi transiti',exact:true}).click();}
       await shot(page,version,'marea',width,theme);
       await open(page,'visibilita');await shot(page,version,'meteo',width,theme);
       await page.locator('#meteo-tab-vento').click();await shot(page,version,'vento',width,theme);

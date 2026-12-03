@@ -28,9 +28,10 @@ export function transitSignals(tide, rawThreshold, now = Date.now()) {
   const issue = Date.parse(tide.forecast_updated_at), age = now-issue;
   const validForecast = tide.forecast_available && Number.isFinite(issue) && age>=-5*60_000 && age<=72*3_600_000;
   let future = {color:'gray',short:'Incerto',label:'Previsione delle prossime due ore incompleta o non disponibile'};
-  if (validForecast && state.change) {
+  if (validForecast && state.changes.length) {
     const action = state.changeKind === 'superamento' ? 'Supera':'Rientra';
-    future = {color:'amber',short:action+' '+clock(state.change),label:(state.changeKind === 'superamento' ? 'Superamento previsto':'Rientro previsto')+' alle '+clock(state.change)+(state.covered?'':' · previsione parziale'),time:state.change};
+    future = {color:'amber',short:action+' '+clock(state.change),label:(state.changeKind === 'superamento' ? 'Superamento previsto':'Rientro previsto')+' alle '+clock(state.change)+(state.covered?'':' · previsione parziale'),time:state.change,
+      partial:!state.covered, changes:state.changes.map(({time,kind})=>({time,label:`${kind === 'superamento' ? 'Superamento previsto' : 'Rientro in soglia previsto'} alle ${clock(time)}`}))};
   } else if (validForecast && state.covered) future = {color:state.allowed?'green':'red',short:state.allowed?'Entro':'Oltre',
     label:state.allowed?'Nessun superamento previsto nelle prossime due ore':'Livello oltre soglia nelle prossime due ore'};
   return {now:current,future,threshold};
