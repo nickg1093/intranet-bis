@@ -389,7 +389,6 @@ function paintTide(redraw = true) {
     const category = tideCategory(tide.available ? tide.livello_attuale : null);
     const categoryNode = document.getElementById('tide-category');
     document.getElementById('tide-curr').dataset.level=category.css;
-    document.getElementById('home-tide-check').textContent=tide.checked_at?'Controllo '+compactMeasureTime(tide.checked_at):'Controllo non disponibile';
     const categoryDot=document.createElement('i');categoryDot.className='tide-level-dot category-'+category.css;categoryDot.setAttribute('aria-hidden','true');
     categoryNode.replaceChildren(categoryDot,document.createTextNode(hasLevel&&!tide.available?'Ultima misura':category.label));
     categoryNode.className = `tide-val tide-category category-${category.css}`;
@@ -411,7 +410,6 @@ function paintTide(redraw = true) {
     document.getElementById('home-tide-time').title = 'Rilevazione '+observed;
     const homeState=document.getElementById('home-tide-state');homeState.textContent=labels[tide.freshness];homeState.dataset.state=tide.freshness;homeState.hidden=tide.freshness==='fresh';
     document.getElementById('tide-updated').dateTime = tide.updated_at || '';
-    document.getElementById('tide-check-time').textContent = tide.checked_at ? `${tide.error ? 'Ultimo tentativo fonte' : 'Ultimo controllo fonte'} ${formatTideTime(tide.checked_at)}` : 'Controllo fonte in corso';
     document.getElementById('tide-forecast-time').textContent = tide.forecast_updated_at ? 'Bollettino ' + formatTideTime(tide.forecast_updated_at) : 'Bollettino non disponibile';
     const forecastNotice = tide.forecast_cached ? 'Previsione ufficiale archiviata.' : '';
     const restoreNotice=tide.restored ? tide.error ? 'Fonti temporaneamente indisponibili: dati archiviati. ' : 'Dati ripristinati dall’archivio; aggiornamento in corso. ' : '';
@@ -494,27 +492,22 @@ function renderMose(state) {
   const valid = state?.available && !state.stale;
   const colour = valid && ['verde', 'giallo', 'arancio', 'rosso'].includes(state.colore) ? state.colore : 'grigio';
   const home = document.getElementById('home-mose');
-  const panel = document.querySelector('.mose-panel');
+  const panel = document.getElementById('mose-panel');
   home.dataset.colore = panel.dataset.colore = colour;
-  const title = valid ? state.titolo : state?.available ? 'MOSE: ultimo stato non aggiornato' : 'MOSE: stato non disponibile';
   const concise={recesso:'Barriere in recesso',programmato:'Sollevamento programmato',sollevamento:'Sollevamento in corso',sollevata:'Barriere sollevate',abbassamento:'Abbassamento in corso'};
-  const homeMose=document.getElementById('home-mose');
-  homeMose.querySelector('svg')?.remove();
-  homeMose.prepend(signalIcon({color:!valid?'gray':state.colore==='verde'?'green':state.colore==='rosso'?'red':'amber'},'MOSE: '+(valid?concise[state.stato]||title:'Stato non disponibile')));
-  document.getElementById('home-mose-text').textContent = 'MOSE · '+(valid ? concise[state.stato] || title : state?.available ? 'Stato non aggiornato' : 'Stato non disponibile');
-  const homeEvent=document.getElementById('home-mose-event');homeEvent.textContent=valid&&state.stato==='programmato'?plannedMoseEvent(state.evento).replace('Sollevamento previsto ',''):'';homeEvent.hidden=!homeEvent.textContent;
-  document.getElementById('home-mose-updated').textContent=state?.letto?'Controllo '+compactMeasureTime(state.letto):'Ora del controllo non disponibile';
-  document.getElementById('home-mose-updated').dateTime=state?.letto || '';
-  document.getElementById('mose-title').textContent = valid ? concise[state.stato] || title : state?.available ? 'Stato non aggiornato' : 'Stato non disponibile';
-  const event = document.getElementById('mose-event');
-  event.textContent = valid && state.stato === 'programmato' ? plannedMoseEvent(state.evento).replace('Sollevamento previsto ','') : '';
-  event.hidden = !event.textContent;
-  const updated = document.getElementById('mose-updated');
-  updated.textContent = state?.letto
-    ? `${state.stale ? 'Ultima lettura, non recente' : 'Letto'} alle ${formatInstant(state.letto)}`
-    : 'Lettura della fonte non disponibile';
-  document.getElementById('mose-source-state').dataset.state = valid ? 'current' : state?.available ? 'partial' : 'unavailable';
-  document.getElementById('mose-source-state').textContent = valid ? 'Aggiornato' : state?.available ? 'Non aggiornato' : 'Indisponibile';
+  const title = valid ? concise[state.stato] || state.titolo : state?.available ? 'Stato non aggiornato' : 'Stato non disponibile';
+  home.querySelector('svg')?.remove();
+  const signal = signalIcon({color:!valid?'gray':state.colore==='verde'?'green':state.colore==='rosso'?'red':'amber'},'MOSE: '+title);
+  signal.setAttribute('aria-hidden', 'true');
+  home.prepend(signal);
+  document.getElementById('home-mose-text').textContent = 'MOSE · '+title;
+  document.getElementById('mose-title').textContent = title;
+  const planned = valid && state.stato === 'programmato' ? plannedMoseEvent(state.evento).replace('Sollevamento previsto ','') : '';
+  for (const id of ['home-mose-event', 'mose-event']) {
+    const event = document.getElementById(id);
+    event.textContent = planned;
+    event.hidden = !planned;
+  }
 
   const details = document.getElementById('mose-details');
   details.hidden = !Array.isArray(state?.barriere) || !state.barriere.length;

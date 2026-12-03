@@ -1,4 +1,4 @@
-import { hhmm, makeTrack, personnelAt, positionAt, routeStyle, secondsForService, veniceClock } from './schedule-motion.js';
+import { hhmm, makeTrack, personnelAt, positionAt, routeStyle, secondsForService, tripHandovers, veniceClock } from './schedule-motion.js';
 import { getTripAlerts } from './machine-assignments-ui.js';
 import { transitAlertCopy } from './transit-alert-copy.js';
 
@@ -267,14 +267,8 @@ export function openTrip(tripId, date = schedule?.serviceDate) {
   selectedKey = keyOf(item);
   const trip = item.trip, route = routeOf(trip), track = trackOf(item);
   const stops = [...trip.stops, ...(trip.terminus ? [trip.terminus] : [])];
-  const duties = trip.duties || [];
-  const handoverAt = stop => {
-    const time = stop.time?.slice(0, 5);
-    return duties.flatMap(duty => [
-      duty.through === time ? `Smonta ${duty.code}` : null,
-      duty.from === time ? `Monta ${duty.code}` : null
-    ]).filter(Boolean).join(' · ');
-  };
+  const handovers = new Map(tripHandovers(trip.duties, stops).map(event => [event.time, event.text]));
+  const handoverAt = stop => handovers.get(stop.time?.slice(0, 5));
   const rail = $('schedule-rail');
   rail.innerHTML = `<div class="schedule-rail-head"><div class="schedule-rail-head-main"><div class="schedule-rail-tags"><span class="schedule-route-label" style="${routeStyle(route)}">${esc(route.shortName || trip.routeId)}</span><span class="schedule-rail-machine">Macchina ${esc(trip.machineShift || 'non associata')}</span></div><strong class="schedule-rail-destination">${esc(trip.origin)} → ${esc(trip.destination)}</strong><small id="schedule-rail-boat">${esc(trip.boatName ? `Barca ${trip.boatName}` : 'Barca non assegnata')}</small><small id="schedule-rail-crew">${esc(personnelAt(trip).label)}</small></div><button id="schedule-rail-close" class="ibtn" type="button" aria-label="Chiudi dettaglio corsa"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div>
     <div id="schedule-rail-timeline" class="schedule-rail-timeline" style="${routeStyle(route)}"><div id="schedule-rail-line" class="schedule-rail-line" aria-hidden="true"></div><div id="schedule-rail-travel" class="schedule-rail-travel" hidden></div><div id="schedule-rail-vehicle" class="schedule-rail-vehicle" aria-hidden="true" hidden>${esc(trip.machineShift || route.shortName || trip.routeId)}</div>${stops.map(stop => `<div class="schedule-rail-stop"><span class="schedule-rail-dot" aria-hidden="true"></span><div class="schedule-rail-stop-main"><div class="schedule-rail-stop-name"><strong>${esc(stop.name)}</strong></div>${handoverAt(stop) ? `<span class="schedule-handover-frame"><small class="schedule-handover">${esc(handoverAt(stop))}</small></span>` : ''}</div><time>${esc(hhmm(stop.time))}</time></div>`).join('')}</div>`;

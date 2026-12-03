@@ -29,6 +29,24 @@ export function personnelAt(trip, serviceSeconds = null) {
   return { codes: activeCodes, label: activeCodes.length ? `Personale ${activeCodes.join(' / ')}` : 'Personale non indicato per questo tratto', uncertain: false };
 }
 
+export function tripHandovers(duties, stops) {
+  const stopNames = new Map(stops.map(stop => [stop.time?.slice(0, 5), stop.name]));
+  const entries = new Map();
+  for (const [field, action] of [['through', 'Smonta'], ['from', 'Monta']]) {
+    for (const duty of duties || []) {
+      const time = duty[field];
+      if (!time) continue;
+      if (!entries.has(time)) entries.set(time, { actions:new Set(), uncertain:false });
+      const entry = entries.get(time);
+      entry.actions.add(`${action} ${duty.code}`);
+      entry.uncertain ||= duty.status === 'cambio_da_verificare';
+    }
+  }
+  return [...entries].sort(([a],[b]) => a.localeCompare(b)).map(([time, entry]) => ({
+    time, stopName:stopNames.get(time) || null, text:[...entry.actions].join(' · '), uncertain:entry.uncertain
+  }));
+}
+
 export function routeStyle(route) {
   const hex = /^[0-9a-f]{6}$/i.test(route?.color || '') ? `#${route.color}` : '#1763a6';
   const channels = [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16) / 255)

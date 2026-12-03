@@ -1,12 +1,13 @@
 import { getUiPreferences, refreshUiPreferences } from './preferences-ui.js';
 import { colorPreferenceKey } from './shift-colors.js';
-import { formatCivilDate,formatMonthPeriod } from './date-format.js';
+import { formatCivilDate } from './date-format.js';
 import { applyShiftColor, initShiftPalette, setShiftColorValue } from './shift-colors.js';
 // Calendario personale: tutte le richieste sono limitate all'utente della sessione sul server.
 import { formatDate, setupShiftPickers, toIsoDate } from './shift-pickers.js';
 import { repeatExamples } from './shift-repeat.js';
 import { MEAL_ALLOWANCE, calculateAllowances } from './shift-allowances.js';
 import { showNotice, beginAction } from './ui-feedback.js';
+import { routeStyle } from './schedule-motion.js';
 const el = id => document.getElementById(id);
 const dateValue = id => toIsoDate(el(id).value);
 const setDate = (id, value) => { el(id).value = formatDate(value); };
@@ -28,7 +29,8 @@ const summaryGroups = [
 ];
 let selected = todayInVenice(), summaryPeriod = 'month', items = [], catalog = [], allowanceRules = [], allowanceItems = [MEAL_ALLOWANCE], specialDays = {}, initialized = false, detailRequest = 0, professionalRole = 'sailor', extrasAutomatic = true;
 let previewDay = null, previewFocus = null, deletingShift = false, lastCalendarSnapshot = '';
-const monthName = new Intl.DateTimeFormat('it-IT', {month:'long', timeZone:'UTC'});
+const monthYear = new Intl.DateTimeFormat('it-IT', {month:'long', year:'numeric', timeZone:'UTC'});
+const monthLabel = date => monthYear.format(dateOf(date)).replace(/^./u, initial => initial.toLocaleUpperCase('it-IT'));
 let loadRequest = 0, lastSnapshot = '';
 let activeSummaryDetail = null, summaryReturnFocus = null;
 let preferenceIdentity=null;
@@ -79,7 +81,7 @@ function showSummaryDetail(key, label, type, rows, totals, annual) {
     if (value === 0) continue;
     const row = document.createElement('div'); row.className = 'shift-summary-dialog-row';
     const context = document.createElement('div'); context.className = 'shift-summary-dialog-context';
-    const date = document.createElement('strong'); date.textContent = annual ? monthName.format(dateOf(day.date)) : formatDate(day.date);
+    const date = document.createElement('strong'); date.textContent = annual ? monthLabel(day.date) : formatDate(day.date);
     context.append(date);
     if (!annual) context.append(detailNode('small', [day.holiday?.name, ...day.causals].filter(Boolean).join(' · ')));
     for(const note of day.notes || []) {
@@ -132,12 +134,12 @@ async function load({ silent = false } = {}) {
     if (!annual) {
       items = data.items;
       specialDays = data.special_days || {};
-      el('shift-period').textContent = `${monthName.format(dateOf(from))} ${year}`;
+      el('shift-period').textContent = monthLabel(from);
       const calendarSnapshot = JSON.stringify([from,to,items,specialDays]);
       if (calendarSnapshot !== lastCalendarSnapshot) { render(from,to); lastCalendarSnapshot = calendarSnapshot; }
       else markSelectedDate(activeDate);
     }
-    el('shift-summary-period').textContent = annual ? year : formatMonthPeriod(from);
+    el('shift-summary-period').textContent = annual ? year : monthLabel(from);
     const makeGroup = group => {
       const section = document.createElement('section'); section.className = `shift-summary-block ${group.type || 'breakdown'}`;
       const heading = document.createElement('h4'); heading.textContent = group.title;
@@ -230,6 +232,23 @@ function shiftHours(item) {
   return ['work','missed_rest'].includes(item.kind || 'work')
     ? `${item.start_time}–${item.end_time} · ${durationLabel(item.paid_minutes)} retribuite` : '';
 }
+async function showAssignedBoats(date, labels, request) {
+  if (!labels.length) return;
+  try {
+    const response = await fetch(`/api/machine-boats?compact=1&date=${encodeURIComponent(date)}`, { cache:'no-store' });
+    if (!response.ok) return;
+    const { assignments } = await response.json();
+    if (request !== detailRequest) return;
+    const boats = new Map(assignments.map(assignment => [assignment.machine_code, assignment.nome]));
+    for (const [machine, label] of labels) {
+      const name = boats.get(machine);
+      if (!name) continue;
+      label.textContent = `Barca assegnata: ${name}`;
+      label.hidden = false;
+    }
+  } catch { /* Il prospetto resta disponibile anche se le assegnazioni non si caricano. */ }
+}
+const handoverLabel = event => event.uncertain ? `${event.text} · Cambio da verificare` : event.text;
 async function showShiftDetail(item) {
   const host = el('shift-detail'), request = ++detailRequest;
   const hours = shiftHours(item);
@@ -249,12 +268,19 @@ async function showShiftDetail(item) {
     const template = detail.template;
     const title = detailNode('h3',`Prospetto · ${template.linea}`);
     const metadata = document.createElement('dl'); metadata.className = 'shift-detail-grid';
-    for (const [label, value] of [
-      ['Turno macchina principale', template.turno_macchina], ['Mezzo nel prospetto', template.mezzo_riferimento],
+    const boatLabels = [];
+    for (const [label, value, isMachine] of [
+      ['Turno macchina principale', template.turno_macchina, true], ['Mezzo nel prospetto', template.mezzo_riferimento],
       ['Pontile di cambio', template.pontile_cambio], ['Cavana', template.cavana]
     ]) {
       if (!value) continue;
-      const box = document.createElement('div'); box.append(detailNode('dt', label), detailNode('dd', value)); metadata.append(box);
+      const box = document.createElement('div'), content = detailNode('dd', value);
+      box.append(detailNode('dt', label), content); metadata.append(box);
+      if (isMachine) {
+        const boat = detailNode('small', '', 'shift-run-boat'); boat.hidden = true;
+        content.append(boat);
+        boatLabels.push([value, boat]);
+      }
     }
     const source = detailNode('p', `Fonte: ${detail.source}. Mezzo e cambi possono variare nella giornata effettiva.`, 'shift-detail-source');
     catalogDetail.replaceChildren(title, metadata);
@@ -270,21 +296,50 @@ async function showShiftDetail(item) {
     for (const trip of detail.trips) {
       const card = document.createElement('details'); card.className = 'shift-run';
       const summary = document.createElement('summary');
-      summary.append(detailNode('span', trip.routeId, 'shift-run-line'),
+      const line = detailNode('span', trip.routeName || trip.routeId, 'shift-run-line');
+      const style = routeStyle({ color:trip.routeColor });
+      card.setAttribute('style', style);
+      summary.append(line,
         detailNode('strong', `${trip.start.slice(0, 5)} ${trip.from} → ${trip.end.slice(0, 5)} ${trip.to}`));
       const state = trip.status === 'cambio_da_verificare' ? 'Cambio da verificare' : trip.status === 'tratto' ? 'Tratto del turno' : 'Corsa intera';
-      summary.append(detailNode('small', `${trip.machineShift ? `Macchina ${trip.machineShift} · ` : ''}${state}`)); card.append(summary);
+      const context = detailNode('span', '', 'shift-run-context');
+      context.append(detailNode('small', `${trip.machineShift ? `Macchina ${trip.machineShift} · ` : ''}${state}`));
+      if (trip.machineShift) {
+        const boat = detailNode('small', '', 'shift-run-boat'); boat.hidden = true;
+        context.append(boat);
+        boatLabels.push([trip.machineShift, boat]);
+      }
+      summary.append(context); card.append(summary);
       if (trip.note) card.append(detailNode('p', trip.note, 'shift-run-note'));
       const stops = document.createElement('ol'); stops.className = 'shift-run-stops';
+      const handovers = new Map((trip.handovers || []).map(event => [event.time, event]));
       trip.stops.forEach((stop, index) => {
         const item = document.createElement('li');
+        const time = stop.time.slice(0, 5);
         const role = index === 0 && trip.changedAtStart ? 'Monta' : index === trip.stops.length - 1 && trip.changedAtEnd ? 'Smonta'
           : stop.timeType === 'arrivo' ? 'Arrivo al capolinea' : 'Partenza';
-        item.append(detailNode('time', stop.time.slice(0, 5)), detailNode('span', stop.name), detailNode('small', role)); stops.append(item);
+        const stopName = detailNode('span', stop.name);
+        const handover = handovers.get(time);
+        if (handover) {
+          stopName.append(detailNode('span', handoverLabel(handover), 'shift-handover'));
+          handovers.delete(time);
+        }
+        item.append(detailNode('time', time), stopName, detailNode('small', role)); stops.append(item);
       });
-      card.append(stops); runs.append(card);
+      card.append(stops);
+      if (handovers.size) {
+        const otherChanges = document.createElement('ul'); otherChanges.className = 'shift-run-handovers';
+        for (const { time, stopName, ...event } of handovers.values()) {
+          const change = document.createElement('li');
+          change.append(detailNode('time', time), detailNode('span', [stopName, handoverLabel(event)].filter(Boolean).join(' · ')));
+          otherChanges.append(change);
+        }
+        card.append(detailNode('h5', 'Altri avvicendamenti della corsa', 'shift-run-handovers-title'), otherChanges);
+      }
+      runs.append(card);
     }
     catalogDetail.append(runs, source);
+    void showAssignedBoats(item.shift_date, boatLabels, request);
   } catch (error) {
     if (request === detailRequest) catalogDetail.replaceChildren(detailNode('p', error.message === 'Dettaglio non presente nel catalogo per questa data.'
       ? 'Questo codice è personale: non è presente una scheda nel prospetto per la data scelta.' : error.message, 'muted'));

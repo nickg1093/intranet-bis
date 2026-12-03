@@ -59,6 +59,11 @@ test('i cambi a bordo mostrano solo il tratto del rispettivo turno', () => {
   assert.equal(first.to, second.from);
   assert.equal(first.changedAtEnd, true);
   assert.equal(second.changedAtStart, true);
+  assert.equal(first.routeColor, schedule.routes.find(route => route.id === 'A').color);
+  assert.notEqual(first.routeColor, schedule.routes.find(route => route.id === 'B').color);
+  const handover = first.handovers.find(event => event.time === '14:56');
+  assert.deepEqual(handover, { time:'14:56', stopName:first.to, text:'Smonta LAD1 · Monta LAD2', uncertain:false });
+  assert.deepEqual(second.handovers, first.handovers);
   assert.equal(shiftDetail('LBA3', date, schedule).trips.find(run => run.id === 'B_FERR_AERO_14').start.slice(0, 5), '11:38');
   assert.equal(shiftDetail('LBB1', date, schedule).trips.find(run => run.id === 'B_AERO_FERR_8').end.slice(0, 5), '11:51');
   assert.equal(shiftDetail('LBA1', date, schedule).trips.find(run => run.id === 'B_FERR_AERO_6').status, 'cambio_da_verificare');
