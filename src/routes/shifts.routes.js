@@ -105,14 +105,36 @@ function fromCatalog(shift, date) {
     paid_minutes: minutes(template.ore_retribuite) };
 }
 
+function totalsWithAllowances(items) {
+  const totals = sumTotals(items);
+  for (const key of extraKeys) totals[key] = new Set(items.filter(item=>item.extras[key]).map(item=>item.shift_date)).size;
+  return totals;
+}
+
+router.get('/annual', (req, res) => {
+  const year = String(req.query.year || '');
+  if (!/^[1-9]\d{3}$/.test(year)) return res.status(400).json({error:'Anno non valido.'});
+  const from = `${year}-01-01`, to = `${year}-12-31`;
+  const unavailable = materializeRules(req.user, from, to);
+  const items = list.all(req.user.id, from, to).map(item => ({...item, extras:JSON.parse(item.extras_json)}));
+  const byMonth = new Map();
+  for (const item of items) {
+    const month = item.shift_date.slice(0,7);
+    if (!byMonth.has(month)) byMonth.set(month, []);
+    byMonth.get(month).push(item);
+  }
+  const months = [...byMonth].map(([month, entries]) => ({date:`${month}-01`, totals:totalsWithAllowances(entries)}));
+  res.set('Cache-Control','private, no-store').json({totals:totalsWithAllowances(items), months,
+    item_count:items.length, unavailable_catalog_dates:unavailable});
+});
+
 router.get('/', (req, res) => {
   const from = String(req.query.from || ''), to = String(req.query.to || '');
   if (!validDate(from) || !validDate(to) || from > to || to > addDays(from, 93)) return res.status(400).json({ error: 'Intervallo non valido (massimo 93 giorni).' });
   const unavailable=materializeRules(req.user, from, to);
   const items = list.all(req.user.id, from, to);
   for (const item of items) { item.extras = JSON.parse(item.extras_json); item.extras_auto = item.extras.__auto === 1; delete item.extras.__auto; delete item.extras_json; }
-  const totals = sumTotals(items);
-  for (const key of extraKeys) totals[key] = new Set(items.filter(item=>item.extras[key]).map(item=>item.shift_date)).size;
+  const totals = totalsWithAllowances(items);
   // La scomposizione usa lo stesso calcolo del totale mensile: include i
   // conguagli negativi e attribuisce l'intero turno al giorno di servizio.
   let daily_totals;
@@ -120,8 +142,7 @@ router.get('/', (req, res) => {
     const byDate = new Map();
     for (const item of items) byDate.set(item.shift_date, [...(byDate.get(item.shift_date) || []), item]);
     daily_totals = [...byDate].map(([date, entries]) => {
-      const dayTotals = sumTotals(entries);
-      for (const key of extraKeys) dayTotals[key] = Number(entries.some(item => item.extras[key]));
+      const dayTotals = totalsWithAllowances(entries);
       const causals = [...new Set(entries.map(item => item.kind === 'work' ? item.code : ABSENCE_KINDS[item.kind] || item.code))];
       // Solo note del calendario personale autenticato, senza accesso amministrativo.
       const notes = entries.filter(item => item.note).map(item => ({ code:item.code, text:item.note }));
@@ -135,7 +156,7 @@ router.get('/', (req, res) => {
   }
   res.json({ items, totals, daily_totals, unavailable_catalog_dates:unavailable, regular_minutes: 390,
     special_days,
-    basis: 'Durata da inizio/fine; se inferiore, prevalgono le ore retribuite del prospetto. Il turno oltre mezzanotte appartiene al giorno di servizio iniziale. Notturno 22–05 dall’intervallo. Saldo straordinario = ore oltre 6h30 meno ore mancanti a 6h30 e riposi compensativi; straordinario feriale e festivo distinti.' });
+    basis: 'Durata da inizio/fine; le ore retribuite seguono il prospetto. Il turno oltre mezzanotte appartiene al giorno di servizio iniziale. Notturno 22–05. Straordinario feriale e festivo distinti.' });
 });
 
 router.post('/', (req, res) => {

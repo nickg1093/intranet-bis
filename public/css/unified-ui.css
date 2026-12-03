@@ -498,7 +498,7 @@ input, textarea, select, [contenteditable="true"], [data-copy-allowed], .legal-d
 .legal-document { overflow-wrap: anywhere; }
 @media print {
   .capture-shield { display: none !important; }
-  #shift-calendar, #shift-summary, #shift-detail, #admin-users, #modal-profile, .discussion-history { visibility: hidden !important; }
+  #shift-calendar, #shift-summary, #shift-preview-modal, #shift-summary-modal, #admin-users, #modal-profile, .discussion-history { visibility: hidden !important; }
 }
 .chat-message { position: relative; isolation: isolate; }
 .report-watermark { position: absolute; inset: 0px; width: 100%; height: 100%; pointer-events: none; z-index: 1; border-radius: inherit; }
@@ -1724,7 +1724,37 @@ details.meteo-history > summary { margin: 0px; padding: 12px 0px; }
 .color-preferences-list li > span:nth-child(2) { flex: 1 1 140px; }
 .shift-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 8px 0px 12px; }
 .app-view .shift-panes { grid-template-columns: repeat(2, minmax(0px, 1fr)); flex: 1 1 240px; margin: 0px; min-width: 0px; }
-.shift-navigation > .btn { min-height: 44px; flex: 0 1 auto; }
+.app-view[data-view="turni"] .shift-panes button, .shift-control {
+  min-height:44px; min-width:44px; display:inline-flex; align-items:center; justify-content:center;
+  gap:6px; padding:6px 10px; border:1px solid var(--line); border-radius:var(--r-sm);
+  box-shadow:none; background:transparent; color:var(--fg); font:inherit; font-size:var(--fs-sm);
+  font-weight:680; line-height:1.25; cursor:pointer;
+}
+.app-view[data-view="turni"] .shift-panes button[aria-selected="true"], .shift-control[aria-pressed="true"] {
+  color:var(--accent); background:var(--accent-soft); border-color:var(--accent);
+}
+.shift-control:hover { background:var(--accent-soft); }
+.shift-control:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.shift-period-bar, .shift-summary-controls { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; margin-block:8px; }
+.shift-period-bar > :is(strong,h3) { margin:0; flex:1 1 auto; font-size:var(--fs-sm); text-transform:capitalize; }
+.shift-period-buttons, .shift-summary-switch { display:flex; gap:4px; }
+.shift-summary-controls .shift-period-bar { flex:1 1 auto; margin:0; }
+.shift-next-icon { display:inline-flex; transform:rotate(180deg); }
+.shift-calendar-footer { display:flex; justify-content:center; padding-top:10px; }
+.shift-calendar-footer .shift-control { color:var(--accent); }
+.shift-preview-dialog { width:min(calc(100% - 24px), 580px); max-height:calc(100dvh - 24px); margin:auto; overflow:auto; padding:clamp(12px,3vw,20px); color:var(--fg); }
+.shift-preview-dialog::backdrop { background:rgba(0,0,0,.55); }
+.app-concealed .shift-preview-dialog::backdrop { visibility:hidden; }
+.shift-preview-dialog .modal-header { position:sticky; top:0; z-index:1; background:var(--surface); }
+.shift-preview-dialog .shift-detail { margin:8px 0 0; }
+.shift-preview-dialog .shift-detail > p { margin:0 0 8px; overflow-wrap:anywhere; }
+.shift-preview-hours { font-weight:750; }
+.shift-preview-dialog .shift-preview-actions { margin-top:12px; padding-top:10px; }
+.shift-preview-choice { display:flex; width:100%; justify-content:space-between; margin-block:5px; text-align:start; }
+.shift-preview-choice small { font-size:var(--fs-sm); }
+.shift-preview-dialog .shift-delete-confirm { border:0; border-top:1px solid var(--line); background:transparent; border-radius:0; padding-inline:0; }
+.shift-preview-dialog .shift-delete-confirm label { display:block; margin-bottom:5px; }
+.shift-preview-dialog .shift-delete-confirm select { min-height:44px; max-width:100%; font:inherit; }
 .shift-total { grid-template-columns: minmax(0px, 1fr) max-content 18px; align-items: center; }
 .shift-total-label small, .shift-total > strong { padding: 0px; background: transparent; border-radius: 0px; min-width: 0px; font-size: var(--fs-sm); }
 .shift-total-label span { overflow-wrap: normal; font-size: var(--fs-sm); }
@@ -1755,7 +1785,6 @@ details.meteo-history > summary { margin: 0px; padding: 12px 0px; }
 .meteo-checks { font-size: var(--fs-xs); color: var(--muted); margin: 8px 0px; }
 @media (max-width: 450px) {
   .shift-navigation { gap: 8px; }
-  .shift-navigation > .btn { margin-inline-start: auto; }
   .shift-total { gap: 6px; }
   .shift-total > strong { white-space: normal; text-align: right; }
 }

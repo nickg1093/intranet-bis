@@ -57,7 +57,7 @@ try{
       await page.locator('#schedule-tab-list').click();await wait(page);await shot(page,version,'orari',width,theme);
       await open(page,'turni');await shot(page,version,'calendario',width,theme);
       await page.locator('[data-shift-pane="summary"]').click();await wait(page);await shot(page,version,'riepilogo',width,theme);
-      await page.locator('[data-shift-pane="editor"]').click();await page.locator('#shift-kind').selectOption('vacation');await shot(page,version,'inserimento',width,theme);
+      await page.locator('#shift-add').click();await page.locator('#shift-kind').selectOption('vacation');await shot(page,version,'inserimento',width,theme);
       await context.close();console.log(`Visual ${version} ${width} ${theme}: OK`);
     }
   }
@@ -100,7 +100,7 @@ try{
   await page.locator('#shift-add').click();await page.locator('#shift-kind').selectOption('vacation');assert.equal(await page.locator('#shift-color').inputValue(),'#1a3675');
   await page.locator('#shift-kind').selectOption('work');await page.locator('#shift-code').fill('QA LIBERO');await page.locator('#shift-start').fill('22:30');await page.locator('#shift-end').fill('05:30');await page.locator('#shift-paid').fill('6:30');
   await page.locator('#shift-note').fill('Bozza che deve restare');
-  await page.locator('#shift-add').click();assert.equal(await page.locator('#shift-note').inputValue(),'Bozza che deve restare');
+  assert.equal(await page.locator('#shift-note').inputValue(),'Bozza che deve restare');
   await page.locator('#shift-note').focus();
   const beforeLive=await page.evaluate(()=>({focus:document.activeElement.id,scroll:scrollY}));
   await json('/__qa/scenario','PUT',{level:110});await page.evaluate(()=>window.dispatchEvent(new Event('online')));
@@ -109,7 +109,7 @@ try{
   assert.ok(Math.abs((await page.evaluate(()=>scrollY))-beforeLive.scroll)<=1,'silent update preserves scroll');
   await page.getByRole('button',{name:'Salva turno',exact:true}).click();await page.locator('#shift-review-confirm').click();await page.waitForSelector('#shift-review-modal',{state:'hidden'});
   data=await json('/api/shifts?from=2026-11-24&to=2026-11-24');item=data.items.find(row=>row.code==='QA LIBERO');assert.equal(item.paid_minutes,390);assert.equal(item.end_time,'05:30');
-  await page.locator('.shift-chip').filter({hasText:'QA LIBERO'}).click();await page.getByRole('button',{name:'Elimina…',exact:true}).click();await page.getByRole('button',{name:'Conferma eliminazione',exact:true}).click();
+  await page.locator('.shift-chip').filter({hasText:'QA LIBERO'}).click();await page.getByRole('button',{name:'Elimina turno',exact:true}).click();await page.getByRole('button',{name:'Conferma eliminazione',exact:true}).click();
   await page.waitForFunction(()=>document.getElementById('shift-delete-confirm')===null);assert.equal((await json('/api/shifts?from=2026-11-24&to=2026-11-24')).items.some(row=>row.id===item.id),false);
   console.log('Calendar CRUD and live inputs: OK');results.push({label:'Calendar: causal change, cancellation, saved color, manual overnight shift, deletion and live form preservation',pass:true});
   // Source states through actual production transit computation in the fixture.

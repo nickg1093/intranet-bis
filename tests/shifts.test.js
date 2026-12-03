@@ -165,6 +165,17 @@ test('turni personali isolati, serie futura e catalogo protetto', async () => {
     assert.equal(newKinds.totals.missed_rest_days, 1);
     assert.equal(newKinds.totals.absence_days, 1);
     assert.equal(newKinds.totals.overtime, 0);
+    const annualUrl = '/api/shifts/annual?year=2026';
+    assert.equal((await request(annualUrl)).status,401);
+    assert.equal((await request('/api/shifts/annual?year=2026-11','GET',null,cookies[0])).status,400);
+    const annual = await (await request(annualUrl,'GET',null,cookies[0])).json();
+    assert.deepEqual(annual.months.map(month=>month.date),['2026-11-01','2026-12-01']);
+    assert.deepEqual(annual.months[0].totals,mine.totals);
+    assert.deepEqual(annual.months[1].totals,newKinds.totals);
+    assert.equal(annual.totals.paid_total,mine.totals.paid_total+newKinds.totals.paid_total);
+    assert.equal(annual.totals.meal,mine.totals.meal+newKinds.totals.meal);
+    assert.equal(annual.items,undefined);
+    assert.equal((await (await request(annualUrl,'GET',null,cookies[1])).json()).item_count,0);
     assert.equal((await request('/api/shifts/', 'POST', { ...body, extras: { agent10: -1 } }, cookies[0])).status, 400);
     assert.equal((await request('/api/shifts/', 'POST', { ...body, extras: { agent10: 2 } }, cookies[0])).status, 400);
     assert.equal(mine.special_days['2026-11-15'], undefined);
