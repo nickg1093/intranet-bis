@@ -80,6 +80,17 @@ test('approvazione dopo OTP, accesso chat per qualifica e reset della sessione',
     const messageId = (await created.json()).id;
     const messages = await (await call(`/api/chat/messages?boat_id=${boat}`, 'GET', null, captainCookie)).json();
     assert.equal(messages.items[0].body, 'Verificare timoneria');
+    const secondSession = (await login('CAPTAIN1')).cookie;
+    const readUrl = `/api/chat/boats/${boat}/read`;
+    const readBefore = await call('/api/chat/boats', 'GET', null, secondSession);
+    assert.equal((await readBefore.json()).find(item=>item.id===boat).last_read_id,0);
+    assert.equal((await call(readUrl, 'PUT', {last_read_id:messageId}, sailorCookie)).status,403);
+    assert.equal((await call(readUrl, 'PUT', {last_read_id:messageId+1000}, captainCookie)).status,400);
+    assert.equal((await call(readUrl, 'PUT', {last_read_id:messageId}, captainCookie)).status,200);
+    const readAfter = await fetch(base+'/api/chat/boats',{headers:{Cookie:secondSession,'If-None-Match':readBefore.headers.get('etag')}});
+    assert.equal(readAfter.status,200);
+    assert.equal((await readAfter.json()).find(item=>item.id===boat).last_read_id,messageId);
+    assert.equal((await (await call('/api/chat/boats','GET',null,adminCookie)).json()).find(item=>item.id===boat).last_read_id,0);
     assert.equal(messages.items[0].qualification, 'inspector');
     assert.equal((await call(`/api/chat/messages/${messageId}`, 'DELETE', null, captainCookie)).status, 403);
     assert.equal((await call(`/api/chat/messages/${messageId}`, 'DELETE', null, adminCookie)).status, 200);

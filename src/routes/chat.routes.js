@@ -80,14 +80,29 @@ router.get('/boats', (req, res) => {
   // Solo badge interni: identifica l'ultimo messaggio scritto da un collega.
   const items=db.prepare(`SELECT b.id, b.nome,
     MAX(m.id) AS latest_id, MAX(CASE WHEN m.user_id <> ? THEN m.id END) AS latest_other_id,
-    MAX(m.created_at) AS latest_at, COUNT(m.id) AS message_count
+    MAX(m.created_at) AS latest_at, COUNT(m.id) AS message_count,
+    COALESCE(r.last_read_id, 0) AS last_read_id
     FROM boats b LEFT JOIN boat_chat_messages m ON m.boat_id=b.id AND m.deleted_at IS NULL
-    GROUP BY b.id ORDER BY COUNT(m.id) DESC, b.nome COLLATE NOCASE, b.id`).all(req.user.id);
+    LEFT JOIN user_discussion_reads r ON r.boat_id=b.id AND r.user_id=?
+    GROUP BY b.id ORDER BY COUNT(m.id) DESC, b.nome COLLATE NOCASE, b.id`).all(req.user.id, req.user.id);
   const tag='"'+createHash('sha256').update(String(req.user.id)+JSON.stringify(items)).digest('base64url')+'"';
   res.set({'Cache-Control':'no-store, private',ETag:tag,Vary:'Cookie'});
   // La cache rimane soltanto in RAM nel client: nessun contenuto privato in SW.
   if(req.get('If-None-Match')===tag)return res.status(304).end();
   res.json(items);
+});
+
+router.put('/boats/:id/read', (req, res) => {
+  const boatId = Number(req.params.id);
+  const { last_read_id: messageId } = req.body;
+  if (!Number.isSafeInteger(boatId) || boatId < 1 || !Number.isSafeInteger(messageId) || messageId < 1 ||
+      !db.prepare('SELECT 1 FROM boat_chat_messages WHERE id=? AND boat_id=?').get(messageId, boatId))
+    return res.status(400).json({ error: 'Messaggio non valido per questa discussione.' });
+  db.prepare(`INSERT INTO user_discussion_reads(user_id,boat_id,last_read_id) VALUES(?,?,?)
+    ON CONFLICT(user_id,boat_id) DO UPDATE SET last_read_id=excluded.last_read_id
+    WHERE excluded.last_read_id>user_discussion_reads.last_read_id`).run(req.user.id, boatId, messageId);
+  res.set('Cache-Control', 'private, no-store').json(db.prepare(
+    'SELECT last_read_id FROM user_discussion_reads WHERE user_id=? AND boat_id=?').get(req.user.id, boatId));
 });
 
 router.post('/messages', (req, res) => {

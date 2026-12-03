@@ -1,33 +1,56 @@
-// Badge grafici locali. Nessuna Web Push, nessun suono e nessun dato di lettura nel database.
+// Badge interni condivisi fra le sessioni dello stesso account.
 import { discussionSummaryClient } from './discussion-summary.js';
 const $ = id => document.getElementById(id);
 let user = null, boats = [], inFlight = null, lastFetch = 0, started = false;
 let unreadModal=null;
 const eligible = value => Boolean(value && ['captain', 'inspector'].includes(value.professional_role));
-export const readKey = (userId, boatId) => `discussion.read.${userId}.${boatId}`;
-export function unreadBoatIds(list, userId, getRead) {
+export function unreadBoatIds(list) {
   const result = new Set();
   for (const boat of list) {
     const id = Number(boat.id), lastOther = Number(boat.latest_other_id || 0);
-    if (Number.isSafeInteger(id) && id > 0 && lastOther > Number(getRead(readKey(userId, id)) || 0)) result.add(id);
+    if (Number.isSafeInteger(id) && id > 0 && lastOther > Number(boat.last_read_id || 0)) result.add(id);
   }
   return result;
 }
-export function initializeLocalReads(list, userId, storage) {
-  const key = `discussion.badges.initialized.${userId}`;
-  if (storage.getItem(key) === '1') return;
-  for (const boat of list) {
-    const marker = readKey(userId, boat.id);
-    if (storage.getItem(marker) === null) storage.setItem(marker, String(Number(boat.latest_id || 0)));
-  }
-  storage.setItem(key, '1');
-}
 function unread() {
-  if (!eligible(user)) return new Set();
-  try { return unreadBoatIds(boats, user.id, key => localStorage.getItem(key)); }
-  catch { return new Set(); }
+  return eligible(user) ? unreadBoatIds(boats) : new Set();
 }
 export function isBoatUnread(boatId) { return unread().has(Number(boatId)); }
+const pendingReads = new Map();
+let savingReads = false;
+export function markDiscussionRead(userId, boatId, messageId) {
+  if (!eligible(user) || user.id !== userId) return;
+  if (messageId <= (boats.find(boat => boat.id === boatId)?.last_read_id || 0)) return;
+  pendingReads.set(boatId, Math.max(messageId, pendingReads.get(boatId) || 0));
+  void syncReads();
+}
+async function syncReads() {
+  if (savingReads || !eligible(user) || !pendingReads.size) return;
+  savingReads = true;
+  const owner = user.id;
+  let changed = false;
+  try {
+    for (const [boatId, messageId] of [...pendingReads]) {
+      if (user?.id !== owner) break;
+      const response = await fetch(`/api/chat/boats/${boatId}/read`, {
+        method:'PUT', cache:'no-store', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({last_read_id:messageId})
+      });
+      if (user?.id !== owner) break;
+      if (response.status === 401 || response.status === 403) { pendingReads.clear(); break; }
+      if (!response.ok && response.status !== 400) continue;
+      if (pendingReads.get(boatId) === messageId) pendingReads.delete(boatId);
+      changed ||= response.ok;
+    }
+  } catch { /* Il prossimo aggiornamento ritenta le letture non confermate. */ }
+  finally {
+    savingReads = false;
+    if (changed && user?.id === owner) {
+      discussionSummaryClient.invalidate();
+      void refreshDiscussionBadges(true);
+    }
+  }
+}
 function render() {
   const allowed = eligible(user), count = unread().size;
   const top = $('btn-discussions'), badge = $('discussion-count'), tab = $('fleet-discussion-count');
@@ -42,6 +65,11 @@ function render() {
   top.setAttribute('aria-label', count ? `Apri discussioni: ${countLabel}` : 'Apri discussioni');
   $('fleet-tab-reports')?.setAttribute('aria-label', count ? `Discussione: ${countLabel}` : 'Discussione');
   if(unreadModal && !unreadModal.hidden)renderUnreadList();
+  for (const option of $('discussion-boat')?.options || []) {
+    const name = option.textContent.replace(/ · nuovi messaggi$/, '');
+    const label = isBoatUnread(option.value) ? name + ' · nuovi messaggi' : name;
+    if (option.textContent !== label) option.textContent = label;
+  }
 }
 
 function renderUnreadList(){
@@ -57,7 +85,7 @@ function renderUnreadList(){
       document.dispatchEvent(new CustomEvent('opendiscussion',{detail:{boatId:Number(boat.id)}}));
     });list.append(button);
   }
-  if(!ids.size){const empty=document.createElement('p');empty.textContent='Tutte le discussioni risultano lette su questo dispositivo.';list.append(empty);}
+  if(!ids.size){const empty=document.createElement('p');empty.textContent='Tutte le discussioni risultano lette.';list.append(empty);}
 }
 export async function showUnreadDiscussions(){
   if(!eligible(user))return false;
@@ -75,7 +103,7 @@ export async function showUnreadDiscussions(){
 export function setDiscussionBadgeUser(value) {
   const changed = user?.id !== value?.id;
   user = value;
-  if (changed) { boats = []; lastFetch = 0; }
+  if (changed) { boats = []; lastFetch = 0; pendingReads.clear(); }
   render();
   if (eligible(user)) void refreshDiscussionBadges(true);
 }
@@ -89,7 +117,6 @@ export async function refreshDiscussionBadges(force = false) {
       const data = await discussionSummaryClient.get(owner);
       if (user?.id !== owner || !Array.isArray(data)) return;
       boats = data;
-      try { initializeLocalReads(boats, owner, localStorage); } catch {}
       lastFetch = Date.now();
       render();
     } catch { /* Non mostrare avvisi esterni in caso di assenza rete. */ }
@@ -99,14 +126,11 @@ export async function refreshDiscussionBadges(force = false) {
 export function initDiscussionBadges() {
   if (started) return;
   started = true;
-  document.addEventListener('discussionread', render);
   document.addEventListener('discussionchange', () => { discussionSummaryClient.invalidate(); void refreshDiscussionBadges(true); });
   document.addEventListener('privacychange', () => { void refreshDiscussionBadges(true); });
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) void refreshDiscussionBadges(true);
+    if (!document.hidden) { void syncReads(); void refreshDiscussionBadges(true); }
   });
-  window.addEventListener('storage', event => {
-    if (event.key?.startsWith('discussion.read.')) render();
-  });
-  setInterval(() => { void refreshDiscussionBadges(); }, 30_000);
+  window.addEventListener('online', () => { void syncReads(); void refreshDiscussionBadges(true); });
+  setInterval(() => { if (!document.hidden) void syncReads(); void refreshDiscussionBadges(); }, 30_000);
 }

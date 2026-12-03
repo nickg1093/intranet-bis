@@ -1,7 +1,7 @@
 import { formatInstant } from './date-format.js';
 import { askConfirm, showNotice, beginAction } from './ui-feedback.js';
 import { discussionSummaryClient } from './discussion-summary.js';
-import { isBoatUnread } from './discussion-badges.js';
+import { isBoatUnread, markDiscussionRead } from './discussion-badges.js';
 let user, boat = '', reply = null, before = null, messages = [], request = 0, initialized = false, sending = false;
 let snapshot = '', timer;
 const node = (tag, text, cls) => { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; };
@@ -29,17 +29,10 @@ function notifyChange() {
   document.dispatchEvent(new CustomEvent('discussionchange', { detail: { boatId: Number(boat) } }));
 }
 function markRead() {
-  if (!messages.length || !boat || !user) return;
+  if (!messages.length || !boat || !user || document.hidden ||
+      $('fleet-reports').hidden || document.querySelector('[data-view="flotta"]').hidden) return;
   const latest = Math.max(...messages.map(m => m.id));
-  try {
-    const key = `discussion.read.${user.id}.${boat}`;
-    const previous = Number(localStorage.getItem(key) || 0);
-    if (latest <= previous) return;
-    localStorage.setItem(key, String(latest));
-    const option = $('discussion-boat').selectedOptions[0];
-    if (option) option.textContent = option.textContent.replace(' · nuovi messaggi', '');
-  } catch { /* Nessun dato di lettura sul server. */ }
-  document.dispatchEvent(new Event('discussionread'));
+  markDiscussionRead(user.id, Number(boat), latest);
 }
 async function load(older = false) {
   if (!boat || !user) return;
@@ -48,7 +41,11 @@ async function load(older = false) {
     const data = await api(`messages?boat_id=${boat}${older && before ? `&before=${before}` : ''}`);
     if (current !== request || selected !== boat) return false;
     const fresh = JSON.stringify(data.items);
-    if (!older && snapshot === fresh) return true;
+    if (!older && snapshot === fresh) {
+      const list = $('discussion-log');
+      if (list.scrollHeight - list.scrollTop - list.clientHeight < 70) markRead();
+      return true;
+    }
     const list = $('discussion-log'), nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 70;
     const oldHeight = list.scrollHeight;
     if (older) messages = [...data.items.reverse(), ...messages].filter((m,i,a) => a.findIndex(v => v.id === m.id) === i);
@@ -131,6 +128,13 @@ export async function activateDiscussion() {
     observer.observe($('discussion-compose'));
     $('discussion-boat').addEventListener('change', () => { boat = $('discussion-boat').value; changeBoat(); });
     $('discussion-older').addEventListener('click', () => load(true));
+    $('discussion-log').addEventListener('scroll', event => {
+      const list = event.currentTarget;
+      if (!$('discussion-new').hidden && list.scrollHeight - list.scrollTop - list.clientHeight < 70) {
+        $('discussion-new').hidden = true;
+        markRead();
+      }
+    });
     $('discussion-reply-cancel').addEventListener('click', () => { if (sending) return; reply = null; $('discussion-reply').hidden = true; });
     $('discussion-new').addEventListener('click', () => { $('discussion-log').scrollTop = $('discussion-log').scrollHeight; $('discussion-new').hidden = true; markRead(); });
     $('discussion-compose').addEventListener('submit', async event => {

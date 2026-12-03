@@ -32,7 +32,7 @@ nativeDb.pragma('secure_delete = ON');
 nativeDb.pragma('cache_size = -8192');
 const requiredSchemaObjects = new Set([
   'users', 'otps', 'boats', 'reports', 'report_updates', 'boat_favorites', 'user_notifications', 'tide_observations', 'app_settings',
-  'machine_boats', 'meteo_observations',
+  'machine_boats', 'meteo_observations', 'user_discussion_reads',
   'idx_reports_boat_created', 'idx_updates_report_created', 'idx_notifications_user_created'
 ]);
 const existingSchemaObjects = new Set(
@@ -183,6 +183,12 @@ nativeDb.exec(`
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     edited_at TEXT,
     deleted_at TEXT
+  );
+  CREATE TABLE IF NOT EXISTS user_discussion_reads (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    boat_id INTEGER NOT NULL REFERENCES boats(id) ON DELETE CASCADE,
+    last_read_id INTEGER NOT NULL,
+    PRIMARY KEY (user_id, boat_id)
   );
   CREATE INDEX IF NOT EXISTS idx_boat_chat_boat_time ON boat_chat_messages(boat_id, created_at DESC, id DESC);
   CREATE TABLE IF NOT EXISTS shift_recurrence_rules (

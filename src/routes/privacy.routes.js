@@ -24,6 +24,7 @@ router.post('/', (req,res) => {
         db.prepare('DELETE FROM user_shift_colors WHERE user_id=?').run(req.user.id);
       }
       if (purpose === 'discussion') {
+        db.prepare('DELETE FROM user_discussion_reads WHERE user_id=?').run(req.user.id);
         db.prepare("UPDATE boat_chat_messages SET body='', deleted_at=COALESCE(deleted_at,CURRENT_TIMESTAMP) WHERE user_id=?").run(req.user.id);
         db.prepare("UPDATE reports SET ambitos='Rimosso',descrizione_std='Contenuto rimosso',dettaglio='' WHERE user_id=?").run(req.user.id);
         db.prepare("UPDATE report_updates SET commento='' WHERE user_id=?").run(req.user.id);
@@ -41,6 +42,7 @@ router.get('/export', (req,res) => {
     account:db.prepare('SELECT matricola,nome,cognome,email,professional_role FROM users WHERE id=?').get(req.user.id),
     assignment_history:db.prepare('SELECT service_date,machine_code,old_boat_id,new_boat_id,source,created_at FROM machine_assignment_events WHERE changed_by=? ORDER BY id').all(req.user.id),
     reminders:db.prepare('SELECT notice_id,version FROM user_notice_preferences WHERE user_id=?').all(req.user.id),
+    discussion_reads:db.prepare('SELECT boat_id,last_read_id FROM user_discussion_reads WHERE user_id=?').all(req.user.id),
     calendar:db.prepare('SELECT * FROM personal_shifts WHERE user_id=?').all(req.user.id),
     recurrence:db.prepare('SELECT * FROM shift_recurrence_rules WHERE user_id=?').all(req.user.id),
     recurrence_exceptions:db.prepare(`SELECT e.series_id,e.shift_date FROM shift_recurrence_exceptions e
