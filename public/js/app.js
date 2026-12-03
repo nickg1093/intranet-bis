@@ -564,13 +564,12 @@ function renderTideExtrema(extrema) {
     container.innerHTML = '<li class="muted">Estremi ufficiali non disponibili.</li>';
     return;
   }
-  const dayKey = value => value.toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' });
   container.innerHTML = future.map(point => {
     const date = new Date(point.time);
     const kind = point.tipo === 'min' ? 'Minima' : 'Massima';
-    const day = dayKey(date) === dayKey(now) ? '' : `${date.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit' })} · `;
+    const day = date.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit' });
     const time = timeIT(date);
-    return `<li class="tide-extremum"><span class="extremum-kind">${kind}</span><time datetime="${escapeHtml(date.toISOString())}">${escapeHtml(day + time)}</time><strong><i class="tide-level-dot category-${tideCategory(Number(point.valore)).css}" aria-hidden="true"></i>${escapeHtml(Math.round(point.valore))} cm</strong></li>`;
+    return `<li class="tide-extremum"><span class="extremum-kind">${kind}</span><time datetime="${escapeHtml(date.toISOString())}"><span>${escapeHtml(day)}</span> <span>${escapeHtml(time)}</span></time><strong>${escapeHtml(Math.round(point.valore))} cm</strong><i class="tide-level-dot category-${tideCategory(point.valore).css}" aria-hidden="true"></i></li>`;
   }).join('');
 }
 

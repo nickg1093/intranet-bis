@@ -249,15 +249,32 @@ async function showAssignedBoats(date, labels, request) {
   } catch { /* Il prospetto resta disponibile anche se le assegnazioni non si caricano. */ }
 }
 const handoverLabel = event => event.uncertain ? `${event.text} · Cambio da verificare` : event.text;
+function detailField(label, value) {
+  const field = document.createElement('div');
+  field.append(detailNode('dt', label), detailNode('dd', value));
+  return field;
+}
 async function showShiftDetail(item) {
   const host = el('shift-detail'), request = ++detailRequest;
   const hours = shiftHours(item);
   const flags = allowanceItems.filter(({id}) => item.extras?.[id]).map(({label}) => label);
-  host.replaceChildren(detailNode('p',dateLabel(item.shift_date),'muted'));
-  if (hours) host.append(detailNode('p',hours,'shift-preview-hours'));
-  if (flags.length) host.append(detailNode('p',flags.join(' · '),'muted'));
-  if (item.note) host.append(detailNode('p',item.note,'shift-private-note'));
-  if (item.series_id) host.append(detailNode('p','Turno in serie','muted'));
+  host.replaceChildren();
+  const facts = detailNode('dl', '', 'shift-detail-grid shift-preview-facts');
+  if (hours) {
+    facts.append(detailField('Orario', `${item.start_time}–${item.end_time}`), detailField('Ore retribuite', durationLabel(item.paid_minutes)));
+    if (item.break_start && item.break_end) facts.append(detailField('Pausa', `${item.break_start}–${item.break_end}`));
+    host.append(facts);
+  }
+  if (flags.length || item.note) {
+    const annotations = detailNode('dl', '', 'shift-preview-annotations');
+    if (flags.length) annotations.append(detailField('Indennità e buoni', flags.join(' · ')));
+    if (item.note) {
+      const note = detailField('Nota personale', item.note);
+      note.querySelector('dd').classList.add('shift-private-note');
+      annotations.append(note);
+    }
+    host.append(annotations);
+  }
   if (!hours || item.code === 'Turno libero' || item.kind === 'missed_rest') return;
   const catalogDetail = detailNode('div','','shift-preview-catalog');
   catalogDetail.append(detailNode('p','Caricamento prospetto…','muted'));
@@ -274,11 +291,11 @@ async function showShiftDetail(item) {
       ['Pontile di cambio', template.pontile_cambio], ['Cavana', template.cavana]
     ]) {
       if (!value) continue;
-      const box = document.createElement('div'), content = detailNode('dd', value);
-      box.append(detailNode('dt', label), content); metadata.append(box);
+      const box = detailField(label, value);
+      metadata.append(box);
       if (isMachine) {
         const boat = detailNode('small', '', 'shift-run-boat'); boat.hidden = true;
-        content.append(boat);
+        box.querySelector('dd').append(boat);
         boatLabels.push([value, boat]);
       }
     }
@@ -299,8 +316,10 @@ async function showShiftDetail(item) {
       const line = detailNode('span', trip.routeName || trip.routeId, 'shift-run-line');
       const style = routeStyle({ color:trip.routeColor });
       card.setAttribute('style', style);
-      summary.append(line,
-        detailNode('strong', `${trip.start.slice(0, 5)} ${trip.from} → ${trip.end.slice(0, 5)} ${trip.to}`));
+      const journey = detailNode('span', '', 'shift-run-journey');
+      journey.append(detailNode('strong', `${trip.from} → ${trip.to}`),
+        detailNode('small', `${trip.start.slice(0, 5)}–${trip.end.slice(0, 5)}`, 'shift-run-time'));
+      summary.append(line, journey);
       const state = trip.status === 'cambio_da_verificare' ? 'Cambio da verificare' : trip.status === 'tratto' ? 'Tratto del turno' : 'Corsa intera';
       const context = detailNode('span', '', 'shift-run-context');
       context.append(detailNode('small', `${trip.machineShift ? `Macchina ${trip.machineShift} · ` : ''}${state}`));
@@ -357,6 +376,7 @@ function openPreviewDay(date, trigger, item = null) {
   else {
     const host=el('shift-detail');
     el('shift-preview-title').textContent=dateLabel(date);
+    el('shift-preview-meta').hidden=true;
     el('shift-preview-actions').hidden=true;
     el('shift-preview-confirmation').replaceChildren();
     host.replaceChildren();
@@ -374,6 +394,11 @@ function openPreviewDay(date, trigger, item = null) {
 }
 function showPreviewItem(item) {
   el('shift-preview-title').textContent=item.code;
+  const date = el('shift-preview-date');
+  date.dateTime = item.shift_date;
+  date.textContent = dateLabel(item.shift_date);
+  el('shift-preview-series').hidden = !item.series_id;
+  el('shift-preview-meta').hidden = false;
   el('shift-preview-actions').hidden=false;
   const change=el('shift-preview-edit'), remove=el('shift-preview-delete');
   change.onclick=()=>{ closePreview(false); edit(item); el('shift-date').focus(); };
