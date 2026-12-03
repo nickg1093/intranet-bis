@@ -141,8 +141,9 @@ export function sumTotals(shifts, regularMinutes = 390) {
       if (kinds.has(kind)) result[key]++;
     if (kinds.has('missed_rest')) result.missed_rest_days++;
     const work = entries.filter(entry => !entry.kind || entry.kind === 'work');
-    if (work.length && isSunday(date)) result.sunday_work_days++;
-    if (work.length && isFestive(date)) {
+    const festive = isFestive(date);
+    if (!festive && work.some(entry => entry.paid_minutes > 0) && isSunday(date)) result.sunday_work_days++;
+    if (work.length && festive) {
       result.festive_work_days++;
       result.festive_work += Math.min(regularMinutes, work.reduce((sum, entry) => sum + entry.paid_minutes, 0));
     }

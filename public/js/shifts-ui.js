@@ -21,10 +21,10 @@ const decimalHours = n => n == null ? 'Da completare' : `${new Intl.NumberFormat
 const paid = value => { const match = /^(\d{1,2}):([0-5]\d)$/.exec(value); return match ? Number(match[1]) * 60 + Number(match[2]) : NaN; };
 const span = () => { const start = paid(el('shift-start').value), end = paid(el('shift-end').value); return Number.isFinite(start) && Number.isFinite(end) && start !== end ? (end <= start ? end + 1440 : end) - start : NaN; };
 const summaryGroups = [
-  { title: 'Giornate', type: 'counts', fields: [['rests', 'Riposi'], ['comp_rests', 'Riposi compensativi'], ['holiday_not_enjoyed', 'Festività non goduta'], ['non_worked_days', 'Giorni non lavorati'], ['sunday_work_days', 'Lavoro domenicale']] },
+  { title: 'Giornate', type: 'counts', fields: [['rests', 'Riposi'], ['comp_rests', 'Riposi compensativi'], ['holiday_not_enjoyed', 'Festività non goduta'], ['non_worked_days', 'Giorni non lavorati'], ['sunday_work_days', 'Domeniche lavorate non festive']] },
   { title: 'Ore particolari', fields: [['missed_rest', 'Mancato riposo', 'missed_rest_days'], ['festive_work', 'Lavoro festivo', 'festive_work_days'], ['overtime_ferial', 'Straordinario feriale'], ['overtime_festive', 'Straordinario festivo'], ['night_ferial', 'Notturno feriale'], ['festive_night', 'Notturno festivo']] },
   { title: 'Indennità e buoni pasto', type: 'counts', fields: [[MEAL_ALLOWANCE.id,MEAL_ALLOWANCE.label]] },
-  { title: 'Dettaglio giorni non lavorati', type: 'counts', fields: [['vacation_days', 'Ferie'], ['absence_days', 'Assenze generiche']] }
+  { title: 'Dettaglio giorni non lavorati', type: 'counts', fields: [['vacation_days', 'Ferie'], ['absence_days', 'Assenze generiche'], ['leave_days', 'Congedi'], ['sickness_days', 'Malattia'], ['injury_days', 'Infortunio'], ['law104_days', 'Permessi L.104']] }
 ];
 let selected = todayInVenice(), view = 'month', items = [], catalog = [], allowanceRules = [], allowanceItems = [MEAL_ALLOWANCE], specialDays = {}, initialized = false, detailRequest = 0, professionalRole = 'sailor', extrasAutomatic = true;
 let loadRequest = 0, lastSnapshot = '';
@@ -61,11 +61,15 @@ function showSummaryDetail(key, label, type, daily, totals) {
   const total = totals[key] || 0;
   el('shift-summary-dialog-total').textContent = `Totale: ${type === 'counts' ? total : decimalHours(total)}`;
   const breakdown = el('shift-summary-dialog-breakdown'); breakdown.replaceChildren();
-  breakdown.hidden = key !== 'non_worked_days';
-  if (!breakdown.hidden) for (const [field, name] of summaryGroups.at(-1).fields) {
+  const parts = key === 'non_worked_days' ? summaryGroups.at(-1).fields : key === 'overtime' ?
+    [['overtime_gross','Ore oltre le 6h30'], ['shortfall','Ore mancanti alle 6h30',-1], ['compensatory','Riposo compensativo',-1]] : [];
+  breakdown.hidden = !parts.length;
+  for (const [field, name, sign=1] of parts) {
     const row = document.createElement('div');
     const labelNode = document.createElement('span'); labelNode.textContent = name;
-    const amount = document.createElement('strong'); amount.textContent = String(totals[field] || 0);
+    const amount = document.createElement('strong');
+    const value = (totals[field] || 0) * sign;
+    amount.textContent = type === 'counts' ? String(value) : decimalHours(value);
     row.append(labelNode, amount); breakdown.append(row);
   }
   const list = el('shift-summary-dialog-list'); list.replaceChildren();
@@ -75,7 +79,7 @@ function showSummaryDetail(key, label, type, daily, totals) {
     const row = document.createElement('div'); row.className = 'shift-summary-dialog-row';
     const context = document.createElement('div'); context.className = 'shift-summary-dialog-context';
     const date = document.createElement('strong'); date.textContent = formatDate(day.date);
-    const causals = document.createElement('small'); causals.textContent = day.causals.join(' · ');
+    const causals = document.createElement('small'); causals.textContent = [day.holiday?.name, ...day.causals].filter(Boolean).join(' · ');
     context.append(date, causals);
     for(const note of day.notes || []) {
       const text=document.createElement('p');text.className='shift-private-note';
@@ -152,9 +156,9 @@ async function load({ silent = false } = {}) {
       return section;
     };
     const totalFields = monthly.totals.worked_actual === monthly.totals.paid_total
-      ? [['worked_actual', 'Totale ore']]
+      ? [['worked_actual', 'Ore lavorate e retribuite']]
       : [['worked_actual', 'Totale ore lavorate'], ['paid_total', 'Totale ore retribuite']];
-    const summary = [makeGroup({ title: 'Totali', type: 'primary', fields: totalFields }), ...summaryGroups.slice(0, -1).map(makeGroup)];
+    const summary = [makeGroup({ title: 'Totali', type: 'primary', fields: [...totalFields, ['overtime', 'Saldo straordinario']] }), ...summaryGroups.slice(0, -1).map(makeGroup)];
     el('shift-summary').replaceChildren(...summary);
     if (activeSummaryDetail) {
       const { key, label, type } = activeSummaryDetail;
@@ -187,13 +191,14 @@ function render(from, to) {
     const head = document.createElement(view === 'month' ? 'button' : 'strong');
     head.textContent = view === 'month' ? String(Number(date.slice(-2))) : dateLabel(date);
     if (view === 'month') {
-      head.type = 'button'; head.className = 'shift-day-number'; head.setAttribute('aria-label', `Aggiungi turno il ${dateLabel(date)}`);
+      head.type = 'button'; head.className = 'shift-day-number';
       head.addEventListener('click', () => { selected=date;markSelectedDate(date);reset(); setDate('shift-date', date); setPane('editor'); el('shift-code').focus(); });
     }
     if(view!=='month'){
       head.textContent='';const number=document.createElement('span');number.className='shift-day-number';number.textContent=date.slice(-2);head.append(number,document.createTextNode(dateLabel(date).slice(2)));
     }
     const number=view==='month'?head:head.querySelector('.shift-day-number');
+    if (special?.holiday) number.title = special.holiday.name;
     if(date===todayInVenice())number.setAttribute('aria-current','date');
     day.append(head);
     if (special?.holiday && view !== 'month') {

@@ -125,7 +125,7 @@ router.get('/', (req, res) => {
       const causals = [...new Set(entries.map(item => item.kind === 'work' ? item.code : ABSENCE_KINDS[item.kind] || item.code))];
       // Solo note del calendario personale autenticato, senza accesso amministrativo.
       const notes = entries.filter(item => item.note).map(item => ({ code:item.code, text:item.note }));
-      return { date, totals: dayTotals, causals, notes };
+      return { date, totals: dayTotals, causals, notes, holiday: holiday(date) };
     });
   }
   const special_days = {};

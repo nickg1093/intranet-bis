@@ -92,6 +92,19 @@ test('causali e contatori mensili distinguono giorni, ore festive e mancato ripo
   assert.equal(totals.overtime, 0);
 });
 
+test('una domenica festiva lavorata conta soltanto come festiva anche con più turni', () => {
+  const shift = (shift_date, start_time, end_time, paid_minutes) => ({ shift_date, code:'A', start_time, end_time, paid_minutes, note:'' });
+  const holidayShifts = [shift('2026-10-04','06:00','10:00',240),shift('2026-10-04','14:00','17:00',180)];
+  const holidayTotals = sumTotals(holidayShifts);
+  assert.equal(holidayTotals.sunday_work_days,0);
+  assert.equal(holidayTotals.festive_work_days,1);
+  assert.equal(holidayTotals.festive_work,390);
+  assert.equal(holidayTotals.overtime_festive,30);
+  const month = sumTotals([...holidayShifts,shift('2026-10-11','08:00','14:30',390)]);
+  assert.equal(month.sunday_work_days,1);
+  assert.equal(month.festive_work_days,1);
+});
+
 test('totale lavorato dagli orari e totale retribuito restano distinti dopo le pause', () => {
   const totals = sumTotals([
     { shift_date: '2026-11-16', code: 'A', start_time: '08:00', end_time: '16:00', paid_minutes: 450, note: '' },
