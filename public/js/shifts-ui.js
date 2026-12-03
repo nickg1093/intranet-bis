@@ -332,19 +332,17 @@ async function showShiftDetail(item) {
       if (trip.note) card.append(detailNode('p', trip.note, 'shift-run-note'));
       const stops = document.createElement('ol'); stops.className = 'shift-run-stops';
       const handovers = new Map((trip.handovers || []).map(event => [event.time, event]));
-      trip.stops.forEach((stop, index) => {
+      for (const stop of trip.stops) {
         const item = document.createElement('li');
         const time = stop.time.slice(0, 5);
-        const role = index === 0 && trip.changedAtStart ? 'Monta' : index === trip.stops.length - 1 && trip.changedAtEnd ? 'Smonta'
-          : stop.timeType === 'arrivo' ? 'Arrivo al capolinea' : 'Partenza';
         const stopName = detailNode('span', stop.name);
         const handover = handovers.get(time);
         if (handover) {
           stopName.append(detailNode('span', handoverLabel(handover), 'shift-handover'));
           handovers.delete(time);
         }
-        item.append(detailNode('time', time), stopName, detailNode('small', role)); stops.append(item);
-      });
+        item.append(detailNode('time', time), stopName); stops.append(item);
+      }
       card.append(stops);
       if (handovers.size) {
         const otherChanges = document.createElement('ul'); otherChanges.className = 'shift-run-handovers';
