@@ -3,7 +3,7 @@ import { tideCategory } from './tide-category.js';
 import { initUiPreferences } from './preferences-ui.js';
 import { initDashboardLayout } from './dashboard-layout.js';
 import { initExternalLinks } from './external-links.js';
-import { renderTransitTable, signalIcon } from './transit-table.js';
+import { renderTransitTable } from './transit-table.js';
 import { withTideFreshness, mergeTideSnapshots } from './tide-freshness.js';
 import { initDisclosures } from './disclosures.js';
 import { initDialogFocus } from './dialog-focus.js';
@@ -34,6 +34,9 @@ function syncReportProtection() {
 document.addEventListener('DOMContentLoaded', () => {
   initContentGuard();
   initDisclosures();
+  document.querySelectorAll('[data-tide-dialog]').forEach(button => {
+    button.addEventListener('click', () => document.getElementById(button.dataset.tideDialog).showModal());
+  });
   initDialogFocus();
   initPrivacy();
   initReminders();
@@ -364,11 +367,10 @@ function renderTideTrend(trend) {
       : direction === 'down' ? `In calo${rate}` : 'Stazionaria';
   const fullLabel = `${label}${trend?.basis === 'previsione' ? ' · da previsione' : ''}`;
   for (const [containerId, textId] of [['home-trend', 'home-trend-text'], ['tide-trend', 'tide-trend-text']]) {
-    if(containerId==='home-trend')document.getElementById(containerId).hidden=!trend;
+    const icon = document.getElementById(containerId);
+    icon.toggleAttribute('hidden', !trend);
     document.getElementById(textId).textContent = fullLabel;
-    document.getElementById(containerId).title=fullLabel;
-    document.getElementById(containerId).querySelector('use')
-      .setAttribute('href', `/icons/sprite.svg#i-trend-${direction}`);
+    icon.querySelector('use').setAttribute('href', `/icons/sprite.svg#i-trend-${direction}`);
   }
 }
 
@@ -384,18 +386,15 @@ function paintTide(redraw = true) {
     const tide = tideData = withTideFreshness(tideData || {livello_attuale:null, updated_at:null, punti:[], estremi:[]});
     const hasLevel = Number.isFinite(tide.livello_attuale);
     const tideValue=document.getElementById('tide-curr');
-    tideValue.replaceChildren(document.createTextNode(hasLevel ? String(tide.livello_attuale) : '—'));
-    const unit=document.createElement('small');unit.textContent='cm';tideValue.append(unit);
+    tideValue.textContent = hasLevel ? String(tide.livello_attuale) : '—';
     const category = tideCategory(tide.available ? tide.livello_attuale : null);
     const categoryNode = document.getElementById('tide-category');
-    document.getElementById('tide-curr').dataset.level=category.css;
+    tideValue.parentElement.dataset.level = category.css;
     const categoryDot=document.createElement('i');categoryDot.className='tide-level-dot category-'+category.css;categoryDot.setAttribute('aria-hidden','true');
     categoryNode.replaceChildren(categoryDot,document.createTextNode(hasLevel&&!tide.available?'Ultima misura':category.label));
-    categoryNode.className = `tide-val tide-category category-${category.css}`;
     const homeTide = document.getElementById('home-tide');
     homeTide.textContent = hasLevel ? Math.round(tide.livello_attuale) : '—';
-    homeTide.dataset.level = category.css;
-    homeTide.parentElement.dataset.level=category.css;
+    homeTide.parentElement.dataset.level = category.css;
     const condition=document.getElementById('home-tide-condition');
     condition.innerHTML=`<i class="tide-level-dot category-${category.css}" aria-hidden="true"></i>${tide.available?category.label:hasLevel?'Ultima misura disponibile':'Misura non disponibile'}`;
     renderTideTrend(tide.available ? tide.trend : null);
@@ -410,7 +409,9 @@ function paintTide(redraw = true) {
     document.getElementById('home-tide-time').title = 'Rilevazione '+observed;
     const homeState=document.getElementById('home-tide-state');homeState.textContent=labels[tide.freshness];homeState.dataset.state=tide.freshness;homeState.hidden=tide.freshness==='fresh';
     document.getElementById('tide-updated').dateTime = tide.updated_at || '';
-    document.getElementById('tide-forecast-time').textContent = tide.forecast_updated_at ? 'Bollettino ' + formatTideTime(tide.forecast_updated_at) : 'Bollettino non disponibile';
+    const bulletin = document.getElementById('tide-forecast-time');
+    bulletin.textContent = tide.forecast_updated_at ? 'Bollettino ' + formatTideTime(tide.forecast_updated_at) : 'Bollettino non disponibile';
+    bulletin.dateTime = tide.forecast_updated_at || '';
     const forecastNotice = tide.forecast_cached ? 'Previsione ufficiale archiviata.' : '';
     const restoreNotice=tide.restored ? tide.error ? 'Fonti temporaneamente indisponibili: dati archiviati. ' : 'Dati ripristinati dall’archivio; aggiornamento in corso. ' : '';
     document.getElementById('tide-message').textContent = !tide.available
@@ -426,7 +427,7 @@ function paintTide(redraw = true) {
       const source=document.createElement('a');source.href='https://www.comune.venezia.it/it/content/centro-previsioni-e-segnalazioni-maree-beta';source.target='_blank';source.rel='noopener noreferrer';source.textContent='Bollettino CPSM (riserva web)';
       const license=document.createElement('a');license.href='https://creativecommons.org/licenses/by-nc-sa/3.0/it/';license.target='_blank';license.rel='noopener noreferrer';license.textContent='CC BY-NC-SA 3.0 IT';message.append(' ',source,' · ',license,'.');
     }
-    renderTideExtrema(tide.estremi || []);
+    renderTideExtrema(tide.forecast_available ? tide.estremi || [] : []);
     if (redraw || previousAvailable !== tide.available || previousForecast !== tide.forecast_available) {
       renderTideSVG(tide.punti, selectedBoat());
       renderBoatSummary();
@@ -490,16 +491,11 @@ function plannedMoseEvent(event) {
 
 function renderMose(state) {
   const valid = state?.available && !state.stale;
-  const colour = valid && ['verde', 'giallo', 'arancio', 'rosso'].includes(state.colore) ? state.colore : 'grigio';
-  const home = document.getElementById('home-mose');
-  const panel = document.getElementById('mose-panel');
-  home.dataset.colore = panel.dataset.colore = colour;
   const concise={recesso:'Barriere in recesso',programmato:'Sollevamento programmato',sollevamento:'Sollevamento in corso',sollevata:'Barriere sollevate',abbassamento:'Abbassamento in corso'};
   const title = valid ? concise[state.stato] || state.titolo : state?.available ? 'Stato non aggiornato' : 'Stato non disponibile';
-  home.querySelector('svg')?.remove();
-  const signal = signalIcon({color:!valid?'gray':state.colore==='verde'?'green':state.colore==='rosso'?'red':'amber'},'MOSE: '+title);
-  signal.setAttribute('aria-hidden', 'true');
-  home.prepend(signal);
+  for (const id of ['home-mose-signal', 'mose-signal']) {
+    document.getElementById(id).dataset.state = valid ? state.stato : '';
+  }
   document.getElementById('home-mose-text').textContent = 'MOSE · '+title;
   document.getElementById('mose-title').textContent = title;
   const planned = valid && state.stato === 'programmato' ? plannedMoseEvent(state.evento).replace('Sollevamento previsto ','') : '';
@@ -509,11 +505,12 @@ function renderMose(state) {
     event.hidden = !planned;
   }
 
-  const details = document.getElementById('mose-details');
-  details.hidden = !Array.isArray(state?.barriere) || !state.barriere.length;
-  if (details.hidden) return;
+  const barriers = Array.isArray(state?.barriere) ? state.barriere : [];
+  const listStatus = document.getElementById('mose-list-status');
+  listStatus.hidden = valid && barriers.length > 0;
+  listStatus.textContent = !barriers.length ? 'Dettagli delle barriere non disponibili.' : 'Ultimo stato disponibile, non aggiornato.';
   const groups = new Map();
-  for (const barrier of state.barriere) {
+  for (const barrier of barriers) {
     const group = groups.get(barrier.bocca) || [];
     group.push(barrier);
     groups.set(barrier.bocca, group);
@@ -525,12 +522,13 @@ function renderMose(state) {
     card.append(heading);
     for (const barrier of barriers) {
       const row = document.createElement('div'); row.className = 'mose-barrier';
-      row.dataset.colore = valid ? barrier.colore : 'grigio';
-      const dot = document.createElement('i'); dot.className = 'mose-dot'; dot.setAttribute('aria-hidden', 'true');
+      const signal = document.createElement('span'); signal.className = 'mose-signal'; signal.setAttribute('aria-hidden', 'true');
+      signal.dataset.state = valid ? barrier.stato : '';
+      signal.append(document.createElement('i'));
       const content = document.createElement('span');
       content.textContent = barrier.barriera.replace(/^Barriera di /i, '');
       const status = document.createElement('small'); status.textContent = MOSE_LABELS[barrier.stato] || barrier.testo || 'Non disponibile';
-      content.append(status); row.append(dot, content); card.append(row);
+      content.append(status); row.append(signal, content); card.append(row);
     }
     cards.push(card);
   }
@@ -556,18 +554,21 @@ async function loadMose(force=false) {
 
 function renderTideExtrema(extrema) {
   const container = document.getElementById('tide-extrema');
-  const next=(Array.isArray(extrema)?extrema:[]).filter(point=>Date.parse(point.time)>Date.now()).sort((a,b)=>Date.parse(a.time)-Date.parse(b.time))[0];
-  const homePeak=document.getElementById('home-peak');
-  homePeak.textContent=tideData.forecast_available&&next?`${next.tipo==='min'?'Minima':'Massima'} prevista · ${compactMeasureTime(next.time)} · ${Math.round(next.valore)} cm`:'Prossimo estremo non disponibile';
-  if (!Array.isArray(extrema) || !extrema.length) {
+  const now = new Date();
+  const future = (Array.isArray(extrema) ? extrema : []).filter(point => Date.parse(point.time) > +now && Number.isFinite(point.valore))
+    .sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+  const [next] = future;
+  const preview = next ? `${next.tipo === 'min' ? 'Minima' : 'Massima'} prevista · ${compactMeasureTime(next.time)} · ${Math.round(next.valore)} cm` : 'Prossimo estremo non disponibile';
+  for (const id of ['home-peak', 'tide-next-extremum']) document.getElementById(id).textContent = preview;
+  if (!future.length) {
     container.innerHTML = '<li class="muted">Estremi ufficiali non disponibili.</li>';
     return;
   }
-  container.innerHTML = extrema.slice(0, 4).map(point => {
+  const dayKey = value => value.toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' });
+  container.innerHTML = future.map(point => {
     const date = new Date(point.time);
     const kind = point.tipo === 'min' ? 'Minima' : 'Massima';
-    const dayKey = value => value.toLocaleDateString('en-CA', { timeZone: 'Europe/Rome' });
-    const day = dayKey(date) === dayKey(new Date()) ? '' : `${date.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit' })} · `;
+    const day = dayKey(date) === dayKey(now) ? '' : `${date.toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit' })} · `;
     const time = timeIT(date);
     return `<li class="tide-extremum"><span class="extremum-kind">${kind}</span><time datetime="${escapeHtml(date.toISOString())}">${escapeHtml(day + time)}</time><strong><i class="tide-level-dot category-${tideCategory(Number(point.valore)).css}" aria-hidden="true"></i>${escapeHtml(Math.round(point.valore))} cm</strong></li>`;
   }).join('');

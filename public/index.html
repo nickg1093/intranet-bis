@@ -38,9 +38,9 @@
       <div id="dashboard" class="dashboard-grid" aria-label="Sezioni principali">
         <button class="home-panel surface home-panel-tide" type="button" data-open-view="marea">
           <span class="home-panel-title" role="heading" aria-level="2"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-tide"/></svg>Marea</span>
-          <span class="home-tide-measure"><span class="home-tide-number"><span id="home-trend" class="home-tide-direction" aria-hidden="true"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-trend-steady"/></svg></span><strong id="home-tide">—</strong><span>cm</span></span><span class="home-tide-context"><span id="home-tide-condition">Misura in caricamento</span><time id="home-tide-time" class="measurement-meta">Ora non disponibile</time><span id="home-trend-text" class="measurement-meta">Tendenza non disponibile</span><span id="home-tide-state" class="measurement-meta" hidden></span></span></span>
+          <span class="tide-measure-layout"><span class="tide-level-reading" data-level="unknown"><svg id="home-trend" class="ic tide-direction" aria-hidden="true" hidden><use href="/icons/sprite.svg#i-trend-steady"/></svg><strong id="home-tide">—</strong><small>cm</small></span><span class="tide-measure-context"><span id="home-tide-condition" class="tide-category">Misura in caricamento</span><time id="home-tide-time" class="measurement-meta">Ora non disponibile</time><span id="home-trend-text" class="tide-trend-text">Tendenza non disponibile</span><span id="home-tide-state" class="measurement-meta" hidden></span></span></span>
           <span id="home-peak" class="home-inline-detail">Previsione in caricamento</span>
-          <span class="home-mose-line"><span id="home-mose" class="home-mose" data-colore="grigio"><span id="home-mose-text">MOSE in caricamento</span></span><span id="home-mose-event" class="home-mose-event" hidden></span></span>
+          <span id="home-mose" class="home-mose-line mose-status"><span id="home-mose-signal" class="mose-signal" aria-hidden="true"><i></i></span><span><strong id="home-mose-text">MOSE in caricamento</strong><span id="home-mose-event" class="mose-event" hidden></span></span></span>
           <span class="home-panel-foot">Soglie di transito · Grafico e previsioni</span>
         </button>
         <button class="home-panel surface home-panel-meteo" type="button" data-open-view="visibilita" aria-label="Apri Meteo lagunare">
@@ -147,20 +147,20 @@
         <div class="tide-summary">
           <section class="tide-observation" aria-labelledby="tide-observation-title">
             <h3 id="tide-observation-title">Livello misurato</h3>
-            <div class="tide-now"><div class="tide-val" id="tide-curr">— cm</div><div class="tide-val tide-category" id="tide-category">—</div></div>
-            <div id="tide-trend" class="tide-trend"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-trend-steady"/></svg><span id="tide-trend-text">Tendenza in caricamento…</span></div>
-            <div class="tide-reading-meta"><time id="tide-updated" class="measurement-meta">Rilevazione in caricamento</time><span id="tide-source-state" class="source-state" data-state="loading" role="status">Verifica fonte…</span></div>
+            <div class="tide-measure-layout">
+              <span class="tide-level-reading" data-level="unknown"><svg id="tide-trend" class="ic tide-direction" aria-hidden="true" hidden><use href="/icons/sprite.svg#i-trend-steady"/></svg><strong id="tide-curr">—</strong><small>cm</small></span>
+              <div class="tide-measure-context"><div class="tide-category" id="tide-category">Misura in caricamento</div><time id="tide-updated" class="measurement-meta">Rilevazione in caricamento</time><span id="tide-trend-text" class="tide-trend-text">Tendenza in caricamento…</span><span id="tide-source-state" class="source-state" data-state="loading" role="status">Verifica fonte…</span></div>
+            </div>
           </section>
           <section class="tide-extrema-box" aria-labelledby="tide-extrema-title">
             <h3 id="tide-extrema-title">Prossimi estremi</h3>
-            <small id="tide-forecast-time" class="measurement-meta">Bollettino in caricamento</small>
-            <ol id="tide-extrema" class="tide-extrema" aria-live="polite"><li class="muted">Previsioni in caricamento…</li></ol>
+            <p id="tide-next-extremum" class="tide-summary-copy">Previsione in caricamento…</p>
+            <button type="button" class="detail-control tide-detail-trigger" data-tide-dialog="tide-forecast-dialog" aria-haspopup="dialog">Previsioni di marea<svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-list"/></svg></button>
           </section>
-          <section id="mose-panel" class="mose-panel" tabindex="-1" aria-labelledby="mose-heading" data-colore="grigio">
+          <section id="mose-panel" class="mose-panel" tabindex="-1" aria-labelledby="mose-heading">
             <h3 id="mose-heading">MOSE</h3>
-            <div class="mose-panel-heading" role="status"><i class="mose-dot" aria-hidden="true"></i><div><strong id="mose-title">In caricamento…</strong><p id="mose-event" class="mose-event" hidden></p></div></div>
-            <details id="mose-details" class="mose-details" hidden><summary>Stato delle barriere</summary><div id="mose-list" class="mose-list"></div></details>
-            <p class="mose-source-link"><a href="https://www.autoritalaguna.it/operativita-m-o-s-e/" target="_blank" rel="noopener noreferrer">Autorità per la Laguna</a></p>
+            <div class="mose-status" role="status"><span id="mose-signal" class="mose-signal" aria-hidden="true"><i></i></span><div><strong id="mose-title">In caricamento…</strong><p id="mose-event" class="mose-event" hidden></p></div></div>
+            <button type="button" class="detail-control tide-detail-trigger" data-tide-dialog="mose-dialog" aria-haspopup="dialog">Stato delle barriere<svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-list"/></svg></button>
           </section>
         </div>
         <p id="tide-message" class="tide-message muted" role="status" aria-live="polite"></p>
@@ -284,7 +284,16 @@
 
     <div id="access-notice" class="modal-overlay" hidden><section class="modal-body surface reminder-dialog" role="dialog" aria-modal="true" aria-labelledby="access-notice-title"><div class="reminder-symbol"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-shield"/></svg></div><div class="modal-header"><h2 id="access-notice-title">Informazioni sull’app</h2></div><p>Questa app è un progetto indipendente dei colleghi. Non è un canale ufficiale dell’azienda e non sostituisce istruzioni, segnalazioni e procedure aziendali.</p><p>Portate passeggeri, soglie di transito e altri dati delle imbarcazioni sono osservazioni raccolte nel tempo come riferimento. Verifica sempre i dati ufficiali prima di prendere decisioni operative.</p><p><a href="/legal.html">Leggi informativa privacy, avvertenze e crediti</a></p><label class="reminder-choice"><input id="access-notice-dismiss" type="checkbox"><span>Non mostrare più questo promemoria<small>Puoi ripristinarlo nell’area personale. Le informative privacy restano disponibili.</small></span></label><button id="access-notice-ok" class="btn btn-primary" type="button">Continua</button></section></div>
 
-    <dialog id="shift-preview-modal" class="surface shift-preview-dialog" aria-labelledby="shift-preview-title">
+    <dialog id="tide-forecast-dialog" class="surface app-detail-dialog" aria-labelledby="tide-forecast-title">
+      <div class="modal-header"><h2 id="tide-forecast-title">Previsioni di marea</h2><form method="dialog"><button type="submit" class="detail-control" aria-label="Chiudi previsioni" autofocus><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></form></div>
+      <div class="tide-dialog-content"><time id="tide-forecast-time" class="measurement-meta">Bollettino in caricamento</time><ol id="tide-extrema" class="tide-extrema" aria-live="polite"><li class="muted">Previsioni in caricamento…</li></ol></div>
+    </dialog>
+    <dialog id="mose-dialog" class="surface app-detail-dialog" aria-labelledby="mose-dialog-title">
+      <div class="modal-header"><h2 id="mose-dialog-title">Stato delle barriere</h2><form method="dialog"><button type="submit" class="detail-control" aria-label="Chiudi stato delle barriere" autofocus><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></form></div>
+      <div class="tide-dialog-content"><p id="mose-list-status" class="measurement-meta" role="status">Barriere in caricamento…</p><div id="mose-list" class="mose-list"></div><p class="mose-source-link"><a href="https://www.autoritalaguna.it/operativita-m-o-s-e/" target="_blank" rel="noopener noreferrer">Autorità per la Laguna</a></p></div>
+    </dialog>
+
+    <dialog id="shift-preview-modal" class="surface app-detail-dialog shift-preview-dialog" aria-labelledby="shift-preview-title">
       <div class="modal-header"><h2 id="shift-preview-title"></h2><button id="shift-preview-close" class="shift-control" type="button" aria-label="Chiudi anteprima" autofocus><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div>
       <div id="shift-detail" class="shift-detail" aria-live="polite"></div>
       <div id="shift-preview-actions" class="shift-preview-actions" hidden><button id="shift-preview-edit" class="shift-control" type="button" aria-label="Modifica turno" ><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-edit"/></svg> Modifica</button><button id="shift-preview-delete" class="shift-control" type="button" aria-label="Elimina turno" ><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-trash"/></svg> Elimina</button></div>
