@@ -1,18 +1,18 @@
 import { formatInstant } from './date-format.js';
 import { boatPassages } from './transit-signals.js';
-// Grafico marea: sei ore osservate, 18 ore future e mirino accessibile.
+import { TIDE_HORIZONS } from './tide-freshness.js';
 import { MOSE_REFERENCE_CM, moseEventTime } from './mose-event.js';
 import { bindChartPointer, clearChartPointer } from './chart-pointer.js';
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
+const dayMonth = new Intl.DateTimeFormat('it-IT', { timeZone:'Europe/Rome', day:'2-digit', month:'2-digit' });
 let chosenTime = null;
 
 const hhmm = time => new Date(time).toLocaleTimeString('it-IT', { timeZone:'Europe/Rome', hour: '2-digit', minute: '2-digit' });
 const signed = value => `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(Math.round(value))}`;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
-// Le etichette degli estremi sono facoltative: il valore rimane sempre nei
-// quattro riquadri sopra il grafico. Non si stampa un testo se si sovrappone.
+// Gli estremi restano consultabili nella finestra delle previsioni quando un'etichetta non entra nel grafico.
 export function placeExtremeLabels(points, { X, Y, left, right, top, bottom, eventX = null, thresholdYs = [] }) {
   const placed = [];
   return points.map(point => {
@@ -61,7 +61,7 @@ function between(points, time, maxGap = Infinity) {
   return null;
 }
 
-export function renderTideChart(data, boat = null, mose = null, {bridgeKey = null} = {}) {
+export function renderTideChart(data, boat = null, mose = null, {bridgeKey = null, futureHours = TIDE_HORIZONS[0]} = {}) {
   const svg = document.getElementById('tide-chart-svg');
   if (svg) clearChartPointer(svg);
   const readout = document.getElementById('tide-cursor-value');
@@ -69,21 +69,36 @@ export function renderTideChart(data, boat = null, mose = null, {bridgeKey = nul
   const markerList = document.getElementById('tide-chart-markers');
   if (!svg || !readout) return;
   const now = Date.now();
+  const hours = TIDE_HORIZONS.includes(futureHours) ? futureHours : TIDE_HORIZONS[0];
   const from = now - 6 * HOUR;
+  const to = now + hours * HOUR;
   const raw = Array.isArray(data?.punti) ? data.punti : [];
   const normalize = type => raw.filter(p => p.tipo === type).map(p => ({ t: Date.parse(p.time), v: Number(p.valore) }))
     .filter(p => Number.isFinite(p.t) && Number.isFinite(p.v)).sort((a, b) => a.t - b.t);
   const observed = normalize('osservazione').filter(p => p.t >= from && p.t <= now + 5 * MINUTE);
-  const allForecast = normalize('previsione').filter(p => p.t >= now);
+  const allForecast = data?.forecast_available ? normalize('previsione').filter(p => p.t >= now) : [];
   if(data?.consulted && data.available && Number.isFinite(data.livello_attuale) && allForecast.length)
     allForecast.unshift({t:now,v:data.livello_attuale});
   if (data?.available && !data.consulted && Number.isFinite(data.livello_attuale) && data.updated_at) {
     const t = Date.parse(data.updated_at);
-    if (Number.isFinite(t) && !observed.some(point => point.t === t)) observed.push({ t, v: data.livello_attuale });
+    if (t >= from && t <= now + 5 * MINUTE && !observed.some(point => point.t === t)) observed.push({ t, v: data.livello_attuale });
     observed.sort((a, b) => a.t - b.t);
   }
-  if (!observed.length && !allForecast.length) {
+  const forecast = allForecast.filter(point => point.t <= to);
+  if (forecast.length && forecast.at(-1).t < to) {
+    const boundary = between(allForecast, to, 30 * MINUTE);
+    if (boundary !== null) forecast.push({ t:to, v:boundary });
+  }
+  const rangeLabel = `6 ore precedenti e ${hours} ore successive`;
+  document.getElementById('tide-chart-window').textContent = rangeLabel;
+  const coverage = document.getElementById('tide-chart-coverage');
+  const lastForecast = forecast.at(-1)?.t;
+  coverage.textContent = lastForecast && lastForecast < to ? `Previsione disponibile fino al ${formatInstant(lastForecast)}.` : '';
+  coverage.hidden = !coverage.textContent;
+  if (!observed.length && !forecast.length) {
     svg.replaceChildren();
+    svg.onkeydown = null;
+    svg.setAttribute('aria-label', `Marea. ${rangeLabel}. Dati non disponibili.`);
     markerList?.replaceChildren();
     readout.textContent = 'Misure e previsioni non disponibili.';
     historyNote.textContent = 'La cronologia osservata non è disponibile.';
@@ -95,8 +110,6 @@ export function renderTideChart(data, boat = null, mose = null, {bridgeKey = nul
     ? 'Cronologia osservata parziale: i tratti senza misure restano vuoti. Il CSV ufficiale viene usato quando disponibile.'
     : 'Linea continua: misure osservate. Linea tratteggiata: curva ricavata dalla previsione ufficiale.';
 
-  const to = now + 18 * HOUR;
-  const forecast = allForecast.filter(point => point.t <= to);
   const width = svg.parentElement.clientWidth ? Math.max(1, svg.parentElement.clientWidth - 22) : 360;
   const height = width < 450 ? 250 : 290;
   const L = 44, R = 14, T = 42, B = 34;
@@ -116,28 +129,32 @@ export function renderTideChart(data, boat = null, mose = null, {bridgeKey = nul
   const pointPath = points => points.map((p, i) => `${i ? 'L' : 'M'}${X(p.t).toFixed(1)} ${Y(p.v).toFixed(1)}`).join(' ');
   const obsPaths = segments(observed, 20 * MINUTE).map(group => `<path class="tide-observed" d="${pointPath(group)}"/>`).join('');
   const forecastStart = !data?.consulted && observed.at(-1) && now - observed.at(-1).t <= 30 * MINUTE ? [observed.at(-1), ...forecast] : forecast;
-  const forecastPath = forecastStart.length > 1 ? `<path class="tide-forecast" d="${pointPath(forecastStart)}"/>` : '';
+  const forecastPath = segments(forecastStart, 30 * MINUTE).map(group => `<path class="tide-forecast" d="${pointPath(group)}"/>`).join('');
   const gridStep = high - low > 130 ? 40 : 20;
   let grid = '';
   for (let v = Math.ceil(low / gridStep) * gridStep; v <= high; v += gridStep) {
     grid += `<line class="tide-grid" x1="${L}" x2="${width - R}" y1="${Y(v)}" y2="${Y(v)}"/><text class="tide-axis" x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${signed(v)}</text>`;
   }
-  const tickHours = width < 450 ? 6 : 3;
+  const multiDay = hours > 24;
+  const tickHours = multiDay ? (width < 450 ? 12 : 6) : (width < 450 ? 6 : 3);
+  const offsets = [-6, ...Array.from({ length: Math.floor(hours / tickHours) + 1 }, (_, index) => index * tickHours)];
   let lastTickRight = -Infinity;
-  for (let offset = -6; offset <= Math.ceil((to - now) / HOUR); offset += tickHours) {
+  const nowLabelX = X(now);
+  for (const offset of offsets) {
     const t = now + offset * HOUR;
-    if (t > to) break;
     const px = X(t);
     grid += `<line class="tide-grid" x1="${px}" x2="${px}" y1="${T}" y2="${height - B}"/>`;
-    const label = offset === 0 ? 'ora' : hhmm(t);
-    const labelHalf = label === 'ora' ? 10 : 17;
+    const label = offset === 0 ? 'Ora' : hhmm(t);
+    const labelHalf = offset === 0 ? 10 : 17;
     const labelX = clamp(px, L + labelHalf, width - R - labelHalf);
-    if (labelX - labelHalf > lastTickRight + 5) {
-      grid += `<text class="tide-axis" x="${labelX}" y="${height - 10}" text-anchor="middle">${label}</text>`;
+    const overlapsNow = offset < 0 && labelX + labelHalf + 15 > nowLabelX;
+    if (!overlapsNow && labelX - labelHalf > lastTickRight + 5) {
+      const dateLine = multiDay && offset !== 0 ? `<tspan x="${labelX}" dy="12">${dayMonth.format(t)}</tspan>` : '';
+      grid += `<text class="tide-axis" x="${labelX}" y="${height - (multiDay ? 20 : 10)}" text-anchor="middle">${label}${dateLine}</text>`;
       lastTickRight = labelX + labelHalf;
     }
   }
-  const extremes = (data?.estremi || []).filter(p => Number.isFinite(Number(p.valore)) && Date.parse(p.time) >= now && Date.parse(p.time) <= to).slice(0, 4);
+  const extremes = (data?.estremi || []).filter(p => Number.isFinite(p.valore) && Date.parse(p.time) >= now && Date.parse(p.time) <= lastForecast);
   const labelPositions = placeExtremeLabels(extremes, { X, Y, left: L, right: width - R, top: T, bottom: height - B,
     eventX, thresholdYs: [Y(MOSE_REFERENCE_CM), ...bridgeLines.map(line => Y(line.value))] });
   const marks = extremes.map((point, index) => {
@@ -152,7 +169,7 @@ export function renderTideChart(data, boat = null, mose = null, {bridgeKey = nul
   svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
   svg.setAttribute('width', String(width));
   svg.setAttribute('height', String(height));
-  svg.setAttribute('aria-label', `Marea nelle ultime sei ore e nelle prossime 18 ore. Riferimento MOSE ${MOSE_REFERENCE_CM} centimetri.${planned ? ` Sollevamento programmato alle ${hhmm(eventTime)}.` : ''} Tocca il grafico o usa le frecce per spostare il mirino.`);
+  const chartLabel = `Marea. ${rangeLabel}. Riferimento MOSE ${MOSE_REFERENCE_CM} centimetri.${planned ? ` Sollevamento programmato alle ${hhmm(eventTime)}.` : ''}`;
   svg.innerHTML = `<title>Livello di marea osservato e previsto</title>${focusBand}${grid}${thresholds}${moseLines}<line class="tide-now" x1="${X(now)}" x2="${X(now)}" y1="${T}" y2="${height - B}"/>${obsPaths}${forecastPath}${marks}<line id="tide-cursor-line" class="tide-cursor" y1="${T}" y2="${height - B}"/><circle id="tide-cursor-dot" class="tide-cursor-dot" r="6"/>`;
   if (markerList) {
     const markers = [{ className: 'tide-marker-mose', text: `MOSE · riferimento ${signed(MOSE_REFERENCE_CM)} cm` },
@@ -170,17 +187,17 @@ export function renderTideChart(data, boat = null, mose = null, {bridgeKey = nul
     const t = Math.max(from, Math.min(to, time));
     chosenTime = Math.abs(t - now) < 2 * MINUTE ? null : t;
     const lastObserved = observed.at(-1)?.t ?? -Infinity;
-    const value = t <= lastObserved ? between(observed, t, 20 * MINUTE) : between(forecastStart, t);
+    const value = t <= lastObserved ? between(observed, t, 20 * MINUTE) : between(forecastStart, t, 30 * MINUTE);
     const kind = t <= lastObserved ? 'osservato' : 'previsto';
     const px = X(t);
     svg.querySelector('#tide-cursor-line').setAttribute('x1', px);
     svg.querySelector('#tide-cursor-line').setAttribute('x2', px);
     const dot = svg.querySelector('#tide-cursor-dot');
-    dot.hidden = value == null;
+    dot.toggleAttribute('hidden', value == null);
     if (value != null) { dot.setAttribute('cx', px); dot.setAttribute('cy', Y(value)); }
     const label = formatInstant(t,{shortDate:true});
     readout.textContent = `${label} · ${value == null ? 'nessun dato disponibile' : `${signed(value)} cm · ${kind}`}`;
-    svg.setAttribute('aria-label', `Marea osservata e prevista. Riferimento MOSE ${MOSE_REFERENCE_CM} centimetri.${planned ? ` Sollevamento programmato alle ${hhmm(eventTime)}.` : ''} ${label}: ${value == null ? 'nessun dato' : `${signed(value)} centimetri, ${kind}`}`);
+    svg.setAttribute('aria-label', `${chartLabel} ${label}: ${value == null ? 'nessun dato' : `${signed(value)} centimetri, ${kind}`}`);
   };
   svg.onkeydown = event => {
     const delta = { ArrowLeft: -5 * MINUTE, ArrowDown: -5 * MINUTE,
@@ -195,5 +212,5 @@ export function renderTideChart(data, boat = null, mose = null, {bridgeKey = nul
   };
   bindChartPointer(svg, event => setCursor(pointerTime(event)));
   svg.onselectstart = event => event.preventDefault();
-  setCursor(chosenTime ?? now);
+  setCursor(chosenTime !== null && chosenTime >= from && chosenTime <= to ? chosenTime : now);
 }

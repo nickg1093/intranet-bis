@@ -37,6 +37,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('[data-tide-dialog]').forEach(button => {
     button.addEventListener('click', () => document.getElementById(button.dataset.tideDialog).showModal());
   });
+  document.getElementById('tide-interval').addEventListener('change', renderTideSVG);
   initDialogFocus();
   initPrivacy();
   initReminders();
@@ -185,7 +186,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   window.addEventListener('popstate', () => showView(new URL(location.href).searchParams.get('view')));
   window.addEventListener('resize', () => {
-    if (tideData && !document.querySelector('[data-view="marea"]').hidden) renderTideSVG(tideData.punti, selectedBoat());
+    if (tideData && !document.querySelector('[data-view="marea"]').hidden) renderTideSVG();
   });
   showView(new URL(location.href).searchParams.get('view'));
   document.getElementById('btn-admin').addEventListener('click', async () => { if(!await ensurePrivacy('administrative'))return; modalAdmin.hidden = false; await loadAdminUsers(); selectAdminTab(adminUsers.some(isPendingUser) ? 'pending' : 'users'); loadAdminUsage(); });
@@ -314,7 +315,7 @@ async function showView(name) {
   if (!active || active === 'visibilita') loadVisibility();
   if (active === 'orari') activateSchedule();
   else deactivateSchedule();
-  if (active === 'marea' && tideData) requestAnimationFrame(() => renderTideSVG(tideData.punti, selectedBoat()));
+  if (active === 'marea' && tideData) requestAnimationFrame(renderTideSVG);
   if (active === 'flotta' && !document.getElementById('fleet-reports').hidden) loadAllReports();
   if (active === 'turni') activateShifts(currentUser);
   window.scrollTo(0, 0);
@@ -418,9 +419,7 @@ function paintTide(redraw = true) {
       ? 'Dato attuale non disponibile: il transito non è determinabile.'
       : !tide.forecast_available
         ? 'Previsione non disponibile: il grafico mostra solo le misure registrate.'
-        : tide.forecast_covered_until && new Date(tide.forecast_covered_until).getTime() < Date.now() + 18 * 60 * 60 * 1000
-          ? `${forecastNotice} Previsione ufficiale disponibile fino alle ${new Date(tide.forecast_covered_until).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}.`.trim()
-          : forecastNotice;
+        : forecastNotice;
     document.getElementById('tide-message').textContent=restoreNotice+document.getElementById('tide-message').textContent;
     if(tide.forecast_available&&tide.forecast_source==='cpsm-web'){
       const message=document.getElementById('tide-message');
@@ -429,7 +428,7 @@ function paintTide(redraw = true) {
     }
     renderTideExtrema(tide.forecast_available ? tide.estremi || [] : []);
     if (redraw || previousAvailable !== tide.available || previousForecast !== tide.forecast_available) {
-      renderTideSVG(tide.punti, selectedBoat());
+      renderTideSVG();
       renderBoatSummary();
       renderTideTransitCards();
     }
@@ -543,11 +542,11 @@ async function loadMose(force=false) {
       if (!response.ok) throw new Error(`MOSE HTTP ${response.status}`);
       moseState = await response.json();
       renderMose(moseState);
-      if (tideData && !document.querySelector('[data-view="marea"]').hidden) renderTideSVG(tideData.punti, selectedBoat());
+      if (tideData && !document.querySelector('[data-view="marea"]').hidden) renderTideSVG();
     }).catch(() => {
       moseLoadedAt = 0;
       renderMose(moseState ? { ...moseState, stale: true } : { available: false });
-      if (tideData && !document.querySelector('[data-view="marea"]').hidden) renderTideSVG(tideData.punti, selectedBoat());
+      if (tideData && !document.querySelector('[data-view="marea"]').hidden) renderTideSVG();
     }).finally(() => { moseInFlight = null; });
   return moseInFlight;
 }
@@ -573,8 +572,9 @@ function renderTideExtrema(extrema) {
   }).join('');
 }
 
-function renderTideSVG(_points, boat = null) {
-  renderTideChart(tideData, boat, moseState, {bridgeKey:graphBridge});
+function renderTideSVG() {
+  const futureHours = Number(document.getElementById('tide-interval').value);
+  renderTideChart(tideData, selectedBoat(), moseState, {bridgeKey:graphBridge, futureHours});
 }
 
 async function loadBoats() {
@@ -622,7 +622,7 @@ function focusTideGraph(key) {
   graphBridge = key;
   if (document.querySelector('[data-view="marea"]').hidden) openView('marea');
   requestAnimationFrame(()=>{
-    renderTideSVG(tideData?.punti || [],selectedBoat());
+    renderTideSVG();
     const graph=document.getElementById('tide-chart-svg');
     graph.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
     graph.focus({preventScroll:true});
@@ -676,7 +676,7 @@ function selectBoat(id) {
   document.getElementById('tide-vessel-query').value = boat.nome;
   closeVesselSuggestions();
   renderBoatSummary();
-  renderTideSVG(tideData?.punti || [], boat);
+  renderTideSVG();
   renderTideTransitCards();
   loadSelectedReports();
 }

@@ -165,7 +165,10 @@
         </div>
         <p id="tide-message" class="tide-message muted" role="status" aria-live="polite"></p>
         <section class="tide-chart-section" aria-labelledby="tide-chart-heading">
-          <div class="tide-chart-heading"><h3 id="tide-chart-heading">Andamento della marea</h3><p id="tide-cursor-value" class="tide-chart-readout" aria-live="polite">Dati del grafico in caricamento.</p></div>
+          <div class="tide-chart-heading"><h3 id="tide-chart-heading">Andamento della marea</h3><div class="meteo-history-field tide-interval"><label for="tide-interval">Intervallo</label><select id="tide-interval" aria-describedby="tide-chart-window"><option value="24">24 ore</option><option value="48">48 ore</option><option value="72">72 ore</option></select></div></div>
+          <p id="tide-chart-window" class="measurement-meta">6 ore precedenti e 24 ore successive</p>
+          <p id="tide-chart-coverage" class="measurement-meta" role="status" hidden></p>
+          <p id="tide-cursor-value" class="tide-chart-readout" aria-live="polite">Dati del grafico in caricamento.</p>
           <div class="tide-chart-container">
             <svg id="tide-chart-svg" viewBox="0 0 360 250" role="img" tabindex="0" aria-describedby="tide-cursor-value tide-cursor-help" aria-label="Andamento marea osservata e prevista"></svg>
           </div>

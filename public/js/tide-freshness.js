@@ -1,6 +1,7 @@
 // Shared by API and PWA. Official observations: every 5 minutes, published
 // about 3 minutes later. A successful HTTP check does not refresh a measure.
 export const MAX_TIDE_AGE_MS = 15 * 60_000;
+export const TIDE_HORIZONS = [24, 48, 72];
 export function tideFreshness(observedAt, now = Date.now()) {
   const stamp = observedAt ? Date.parse(observedAt) : NaN;
   const age = now - stamp;

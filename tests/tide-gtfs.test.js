@@ -28,7 +28,7 @@ test('interpreta la data del Centro Maree come ora solare UTC+1 e converte metri
   assert.equal(tideInternals.valueInCentimetres('-999', 100), null);
 });
 
-test('mantiene gli estremi ufficiali e limita il grafico alle 18 ore successive', () => {
+test('mantiene gli estremi ufficiali e termina all’ultima previsione disponibile', () => {
   const now = new Date('2026-11-09T08:00:00Z');
   const issued = '2026-11-09 09:00:00';
   const rows = [
@@ -44,8 +44,23 @@ test('mantiene gli estremi ufficiali e limita il grafico alle 18 ore successive'
   assert.equal(forecast[0].value, 78.26);
   const chart = tideInternals.makePoints({ observedAt: now, level: 65 }, forecast, now.getTime());
   assert.equal(chart.forecastCoveredUntil, forecast.at(-1).time.getTime());
-  assert.ok(chart.points.every(point => point.tipo !== 'previsione' || point.time.getTime() <= now.getTime() + 18 * 60 * 60 * 1000));
-  assert.ok(!chart.points.some(point => point.time.getTime() === forecast.at(-1).time.getTime()));
+  const future = chart.points.filter(point => point.tipo === 'previsione');
+  assert.equal(+future.at(-1).time, +forecast.at(-1).time);
+  assert.ok(future.some(point => point.estremo && +point.time === +forecast.at(-1).time));
+});
+
+test('il grafico campiona fino a 72 ore anche se il bollettino prosegue oltre', () => {
+  const hour = 3_600_000, now = Date.parse('2026-11-09T08:00:00Z');
+  const forecast = [2.1, 8, 14, 20, 26, 32, 38, 44, 50, 56, 62, 68, 74, 80].map((offset, index) => ({
+    time: new Date(now + offset * hour), value: index % 2 ? 10 : 80
+  }));
+  const chart = tideInternals.makePoints(null, forecast, now);
+  assert.equal(chart.forecastCoveredUntil, +forecast.at(-1).time);
+  const future = chart.points.filter(point => point.tipo === 'previsione');
+  assert.equal(+future[0].time, +forecast[0].time);
+  assert.equal(+future.at(-1).time, now + 72 * hour);
+  assert.ok(future.some(point => point.estremo && +point.time === now + 68 * hour));
+  assert.ok(future.slice(1).every((point, index) => +point.time - +future[index].time <= hour / 2));
 });
 
 test('la curva interpolata passa per ogni estremo senza la spezzata lineare', () => {

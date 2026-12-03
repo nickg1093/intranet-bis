@@ -1,11 +1,13 @@
 import { Router } from 'express';
 import { createHash } from 'node:crypto';
 import { getTideData } from '../services/tide.service.js';
+import { TIDE_HORIZONS } from '../../public/js/tide-freshness.js';
 
 const router = Router();
 // Il controllo minuto per minuto trasferisce solo un identificatore breve.
 // La curva completa parte soltanto quando misura o previsione cambiano.
 const versionOf = tide => createHash('sha256').update(JSON.stringify({
+  chartHorizon: TIDE_HORIZONS.at(-1),
   available: tide.available, freshness:tide.freshness, level: tide.livello_attuale,
   trend: tide.trend,
   observed: tide.updated_at, forecast: tide.forecast_updated_at,

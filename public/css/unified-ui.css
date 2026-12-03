@@ -1739,9 +1739,11 @@ details.meteo-history > summary { margin: 0px; padding: 12px 0px; }
 .mose-barrier small { display:block; color:var(--muted); font-size:var(--fs-xs); }
 .mose-source-link { margin:10px 0 0; font-size:var(--fs-xs); }
 .tide-chart-section, .tide-card .tide-transit, .tide-card .tide-data-notes { margin-top:10px; padding-top:8px; border-top:1px solid var(--line); }
-.tide-chart-heading { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:3px 12px; margin-bottom:6px; }
-.tide-chart-heading :is(h3,.tide-chart-readout) { margin:0; }
-.tide-chart-heading .tide-chart-readout { font-size:var(--fs-sm); }
+.tide-chart-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 12px; margin-bottom:5px; }
+.tide-chart-heading h3 { margin:0; }
+.tide-interval { flex:0 1 auto; flex-direction:row; align-items:center; }
+.tide-interval select { width:auto; }
+.tide-chart-section .tide-chart-readout { margin:5px 0; font-size:var(--fs-sm); }
 #tide-cursor-help { margin:5px 0 0; font-size:var(--fs-xs); }
 .tide-chart-footer { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:5px 16px; margin-top:8px; }
 .tide-chart-footer :is(.tide-chart-legend,.tide-chart-markers) { margin:0; }

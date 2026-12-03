@@ -7,7 +7,7 @@ import {readHistory} from './hub-history.js';
  * mantenuta in SQLite e quindi inclusa nell'archivio cifrato di produzione.
  */
 import db, { persistPendingWrites } from '../config/database.js';
-import { withTideFreshness, MAX_TIDE_AGE_MS } from '../../public/js/tide-freshness.js';
+import { withTideFreshness, MAX_TIDE_AGE_MS, TIDE_HORIZONS } from '../../public/js/tide-freshness.js';
 import { createTideHttp } from './tide-http.js';
 import { municipalFilesGate, createSourceGate } from './cpsm-access.js';
 import { createActvTideReader, ACTV_URL } from './actv-tide.service.js';
@@ -413,10 +413,13 @@ function makePoints(reading, forecast, now) {
   ];
   const points = reading?.consultedAt ? [{time:new Date(now),valore:reading.level,tipo:'previsione'}] : [];
   // Campionamento più rado dopo il primo giorno: curva completa con meno banda.
-  const coveredEnd = Math.min(forecastCoveredUntil, now + 18 * 60 * 60 * 1000);
+  const coveredEnd = Math.min(forecastCoveredUntil, now + TIDE_HORIZONS.at(-1) * 3_600_000);
   for (let time = reading ? now + 15 * 60 * 1000 : Math.max(now, anchors[0].time.getTime()); time <= coveredEnd;) {
     points.push({ time: new Date(time), valore: Math.round(interpolate(anchors, time)), tipo: 'previsione' });
     time += time < now + 24 * 60 * 60 * 1000 ? 15 * 60 * 1000 : 30 * 60 * 1000;
+  }
+  if (coveredEnd < forecastCoveredUntil && coveredEnd >= +anchors[0].time && +points.at(-1)?.time !== coveredEnd) {
+    points.push({ time: new Date(coveredEnd), valore: Math.round(interpolate(anchors, coveredEnd)), tipo:'previsione' });
   }
   forecast.filter(point => point.time.getTime() <= coveredEnd)
     .forEach(point => points.push({ time: point.time, valore: point.value, tipo: 'previsione', estremo: true }));
@@ -452,7 +455,7 @@ function tidePayload(reading, forecast, forecastCached, now) {
   // Senza una misura recente non ancoriamo la curva prevista a un livello vecchio.
   const chart=makePoints(available ? reading : null, forecast, now);
   const observed=chart.points.filter(point=>point.tipo==='osservazione');
-  const predicted=chart.points.filter(point=>point.tipo==='previsione');
+  const predicted=chart.points.filter(point=>point.tipo==='previsione' && +point.time <= now + 18 * 3_600_000);
   return { ...withTideFreshness({livello_attuale:reading?.level, updated_at:timestamp}, now),
     available, forecast_available:chart.hasForecast,
     livello_attuale:reading ? Math.round(reading.level) : null,
