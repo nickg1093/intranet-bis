@@ -3,7 +3,7 @@ import { tideCategory } from './tide-category.js';
 import { initUiPreferences } from './preferences-ui.js';
 import { initDashboardLayout } from './dashboard-layout.js';
 import { initExternalLinks } from './external-links.js';
-import { renderTransitPassages, renderTransitTable } from './transit-table.js';
+import { renderTransitPassages } from './transit-table.js';
 import { withTideFreshness, mergeTideSnapshots } from './tide-freshness.js';
 import { initDisclosures } from './disclosures.js';
 import { initDialogFocus } from './dialog-focus.js';
@@ -726,7 +726,7 @@ function renderBoatSummary() {
     <div class="boat-summary-head"><div><h3>${escapeHtml(boat.nome)}</h3></div>
       <button id="btn-boat-favorite" class="btn btn-secondary btn-sm" type="button" aria-pressed="${isFavorite}"><svg class="ic sm ${isFavorite ? 'is-favorite' : ''}" aria-hidden="true"><use href="/icons/sprite.svg#i-star"/></svg>${isFavorite ? 'Preferita' : 'Preferiti'}</button></div>
     <dl class="boat-facts"><div class="boat-capacity"><dt>Portata passeggeri</dt><dd>${escapeHtml(boat.portata_passeggeri)}</dd></div><div><dt>Equipaggio</dt><dd>${boat.equipaggio == null ? 'Non indicato' : escapeHtml(boat.equipaggio)}</dd></div><div><dt>Targa</dt><dd>${boat.targa ? escapeHtml(boat.targa) : 'Non indicata'}</dd></div></dl>
-    <div class="transit-comparison" id="boat-transit-comparison"></div>`;
+    <section class="boat-transit-section" aria-labelledby="boat-transit-title"><h4 id="boat-transit-title">Transiti sotto i ponti</h4><div class="transit-comparison" id="boat-transit-comparison"></div></section>`;
   const facts=container.querySelector('.boat-facts');
   for(const attribute of boat.attributes || []) {
     if(attribute.value==null||attribute.value==='')continue;
@@ -736,7 +736,7 @@ function renderBoatSummary() {
       attribute.type==='date' ? attribute.value.split('-').reverse().join('/') : String(attribute.value))+(attribute.unit?' '+attribute.unit:'');
     group.append(term,value);facts.append(group);
   }
-  renderTransitTable(container.querySelector('#boat-transit-comparison'),{boat,tide:tideData,basis:transitBasis(),onGraph:focusTideGraph});
+  renderTransitPassages(container.querySelector('#boat-transit-comparison'),{boat,tide:tideData,basis:transitBasis(),onGraph:focusTideGraph,headingTag:'h5'});
   if (!reportsReadOnly()) appendBoatDiscussion(container, boat.id);
   container.querySelector('#btn-boat-favorite').addEventListener('click', async event => {
     const wasFavorite = favoriteBoatIds.has(Number(boat.id));

@@ -424,13 +424,8 @@ details > summary:focus-visible { outline:3px solid var(--accent); }
 .home-line-status+.home-line-status { border-top:1px solid var(--line); }
 .admin-pending-count { background:var(--warn); }
 .tide-marker-focus i { background:var(--accent-soft); }
-.transit-table thead th { border-bottom:1px solid var(--line-strong); }
-.transit-table td,.transit-table tbody th { border-bottom:1px solid var(--line); }
-.transit-place,.text-action { font:inherit; }
-.operational-note { border-top:1px solid var(--line); }
 .meteo-history-modes .btn { border:0; border-bottom:3px solid transparent; }
 .meteo-history-modes button[aria-pressed="true"] { background:var(--accent-soft); }
-@media(max-width:420px) { .transit-table th:first-child {width:34%;}.transit-table thead th:nth-child(2){width:23%;}.transit-state {gap:3px;}.transit-place {font-size:var(--fs-xs);} }
 @media(orientation:landscape) and (max-height:500px) { .top-nav.surface {position:static;} .app-view.surface {min-height:0;} }
 @container (max-width:18rem) {
   .home-meteo-reading { grid-template-columns:24px minmax(0,1fr); padding-inline:0; }
@@ -1507,16 +1502,7 @@ details > summary:focus-visible { outline-offset: 2px; border-radius: 6px; }
 .icon-forward { transform: rotate(180deg); }
 .meteo-history-point-controls .ibtn { min-width: 44px; min-height: 44px; flex: 0 0 auto; }
 .transit-comparison { min-width: 0px; margin-block: 8px 12px; }
-.transit-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--fs-sm); }
-.transit-table caption { display: table-caption; caption-side: top; text-align: left; padding: 0px 0px 9px; }
-.transit-table th { text-align: left; font-weight: 650; }
-.transit-table thead th { color: var(--muted); font-size: var(--fs-xs); padding: 7px 4px; }
-.transit-table th:first-child { width: 35%; }
-.transit-table thead th:nth-child(2) { width: 25%; }
-.transit-table td, .transit-table tbody th { padding: 9px 4px; vertical-align: middle; overflow-wrap: anywhere; }
-.transit-place, .text-action { border: 0px; color: var(--accent); background: transparent; font: inherit; line-height: inherit; font-weight: 700; cursor: pointer; min-height: 44px; padding: 5px 0px; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
-.transit-threshold { display: block; font-weight: 500; color: var(--muted); font-size: var(--fs-xs); }
-.transit-state { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 6px; font-size: var(--fs-xs); }
+.text-action { border: 0px; color: var(--accent); background: transparent; font: inherit; line-height: inherit; font-weight: 700; cursor: pointer; min-height: 44px; padding: 5px 0px; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
 .transit-signal { width: 25px; height: 25px; flex: 0 0 25px; }
 .transit-signal circle { fill: currentcolor; fill-opacity: 0.13; stroke: currentcolor; stroke-width: 1.5; }
 .transit-signal path { fill: none; stroke: currentcolor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
@@ -1524,21 +1510,9 @@ details > summary:focus-visible { outline-offset: 2px; border-radius: 6px; }
 .signal-red { color: var(--late); }
 .signal-amber { color: var(--warn); }
 .signal-gray { color: var(--muted); }
-.transit-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 18px; }
-.transit-actions small { flex: 1 1 230px; font-size: var(--fs-xs); }
-.signal-legend { display: grid; gap: 13px; margin: 10px 0px; }
-.signal-legend dt { display: flex; align-items: center; gap: 9px; font-size: var(--fs-sm); }
-.signal-legend dd { margin: 4px 0px 0px 34px; color: var(--muted); font-size: var(--fs-sm); }
-.operational-note { font-size: var(--fs-sm); padding-top: 12px; }
 details.meteo-history > summary { margin: 0px; padding: 12px 0px; }
 .meteo-history-modes .btn { background: transparent; border-width: 0px 0px 3px; border-style: none none solid; border-color: currentcolor currentcolor transparent; border-image: none; border-radius: 7px 7px 0px 0px; }
 .meteo-history-modes button[aria-pressed="true"] { color: var(--accent); border-bottom-color: var(--accent); }
-@media (max-width: 420px) {
-  .transit-table th:first-child { width: 34%; }
-  .transit-table thead th:nth-child(2) { width: 23%; }
-  .transit-state { gap: 3px; }
-  .transit-place { font-size: var(--fs-xs); }
-}
 @media (orientation: landscape) and (max-height: 500px) {
   .top-nav.surface { position: static; }
   .app-view.surface { min-height: 0px; }
@@ -1757,7 +1731,7 @@ details.meteo-history > summary { margin: 0px; padding: 12px 0px; }
 #tide-transit-dialog .vessel-suggestions { position:static; }
 .transit-passage-list { margin-top:8px; border-top:1px solid var(--line); }
 .transit-passage { display:grid; grid-template-columns:1.15fr 1fr 1.15fr; align-items:start; gap:8px 14px; padding:10px 0; border-bottom:1px solid var(--line); }
-.transit-passage h3 { margin:0; font-size:var(--fs-md); }
+.transit-passage-name, .boat-transit-section h4 { margin:0; font-size:var(--fs-md); }
 .transit-passage-heading .detail-control { margin-top:5px; }
 .transit-passage-result { display:flex; gap:6px; align-items:flex-start; margin:3px 0; font-size:var(--fs-sm); }
 .transit-passage-result .transit-signal { flex:none; }
