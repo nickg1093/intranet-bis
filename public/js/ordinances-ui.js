@@ -33,6 +33,9 @@ function render(){
     const row=node('article',null,'meteo-source');
     const heading=node('h3','Ordinanza '+r.number);
     row.append(heading,node('p',(names[r.source]||r.source)+' · '+r.relevance,'measurement-meta'),node('p',r.description));
+    if(r.published)row.append(node('p','Pubblicazione: '+r.published,'measurement-meta'));
+    if(r.declaredStart||r.declaredEnd)row.append(node('p','Date dichiarate nella scheda: '+(r.declaredStart||'inizio non indicato')+' – '+(r.declaredEnd||'fine non indicata'),'measurement-meta'));
+    if(r.attachmentStatus)row.append(node('p',r.attachmentStatus,'measurement-meta'));
     if(r.archived)row.append(node('p','Documento conservato nell’archivio. Presenza nell’indice attuale non confermata.','measurement-meta'));
     row.append(node('p','Validità e disposizioni da verificare nel documento originale.','muted'),link(r.source==='laguna'?'Leggi PDF ufficiale (apre una nuova scheda)':'Consulta documento o scheda ufficiale',r.url));
     renderEvidence(row,r);
