@@ -1845,3 +1845,11 @@ details.meteo-history > summary { margin: 0px; padding: 12px 0px; }
 @keyframes ui-notice-mobile-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 @keyframes ui-notice-mobile-exit{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(4px)}}
 @media(prefers-reduced-motion:reduce){.ui-notice,.ui-notice-leaving{animation:none}}
+
+/* Central privacy controls: consistent compact two-line rows without clipping. */
+.privacy-dialog .privacy-purpose-row{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:start;gap:4px;min-height:48px;padding:8px 12px;white-space:normal;overflow-wrap:anywhere;width:100%;margin:0}
+.privacy-dialog .privacy-purpose-row strong{font-size:var(--fs-sm);font-weight:700;line-height:1.3}
+.privacy-dialog .privacy-purpose-row small{color:var(--muted);font-size:var(--fs-xs);font-weight:500;line-height:1.3}
+.privacy-dialog .privacy-copy{white-space:pre-line}
+.privacy-dialog .shift-extra-flag{min-width:0;align-items:flex-start;gap:8px}
+.privacy-dialog .shift-extra-flag input{flex:none}

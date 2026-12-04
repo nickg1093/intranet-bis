@@ -2,7 +2,7 @@ import {initNotifications,setNotificationUser,refreshNotifications} from './noti
 import {initCatalogReports,openCatalogReports} from './shift-catalog-reports-ui.js?v=65';
 import {initSwapActivity,setSwapActivityUser,clearSwapActivityNotice} from './shift-swap-activity.js?v=65';
 import { formatInstant } from './date-format.js';
-import { activateSwapView, deactivateSwapView, handleSwapBack, openNotificationProposal } from './shift-swaps-ui.js?v=75';
+import { activateSwapView, deactivateSwapView, handleSwapBack, openNotificationProposal } from './shift-swaps-ui.js?v=76';
 import {applyAccountTheme,fetchThemeAccount,saveAccountTheme} from './account-theme.js?v=60';
 import { tideCategory } from './tide-category.js';
 import { initUiPreferences,setPreferenceAccount } from './preferences-ui.js?v=60';
@@ -23,7 +23,7 @@ import { askConfirm, showNotice, beginAction, withLoading } from './ui-feedback.
 import { initOnboarding } from './onboarding.js';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';
 import { activateDiscussion, setDiscussionUser, openDiscussion } from './discussion.js';
-import { initPrivacy, ensurePrivacy } from './privacy-ui.js';
+import { initPrivacy, ensurePrivacy } from './privacy-ui.js?v=2';
 import { initReminders, showReminder } from './reminders.js';
 import { initContentGuard } from './content-guard.js';
 import { discussionSummaryClient } from './discussion-summary.js';

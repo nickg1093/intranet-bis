@@ -915,6 +915,7 @@ function checkAccess(){
  })().finally(()=>{accessProbe=null;});
  return accessProbe;
 }
+document.addEventListener('privacychange',event=>{if(!viewActive||!['shift_swaps','shift_swap_roster','shift_swap_preferences'].includes(event.detail?.purpose)||event.detail.choice==='revoke')return;if(event.detail.purpose==='shift_swap_preferences'){if(data&&!busy&&$('editor').hidden)void run(()=>refresh());else void checkAndRefresh();}else void checkAndRefresh();});
 function checkAndRefresh(){
  if(!viewActive)return Promise.resolve();
  if(refreshCycle){refreshQueued=true;return refreshCycle;}

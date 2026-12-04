@@ -87,6 +87,14 @@ test('Private account drafts and appearance: independent sessions, optimistic re
   assert.equal((await call('A2',p+'/requests','POST',{...body,review_token:preview.review_token})).status,200);
   assert.deepEqual(await read('A2',p+'/draft'),{draft:null});
   assert.equal((await read('B',p)).board.length,1);
+  const central=async who=>read(who,'/api/privacy');
+  const centralChoice=async(who,purpose,choice,snapshot)=>{const s=snapshot||await central(who);return call(who,'/api/privacy','POST',{purpose,choice,version:s.policies[purpose].version,policy_hash:s.policies[purpose].hash,swap_access:s.swap_access});};
+  const initial=await central('A');assert.equal(initial.state.shift_swaps.choice,'accept');assert.equal(initial.state.shift_swap_roster.available,false);assert.equal(initial.policies.shift_swaps.hash,privacy.swapPolicyHash);assert.equal(initial.policies.shift_swap_roster.hash,privacy.rosterPolicyHash);
+  assert.equal((await centralChoice('A','shift_swap_roster','accept')).status,403);
+  assert.equal((await centralChoice('B','shift_swaps','revoke',initial)).status,409);
+  assert.equal((await centralChoice('B','shift_swaps','deny')).status,409);
+  assert.equal((await centralChoice('B','shift_swaps','revoke')).status,200);assert.equal((await read('B',p+'/consent')).state.choice,'revoke');assert.equal((await call('B',p)).status,403);assert.equal((await centralChoice('B','shift_swaps','accept')).status,200);assert.equal((await read('B',p+'/consent')).state.choice,'accept');
+  assert.equal(db.prepare("SELECT count(*) n FROM privacy_events WHERE purpose IN ('shift_swaps','shift_swap_roster')").get().n,0);
   assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_requests').get().n,1);
   // Calendar-linked drafts disappear on Calendar revocation; non-calendar drafts remain private.
   const beforeCalendar=(await read('A',p+'/consent')).access_revision;
@@ -97,6 +105,9 @@ test('Private account drafts and appearance: independent sessions, optimistic re
   assert.equal(staleCalendar.status,409);assert.equal((await staleCalendar.json()).code,'SWAP_ACCESS_CHANGED');
   db.prepare("INSERT INTO personal_shifts(user_id,shift_date,code,kind,start_time,end_time,paid_minutes,note) VALUES(?,?,'LAA1','work','06:15','12:45',390,'private calendar note')").run(users.A,'2026-12-10');
   const linked={offer:{kind:'work',from:'2026-12-10',code:'LAA1'},wanted:{mode:'same'},calendar:true};
+  const ready=await central('A');assert.equal(ready.state.shift_swap_roster.available,true);assert.equal((await centralChoice('A','shift_swap_roster','accept',ready)).status,200);assert.equal((await read('A2',p+'/roster/state')).active,true);assert.equal((await centralChoice('A','shift_swap_roster','revoke',ready)).status,409);assert.equal((await centralChoice('A','shift_swap_roster','revoke')).status,200);assert.equal((await read('A2',p+'/roster/state')).active,false);assert.equal(db.prepare('SELECT count(*) n FROM personal_shifts WHERE user_id=?').get(users.A).n,1);
+  const preference=(await central('A')).swap_access;assert.equal((await call('A','/api/privacy/swap-preferences','PUT',{matching:true,calendar_check:true,swap_access:preference})).status,200);assert.equal(Boolean((await read('A2',p)).preferences.matching),true);assert.equal((await central('A2')).swap_preferences.calendar_check,true);
+  assert.equal((await centralChoice('A','shift_swap_roster','accept')).status,200);
   assert.equal((await put('A',null,linked)).status,200);
   assert.doesNotMatch(JSON.stringify(await read('A2',p+'/draft')),/private calendar note/);
   // Simulate unavailable calendar authorization without running the explicit revoke hook.

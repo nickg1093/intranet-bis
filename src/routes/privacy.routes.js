@@ -1,14 +1,57 @@
-import { exportSwaps, unlinkSwapCalendar } from '../services/shift-swaps-privacy.service.js';
+import { exportSwaps, unlinkSwapCalendar, swapPolicy, swapPolicyHash, swapPolicyMailNotice, swapConsent, recordSwapConsent, rosterPolicy, rosterPolicyHash, rosterConsent, recordRosterConsent } from '../services/shift-swaps-privacy.service.js';
+import { operationScope, accessRevision, rosterChoice, setPrefs } from '../services/shift-swaps.service.js';
 import { userPreferences } from '../services/user-preferences.js';
 import { Router } from 'express';
 import db from '../config/database.js';
 import { policies, policyHash, privacyState } from '../services/privacy.js';
-import { legalNotice, legalNoticeHash } from '../services/legal-notice.js';
+import { legalNotice, legalNoticeHash, legalReferences } from '../services/legal-notice.js';
 const router = Router();
+// The central privacy screen is a second entry point to the existing consent
+// records. No parallel consent rows in privacy_events and no new access grant.
+const swapKeys=new Set(['shift_swaps','shift_swap_roster']);
+const swapPolicies={
+ shift_swaps:{...swapPolicy,hash:swapPolicyHash,icon:'i-exchange',kind:'consent',notice_url:'/legal.html#shift_swaps',supplement:swapPolicyMailNotice.text},
+ shift_swap_roster:{...rosterPolicy,title:'Condivisione dei turni con i colleghi',hash:rosterPolicyHash,icon:'i-calendar-grid',kind:'consent',notice_url:'/legal.html#shift_swap_roster',no_deny:true}
+};
+for(const policy of Object.values(swapPolicies))Object.assign(policy,{notice_hash:legalNoticeHash,notice_version:legalNotice.version,references:[legalReferences.gdpr,legalReferences.code,legalReferences.consent]});
+function swapSnapshot(req){
+ const id=req.user.id,eligible=['captain','sailor'].includes(req.user.professional_role),base=privacyState(id),board=swapConsent(id),roster=rosterConsent(id),calendar=base.calendar.choice==='accept';
+ const pref=db.prepare('SELECT matching,calendar_check FROM shift_swap_preferences WHERE user_id=?').get(id)||{};
+ const available=eligible&&board.choice==='accept';
+ const map=(s,enabled,reason)=>({choice:s.choice,created_at:s.created_at,previous_choice:s.previous,has_data:s.previous==='accept',available:enabled,reason:enabled?'':reason});
+ return {state:{...base,shift_swaps:map(board,eligible,'Riservato a comandanti e marinai approvati.'),shift_swap_roster:map(roster,available&&calendar,'Attiva prima Calendario personale e Cambi turno e riposo.')},
+ swap_access:{account_scope:operationScope(id),access_revision:accessRevision(id,req.user.professional_role)},
+ swap_preferences:{available,calendar,matching:!!pref.matching,calendar_check:!!pref.calendar_check}};
+}
+function checkSwapSnapshot(req,res){
+ const current=swapSnapshot(req),expected=req.body.swap_access;
+ if(!expected||expected.account_scope!==current.swap_access.account_scope||expected.access_revision!==current.swap_access.access_revision){res.status(409).json({error:'Account o autorizzazioni cambiati. Riapri Privacy prima di continuare.'});return null;}
+ return current;
+}
+function saveSwapChoice(req,res){
+ const {purpose,choice,version,policy_hash}=req.body,policy=swapPolicies[purpose],current=checkSwapSnapshot(req,res);
+ if(!current)return;
+ if(!['accept','deny','revoke'].includes(choice)||version!==policy.version||policy_hash!==policy.hash||purpose==='shift_swap_roster'&&choice==='deny')return res.status(400).json({error:'Scelta o versione non valida. Riapri Privacy.'});
+ if(choice!=='revoke'&&!current.state[purpose].available)return res.status(403).json({error:current.state[purpose].reason});
+ if(choice==='deny'&&current.state[purpose].previous_choice==='accept')return res.status(409).json({error:'Per disattivare una funzione già attiva usa Revoca.'});
+ try{
+  if(purpose==='shift_swaps'){if(!recordSwapConsent(req.user.id,choice,version,policy_hash))return res.status(400).json({error:'Scelta non valida. Rileggi l’informativa.'});}
+  else if(choice==='revoke'){if(!recordRosterConsent(req.user.id,choice,version,policy_hash))return res.status(400).json({error:'Scelta non valida. Rileggi l’informativa.'});}
+  else rosterChoice(req.user.id,{choice,version,hash:policy_hash});
+  return res.json({success:true,...swapSnapshot(req)});
+ }catch(e){if(e.swapStatus)return res.status(e.swapStatus).json({error:e.message});throw e;}
+}
+router.put('/swap-preferences',(req,res)=>{
+ const current=checkSwapSnapshot(req,res);if(!current)return;
+ if(!current.swap_preferences.available)return res.status(403).json({error:'Attiva prima Cambi turno e riposo.'});
+ try{setPrefs(req.user.id,{matching:req.body.matching,calendar_check:req.body.calendar_check});res.json({success:true,...swapSnapshot(req)});}
+ catch(e){if(e.swapStatus)return res.status(e.swapStatus).json({error:e.message});throw e;}
+});
 router.get('/notice', (_req,res) => res.set('Cache-Control','no-store, private').json({ ...legalNotice, hash:legalNoticeHash }));
-router.get('/', (req,res) => res.set('Cache-Control','no-store').json({ policies:Object.fromEntries(Object.entries(policies).map(([key,value])=>[key,{...value,hash:policyHash(key)}])), state:privacyState(req.user.id), erasures:db.prepare('SELECT id,purpose,state,created_at,updated_at FROM privacy_erasure_jobs WHERE user_id=? ORDER BY id DESC LIMIT 20').all(req.user.id) }));
+router.get('/', (req,res) => res.set('Cache-Control','no-store').json({ policies:{...Object.fromEntries(Object.entries(policies).map(([key,value])=>[key,{...value,hash:policyHash(key)}])),...swapPolicies}, ...swapSnapshot(req), erasures:db.prepare('SELECT id,purpose,state,created_at,updated_at FROM privacy_erasure_jobs WHERE user_id=? ORDER BY id DESC LIMIT 20').all(req.user.id) }));
 router.post('/', (req,res) => {
   const { purpose, choice, version, policy_hash } = req.body;
+  if(swapKeys.has(purpose))return saveSwapChoice(req,res);
   if (!Object.hasOwn(policies,purpose) || !['accept','deny','revoke'].includes(choice) || version !== policies[purpose].version || policy_hash !== policyHash(purpose))
     return res.status(400).json({ error:'Scelta o versione non valida. Riapri Privacy.' });
   const current = privacyState(req.user.id)[purpose];
@@ -38,7 +81,7 @@ router.post('/', (req,res) => {
     db.prepare('INSERT INTO privacy_events (user_id,purpose,choice,version,policy_hash,policy_text) VALUES (?,?,?,?,?,?)')
       .run(req.user.id,purpose,choice,version,policyHash(purpose),JSON.stringify(policies[purpose]));
   })();
-  res.json({ success:true, state:privacyState(req.user.id) });
+  res.json({ success:true, ...swapSnapshot(req) });
 });
 router.get('/export', (req,res) => {
   res.set('Cache-Control','no-store').attachment('miei-dati.json').json({
