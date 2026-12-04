@@ -1,0 +1,69 @@
+ALI Utility — revisione UX/UI del 23/11/2026
+
+Perimetro
+Implementazione su main. Nessuna modifica a CSV, database persistenti, backup,
+consensi, ramo intranet-encrypted-data, configurazione Render o dipendenze.
+Commit con [skip render]: il codice resta da pubblicare sul servizio dopo
+autorizzazione. Nessuna Web Push o notifica esterna introdotta.
+
+Informazioni e gerarchie
+- Home: livello misurato protagonista, ora della misura, freschezza e tendenza
+  adiacenti; previsioni nella sezione Marea. MOSE ha una sintesi autonoma con
+  evento programmato e ora del controllo; singole barriere su richiesta.
+- Meteo: righe piatte con valore e timestamp vicini, stato distinto per sensore,
+  limiti METAR riconoscibili. Grafico/tabella storica aperti soltanto su richiesta.
+- Flotta/Marea: stessa tabella accessibile per passaggio, ora e prossime due ore.
+  Colore, simbolo, testo, titolo e legenda unica. La soglia e il confronto
+  indicativo non rappresentano un'autorizzazione alla navigazione.
+- Il collegamento al grafico seleziona la soglia e mette in evidenza le due ore,
+  preservando la finestra sei ore precedenti/diciotto successive e il mirino.
+- Riepiloghi e opzioni turni: separatori discreti al posto di cornici annidate.
+- Badge discussioni blu e approvazioni ambra; avvisi operativi distinti.
+  Il badge discussioni conta imbarcazioni con messaggi non letti, non messaggi.
+  L'apertura porta alla prima discussione non letta e la lettura aggiorna i badge.
+
+Correzioni funzionali
+- Una previsione è completa solo se i campioni coprono realmente le due ore,
+  senza intervalli superiori a trenta minuti. Il limite finale è interpolato
+  senza includere un superamento successivo. Campioni nulli non valgono zero.
+- Misure obsolete, soglie mancanti e previsioni insufficienti non producono
+  un verde per il periodo interessato. Una variazione nota su previsione parziale
+  resta segnalata come parziale nel titolo/etichetta accessibile.
+- Lo stato meteo viene rivalutato anche su risposte HTTP 304: conteggi e righe
+  invecchiano insieme senza alterare il payload ETag. Dopo errori temporanei
+  resta l'ultima misura con la propria ora e freschezza, non una misura inventata.
+- Deduplicate le richieste identiche agli storici; nessuna richiesta quando la
+  relativa sezione è chiusa. Risposte superate ignorate.
+- Corretto il compositore che poteva restare disabilitato aprendo una discussione
+  dalla scheda imbarcazione prima dell'inizializzazione della chat.
+- Migliorato il reflow al 200%: riepilogo turni Home, meteo, estremi e legenda
+  del grafico. Chevron riconosciuti anche su summary inseriti dinamicamente.
+- Incrementata la versione della cache pubblica PWA; API e contenuti autenticati
+  continuano a richiedere il server.
+
+Verifica
+- npm test: 142 test, zero errori (ambiente isolato).
+- npm run shifts:check: 75 turni, 285 tratti GTFS, 3 regole indennità, zero problemi.
+- Controllo sintattico JavaScript e git diff --check.
+- Browser reale con fixture locali e database temporaneo: sei viste principali
+  a 320x844, 390x844, 844x390 e 1280x900, in chiaro/scuro; prove al 200%.
+- Ispezionati visibilità/vento/altri dati, storico espandibile, MOSE/barriere,
+  scheda barca, legenda e focus grafico, chat/risposta, approvazioni/chiusura,
+  calendario, inserimento e selettore date, anteprima, dettagli dei totali,
+  mappa/rail ed elenco corse. Testati ritorno del focus e chiusura con Escape.
+- Test semafori: sotto/sopra soglia, superamento/rientro, misura obsoleta,
+  soglia assente, previsione vecchia/incompleta, intervallo finale e campioni nulli.
+
+Limiti reali delle prove
+Le schermate comparative usano dati sintetici, non misure operative. Le prove
+responsive sono emulazioni browser; Android fisico e installazione PWA su un
+telefono non sono stati certificati in questa sessione. La navigazione automatica
+intensiva ha raggiunto il rate limit della fixture: è rimasto attivo e le prove
+finali sono state eseguite dopo il riavvio della sola fixture temporanea.
+
+File principali
+public/css/app.css, public/css/unified-ui.css, public/index.html,
+public/js/app.js, transit.js, transit-signals.js, transit-table.js,
+weather-state.js, visibility.js, meteo-history-ui.js, tide-chart.js,
+disclosures.js, discussion-badges.js, discussion.js, machine-assignments-ui.js,
+public/sw.js, tests/transit-signals.test.js.

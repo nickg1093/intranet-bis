@@ -1,0 +1,27 @@
+name: Keep-alive Render Service
+
+on:
+  schedule:
+    - cron: '3,13,23,33,43,53 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: Ping health check with retries
+        shell: bash
+        run: |
+          url='https://intranet-imbarcazioni-aziendali.onrender.com/healthz'
+          for attempt in 1 2 3 4; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 60 "$url") || code=000
+            echo "health check attempt $attempt: HTTP $code"
+            case "$code" in
+              2*) exit 0 ;;
+            esac
+            if [ "$attempt" -lt 4 ]; then sleep 10; fi
+          done
+          exit 1

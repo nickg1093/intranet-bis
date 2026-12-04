@@ -1,0 +1,43 @@
+linea;codice;inizio;fine;ore_retribuite;turno_macchina;pontile_cambio;cavana;attivita;valido_dal;valido_al;fonte
+Arancio;LAA1;06:00;12:30;06:30;LAA0;Salute;San Marco;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Arancio;LAA2;10:15;18:10;07:25;LAA0;Salute / Orto;;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Arancio;LAA3;18:00;00:20;06:20;LAA0;Orto;San Marco;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Arancio;LAB1;06:20;13:40;07:20;LAB0;;Giudecca;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Arancio;LAC1;07:00;13:30;06:30;LAC0;Salute;San Marco;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Arancio;LAC2;13:30;19:40;06:10;LAC0;Salute;San Marco;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Arancio;LAD1;07:25;15:00;07:35;LAD0;Orto;Salute;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Arancio;LAD2;14:50;22:45;07:55;LAD0;Orto;Salute;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Arancio;LAE1;07:50;14:30;06:40;LAE0;Salute;Giudecca;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Arancio;LAE2;14:30;20:40;06:10;LAE0;Salute;Giudecca;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Arancio;LAF1;08:25;16:00;07:35;LAF0;Orto;Salute;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Arancio;LAF2;15:50;23:30;07:40;LAF0;Orto;Salute;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Arancio;LAG1;08:50;15:30;06:40;LAG0;Salute;Giudecca;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Arancio;LAG2;15:30;21:40;06:10;LAG0;Salute;Giudecca;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Blu;LBA1;03:15;10:40;06:55;LBA0;Zattere;Zattere;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Blu;LBA2;06:45;14:10;06:55;LBA0;Zattere;;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Blu;LBA3;11:35;18:55;06:50;LBA0;Zattere;;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Blu;LBA4;18:45;02:05;06:50;LBA0;Zattere;Zattere;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Blu;LBB1;04:15;11:55;07:10;LBB0;Zattere;Salute;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Blu;LBB2;12:35;20:40;07:35;LBB0;Zattere;Salute;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Blu;LBC1;05:15;12:55;07:10;LBC0;Zattere;Salute;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Blu;LBC2;13:35;21:05;07:00;LBC0;Zattere;Salute;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Blu;LBD1;05:55;13:55;07:30;LBD0;Zattere;Salute;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Blu;LBD2;14:35;22:05;07:00;LBD0;Zattere;Salute;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Blu;LBE1;07:15;15:25;07:40;LBE0;Zattere;Salute;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Blu;LBE2;16:05;00:05;08:00;LBE0;Zattere;Salute;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Blu;LBF1;07:55;16:25;08:00;LBF0;Zattere;Salute;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Blu;LBF2;17:05;01:05;08:00;LBF0;Zattere;Salute;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Blu;LBG1;08:55;17:25;08:00;LBG0;Zattere;Salute;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Blu;LBG2;14:15;21:35;07:20;LBG0;Zattere;Salute;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Blu;LBH1;06:45;14:25;07:10;LBH0;Zattere;Salute;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Blu;LBH2;15:05;22:35;07:00;LBH0;Zattere;Salute;;16/11/2026;30/04/2027;prospetto 16-11-2026
+DISP;DIA1;03:30;10:30;07:00;;;Monumento;;16/11/2026;30/04/2027;prospetto 16-11-2026
+Blu;CAR;11:45;18:40;06:55;;Zattere;;;16/11/2026;30/04/2027;prospetto 16-11-2026
+DISP;DIB1;06:00;13:00;07:00;DIB0;;Salute;;16/11/2026;30/04/2027;prospetto 16-11-2026
+DISP;DIB2;13:00;20:00;07:00;DIB0;;Salute;;16/11/2026;30/04/2027;prospetto 16-11-2026
+DISP;DIC1;07:00;15:00;08:00;DIC0;;Tronchetto Ufficio;;16/11/2026;30/04/2027;prospetto 16-11-2026
+DISP;DIC2;15:00;22:00;07:00;DIC0;;Tronchetto Ufficio;;16/11/2026;30/04/2027;prospetto 16-11-2026
+DISP;DID1;08:00;16:00;08:00;DID0;;Tronchetto Ufficio;;16/11/2026;30/04/2027;prospetto 16-11-2026
+DISP;DID2;16:00;00:00;08:00;DID0;;Tronchetto Ufficio;;16/11/2026;30/04/2027;prospetto 16-11-2026
+DISP;DIE1;08:00;16:00;08:00;DIE0;;Giudecca;;16/11/2026;30/04/2027;prospetto 16-11-2026
+DISP;DIE2;16:00;00:00;08:00;DIE0;;Giudecca;;16/11/2026;30/04/2027;prospetto 16-11-2026

@@ -1,0 +1,171 @@
+import { formatInstant } from './date-format.js';
+import { askConfirm, showNotice, beginAction } from './ui-feedback.js';
+import { discussionSummaryClient } from './discussion-summary.js';
+import { isBoatUnread, markDiscussionRead } from './discussion-badges.js';
+let user, boat = '', reply = null, before = null, messages = [], request = 0, initialized = false, sending = false;
+let snapshot = '', timer;
+const node = (tag, text, cls) => { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; };
+const $ = id => document.getElementById(id);
+async function api(path, options) {
+  const r = await fetch('/api/chat/' + path, { cache: 'no-store', ...options });
+  const data = await r.json(); if (!r.ok) throw Error(data.error || 'Discussione non disponibile.'); return data;
+}
+export function setDiscussionUser(value) { user = value; }
+export function openDiscussion(id) { if (sending) return; boat = String(id || ''); if (initialized) { $('discussion-boat').value = boat; changeBoat(); } }
+// Il compositore resta un normale textarea accessibile, esterno alla filigrana.
+function fitComposer() {
+  const input = $('discussion-text');
+  if (!input?.clientWidth) return;
+  input.style.height = 'auto';
+  const border = input.offsetHeight - input.clientHeight;
+  input.style.height = `${input.scrollHeight + border}px`;
+}
+async function refreshBoats() {
+  const boats = await discussionSummaryClient.get(user?.id), select = $('discussion-boat');
+  select.replaceChildren(new Option('Scegli un’imbarcazione', ''), ...boats.map(b => new Option(`${b.nome}${b.message_count ? ` · ${b.message_count}` : ''}${isBoatUnread(b.id) ? ' · nuovi messaggi' : ''}`, b.id)));
+  select.value = boat;
+}
+function notifyChange() {
+  document.dispatchEvent(new CustomEvent('discussionchange', { detail: { boatId: Number(boat) } }));
+}
+function markRead() {
+  if (!messages.length || !boat || !user || document.hidden ||
+      $('fleet-reports').hidden || document.querySelector('[data-view="flotta"]').hidden) return;
+  const latest = Math.max(...messages.map(m => m.id));
+  markDiscussionRead(user.id, Number(boat), latest);
+}
+async function load(older = false) {
+  if (!boat || !user) return;
+  const current = ++request, selected = boat;
+  try {
+    const data = await api(`messages?boat_id=${boat}${older && before ? `&before=${before}` : ''}`);
+    if (current !== request || selected !== boat) return false;
+    const fresh = JSON.stringify(data.items);
+    if (!older && snapshot === fresh) {
+      const list = $('discussion-log');
+      if (list.scrollHeight - list.scrollTop - list.clientHeight < 70) markRead();
+      return true;
+    }
+    const list = $('discussion-log'), nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 70;
+    const oldHeight = list.scrollHeight;
+    if (older) messages = [...data.items.reverse(), ...messages].filter((m,i,a) => a.findIndex(v => v.id === m.id) === i);
+    else { snapshot = fresh; messages = data.items.reverse(); }
+    before = data.nextBefore; $('discussion-older').hidden = !before;
+    render();
+    if (older) list.scrollTop += list.scrollHeight - oldHeight;
+    else if (nearBottom) { list.scrollTop = list.scrollHeight; markRead(); }
+    else { $('discussion-new').hidden = false; $('discussion-new').textContent = 'Nuovi messaggi · vai in fondo'; }
+    $('discussion-status').textContent = 'Aggiornata · visibile a comandanti e ispettori';
+    return true;
+  } catch (error) { if (current === request) $('discussion-status').textContent = error.message + ' Riprovo automaticamente.'; return false; }
+}
+function render() {
+  const list = $('discussion-log'); list.replaceChildren();
+  let day = '';
+  for (const m of messages) {
+    const date = new Date(m.created_at.replace(' ', 'T') + (m.created_at.includes('T') ? '' : 'Z'));
+    const label = formatInstant(date,{withTime:false});
+    if (day !== label) { list.append(node('div', label, 'discussion-day')); day = label; }
+    const row = node('article', '', 'discussion-message'); row.dataset.id = m.id;
+    if (m.user_id === user.id) row.classList.add('is-own');
+    row.append(node('strong', m.author, 'discussion-author'));
+    if (m.reply_to) {
+      const quote = node('button', m.reply_preview || 'Messaggio non più disponibile', 'discussion-quote'); quote.type = 'button';
+      quote.addEventListener('click', () => list.querySelector(`[data-id="${m.reply_to}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); row.append(quote);
+    }
+    row.append(node('p', m.body, 'chat-body'));
+    const actions = node('div', '', 'discussion-message-actions');
+    actions.append(node('time', date.toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour:'2-digit', minute:'2-digit' })));
+    const respond = node('button', 'Rispondi'); respond.type = 'button'; respond.disabled = Boolean(m.deleted_at); respond.addEventListener('click', () => { if (sending) return; reply = m.id; $('discussion-reply').hidden = false; $('discussion-reply-text').textContent = `${m.author}: ${m.body.slice(0,120)}`; $('discussion-text').focus(); }); actions.append(respond);
+    if (user.role === 'admin') {
+      const remove = node('button', 'Rimuovi'); remove.type = 'button';
+      remove.addEventListener('click', async () => {
+        if (remove.disabled) return;
+        if (!await askConfirm('Rimuovere questo messaggio dalla discussione?', 'Rimuovi')) return;
+        const finish = beginAction(remove, 'Rimozione…'); if (!finish) return;
+        try {
+          await api(`messages/${m.id}`, { method: 'DELETE' });
+          if (reply === m.id) { reply = null; $('discussion-reply').hidden = true; }
+          snapshot = ''; const refreshed = await load();
+          notifyChange();
+          await refreshBoats().catch(() => {});
+          showNotice(refreshed ? 'Messaggio rimosso. Discussione aggiornata.' : 'Messaggio rimosso. La discussione si aggiornerà appena torna la connessione.', refreshed ? 'success' : 'warning');
+        } catch(e) { showNotice(e.message, 'error'); }
+        finally { finish(); }
+      }); actions.append(remove);
+    }
+    row.append(actions); list.append(row);
+  }
+  if (!messages.length) list.append(node('p', 'Inizia la discussione su questa imbarcazione.', 'muted'));
+}
+function changeBoat() {
+  request++; reply = null; before = null; messages = []; snapshot = '';
+  $('discussion-reply').hidden = true; $('discussion-log').replaceChildren(); $('discussion-text').value = '';
+  $('discussion-text').disabled = !boat; $('discussion-send').disabled = !boat;
+  $('discussion-new').hidden = true;
+  $('discussion-status').textContent = boat ? 'Caricamento messaggi…' : 'Scegli un’imbarcazione';
+  fitComposer();
+  if (boat) load();
+}
+export async function activateDiscussion() {
+  if (!user || !['captain','inspector'].includes(user.professional_role)) return;
+  if (!initialized) {
+    initialized = true;
+    const host = $('fleet-reports'); for (const child of [...host.children]) child.hidden = true;
+    const shell = node('section', '', 'discussion-surface');
+    shell.innerHTML = `<div class="field"><label for="discussion-boat">Discussione imbarcazione</label><select id="discussion-boat"><option value="">Scegli un’imbarcazione</option></select></div><p id="discussion-status" class="muted" role="status">Scegli un’imbarcazione</p><button id="discussion-older" class="btn btn-secondary btn-sm" type="button" hidden>Messaggi precedenti</button><div id="discussion-log" class="discussion-log" role="log" aria-label="Messaggi della discussione" aria-live="polite"></div><button id="discussion-new" class="btn btn-secondary btn-sm" type="button" hidden>Nuovi messaggi</button><form id="discussion-compose"><div id="discussion-reply" class="discussion-reply" hidden><span id="discussion-reply-text"></span><button id="discussion-reply-cancel" type="button" aria-label="Annulla risposta">×</button></div><label for="discussion-text" class="muted">Messaggio</label><textarea id="discussion-text" rows="2" minlength="2" maxlength="2000" required disabled placeholder="Scrivi ai colleghi…"></textarea><button id="discussion-send" class="btn btn-primary" type="submit" disabled>Invia</button></form><p class="muted">Non sostituisce i canali ufficiali. Solo badge grafici all’interno dell’app, senza notifiche esterne o suoni. Conservazione: 30 giorni dopo la risposta più recente della catena. Ogni risposta rinnova la durata della catena.</p>`;
+    host.append(shell);
+    const history = node('div', '', 'discussion-history');
+    for (const id of ['discussion-older','discussion-log','discussion-new']) history.append($(id));
+    shell.insertBefore(history, $('discussion-compose'));
+    $('discussion-text').addEventListener('input', fitComposer);
+    // Un cambio di larghezza (telefono ruotato, pannello aperto) cambia le righe.
+    let lastWidth = 0;
+    const observer = new ResizeObserver(entries => {
+      const width = entries[0].contentRect.width;
+      if (width !== lastWidth) { lastWidth = width; fitComposer(); }
+    });
+    observer.observe($('discussion-compose'));
+    $('discussion-boat').addEventListener('change', () => { boat = $('discussion-boat').value; changeBoat(); });
+    $('discussion-older').addEventListener('click', () => load(true));
+    $('discussion-log').addEventListener('scroll', event => {
+      const list = event.currentTarget;
+      if (!$('discussion-new').hidden && list.scrollHeight - list.scrollTop - list.clientHeight < 70) {
+        $('discussion-new').hidden = true;
+        markRead();
+      }
+    });
+    $('discussion-reply-cancel').addEventListener('click', () => { if (sending) return; reply = null; $('discussion-reply').hidden = true; });
+    $('discussion-new').addEventListener('click', () => { $('discussion-log').scrollTop = $('discussion-log').scrollHeight; $('discussion-new').hidden = true; markRead(); });
+    $('discussion-compose').addEventListener('submit', async event => {
+      event.preventDefault(); if (sending || !boat) return;
+      const body = $('discussion-text').value.trim(); if (body.length < 2) return;
+      const finish = beginAction($('discussion-send'), 'Invio…', [$('discussion-text'), $('discussion-boat'), $('discussion-reply-cancel')]);
+      if (!finish) return;
+      sending = true;
+      const selected = boat, replyTo = reply;
+      try {
+        await api('messages', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ boat_id:Number(selected), body, reply_to:replyTo }) });
+        let refreshed = true;
+        if (selected === boat) { $('discussion-text').value = ''; fitComposer(); reply = null; $('discussion-reply').hidden = true; snapshot = ''; refreshed = await load(); $('discussion-log').scrollTop = $('discussion-log').scrollHeight; markRead(); }
+        notifyChange();
+        await refreshBoats().catch(() => {});
+        showNotice(refreshed ? 'Messaggio inviato. Discussione aggiornata.' : 'Messaggio inviato. La discussione si aggiornerà appena torna la connessione.', refreshed ? 'success' : 'warning');
+      } catch(e) { showNotice(e.message, 'error'); }
+      finally { sending = false; finish(); $('discussion-send').disabled = !boat; }
+    });
+    timer = setInterval(() => { if (!document.hidden && !$('fleet-reports').hidden && !document.querySelector('[data-view="flotta"]').hidden) load(); }, 15000);
+    window.addEventListener('pagehide', () => { clearInterval(timer); observer.disconnect(); }, {once:true});
+  }
+  try {
+    await refreshBoats();
+    // L'apertura dalla scheda può scegliere la barca prima di montare la chat.
+    // In quel caso changeBoat non è ancora passato dai controlli del compositore.
+    if (!sending) {
+      $('discussion-text').disabled = !boat;
+      $('discussion-send').disabled = !boat;
+    }
+    fitComposer();
+    if (boat) load();
+  } catch(e) { $('discussion-status').textContent = e.message; }
+}

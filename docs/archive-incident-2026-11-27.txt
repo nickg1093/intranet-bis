@@ -1,0 +1,39 @@
+ALI Utility - verifica rami e incidente archivio, 27/11/2026
+
+Evidenze di produzione (UTC)
+- Deploy manuale di 8c393a36: nuova istanza live alle 08:07:27.
+- Vecchia istanza whk52: SIGTERM alle 08:07:26.962, ultimo consolidamento alle 08:07:29.892.
+- Nuova istanza rh5lb: salvataggio rifiutato con 409 alle 08:07:29.915; conflitto ripetuto durante login.
+- Archivio remoto presente: state/database.enc, 248277 byte; letto soltanto il metadata, mai scaricato o decifrato.
+- Il controllo di durabilita globale applicato a tutte le POST coinvolge anche login, refresh e logout.
+- Il confronto SHA impedisce correttamente la sovrascrittura dello snapshot nuovo. Mancava il recupero del processo gia avviato.
+
+Correzione
+- Database: un conflitto 409 viene memorizzato, notificato una volta e blocca ulteriori tentativi della stessa istanza.
+- Server: ferma HTTP e collector, attende le richieste, chiude SQLite senza consolidare lo snapshot obsoleto ed esce con errore.
+- Il supervisore deve riavviare il processo: il normale bootstrap ripristina lo snapshot corrente prima di servire richieste.
+- Nessun merge automatico dei database, nessun cambio dello SHA atteso, nessuna disattivazione del controllo di durabilita.
+- Le richieste non confermate possono essere ripetute; non vengono promesse scritture mai salvate.
+- In caso di guasto persistente GitHub o di piu servizi che scrivono lo stesso archivio resta necessario intervenire operativamente.
+
+Rami remoti: confronto con main 8c393a36
+- main: codice di produzione.
+- intranet-encrypted-data: solo archivio gestito dal runtime; non modificato dall'intervento.
+- feature/machine-copy-previous-day: antenato di main (53 commit successivi in main).
+- feature/personal-notifications-push: antenato di main (11 commit successivi in main); non reintrodurre le push rimosse.
+- feature/veporto-visibility: antenato di main (74 commit successivi in main).
+- feature/meteo-five-minute-history: diverge, 7 commit esclusivi contro 68 di main.
+- feature/meteo-five-minute-recovery: diverge, 9 commit esclusivi contro 68 di main.
+- feature/ux-action-first: diverge, 16 commit esclusivi contro 20 di main.
+Nessun ramo cancellato o forzato. I rami storici non sono una causa del conflitto e non devono essere fusi indiscriminatamente.
+
+Render
+- Ali-utility srv-dbp3bf0n74is73cn3lq0: servizio del sito richiesto, segue main.
+- intranet-imbarcazioni-aziendali (URL con suffisso -0cm2): ultimo deploy fallito per archivio non configurato; non riconfigurato.
+- intranet-veporto-staging: sospeso, segue il ramo storico veporto; non modificato.
+
+Validazione
+- npm test: 178 test superati, database temporanei e richieste GitHub simulate.
+- Nuova regressione avvia un vero processo HTTP, simula il conflitto dopo il bootstrap e verifica arresto senza seconda scrittura remota.
+- Restano attivi i test contro sovrascritture tra istanze, backup cifrati, privacy, autenticazione, marea e meteo.
+- Pubblicazione e recupero in produzione richiedono autorizzazione dell'utente; il solo push usa [skip render].

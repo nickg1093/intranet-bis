@@ -1,0 +1,4 @@
+id;etichetta;linea;codice;qualifica;min_ore_retribuite;automatico;valido_dal;valido_al;fonte
+agent10;Agente unico 10 €;*;*;*;0;0;;;Voce manuale preesistente - condizioni da verificare
+agent15;Agente unico 15 €;Arancio;*;captain;0;1;;;Solo comandante su Arancio - indicazione utente
+cash;Indennità cassa;Arancio;*;*;0;1;;;Automatismo preesistente - verificare spettanza

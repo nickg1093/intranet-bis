@@ -1,0 +1,6 @@
+{
+  "lunghezza": {"label": "Lunghezza", "type": "number", "unit": "m", "order": 1},
+  "materiale": {"label": "Materiale", "type": "text", "order": 2},
+  "radio_vhf": {"label": "Radio VHF", "type": "boolean", "order": 3},
+  "verifica_documenti": {"label": "Verifica documenti", "type": "date", "visible": false, "order": 4}
+}

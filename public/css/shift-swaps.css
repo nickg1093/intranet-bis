@@ -1,0 +1,130 @@
+/* Dedicated page: reuse the shared PWA tokens, fields, controls, tab strip,
+   picker and review dialog. No rules apply outside /cambi. */
+.swap-page [hidden],#swap-calendar-modal[hidden],#swap-settings-modal[hidden],#swap-review-modal[hidden]{display:none!important}
+.swap-page .main-content{max-width:900px}
+.swap-page .view-toolbar{flex-wrap:nowrap;min-width:0}
+.swap-page .view-toolbar h1{min-width:0;overflow-wrap:anywhere;color:var(--accent)}
+.swap-page .view-toolbar a{text-decoration:none;flex:none;padding-inline:12px}
+.swap-page .swap-beta{display:flex;align-items:center;gap:6px;margin:0;font-size:var(--fs-xs)}
+.swap-page .swap-beta .ic{flex:none;color:var(--accent)}
+.swap-page #swap-status{margin:0;white-space:pre-line;font-size:var(--fs-sm)}
+.swap-page #swap-status:empty{display:none}
+.swap-page .swap-panel{padding:var(--ui-pad)}
+.swap-page .card-h h2,.swap-page .swap-editor-header h2,.swap-page .swap-form-section h3,.swap-page .swap-list h2,.swap-page .swap-item h3{color:var(--accent);font-size:var(--fs-md);margin:0;display:flex;align-items:center;gap:7px;overflow-wrap:anywhere}
+.swap-page .app-view .shift-panes.swap-tabs{grid-template-columns:repeat(4,minmax(0,1fr));margin:0 0 8px}
+.swap-page .swap-toolbar{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.swap-page .swap-toolbar .shift-control{min-height:44px}
+.swap-page .swap-section{border-top:1px solid var(--line);padding-block:12px}
+.swap-page .swap-list{display:grid;gap:10px}
+.swap-page .swap-item{padding:var(--ui-pad);background:var(--surface);min-width:0;overflow-wrap:anywhere}
+.swap-page .swap-item header{display:flex;gap:8px;justify-content:space-between;align-items:flex-start}
+.swap-page .swap-item header h3{min-width:0}
+.swap-page .swap-item .swap-meta{font-size:var(--fs-xs);color:var(--muted);display:flex;align-items:center;gap:5px;margin:5px 0}
+.swap-page .swap-pair{display:grid;grid-template-columns:1fr 1fr;gap:0;margin:10px 0;border-block:1px solid var(--line)}
+.swap-page .swap-pair>div{min-width:0;padding:10px 10px 10px 0}
+.swap-page .swap-pair>div+div{padding-inline:10px 0;border-inline-start:1px solid var(--line)}
+.swap-page .swap-pair strong{color:var(--muted);font-size:var(--fs-xs);display:flex;align-items:center;gap:5px}
+.swap-page .swap-pair p{margin:5px 0;font-weight:650;font-size:var(--fs-sm)}
+.swap-page .swap-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
+.swap-page .swap-actions .btn{min-height:44px;white-space:normal;text-align:center}
+.swap-page .swap-editor-header{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.swap-page .shift-editor>form{padding-block:5px;gap:14px}
+.swap-page .swap-form-section{padding:var(--ui-pad);border-radius:var(--ui-radius);background:var(--surface);border:1px solid var(--line);display:grid;gap:10px;min-width:0}
+.swap-page .swap-form-section .field{margin:0}
+.swap-page .swap-wide{grid-column:1/-1}
+.swap-page .swap-source-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.swap-page #swap-calendar-hint{font-size:var(--fs-xs)}
+.swap-page #swap-code-status,.swap-page #swap-source-info{margin:0}
+.swap-page .shift-code-option{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 8px}
+.swap-page .shift-code-option small{color:var(--muted);font-size:var(--fs-xs);grid-column:1/-1}
+.swap-page .shift-code-options{width:100%;max-width:none;box-sizing:border-box}
+.swap-page .field input[readonly]{background:var(--surface-2);color:var(--muted)}
+.swap-page .swap-menu{position:relative;min-width:0}
+.swap-page .swap-menu-trigger{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:start;padding:10px 14px;min-height:44px;background:var(--surface);color:var(--fg);font:inherit;border:1.5px solid var(--line-strong);border-radius:var(--r-sm);cursor:pointer}
+.swap-page .swap-menu-trigger:disabled{opacity:.55;cursor:default}
+.swap-page .swap-menu-trigger .ic{flex:none;color:var(--accent)}
+.swap-page .swap-menu-options{position:absolute;z-index:35;top:calc(100% + 4px);left:0;right:0;max-height:300px;overflow:auto;background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--r-sm);padding:5px;box-shadow:var(--shadow)}
+.swap-page .swap-menu-option{display:flex;width:100%;min-height:44px;align-items:center;gap:8px;text-align:start;color:var(--fg);font:inherit;background:transparent;border:0;border-radius:8px;padding:8px;cursor:pointer}
+.swap-page .swap-menu-option[aria-selected=true]{color:var(--accent);background:var(--accent-soft);font-weight:700}
+.swap-page .swap-menu-option:hover,.swap-page .swap-menu-option:focus-visible{background:var(--accent-soft);outline:2px solid var(--accent)}
+.swap-page .swap-menu-option span{flex:1}
+.swap-page .swap-empty{padding:18px 10px;text-align:center;color:var(--muted);font-size:var(--fs-sm)}
+.swap-page .swap-empty .ic{color:var(--accent);width:26px;height:26px;display:block;margin:0 auto 6px}
+.swap-page .swap-status-pill{font-size:var(--fs-xs);color:var(--muted);display:flex;align-items:center;gap:5px}
+#swap-calendar-modal .modal-header h2,#swap-settings-modal .modal-header h2,#swap-review-modal .modal-header h2{color:var(--accent);display:flex;align-items:center;gap:7px}
+.swap-calendar-list{display:grid;gap:0}
+.swap-calendar-list .shift-preview-choice{display:flex;align-items:center;justify-content:space-between;text-align:start;width:100%;min-height:48px;gap:8px;margin:0;padding:9px 5px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent}
+.swap-calendar-list .shift-preview-choice>span{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.swap-calendar-list .shift-preview-choice small{font-size:var(--fs-xs);color:var(--muted)}
+.swap-calendar-list .shift-preview-choice:disabled{opacity:.75;cursor:default}
+.swap-calendar-list .shift-preview-choice .ic{flex:none;color:var(--accent)}
+.swap-month-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:10px 0}
+#swap-calendar-next .ic{transform:rotate(180deg)}
+.swap-comparison{min-width:0;margin-block:8px}
+.swap-comparison h4{margin:0 0 5px;color:var(--accent);font-size:var(--fs-sm)}
+.swap-preview-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:var(--fs-xs)}
+.swap-preview-table :is(td,th){padding:7px 4px;border-bottom:1px solid var(--line);text-align:left;overflow-wrap:anywhere}
+.swap-preview-table th{color:var(--muted)}
+.swap-preview-table :is(td,th):first-child{width:38%}
+.swap-comparison p{margin:7px 0;font-size:var(--fs-xs)}
+#swap-review-data{overflow:visible}
+#swap-review-data>div{border-bottom:1px solid var(--line)}
+#swap-review-data strong{max-width:65%}
+.swap-page :focus-visible,#swap-calendar-modal :focus-visible,#swap-settings-modal :focus-visible,#swap-review-modal :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:600px){.swap-page .app-view .shift-panes.swap-tabs button{font-size:var(--fs-xs);padding-inline:4px;gap:4px}.swap-page .swap-form-section{padding:12px}.swap-page .swap-actions .btn{flex:1 1 128px}.swap-page .shift-code-options,.swap-page .swap-menu-options{position:fixed;z-index:2100;left:12px;right:12px;top:50%;transform:translateY(-50%);width:auto;min-width:0;max-width:none;max-height:min(65dvh,460px)}.swap-page .swap-pair>div{padding-block:8px}.swap-page .view-toolbar a{padding-inline:9px}}
+@media(max-width:350px){.swap-page .view-toolbar h1{font-size:1.02rem}.swap-page .swap-tabs button{flex-direction:column}.swap-page .swap-toolbar>*{flex:1 1 auto}}
+
+/* Visual review on narrow Chromium viewports: one breadcrumb, flat editor,
+   compact readonly times and no broken labels. */
+.swap-page .swap-visually-hidden{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.swap-page .swap-form-section{padding:10px 0 12px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;gap:8px}
+.swap-page .swap-form-section h3{margin-bottom:2px}
+.swap-page .shift-editor>form{gap:9px}
+.swap-page .swap-form-section .shift-catalog-choice{margin-block:0;padding:4px 0;border:0}
+.swap-page .swap-form-section .shift-catalog-choice span{font-size:var(--fs-sm)}
+.swap-page .swap-form-section .shift-form-help:empty,.swap-page #swap-calendar-hint:empty,.swap-page #swap-code-status:empty{display:none}
+.swap-page .swap-times-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;align-items:end}
+.swap-page .swap-times-grid .field{min-width:0}
+.swap-page .swap-times-grid .field label{font-size:var(--fs-xs);line-height:1.2}
+.swap-page .swap-times-grid input{padding:9px 7px;font-variant-numeric:tabular-nums;text-align:center}
+.swap-page .shift-form-actions .btn{min-width:0;white-space:normal;overflow-wrap:normal;word-break:normal;padding-inline:12px}
+#swap-settings-modal .shift-form-actions{display:grid;grid-template-columns:1fr}
+#swap-settings-modal .shift-form-actions .btn{width:100%;min-height:44px;white-space:normal;overflow-wrap:normal}
+#swap-review-modal .shift-form-actions .btn{min-width:0;white-space:normal;overflow-wrap:normal;padding-inline:12px}
+.swap-page .swap-menu-options,.swap-page .shift-code-options{position:absolute;top:calc(100% + 4px);bottom:auto;left:0;right:0;transform:none;width:auto;min-width:100%;max-width:none;max-height:min(45dvh,340px)}
+.swap-page .swap-menu-options.opens-up,.swap-page .shift-code-options.opens-up{top:auto;bottom:calc(100% + 4px)}
+.swap-page .swap-item details{margin:8px 0 10px}
+.swap-page .swap-item summary{min-height:44px;display:flex;align-items:center;gap:6px;color:var(--accent);cursor:pointer;font-size:var(--fs-sm);font-weight:650}
+.swap-page .swap-item summary::-webkit-details-marker{display:none}
+.swap-page .swap-item summary .ic:last-child{margin-inline-start:auto}
+.swap-page .swap-item details[open] summary .ic:last-child{transform:rotate(180deg)}
+.swap-page .swap-item .swap-actions .btn{flex:0 1 auto}
+.swap-page .swap-item .swap-actions{margin-top:8px}
+.swap-page .swap-status-pill{font-weight:650}
+#swap-review-note{white-space:pre-line}
+@media(max-width:350px){.swap-page .swap-times-grid{gap:5px}.swap-page .swap-times-grid .field label{font-size:.76rem}.swap-page .swap-times-grid input{padding-inline:3px}.swap-page .shift-form-actions .btn{padding-inline:8px}}
+
+.swap-page .swap-copy-text{display:block;width:100%;min-height:110px;box-sizing:border-box;margin-top:8px;padding:8px;font:inherit;color:var(--fg);background:var(--surface-2);border:1px solid var(--line-strong);border-radius:var(--r-sm);resize:vertical}
+
+.swap-page #swap-vacation-period-wrap .shift-catalog-choice{align-items:flex-start;margin-top:8px}.swap-page #swap-vacation-period-wrap .shift-form-help{margin:4px 0}.swap-page #swap-vacation-status{margin:4px 0}
+
+.swap-page #swap-roster-view .swap-list{margin-top:12px}.swap-page #swap-roster-view .swap-form-section+.swap-form-section{margin-top:12px}.swap-page #swap-roster-view .swap-item>div:not(.swap-actions){overflow-wrap:anywhere}.swap-page #swap-roster-view .shift-form-help{margin:4px 0}
+@media(max-width:380px){.swap-page .swap-tabs button{font-size:.72rem;padding-inline:3px;gap:3px}.swap-page .swap-tabs button svg{width:15px;height:15px}}
+
+.swap-page .swap-range-choice{padding:10px 8px;align-items:flex-start;border-bottom:1px solid var(--border);overflow-wrap:anywhere}.swap-page #swap-roster-range-items{max-height: min(52dvh,460px);overflow-y:auto}.swap-page #swap-roster-range-confirm{margin-top:8px}
+
+.swap-page .swap-rest-alt{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 0}.swap-page #swap-rest-extra-date{min-width:0;flex:1}.swap-page #swap-rest-alternatives-wrap .swap-source-row{flex-wrap:wrap}
+
+.swap-page .swap-roster-scroll{max-width:100%;overflow:auto;max-height: min(65dvh,520px);border:1px solid var(--line);border-radius:var(--r-sm);isolation:isolate}.swap-page .swap-roster-table{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%;font-size:var(--fs-xs);font-variant-numeric:tabular-nums}.swap-page .swap-roster-table :is(th,td){padding:4px 6px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);text-align:center;min-width:90px}.swap-page .swap-roster-table thead th{position:sticky;top:0;background:var(--surface-2);z-index:2}.swap-page .swap-roster-table tr>th:first-child{position:sticky;left:0;background:var(--surface-2);text-align:left;min-width:96px;max-width:140px;white-space:normal;overflow-wrap:anywhere;z-index:1}.swap-page .swap-roster-table thead tr>th:first-child{z-index:3}.swap-page .swap-roster-cell{min-height:44px;width:100%;padding:5px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface-2);color:var(--fg);font:inherit;cursor:pointer}.swap-page .swap-roster-cell strong{color:var(--accent)}.swap-page .swap-roster-rest{font-weight:650}.swap-page .swap-roster-table td{height:50px}
+
+.swap-page .swap-roster-comp{display:inline-block;font-weight:650;border:1px dashed var(--line-strong);border-radius:var(--r-sm);padding:4px 8px}
+
+.swap-page #swap-auto-items{max-height:min(35dvh,300px);overflow-y:auto}.swap-page #swap-auto-review{margin-top:10px}.swap-page #swap-auto-review .shift-catalog-choice{align-items:flex-start;margin:10px 0}
+
+.swap-page #swap-history-controls .shift-form-actions{flex-wrap:wrap;gap:8px}.swap-page #swap-history-controls a{display:inline-flex;align-items:center;text-decoration:none;min-height:44px}.swap-page #swap-history h2{color:var(--accent);font-size:var(--fs-md)}.swap-page #swap-history-status{font-size:var(--fs-xs);color:var(--muted)}
+
+.swap-page .swap-tabs [role=tab]{min-height:44px}.swap-page #swap-history .shift-form-actions>button{min-height:44px}.swap-page #swap-history-controls{margin-bottom:8px}.swap-page #swap-history-controls .shift-form-actions>*{min-width:0;white-space:normal;text-align:center}.swap-page #swap-history-status:focus{outline:2px solid var(--accent);outline-offset:3px}.swap-page #swap-history h2{margin-block:12px 4px}.swap-page #swap-history-items{margin-top:8px}
+
+/* Four readable tabs at mobile widths: icons above intact labels. */
+@media(max-width:600px){.swap-page .app-view .shift-panes.swap-tabs [role=tab]{flex-direction:column;justify-content:center;align-items:center;min-height:58px;padding:5px 2px;gap:4px;min-width:0}.swap-page .swap-tabs [role=tab] span{white-space:nowrap;overflow-wrap:normal;word-break:normal;line-height:1.15}.swap-page .swap-tabs [role=tab] svg{width:17px;height:17px;flex:none}.swap-page .swap-tabs #swap-tab-mine span{white-space:normal;max-width:100%}}
+@media(max-width:380px){.swap-page .app-view .shift-panes.swap-tabs [role=tab]{font-size:.72rem}.swap-page .swap-tabs [role=tab] svg{width:15px;height:15px}}
