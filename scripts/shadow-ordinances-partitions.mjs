@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {buildPartitionedArchive,validateManifest,MANIFEST_MAX,SHARD_MAX,searchPartitions} from '../src/services/ordinances-partitions.js';
 import {readPartitionedRecords,mergePartitionedBatches} from '../src/services/ordinances-partition-publisher.js';
 import {selectRecords} from '../public/js/ordinances-consultation.js';
+import {parseArchive} from '../src/services/ordinances-archive.js';
 const [directory,baseline,updated,...inputs]=process.argv.slice(2);
 if(!directory||!baseline||!updated||!inputs.length||inputs.length>4)throw Error('Uso: node scripts/shadow-ordinances-partitions.mjs directory snapshot-precedente snapshot-aggiornato lotti...');
 const root=resolve(directory),target=join(root,'manifest.json'),temp=join(root,'manifest.json.tmp'),lockPath=join(root,'.shadow-v2.lock');
@@ -30,7 +31,10 @@ try{
   try{const raw=await readFile(input,'utf8');if(Buffer.byteLength(raw)>8*1024*1024)throw Error('Lotto troppo grande');batches.push(JSON.parse(raw))}
   catch(e){console.warn('Lotto non leggibile: '+String(e.message||e))}
  }
- const proposed=mergePartitionedBatches({records:rows,checks},batches);
+ // Legacy sanitizes every previous row, including untouched records, on each successful merge.
+ // Apply the same existing schema once per record (without the global archive limit).
+ const normalizedRows=rows.map(record=>parseArchive(JSON.stringify({version:1,records:[record]})).records[0]);
+ const proposed=mergePartitionedBatches({records:normalizedRows,checks},batches);
  const proposedRows=await readPartitionedRecords(proposed.manifest,async p=>proposed.files.get(p));
  assert.deepEqual(sorted(proposedRows),sorted(after.records),'Differenza tra publisher legacy e partizionato');
  assert.deepEqual(proposed.manifest.checks,after.checks||{},'Controlli fonte divergenti');
