@@ -72,3 +72,22 @@ test('OCR provenance survives archive and search',()=>{
  const a=mergeArchive(emptyArchive(),{source:'laguna',checkedAt:'2026-12-04T10:00:00.000Z',records:[record]});
  assert.equal(textMatches(a.records[0],'alilaguna')[0].method,'ocr');
 });
+
+import {buildAcquisitionKnowledge,dueAcquisition} from '../src/services/ordinances-acquisition-queue.js';
+test('unread documents come first, fresh indexed documents do not consume backfill slots',()=>{
+ const now=Date.parse('2026-12-04T12:00:00Z');
+ const rows=[{id:'comune:1',source:'comune',description:'Lavori',url:'a',textStatus:'testo indicizzato',textCheckedAt:'2026-12-04T10:00:00.000Z'},{id:'comune:2',source:'comune',description:'Chiusura',url:'b',textStatus:'testo parziale o scansione',textAttemptAt:'2026-12-03T10:00:00.000Z'},{id:'comune:3',source:'comune',description:'Avviso',url:'c',textStatus:'testo non acquisito',textAttemptAt:'2026-12-04T11:00:00.000Z'}];
+ const known=buildAcquisitionKnowledge(rows,'comune');
+ const candidates=rows.map(r=>({...r,practiceId:r.id.slice(7)})).concat({id:'comune:4',practiceId:'4',title:'Nuova'});
+ assert.deepEqual(dueAcquisition(candidates,known,r=>r.practiceId,now).map(r=>r.id),['comune:4','comune:2']);
+ assert.deepEqual(dueAcquisition([{...candidates[0],description:'Modifica lavori'}],known,r=>r.practiceId,now).map(r=>r.id),['comune:1']);
+});
+test('date engine recognizes actual compact range and commencement without claiming indefinite validity',()=>{
+ const date=extractValidity({pages:['VISTO il regolamento.\n\nRENDE NOTO\nChe il 14-15 settembre 2026 la Società effettuerà immersioni subacquee.']});
+ assert.deepEqual(date.operativePeriods,[{start:'2026-09-14',end:'2026-09-15'}]);
+ const start=extractValidity({pages:['VISTA la precedente ordinanza.\n\nORDINANO\nArticolo unico Le tariffe del servizio di rimorchio, a decorrere dalle ore 00:01 del 07 agosto 2026, sono aggiornate.']});
+ assert.equal(start.operativePeriods.length,0);assert.equal(start.commencementEvidence[0].start,'2026-08-07');
+ assert.equal(declaredGroup({analysis:start},'2026-12-04'),'unknown');
+ const preamble=extractValidity({pages:['VISTA la precedente ordinanza a decorrere dal 7 agosto 2026.\n\nORDINA\nArticolo 1 - Divieto fino a nuova disposizione.']});
+ assert.equal(preamble.commencementEvidence.length,0);
+});

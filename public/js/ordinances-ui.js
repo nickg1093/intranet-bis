@@ -27,6 +27,7 @@ function renderEvidence(row,r){
  if(!r.analysis&&r.previousAnalysis){const checked=Date.parse(r.previousCheckedAt);d.append(node('p','Analisi precedente'+(Number.isFinite(checked)?': '+fmt.format(new Date(checked)):'')+'. Il PDF pubblicato potrebbe essere cambiato.','measurement-meta'));}
  if(a.zones?.length)d.append(node('p','Zone citate: '+a.zones.join(', ')));
  for(const p of a.operativePeriods??a.periods??[])d.append(node('p','Periodo rilevato: '+date(p.start)+' – '+date(p.end)+' (validità da verificare)','measurement-meta'));
+ for(const e of a.commencementEvidence||[])d.append(node('p','Decorrenza rilevata: '+date(e.start)+' · '+(e.page?'Pag. '+e.page+' · ':'')+e.text+' · termine non indicato','measurement-meta'));
  for(const e of a.dateEvidence||[])d.append(node('p',(e.attachment?e.attachment+' · ':'')+(e.page?'Pag. '+e.page:'Titolo')+' · '+e.confidence+' · '+e.text,'measurement-meta'));
  for(const h of a.hours||[])d.append(node('p','Fascia oraria citata: '+h.start+' – '+h.end+(h.overnight?' (oltre mezzanotte)':'')+' · '+(h.page?'pag. '+h.page:'titolo')+' · '+h.text,'measurement-meta'));
  for(const ref of a.references||[])d.append(node('p','Riferimento ad altra ordinanza: '+ref.number+' · '+ref.action+' · '+(ref.page?'pag. '+ref.page:'titolo')+' · '+ref.text+' (effetto da verificare)','measurement-meta'));
@@ -54,6 +55,7 @@ function render(){
     if(r.luogo)row.append(meta(r.luogo,'map'));
     const group=declaredGroup(r,day);row.append(meta(group==='unknown'&&r.analysis?.openEnded?'Termine non determinato nel testo':groupLabels[group],'calendar'));
     if(r.analysis?.dateStatus)row.append(node('p',r.analysis.dateStatus,'measurement-meta'));
+    if(group==='unknown')for(const e of r.analysis?.commencementEvidence||[])row.append(meta('Decorrenza: '+date(e.start)+' · termine non indicato','calendar'));
     if(!r.analysis&&r.previousAnalysis&&group!=='unknown')row.append(meta('Periodo della copia PDF precedentemente acquisita','clock'));
     if(r.textStatus==='testo indicizzato')row.append(meta('Testo indicizzato · '+(r.pageCount||r.textPages?.length||0)+' pagine','list'));
     else row.append(meta(r.textPages?.length?'Testo parziale o scansione':r.previousTextPages?.length?'Testo di revisione precedente':'Testo PDF non ancora acquisito','alert'));

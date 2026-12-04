@@ -10,12 +10,12 @@ const toDate=(dd,mm,yy)=>{
 };
 const between='(?:\\s*(?:,|alle ore\\s+\\d{1,2}[:.]\\d{2}|compreso|incluso|e))*\\s*';
 export function extractValidity({title='',pages=[]}={}){
- const evidence=[],seen=new Set();let operative=false;
- const blocks=[{page:null,text:title},...pages.flatMap((p,i)=>String(p).split(/\n\s*\n|(?=\n\s*(?:art(?:icolo)?\.?\s*\d|ordina\b|dispone\b|rende noto\b|vist[oaie]\b|considerato\b|richiamat[oa]\b|premesso\b))/i).map(text=>({page:i+1,text})))];
+ const evidence=[],seen=new Set(),starts=[];let operative=false;
+ const blocks=[{page:null,text:title},...pages.flatMap((p,i)=>String(p).split(/\n\s*\n|(?=\n\s*(?:art(?:icolo)?\.?\s*\d|ordina(?:no)?\b|dispone\b|rende noto\b|vist[oaie]\b|considerato\b|richiamat[oa]\b|premesso\b))/i).map(text=>({page:i+1,text})))];
  for(const b of blocks){
   const n=norm(b.text);if(!n)continue;
   if(/^(?:vist[oaie]|considerato|richiamat[oa]|premesso|ritenuto|preso atto)\b/.test(n)){operative=false;continue}
-  if(/\b(?:ordina|dispone|rende noto|art(?:icolo)?\.?\s*\d)\b/.test(n))operative=true;
+  if(/\b(?:ordina(?:no)?|dispone|rende noto|art(?:icolo)?\.?\s*(?:\d|unico))\b/.test(n))operative=true;
   const action=/\b(?:interdizion\w*|interdett\w*|vietat\w*|diviet\w*|limitazion\w*|sospension\w*|validita|vigore|prorog\w*|lavor\w*|transit\w*|circolazion\w*|navigazion\w*|manifestazion\w*)\b/.test(n);
   const confidence=b.page===null?'titolo':operative||action?'disposizione':'citazione';
   const ranges=[];
@@ -34,6 +34,17 @@ export function extractValidity({title='',pages=[]}={}){
   for(const m of n.matchAll(sharedYear)){add(toDate(m[1],m[2],m[5]),toDate(m[3],m[4],m[5]),m,'intervallo anno condiviso');ranges.push([m.index,m.index+m[0].length]);}
   const timedRange=new RegExp('\\bdalle\\s+ore\\s+\\d{1,2}[:.]\\d{2}\\s+del\\s+'+dayPrefix+d+'\\s+(?:e\\s+)?(?:alle|fino alle)\\s+ore\\s+\\d{1,2}[:.]\\d{2}\\s+del\\s+'+dayPrefix+d,'g');
   for(const m of n.matchAll(timedRange)){add(toDate(m[1],m[2],m[3]),toDate(m[4],m[5],m[6]),m,'intervallo orario e data');ranges.push([m.index,m.index+m[0].length]);}
+  // Common actual Coast Guard formula: "RENDE NOTO ... il 14-15 settembre 2026".
+  if(b.page!==null&&operative){
+   const compact=new RegExp('\\b(?:il|nei giorni|nelle giornate del)\\s+(\\d{1,2})\\s*[-–—]\\s*'+d,'g');
+   for(const m of n.matchAll(compact)){add(toDate(m[1],m[3],m[4]),toDate(m[2],m[3],m[4]),m,'intervallo giorni');ranges.push([m.index,m.index+m[0].length]);}
+   const commencement=new RegExp('\\b(?:a decorrere|entra in vigore|acquista efficacia)\\s+(?:dalle ore\\s+\\d{1,2}[:.]\\d{2}\\s+del|dal|dalla data del|il)\\s+'+dayPrefix+d,'g');
+   for(const m of n.matchAll(commencement)){
+    if(ranges.some(([a,z])=>m.index>=a&&m.index<z))continue;
+    const start=toDate(m[1],m[2],m[3]);if(!start||starts.some(e=>e.start===start)||starts.length>=10)continue;
+    starts.push({start,page:b.page,text:n.slice(Math.max(0,m.index-65),Math.min(n.length,m.index+m[0].length+85))});
+   }
+  }
   // A single event day is only inferred from a clear day formula in an operative sentence.
   if(confidence!=='citazione'&&action){
    const single=new RegExp('\\b(?:nel giorno|nella giornata del|per il giorno|il giorno|per la giornata del)\\s+'+dayPrefix+d,'g');
@@ -44,5 +55,5 @@ export function extractValidity({title='',pages=[]}={}){
  const selected=operativePeriods.length?operativePeriods:evidence.filter(e=>e.confidence==='titolo');
  const periods=[...new Map(selected.map(e=>[e.start+'/'+e.end,{start:e.start,end:e.end}])).values()];
  const openEnded=blocks.some(b=>b.page!==null&&/\b(?:fino a (?:nuova disposizione|cessat[oa] (?:pericolo|esigenza)|ultimazione dei lavori|revoca)|a tempo indeterminato|fino al ripristino)\b/.test(norm(b.text)));
- return {dateEvidence:evidence,operativePeriods:periods,dateStatus:periods.length?(operativePeriods.length?'periodi dal testo operativo':'periodi dal titolo'):openEnded?'termine non determinato':'date non riconosciute',openEnded};
+ return {dateEvidence:evidence,commencementEvidence:starts,operativePeriods:periods,dateStatus:periods.length?(operativePeriods.length?'periodi dal testo operativo':'periodi dal titolo'):starts.length?'decorrenza rilevata; termine non indicato':openEnded?'termine non determinato':'date non riconosciute',openEnded};
 }
