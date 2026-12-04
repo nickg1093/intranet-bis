@@ -92,10 +92,17 @@ export async function collectComuneOffline({browser,limit=10,maxPages=5,known={}
    }catch{return route.abort()}
   });
   const page=await context.newPage();
+  const blockedOrigins=new Set(),failedRequests=new Set();
+  page.on('requestfailed',req=>{try{const u=new URL(req.url());if(u.origin!==ORIGIN)blockedOrigins.add(u.origin);else if(['xhr','fetch','script'].includes(req.resourceType()))failedRequests.add(req.resourceType()+': '+(req.failure()?.errorText||'errore'));}catch{}});
   const response=await page.goto(INDEX,{waitUntil:'domcontentloaded',timeout:15000});
   if(!response?.ok()||new URL(page.url()).origin!==ORIGIN)throw Error('Indice comunale non accessibile');
   const filterStatus=await applyComuneFilters(page);
-  let signature=await waitIndex(page);
+  let signature;
+  try{signature=await waitIndex(page)}catch{
+   const diagnostic=await page.evaluate(()=>({title:document.title,tableHeaders:[...document.querySelectorAll('table thead')].slice(0,5).map(e=>e.innerText.slice(0,250)),scripts:[...document.scripts].filter(s=>s.src).map(s=>{try{return new URL(s.src).origin}catch{return ''}}).filter(Boolean).slice(0,50),options:[...document.querySelectorAll('select')].slice(0,10).map(s=>[...s.options].map(o=>o.label.slice(0,100)).slice(0,40))}));
+   console.error('Diagnostica indice comunale:',JSON.stringify({filterStatus,...diagnostic,blockedOrigins:[...blockedOrigins],failedRequests:[...failedRequests]}));
+   throw Error('Tabella ordinanze non caricata');
+  }
   const discovered=new Map(),seenPages=new Set();
   let rowsFound=0,unknown=0,pagesRead=0,paginationStatus='limite pagine raggiunto';
   for(let i=0;i<maxPages;i++){
