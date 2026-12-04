@@ -24,9 +24,12 @@ export function parseComuneDetail(html,practiceId){
    if(u.origin===ORIGIN&&!u.username&&!u.password&&/\.pdf$/i.test(u.pathname)&&/\.pdf$/i.test(label))attachments.push({url:u.href,label});
   }catch{}
  }
- return {id:'comune:'+practiceId,source:'comune',number,title,url,published,ambito,luogo,protocol:fields.get('protocollo')??null,
+ // The new portal may display only a file name, not a clickable href.
+ // Record that evidence, but never construct a download URL from a file name.
+ const attachmentNames=[...new Set([...attachments.map(a=>a.label),...[...part.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(m=>clean(m[1])).filter(s=>/^[^<>\/\\]{1,250}\.pdf$/i.test(s))])].slice(0,30);
+ return {id:'comune:'+practiceId,source:'comune',number,title,url,published,ambito,luogo,attachmentNames,protocol:fields.get('protocollo')??null,
  declaredStart:fields.get('data inizio validita')??null,declaredEnd:fields.get('data fine validita')??null,
- attachments:[...new Map(attachments.map(a=>[a.url,a])).values()],attachmentStatus:attachments.length?'link rilevati, da verificare':'allegati non acquisiti',validity:'da verificare'};
+ attachments:[...new Map(attachments.map(a=>[a.url,a])).values()],attachmentStatus:attachments.length?'link rilevati, da verificare':attachmentNames.length?'nomi rilevati, download dinamico da verificare':'allegati non acquisiti',validity:'da verificare'};
 }
 
 // Accept only a table identified by its official column names. No guessed ID enumeration.
