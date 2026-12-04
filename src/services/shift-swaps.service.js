@@ -29,7 +29,7 @@ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
 const reviewToken=value=>createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
 const checkReview=(body,expected)=>{if(body.review_token!=null&&body.review_token!==expected)fail('I dati del turno sono cambiati dopo il riepilogo. Controlla di nuovo prima di confermare.');};
-const inputHash=body=>createHash('sha256').update(JSON.stringify(canonical({offer:body.offer,wanted:body.wanted,calendar:body.calendar===true,...(body.rest_confirmed===true?{rest_confirmed:true}:{})}))).digest('hex');
+const inputHash=body=>createHash('sha256').update(JSON.stringify(canonical({offer:body.offer,wanted:body.wanted,calendar:body.calendar===true,...(body.rest_confirmed===true?{rest_confirmed:true}:{}),...(body.draft_revision!==undefined?{draft_revision:body.draft_revision}:{})}))).digest('hex');
 const outsideCode='FUORI CATALOGO';
 const matchesRow=(row,offer)=>row&&row.kind===offer.kind&&row.shift_date>=offer.from&&row.shift_date<=offer.to&&(offer.kind==='vacation'||((offer.outside_catalog===true?!shiftTemplate(String(row.code).trim().toUpperCase(),row.shift_date):String(row.code).trim().toUpperCase()===offer.code)&&row.start_time===offer.start_time&&row.end_time===offer.end_time&&row.paid_minutes===offer.paid_minutes));
 
@@ -225,6 +225,7 @@ export function setPrefs(id,body){
 }
 const draftRow=id=>prepare('SELECT revision,payload_json,calendar_linked,updated_at FROM shift_swap_drafts WHERE user_id=?').get(id);
 const draftSummary=r=>r?{revision:r.revision,updated_at:r.updated_at}:null;
+const visibleDraft=id=>{const r=draftRow(id);return r&&(!r.calendar_linked||canCalendar(id))?r:null;};
 function checkDraftRevision(id,revision){
  if(revision!==null)validKey(revision);
  const current=draftRow(id);
@@ -233,8 +234,8 @@ function checkDraftRevision(id,revision){
 }
 export function getDraft(id){
  if(!enabled(id))fail('Accesso non disponibile.',403);
- const r=draftRow(id);
- return {draft:r&&(!r.calendar_linked||canCalendar(id))?{...draftSummary(r),payload:parse(r.payload_json)}:null};
+ const r=visibleDraft(id);
+ return {draft:r?{...draftSummary(r),payload:parse(r.payload_json)}:null};
 }
 export function saveDraft(id,body){
  if(!enabled(id))fail('Accesso non disponibile.',403);
@@ -878,5 +879,5 @@ export function board(id){
  const myOpen=own.filter(r=>r.status==='open'&&!expiredRequest(r)&&wantedCurrent(r,parse(r.offer_json))&&current(id,parse(r.offer_json),parse(r.source_json))&&!locked(id,parse(r.offer_json),parse(r.offer_json)));
  const matches=prefs(id).matching?available.filter(r=>myOpen.some(m=>mutualMatch({offer:parse(m.offer_json),wanted:activeWanted(m,parse(m.offer_json))},{offer:parse(r.offer_json),wanted:activeWanted(r,parse(r.offer_json))})&&!locked(id,parse(m.offer_json),parse(r.offer_json))&&!locked(r.owner_id,parse(r.offer_json),parse(m.offer_json))&&screen(id,parse(m.offer_json),parse(r.offer_json),parse(m.source_json)).status==='unknown'&&screen(r.owner_id,parse(r.offer_json),parse(m.offer_json),parse(r.source_json)).status==='unknown')):[];
  const proposals=prepare("SELECT p.* FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id WHERE r.owner_id=? OR p.proposer_id=? ORDER BY CASE WHEN p.status IN ('pending','agreed') THEN 0 ELSE 1 END,p.created_at DESC,p.id LIMIT 200").all(id,id).flatMap(p=>publicProposal(id,me,p));
- return {operation_scope:operationScope(id),draft:draftSummary(draftRow(id)),board:available.map(r=>publicReq(r,enabled(r.owner_id))),compatible:matches.map(r=>publicReq(r,enabled(r.owner_id))),mine:own.map(r=>({...publicReq(r,me),editable:r.status==='open'&&!expiredRequest(r)&&!hasProposals(r.id)})),proposals,preferences:prefs(id),calendar:canCalendar(id)};
+ return {operation_scope:operationScope(id),draft:draftSummary(visibleDraft(id)),board:available.map(r=>publicReq(r,enabled(r.owner_id))),compatible:matches.map(r=>publicReq(r,enabled(r.owner_id))),mine:own.map(r=>({...publicReq(r,me),editable:r.status==='open'&&!expiredRequest(r)&&!hasProposals(r.id)})),proposals,preferences:prefs(id),calendar:canCalendar(id)};
 }
