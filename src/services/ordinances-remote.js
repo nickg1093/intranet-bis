@@ -27,7 +27,10 @@ export function createRemoteOrdinancesReader({fetchFn=globalThis.fetch,clock=Dat
 }
 let reader;
 export function configuredRemoteArchive(){
- if(process.env.ORDINANCES_REMOTE_ENABLED!=='1')return null;
- reader??=createRemoteOrdinancesReader({token:process.env.ORDINANCES_READ_TOKEN||''});
+ const sameRepo=process.env.NODE_ENV==='production'&&process.env.GITHUB_DATA_REPO?.toLowerCase()==='nickg1093/intranet-bis';
+ if(process.env.ORDINANCES_REMOTE_ENABLED==='0'||(process.env.ORDINANCES_REMOTE_ENABLED!=='1'&&!sameRepo))return null;
+ // Reuse the already configured repository credential only for the fixed, same-repository read path.
+ const token=process.env.ORDINANCES_READ_TOKEN||(sameRepo?process.env.GITHUB_TOKEN:'')||'';
+ reader??=createRemoteOrdinancesReader({token});
  return reader;
 }
