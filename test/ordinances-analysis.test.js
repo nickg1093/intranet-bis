@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {analyzeOrdinance} from '../src/services/ordinances-analysis.js';
+const municipal={source:'comune',ambito:'Traffico acqueo',luogo:'Venezia Città Storica',title:'Lavori lungo il Canal Grande'};
+test('municipal relevance can be present only inside a later page',()=>{
+ const r=analyzeOrdinance({...municipal,complete:true,pages:['Descrizione dei lavori e delle opere previste lungo il canale.','Art. 2 - Sono escluse dal divieto le unità in servizio di linea durante i lavori.']});
+ assert.equal(r.relevance,'riferimento alla linea');assert.equal(r.evidence.at(-1).page,2);assert.equal(r.validity,'da verificare');
+});
+test('municipal source requires both geographic scope and traffic category',()=>{
+ assert.equal(analyzeOrdinance({...municipal,luogo:'Mestre',pages:['Servizio pubblico di linea']}).relevance,'fuori ambito');
+ assert.equal(analyzeOrdinance({...municipal,ambito:'Traffico pedonale',pages:['Servizio pubblico di linea']}).relevance,'fuori ambito');
+});
+test('incomplete or unreadable PDFs must not be excluded',()=>{
+ assert.equal(analyzeOrdinance({...municipal,pages:[''],complete:true}).relevance,'da verificare');
+ assert.equal(analyzeOrdinance({...municipal,pages:['Lavori di manutenzione senza alcuna indicazione per il trasporto.'],complete:false}).relevance,'da verificare');
+ assert.equal(analyzeOrdinance({...municipal,pages:['Lavori di manutenzione senza alcuna indicazione per il trasporto.'],complete:true}).relevance,'nessun riferimento esplicito');
+});
+test('Laguna case based on ordinance 77/2026, date evidence not validity',()=>{
+ const r=analyzeOrdinance({source:'laguna',complete:true,pages:['Art. 1 - Dal giorno Venerdì 06 Novembre 2026 al giorno Domenica 31 Gennaio 2027, lungo il canale San Cristoforo, le unità devono mantenere velocità minima.']});
+ assert.deepEqual(r.periods,[{start:'2026-11-06',end:'2027-01-31'}]);assert.equal(r.relevance,'area di possibile interesse');assert.equal(r.validity,'da verificare');
+});
+test('invalid dates rejected, multiple periods not merged',()=>{
+ const r=analyzeOrdinance({source:'laguna',pages:['Dal 30/02/2026 al 03/03/2026. Dal 01/12/2026 al 03/12/2026. Dal 05/12/2026 al 06/12/2026.']});
+ assert.equal(r.periods.length,2);
+});
