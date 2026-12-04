@@ -33,8 +33,8 @@ export async function consultPartitioned(options,reader=configuredPartitionReade
  if(!reader)return null;
  const {snapshot,day:requestedDay,...filters}=options,day=localDay();
  if(filters.offset>0&&requestedDay!==day)return {conflict:true};
- const result=await reader.search({...filters,day,prepareRecord:prepareArchivedRecord});
- if(filters.offset>0&&snapshot!==result.snapshotId)return {conflict:true};
+ const result=await reader.search({...filters,day,expectedSnapshot:filters.offset>0?snapshot:undefined,prepareRecord:prepareArchivedRecord});
+ if(result.conflict||filters.offset>0&&snapshot!==result.snapshotId)return {conflict:true};
  const checks=result.checks||{};
  const lastSuccess=Math.max(0,...Object.values(checks).map(x=>Date.parse(x?.checkedAt)||0))||null;
  return {...result,mode:'partitioned',day,partial:true,lastManifestRead:result.lastSuccess,lastSuccess,
