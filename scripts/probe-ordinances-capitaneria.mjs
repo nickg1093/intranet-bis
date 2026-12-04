@@ -32,19 +32,24 @@ export async function collectCoastDiagnostic({browser}={}){
    }catch{return route.abort()}
   });
   const page=await ctx.newPage();
+  const blockedOrigins=new Set(),apiResponses=new Set();
+  page.on('requestfailed',req=>{try{const u=new URL(req.url());if(u.origin!==ORIGIN)blockedOrigins.add(u.origin);}catch{}});
+  page.on('response',res=>{try{const req=res.request(),u=new URL(res.url());if(['xhr','fetch'].includes(req.resourceType())&&u.origin===ORIGIN)apiResponses.add(req.method()+' '+u.pathname+' '+res.status());}catch{}});
   const response=await page.goto(COAST_INDEX,{waitUntil:'domcontentloaded',timeout:20000});
   if(!response?.ok())throw Error('Indice Capitaneria non disponibile: HTTP '+(response?.status()??'sconosciuto'));
   if(!coastIndexScope(page.url()))throw Error('Filtro ufficio non conservato nel portale');
   await page.waitForFunction(()=>document.querySelector('main')?.innerText?.trim().length>20||document.body?.innerText?.includes('Ordinanze'),null,{timeout:15000});
+  // Wait for actual document rows, not just the static page heading.
+  try{await page.waitForFunction(()=>[...document.querySelectorAll('main a[href], main tr')].some(e=>/\b\d{1,5}\s*\/\s*20\d{2}\b/.test(e.innerText||'')),null,{timeout:10000})}catch{}
   const data=await page.evaluate(()=>{
    const root=document.querySelector('main')||document.body;
    return {title:document.title,headings:[...root.querySelectorAll('h1,h2,h3')].slice(0,30).map(e=>e.innerText.trim().slice(0,180)),
     columns:[...root.querySelectorAll('table thead')].slice(0,10).map(e=>e.innerText.trim().slice(0,350)),
     links:[...root.querySelectorAll('a[href]')].slice(0,500).map(e=>({href:e.href,label:e.innerText||e.getAttribute('aria-label')||''})),
-    officeText:/\bvenezia\b/i.test(root.innerText||'')};
+    officeText:/\bvenezia\b/i.test(root.innerText||''),scripts:[...document.scripts].filter(s=>s.src).map(s=>new URL(s.src).origin).slice(0,40),tableRows:[...root.querySelectorAll('table tbody tr')].slice(0,10).map(e=>e.innerText.trim().slice(0,300))};
   });
   const links=normalizeCoastLinks(data.links);
-  return {source:'capitaneria',checkedAt:new Date().toISOString(),partial:true,diagnosticOnly:true,office:'49535',title:data.title.slice(0,180),headings:data.headings,columns:data.columns,officeText:data.officeText,links,processed:0,candidates:links.length};
+  return {source:'capitaneria',checkedAt:new Date().toISOString(),partial:true,diagnosticOnly:true,office:'49535',title:data.title.slice(0,180),headings:data.headings,columns:data.columns,officeText:data.officeText,links,scriptOrigins:[...new Set(data.scripts)],blockedOrigins:[...blockedOrigins],apiResponses:[...apiResponses].slice(0,40),tableRows:data.tableRows,processed:0,candidates:links.length};
  }finally{await ctx.close()}
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
