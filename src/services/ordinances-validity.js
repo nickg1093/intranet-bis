@@ -8,7 +8,7 @@ const toDate=(dd,mm,yy)=>{
  if(year<1900||year>2100||month<1||month>12||day<1||day>31)return null;
  const n=new Date(Date.UTC(year,month-1,day));return n.getUTCDate()===day&&n.getUTCMonth()===month-1?n.toISOString().slice(0,10):null;
 };
-const between='(?:\\s*(?:,|alle ore\\s+\\d{1,2}[:.]\\d{2}|compreso|incluso))*\\s*';
+const between='(?:\\s*(?:,|alle ore\\s+\\d{1,2}[:.]\\d{2}|compreso|incluso|e))*\\s*';
 export function extractValidity({title='',pages=[]}={}){
  const evidence=[],seen=new Set();let operative=false;
  const blocks=[{page:null,text:title},...pages.flatMap((p,i)=>String(p).split(/\n\s*\n|(?=\n\s*(?:art(?:icolo)?\.?\s*\d|ordina\b|dispone\b|rende noto\b|vist[oaie]\b|considerato\b|richiamat[oa]\b|premesso\b))/i).map(text=>({page:i+1,text})))];
@@ -28,6 +28,12 @@ export function extractValidity({title='',pages=[]}={}){
   for(const m of n.matchAll(fullRange)){add(toDate(m[1],m[2],m[3]),toDate(m[4],m[5],m[6]),m,'intervallo');ranges.push([m.index,m.index+m[0].length]);}
   const shared=new RegExp('\\b(?:dal|da)\\s+'+dayPrefix+'(\\d{1,2})\\s+(?:al|a)\\s+'+dayPrefix+d,'g');
   for(const m of n.matchAll(shared)){add(toDate(m[1],m[3],m[4]),toDate(m[2],m[3],m[4]),m,'intervallo stesso mese');ranges.push([m.index,m.index+m[0].length]);}
+  // Common Italian abbreviated ranges with an explicit shared year.
+  const shortDate='(\\d{1,2})(?:\\s*[/.-]\\s*|\\s+)('+months.join('|')+'|\\d{1,2})';
+  const sharedYear=new RegExp('\\b(?:dal|da)\\s+'+dayPrefix+shortDate+'\\s+(?:al|a|fino al)\\s+'+dayPrefix+d,'g');
+  for(const m of n.matchAll(sharedYear)){add(toDate(m[1],m[2],m[5]),toDate(m[3],m[4],m[5]),m,'intervallo anno condiviso');ranges.push([m.index,m.index+m[0].length]);}
+  const timedRange=new RegExp('\\bdalle\\s+ore\\s+\\d{1,2}[:.]\\d{2}\\s+del\\s+'+dayPrefix+d+'\\s+(?:e\\s+)?(?:alle|fino alle)\\s+ore\\s+\\d{1,2}[:.]\\d{2}\\s+del\\s+'+dayPrefix+d,'g');
+  for(const m of n.matchAll(timedRange)){add(toDate(m[1],m[2],m[3]),toDate(m[4],m[5],m[6]),m,'intervallo orario e data');ranges.push([m.index,m.index+m[0].length]);}
   // A single event day is only inferred from a clear day formula in an operative sentence.
   if(confidence!=='citazione'&&action){
    const single=new RegExp('\\b(?:nel giorno|nella giornata del|per il giorno|il giorno|per la giornata del)\\s+'+dayPrefix+d,'g');
