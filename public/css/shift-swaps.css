@@ -103,3 +103,5 @@
 .swap-page .swap-status-pill{font-weight:650}
 #swap-review-note{white-space:pre-line}
 @media(max-width:350px){.swap-page .swap-times-grid{gap:5px}.swap-page .swap-times-grid .field label{font-size:.76rem}.swap-page .swap-times-grid input{padding-inline:3px}.swap-page .shift-form-actions .btn{padding-inline:8px}}
+
+.swap-page .swap-copy-text{display:block;width:100%;min-height:110px;box-sizing:border-box;margin-top:8px;padding:8px;font:inherit;color:var(--fg);background:var(--surface-2);border:1px solid var(--line-strong);border-radius:var(--r-sm);resize:vertical}

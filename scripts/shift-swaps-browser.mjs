@@ -32,7 +32,7 @@ const base='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({headless:true});
 const output=path.resolve('work/shift-swaps-browser');await mkdir(output,{recursive:true});
 try{
- for(const [width,theme] of [[320,'light'],[390,'dark'],[430,'light'],[1280,'dark']]){
+ for(const [width,theme] of [[320,'light'],[320,'dark'],[390,'light'],[430,'light'],[430,'dark'],[1280,'light'],[1280,'dark'],[390,'dark']]){
   const context=await browser.newContext({viewport:{width,height:844},deviceScaleFactor:1,colorScheme:theme,isMobile:width<500,hasTouch:width<500});
   await context.addInitScript(({date,theme})=>{const Native=Date;globalThis.Date=class extends Native{constructor(...a){super(...(a.length?a:[date]));}static now(){return date;}};localStorage.setItem('intranet.theme',theme);},{date,theme});
   const response=await context.request.post(base+'/api/auth/login',{data:{matricola:'SWBROWSER',password:'Password!8'}});assert.equal(response.status(),200);
@@ -40,16 +40,18 @@ try{
   const audit=async label=>{
    const layout=await page.evaluate(()=>({w:innerWidth,scroll:document.documentElement.scrollWidth,unnamed:[...document.querySelectorAll('button,input:not([type=hidden]),select')].filter(n=>n.getClientRects().length&&!n.disabled&&!n.getAttribute('aria-label')&&!n.getAttribute('aria-labelledby')&&!n.textContent.trim()&&!n.labels?.length).map(n=>n.id),icons:document.querySelectorAll('svg use').length}));
    assert.ok(layout.scroll<=layout.w+1,label+' horizontal overflow '+JSON.stringify(layout));assert.deepEqual(layout.unnamed,[],label+' unnamed controls');assert.ok(layout.icons>10);
-   await page.screenshot({path:path.join(output,width+'-'+theme+'-'+label+'.png'),fullPage:true});
+   await page.screenshot({path:path.join(output,width+'-'+theme+'-'+label+'.png'),fullPage:!(await page.locator('.modal-overlay:not([hidden])').count())});
   };
-  await page.goto(base+'/cambi');await page.locator('#swap-main').waitFor({state:'visible'});await page.locator('#swap-new').click();
+  await page.goto(base+'/cambi');await page.locator('#swap-main').waitFor({state:'visible'});await page.locator('#swap-new').waitFor({state:'visible'});await audit('board');await page.locator('#swap-tab-compatible').click();await audit('compatible');await page.locator('#swap-tab-board').click();await page.locator('#swap-new').click();
   assert.equal(await page.locator('#swap-from').inputValue(),'05/12/2026');
+  await page.locator('#swap-from-wrap .shift-picker-trigger').click();await page.getByRole('button',{name:'06/12/2026',exact:true}).click();assert.equal(await page.locator('#swap-from').inputValue(),'06/12/2026');
   await page.locator('#swap-code-toggle').click();await page.locator('#swap-code-options [role=option]').first().waitFor();
   assert.ok(await page.locator('#swap-code-options [role=option]').count()>10);
   await audit('catalog');
   await page.locator('#swap-code').fill('LAA2');await page.locator('#swap-code-options [role=option]').filter({hasText:'LAA2'}).click();
   assert.equal(await page.locator('#swap-offer-start').inputValue(),'10:15');assert.equal(await page.locator('#swap-offer-paid').inputValue(),'07:25');
   await audit('manual');
+  await page.locator('#swap-start-wrap .shift-picker-trigger').click();await page.locator('#picker-swap-start').getByRole('button',{name:'06',exact:true}).first().click();await page.locator('#picker-swap-start').getByRole('button',{name:'Imposta 06:00'}).click();assert.equal(await page.locator('#swap-start').inputValue(),'06:00');
   await page.locator('#swap-load-calendar').click();await page.locator('#swap-calendar-items button').first().waitFor();
   assert.ok((await page.locator('#swap-calendar-items').innerText()).includes('08/12/2026'));
   assert.ok((await page.locator('#swap-calendar-items').innerText()).includes('14/12/2026 – 15/12/2026'));
@@ -61,10 +63,34 @@ try{
   await page.locator('#swap-submit').click();await page.locator('#swap-review-modal').waitFor({state:'visible'});
   assert.match(await page.locator('#swap-review-data').innerText(),/06:15–12:45/);await audit('review');
   await page.locator('#swap-review-cancel').click();assert.equal(await page.locator('#swap-code').inputValue(),'LAA1');
-  if(width===390){await page.locator('#swap-submit').click();await page.locator('#swap-review-confirm').click();await page.locator('#swap-board-view').waitFor({state:'visible'});await page.locator('#swap-list').getByText('LAA1 · Arancio',{exact:true}).waitFor();await audit('published');}
-  else {await page.locator('#swap-cancel-bottom').click();}
-  await page.locator('#swap-filter-toggle').click();await page.locator('#swap-filter-kind-trigger').click();await page.locator('#swap-filter-kind-options [role=option]').filter({hasText:'Ferie'}).click();await audit('filters');await page.locator('#swap-clear-filters').click();
-  await page.locator('#swap-settings').click();await page.locator('#swap-settings-modal').waitFor({state:'visible'});await audit('settings');await page.locator('#swap-settings-close').click();
+  if(width===390&&theme==='dark'){
+   await page.locator('#swap-submit').click();await page.locator('#swap-review-confirm').click();await page.locator('#swap-board-view').waitFor({state:'visible'});await page.locator('#swap-list').getByText('LAA1 · Arancio',{exact:true}).waitFor();await audit('published');
+   const peer=await browser.newContext({viewport:{width:390,height:844},colorScheme:'dark'});
+   await peer.addInitScript(({date})=>{const Native=Date;globalThis.Date=class extends Native{constructor(...a){super(...(a.length?a:[date]));}static now(){return date;}};localStorage.setItem('intranet.theme','dark');},{date});
+   assert.equal((await peer.request.post(base+'/api/auth/login',{data:{matricola:'SWOTHER',password:'Password!8'}})).status(),200);
+   const p2=await peer.newPage();p2.on('pageerror',e=>errors.push('peer: '+e.message));
+   await p2.goto(base+'/cambi');await p2.getByRole('button',{name:'Proponi cambio',exact:true}).click();
+   assert.equal(await p2.locator('#swap-from').inputValue(),'08/12/2026');
+   await p2.locator('#swap-code').fill('LAA2');await p2.locator('#swap-code-options [role=option]').filter({hasText:'LAA2'}).click();
+   await p2.locator('#swap-submit').click();await p2.locator('#swap-review-modal').waitFor({state:'visible'});assert.match(await p2.locator('#swap-review-comparison').innerText(),/Ore retribuite/);
+   await p2.screenshot({path:path.join(output,'390-dark-peer-proposal.png')});await p2.locator('#swap-review-confirm').click();
+   await p2.locator('#swap-list').getByText('Proposta in attesa',{exact:true}).waitFor();
+   await page.locator('#swap-refresh').click();await page.getByRole('button',{name:'Controlla proposta',exact:true}).click();
+   await page.locator('#swap-review-modal').waitFor({state:'visible'});assert.match(await page.locator('#swap-review-comparison').innerText(),/Ore retribuite/);await audit('acceptance');
+   await page.locator('#swap-review-confirm').click();await page.locator('#swap-list').getByText('Accordo tra colleghi',{exact:true}).waitFor();
+   await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:base});
+   await page.bringToFront();await page.getByRole('button',{name:'Copia riepilogo',exact:true}).click();
+   await page.waitForFunction(()=>document.querySelector('.ui-notice')?.textContent.includes('Riepilogo copiato')||document.querySelector('.swap-copy-text'));
+   await page.getByRole('button',{name:'Autorizzazione ricevuta',exact:true}).click();await page.getByRole('alertdialog').getByRole('button',{name:'Registra esito'}).click();
+   await p2.locator('#swap-refresh').click();await p2.getByRole('button',{name:'Autorizzazione ricevuta',exact:true}).click();await p2.getByRole('alertdialog').getByRole('button',{name:'Registra esito'}).click();
+   await p2.getByText('Esito positivo dichiarato da entrambi',{exact:true}).waitFor();await peer.close();
+   await page.locator('#swap-refresh').click();await page.getByRole('button',{name:'Verifica aggiornamento calendario',exact:true}).click();
+   await page.locator('#swap-review-modal').waitFor({state:'visible'});assert.match(await page.locator('#swap-review-data').innerText(),/LAA1 → LAA2/);await audit('calendar-update');
+   await page.locator('#swap-review-confirm').click();await page.getByText('Calendario personale aggiornato.',{exact:true}).first().waitFor();
+   assert.equal(db.prepare("SELECT code FROM personal_shifts WHERE user_id=? AND shift_date='2026-12-08'").get(u).code,'LAA2');
+  } else {await page.locator('#swap-cancel-bottom').click();}
+  await page.locator('#swap-filter-toggle').click();await page.locator('#swap-filter-month-trigger').click();await page.locator('#swap-filter-month-options [role=option]').filter({hasText:'gennaio 2027'}).click();assert.equal(await page.locator('#swap-filter-month').inputValue(),'01/2027');await page.locator('#swap-filter-kind-trigger').click();await page.locator('#swap-filter-kind-options [role=option]').filter({hasText:'Ferie'}).click();await audit('filters');await page.locator('#swap-clear-filters').click();
+  await page.locator('#swap-settings').click();await page.locator('#swap-settings-modal').waitFor({state:'visible'});await page.locator('#swap-matching').check();await page.locator('#swap-calendar-check').check();await audit('settings');await page.locator('#swap-save-prefs').click();await page.locator('#swap-settings-modal').waitFor({state:'hidden'});
   await page.locator('#swap-new').click();await page.locator('#swap-load-calendar').click();await page.locator('#swap-calendar-items button').filter({hasText:'14/12/2026'}).click();
   assert.equal(await page.locator('#swap-kind').inputValue(),'vacation');assert.equal(await page.locator('#swap-to').inputValue(),'15/12/2026');
   await page.locator('#swap-mode-trigger').click();await page.locator('#swap-mode-options [role=option]').filter({hasText:'Ricerca aperta'}).click();
@@ -72,7 +98,7 @@ try{
   assert.deepEqual(errors,[],'uncaught browser errors');
   await context.close();
   // Remove only test-generated requests between viewport runs.
-  db.prepare('DELETE FROM shift_swap_requests').run();
+  db.prepare('DELETE FROM shift_swap_requests').run();db.prepare('DELETE FROM shift_swap_preferences').run();
  }
- console.log('SWAP_BROWSER_OK: 4 viewports, calendar, catalog, forms, dialogs, publication, vacation, menus; screenshots saved.');
+ console.log('SWAP_BROWSER_OK: 8 viewport/theme combinations, calendar, catalog, dates/times, filters, matching, publication, two-user proposal/acceptance, copy, company outcome, calendar update, vacation; screenshots saved.');
 }finally{await browser.close();await new Promise(r=>server.close(r));db.close();await rm(dir,{recursive:true,force:true});}
