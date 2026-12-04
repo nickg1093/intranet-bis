@@ -392,17 +392,18 @@ function payload(){
  return body;
 }
 function submissionPayload(){const body=payload();if(editing)body.revision=editing.revision;else if(!proposal&&draftRevision)body.draft_revision=draftRevision;return body;}
-function renderDraft(){const draft=data?.draft;$('draft-panel').hidden=!draft;$('draft-info').textContent=draft?'Salvata nella tua area personale · '+formatInstant(draft.updated_at)+'. Non pubblicata.':'';}
+function renderDraft(){const draft=data?.draft;$('draft-panel').hidden=!draft;$('draft-resume').disabled=!!draft?.unavailable;$('draft-info').textContent=draft?(draft.unavailable?'Bozza collegata al calendario non disponibile con le autorizzazioni attuali. Puoi eliminarla.':'Salvata nella tua area personale · '+formatInstant(draft.updated_at)+'. Non pubblicata.'):'';}
 async function savePrivateDraft(){
  if(proposal||editing||pending?.uncertain)throw Error('Concludi o verifica l’operazione corrente prima di salvare una bozza.');
  const body=payload(),revision=draftRevision||data?.draft?.revision||null;
  if(!draftRevision&&revision&&!await askConfirm('Sostituire la bozza privata già salvata nell’area personale?','Sostituisci bozza'))return;
- const result=await api('/draft','PUT',{revision,payload:body});
+ let result;
+ try{result=await api('/draft','PUT',{revision,payload:body});}catch(e){if(e.uncertain)throw Error('Salvataggio bozza non confermato. Usa Aggiorna per verificare la bozza dell’area personale prima di riprovare.');throw e;}
  data.draft=result.draft;closeEditor();editorOrigin=null;renderDraft();$('draft-resume').focus();showNotice('Bozza privata salvata nell’area personale.');
 }
 async function resumePrivateDraft(){
  const result=await api('/draft');if(!result.draft){await refresh();throw Error('La bozza non è più disponibile.');}
- const d=result.draft,p=d.payload;
+ const d=result.draft,p=d.payload;if(d.unavailable||!p)throw Error('Bozza collegata al calendario non disponibile. Puoi eliminarla dall’area personale.');
  // A saved draft never carries a previous confirmation token. Check current calendar/catalog now.
  const preview=await api('/requests/preview','POST',p),o=preview.offer,w=preview.wanted;
  openEditor();draftRevision=d.revision;
