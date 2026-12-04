@@ -1,5 +1,5 @@
 import {declaredGroup,groupLabels,localDay} from './ordinances-periods.js?v=3';
-import {selectRecords,availableZones,zonesOf,resultCounts,analysisOf,displayNumber,searchCoverage,textMatches,relatedOrdinances} from './ordinances-consultation.js?v=3';
+import {selectRecords,availableZones,zonesOf,resultCounts,analysisOf,displayNumber,searchCoverage,textMatches,relatedOrdinances} from './ordinances-consultation.js?v=4';
 let initialized=false,flight=null,data=null,visibleLimit=20,loadState='idle';
 const expanded=new Set();
 const el=id=>document.getElementById(id);
