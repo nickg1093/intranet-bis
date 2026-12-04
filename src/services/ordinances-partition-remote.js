@@ -4,7 +4,7 @@ import {validateManifest,decodePartition,searchPartitions,SHARD_MAX,MANIFEST_MAX
 const BASE='https://api.github.com/repos/nickg1093/intranet-bis/contents/';
 const REF='ordinances-public-data';
 const TTL=15*60_000,RETRY=5*60_000;
-const CACHE_MAX=12*1024*1024,CACHE_ENTRIES=128;
+const CACHE_MAX=12*1024*1024,CACHE_ENTRIES=256;
 const pathOk=p=>p==='manifest.json'||/^archive-v2\/(?:comune|capitaneria|laguna|provveditorato)\/(?:unknown\/00|(?:19\d{2}|20\d{2}|2100)\/(?:0[1-9]|1[0-2]))\/[a-f0-9]{64}(?:\.index)?\.json$/.test(p);
 async function readBounded(fetchFn,token,path,max,signal){
  if(!pathOk(path))throw Error('Percorso archivio non valido');
@@ -59,7 +59,7 @@ export function createPartitionReader({fetchFn=globalThis.fetch,token='',clock=D
     decodePartition(body,d.shard,{metadataOnly:d.metadataOnly});
     cachePut(path,body);return body;
    };
-   const result=await searchPartitions(m,read,options);
+   const result=await searchPartitions(m,read,{...options,readAhead:4});
    return {...result,archiveStatus:snapshot.status,lastSuccess:snapshot.lastSuccess,revisionCount:m.revisionCount,currentCount:m.currentCount,checks:m.checks||{}};
   }finally{active=false}
  }
