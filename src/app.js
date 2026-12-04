@@ -119,6 +119,7 @@ app.use('/api/auth', authRoutes);
 
 app.use(requireAuth);
 app.get('/cambi', (_req,res) => res.set('Cache-Control','no-store, private').sendFile(path.join(__dirname,'views/cambi.html')));
+app.get('/ordinanze', (_req,res) => res.set('Cache-Control','no-store, private').set('X-Robots-Tag','noindex, nofollow').sendFile(path.join(__dirname,'views/ordinanze.html')));
 app.use('/api', (req, res, next) => req.user ? apiLimiter(req, res, next) : next());
 
 // Le anteprime hanno nomi versionati e sono identiche per tutti: il browser le
@@ -133,6 +134,10 @@ app.use('/api/chat', chatRoutes);
 app.use('/api/gtfs', requirePrivacy('operational'), gtfsRoutes);
 app.use('/api/tide', requirePrivacy('operational'), tideRoutes);
 app.use('/api/mose', requirePrivacy('operational'), moseRoutes);
+app.get('/api/ordinances', requirePrivacy('operational'), async (_req,res)=>{
+  try { const {ordinancesCollector}=await import('./services/ordinances.service.js'); const {combineOrdinances}=await import('./services/ordinances-snapshot.js'); const remoteModule=await import('./services/ordinances-remote.js'); const remote=remoteModule.configuredRemoteArchive(); const remoteFlight=!process.env.ORDINANCES_ARCHIVE_PATH&&remote?remote.refresh():null; const snapshot=await ordinancesCollector.refresh(); res.json(await combineOrdinances(snapshot,undefined,remoteFlight?{refresh:()=>remoteFlight}:remote)); }
+  catch { res.status(503).json({error:'Ordinanze temporaneamente non disponibili.'}); }
+});
 app.use('/api/visibility', requirePrivacy('operational'), visibilityRoutes);
 app.use('/api/favorites', favoritesRoutes);
 app.use('/api/admin', adminRoutes);

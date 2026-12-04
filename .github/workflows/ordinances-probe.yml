@@ -1,0 +1,54 @@
+name: Collaudo fonti ordinanze
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/probe-ordinances-*.mjs'
+      - 'scripts/inspect-ordinance-pdf.mjs'
+      - 'src/services/ordinances*.js'
+      - '.github/workflows/ordinances-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ordinances-probe-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  public-sources:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.ref == 'beta/ordinanze-navigazione'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [laguna, comune, capitaneria]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: Install isolated extraction tools
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils
+      - name: Install isolated browser tools
+        if: matrix.source != 'laguna'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ordinances-tools" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/ordinances-tools/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Probe public source (never publish)
+        env:
+          SOURCE: ${{ matrix.source }}
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/ordinances-tools/node_modules/playwright/index.mjs
+        run: |
+          mkdir -p "$RUNNER_TEMP/ordinances-report"
+          timeout 420s node "scripts/probe-ordinances-${SOURCE}.mjs" > "$RUNNER_TEMP/ordinances-report/result.json"
+          node --input-type=module -e 'import {readFileSync} from "node:fs";const r=JSON.parse(readFileSync(process.argv[1],"utf8"));console.log(JSON.stringify({source:r.source,partial:r.partial,processed:r.processed,candidates:r.candidates,paginationStatus:r.paginationStatus,failures:r.failed?.length??0},null,2));if(!r.partial||(!r.processed&&!(r.diagnosticOnly&&r.office==="49535"&&r.officeText&&r.links?.length)))process.exitCode=1' "$RUNNER_TEMP/ordinances-report/result.json"
+      - name: Retain diagnostic results only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ordinances-probe-${{ matrix.source }}
+          path: ${{ runner.temp }}/ordinances-report/result.json
+          retention-days: 7
+          if-no-files-found: ignore
