@@ -674,7 +674,7 @@ async function chooseRosterConsent(choice){
  }catch(e){if(e.uncertain){try{await loadConsent();if(tab==='roster'&&!$('main').hidden)await loadRosterState();}catch{} }throw e;}
 }
 let practiceBucket='todo',practicePage=1,practiceVersion=0,practiceData=null,practiceExplicit=false,filterTimer=null,practiceSignature='',practiceFlight=null;
-function resetHistory(){practiceVersion++;practicePage=1;practiceData=null;practiceSignature='';practiceExplicit=false;practiceBucket='todo';clearTimeout(filterTimer);$('practice-status').textContent='';$('practice-pages').hidden=true;for(const b of $('practice-tabs').querySelectorAll('button')){b.setAttribute('aria-pressed',String(b.dataset.practice==='todo'));b.querySelector('[data-practice-count]').textContent='0';}}
+function resetHistory(){practiceVersion++;practiceFlight=null;practicePage=1;practiceData=null;practiceSignature='';practiceExplicit=false;practiceBucket='todo';clearTimeout(filterTimer);$('practice-status').textContent='';$('practice-pages').hidden=true;for(const b of $('practice-tabs').querySelectorAll('button')){b.setAttribute('aria-pressed',String(b.dataset.practice==='todo'));b.querySelector('[data-practice-count]').textContent='0';}}
 function renderPractices(){
  const host=$('recent-list');
  const signature=JSON.stringify([practiceData,data?.calendar]);if(practiceSignature===signature)return;practiceSignature=signature;
@@ -705,13 +705,13 @@ async function loadPractices({auto=false,page=practicePage,focus='',foreground=f
  const q=new URLSearchParams({bucket:auto?'auto':practiceBucket,page:String(page),...readBounds('filter-')});
  const date=toIsoDate($('filter-date').value),month=/^(0[1-9]|1[0-2])\/(\d{4})$/.exec($('filter-month').value.trim());
  if(date)q.set('date',date);if(month)q.set('month',month[2]+'-'+month[1]);if($('filter-kind').value)q.set('kind',$('filter-kind').value);if($('filter-line').value)q.set('line',$('filter-line').value);if(focus)q.set('focus',focus);
- const key=q.toString();if(practiceFlight?.key===key)return practiceFlight.promise;
+ const key=q.toString();if(practiceFlight?.key===key&&practiceFlight.version===practiceVersion)return practiceFlight.promise;
  const version=++practiceVersion;
  const work=async()=>{try{const result=await api('/practices?'+q);if(version!==practiceVersion||tab!=='mine'||!data)return;
  practiceData=result;practiceBucket=result.bucket;practicePage=result.page;
  const loaded=result.items.flatMap(g=>g.proposals);data.proposals=[...loaded,...data.proposals.filter(p=>!loaded.some(v=>v.id===p.id))];renderPractices();
  }catch(e){if(version===practiceVersion){$('practice-status').textContent=e.message;}throw e;}};
- const promise=(foreground?withLoading('Caricamento cambi…',work):work()).finally(()=>{if(practiceFlight?.promise===promise)practiceFlight=null;});practiceFlight={key,promise};return promise;
+ const promise=(foreground?withLoading('Caricamento cambi…',work):work()).finally(()=>{if(practiceFlight?.promise===promise)practiceFlight=null;});practiceFlight={key,promise,version};return promise;
 }
 function loadMine(){if(tab==='mine'&&data)void loadPractices({auto:!practiceExplicit,foreground:true}).catch(e=>status(e.message,true));}
 function setTabs(load=true){rosterSearchVersion++;for(const b of $('view').querySelectorAll('[data-tab]')){const active=b.dataset.tab===tab;b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;}$('list').setAttribute('aria-labelledby','swap-tab-'+tab);render();if(tab==='mine'&&load)loadMine();if(tab==='roster'){if(!$('roster-date').value)$('roster-date').value=fmt(tomorrow());rosterResult=null;renderRoster();if(data)void loadRosterState().catch(e=>status(e.message));}}
