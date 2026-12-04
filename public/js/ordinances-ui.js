@@ -57,7 +57,9 @@ function render(){
     if(!r.analysis&&r.previousAnalysis&&group!=='unknown')row.append(meta('Periodo della copia PDF precedentemente acquisita','clock'));
     if(r.textStatus==='testo indicizzato')row.append(meta('Testo indicizzato · '+(r.pageCount||r.textPages?.length||0)+' pagine','list'));
     else row.append(meta(r.textPages?.length?'Testo parziale o scansione':r.previousTextPages?.length?'Testo di revisione precedente':'Testo PDF non ancora acquisito','alert'));
-    for(const match of textMatches(r,query))row.append(node('p','Riscontro '+(match.previous?'precedente · ':'')+(match.attachment?match.attachment+' · ':'')+'pag. '+match.page+' · …'+match.text+'…','measurement-meta'));
+    const ocrPages=(r.textPages?.length?r.textPages:r.previousTextPages||[]).filter(p=>p.method==='ocr').length;
+    if(ocrPages)row.append(meta('OCR su '+ocrPages+' pagine · verificare il testo originale','alert'));
+    for(const match of textMatches(r,query))row.append(node('p','Riscontro '+(match.previous?'precedente · ':'')+(match.method==='ocr'?'OCR · ':'')+(match.attachment?match.attachment+' · ':'')+'pag. '+match.page+' · …'+match.text+'…','measurement-meta'));
     if(zonesOf(r).length){const z=node('div',null,'ordinances-zones');for(const zone of zonesOf(r))z.append(node('span',zone,'ordinances-zone'));row.append(z);}
     if(r.extraction||r.previousExtraction)row.append(node('p',(r.extraction||'Analisi precedente: '+r.previousExtraction),'measurement-meta'));
     if(r.published)row.append(node('p','Pubblicazione: '+r.published,'measurement-meta'));
