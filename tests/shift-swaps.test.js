@@ -205,6 +205,19 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await call('A',p+'/requests','POST',{id:randomUUID(),offer:{kind:'vacation',from:f1,to:addDays(f1,3),period_id:'P3',assigned:true},wanted:{mode:'open'}})).status,200);
 
 
+  // Unknown calendar code must never be published.
+  const unknownDate=addDays(today,79),unknownBody={...workA,shift_date:unknownDate,code:'CODICE PRIVATO XYZ',repeat_forever:false,interval_days:0,follow_catalog:false};
+  assert.equal((await call('A','/api/shifts','POST',unknownBody)).status,201);
+  const unknown=await (await call('A',p+'/calendar?from='+unknownDate+'&to='+unknownDate)).json();
+  assert.equal(unknown.items[0].eligible,true);assert.equal(unknown.items[0].outside_catalog,true);assert.equal(unknown.items[0].code,'FUORI CATALOGO');assert.doesNotMatch(JSON.stringify(unknown),/CODICE PRIVATO XYZ|Nota privata/);
+  const unknownDraft={offer:{kind:'work',from:unknownDate,code:'FUORI CATALOGO',outside_catalog:true},wanted:{mode:'same'},calendar:true};
+  assert.equal((await call('A',p+'/requests/preview','POST',{...unknownDraft,calendar:false})).status,400);
+  const up=await (await call('A',p+'/requests/preview','POST',unknownDraft)).json();assert.ok(up.review_token);assert.equal(up.offered.allowances_known,false);assert.deepEqual(up.offered.allowances,[]);
+  const uk=randomUUID();assert.equal((await call('A',p+'/requests','POST',{...unknownDraft,id:uk,review_token:up.review_token})).status,200);
+  const ub=await (await call('B',p+'/requests/'+uk)).json();assert.equal(ub.offer.code,'FUORI CATALOGO');assert.equal(ub.offer.paid_minutes,390);assert.doesNotMatch(JSON.stringify(ub),/CODICE PRIVATO XYZ|Nota privata|source_json/);
+  db.prepare("UPDATE personal_shifts SET code='ALTRO PRIVATO' WHERE user_id=? AND shift_date=?").run(aUser,unknownDate);
+  assert.equal((await call('B',p+'/requests/'+uk)).status,404);
+  assert.equal((await call('A',p+'/requests/'+uk+'/cancel','POST',{})).status,200);
   // Separate roster consent, selective sharing and private two-day exchanges.
   const roster=await import('../src/services/shift-swaps-privacy.service.js');
   const rConsent=(who,choice)=>call(who,p+'/roster/consent','PUT',{choice,version:roster.rosterPolicy.version,hash:roster.rosterPolicyHash});

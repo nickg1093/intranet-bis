@@ -30,7 +30,8 @@ const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Obje
 const reviewToken=value=>createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
 const checkReview=(body,expected)=>{if(body.review_token!=null&&body.review_token!==expected)fail('I dati del turno sono cambiati dopo il riepilogo. Controlla di nuovo prima di confermare.');};
 const inputHash=body=>createHash('sha256').update(JSON.stringify(canonical({offer:body.offer,wanted:body.wanted,calendar:body.calendar===true,...(body.rest_confirmed===true?{rest_confirmed:true}:{})}))).digest('hex');
-const matchesRow=(row,offer)=>row&&row.kind===offer.kind&&row.shift_date>=offer.from&&row.shift_date<=offer.to&&(offer.kind==='vacation'||(String(row.code).trim().toUpperCase()===offer.code&&row.start_time===offer.start_time&&row.end_time===offer.end_time&&row.paid_minutes===offer.paid_minutes));
+const outsideCode='FUORI CATALOGO';
+const matchesRow=(row,offer)=>row&&row.kind===offer.kind&&row.shift_date>=offer.from&&row.shift_date<=offer.to&&(offer.kind==='vacation'||((offer.outside_catalog===true?!shiftTemplate(String(row.code).trim().toUpperCase(),row.shift_date):String(row.code).trim().toUpperCase()===offer.code)&&row.start_time===offer.start_time&&row.end_time===offer.end_time&&row.paid_minutes===offer.paid_minutes));
 
 function activeWanted(r,offer){
  const wanted=parse(r.wanted_json);
@@ -58,8 +59,11 @@ const publicReq=(r,u)=>({id:r.id,owner:name(u),offer:parse(r.offer_json),wanted:
 function calendarOffer(row,today=todayRome()){
  if(!row||row.kind!=='work'||!validateShift(row))return null;
  const template=normalizeOffer({kind:'work',from:row.shift_date,code:row.code},today);
- if(!template)return null; // arbitrary private/free-text codes are never published
  if(!safetyInterval(row))return null;
+ if(!template){
+  if(row.shift_date<=today||row.shift_date>addDays(today,366)||shiftTemplate(String(row.code).trim().toUpperCase(),row.shift_date))return null;
+  return {kind:'work',from:row.shift_date,to:row.shift_date,code:outsideCode,start_time:row.start_time,end_time:row.end_time,paid_minutes:row.paid_minutes,line:'',pontile:'',cavana:'',calendar_actual:true,outside_catalog:true};
+ }
  const actual={...template,start_time:row.start_time,end_time:row.end_time,paid_minutes:row.paid_minutes};
  return same(actual,template)?template:{...actual,calendar_actual:true};
 }
@@ -78,7 +82,7 @@ export function calendarChoices(id,from,to){
   const work=entries.filter(x=>x.kind==='work');
   for(const row of work){
    const offer=calendarOffer(row);
-   items.push({kind:'work',from:date,to:date,code:offer?.code||row.code,start_time:row.start_time,end_time:row.end_time,paid_minutes:row.paid_minutes,line:offer?.line||'',eligible:!!offer&&entries.length===1,reason:entries.length!==1?'Più voci nella giornata: verifica il calendario.':!offer?'Codice non presente nel prospetto valido per questa data.':'',actual:!!offer?.calendar_actual});
+   items.push({kind:'work',from:date,to:date,code:offer?.code||outsideCode,start_time:row.start_time,end_time:row.end_time,paid_minutes:row.paid_minutes,line:offer?.line||'',eligible:!!offer&&entries.length===1,reason:entries.length!==1?'Più voci nella giornata: verifica il calendario.':!offer?'Codice non presente nel prospetto valido per questa data.':'',actual:!!offer?.calendar_actual,outside_catalog:!!offer?.outside_catalog});
   }
   // Ordinary vacation entries are never a source of company-assigned periods.
  }
@@ -91,15 +95,17 @@ function resolveOffer(id,body){
   if(!offer)fail('Scegli un intero periodo aziendale disponibile e dichiara che ti è stato assegnato.',400);
   return offer;
  }
- if(body.calendar!==true||body.offer?.kind!=='work')return normalizeOffer(body.offer);
+ if(body.calendar!==true||body.offer?.kind!=='work')return body.offer?.outside_catalog?null:normalizeOffer(body.offer);
  if(!canCalendar(id))fail('Attiva prima il calendario personale.',403);
- const original=normalizeOffer(body.offer);
- if(!original)return null;
- const date=original.from;
+ const outside=body.offer.outside_catalog===true&&body.offer.code===outsideCode;
+ const original=outside?null:normalizeOffer(body.offer);
+ if(!original&&!outside)return null;
+ const date=outside?body.offer.from:original.from;
+ if(!validDate(date)||date<=todayRome()||date>addDays(todayRome(),366))return null;
  const list=projectedRows(id,date,date,rows(id,date,date));
- if(list.length!==1||list[0].kind!=='work'||String(list[0].code).trim().toUpperCase()!==original.code)fail('Nel calendario non risulta un unico turno con questo codice.');
+ if(list.length!==1||list[0].kind!=='work')fail('Nel calendario non risulta un unico turno lavorativo.');
  const offer=calendarOffer(list[0]);
- if(!offer)fail('Il turno non è presente nel prospetto valido.');
+ if(!offer||(outside?!offer.outside_catalog:offer.outside_catalog||offer.code!==original.code))fail('Il turno del calendario non corrisponde alla selezione.');
  return offer;
 }
 function sourceFor(id,offer,useCalendar) {
@@ -109,7 +115,7 @@ function sourceFor(id,offer,useCalendar) {
  const found=rows(id,offer.from,offer.to);
  if(offer.kind==='vacation'){
   if(found.length!==days(offer.from,offer.to).length||found.some((r,i)=>r.kind!=='vacation'||r.shift_date!==days(offer.from,offer.to)[i]))fail('Nel calendario non risultano tutte le ferie selezionate.');
- }else if(found.length!==1||found[0].kind!=='work'||String(found[0].code).trim().toUpperCase()!==offer.code||found[0].start_time!==offer.start_time||found[0].end_time!==offer.end_time||found[0].paid_minutes!==offer.paid_minutes)fail('Il turno del calendario non coincide con il prospetto o non è univoco.');
+ }else if(found.length!==1||!matchesRow(found[0],offer))fail('Il turno del calendario non coincide con il prospetto o non è univoco.');
  return found.map(r=>({id:r.id,hash:hash(r)}));
 }
 function current(id,offer,sources,allowPast=false){
@@ -402,6 +408,7 @@ function calendarPlan(id,pid){
  const original=parse(own?r.offer_json:p.offer_json),incoming=parse(own?p.offer_json:r.offer_json);
  if(original.kind!=='work'||incoming.kind!=='work')fail('Ferie programmate: verifica il nuovo prospetto e aggiorna manualmente le singole giornate.');
  if(original.from<=todayRome()||incoming.from<=todayRome())fail('Date già iniziate: aggiorna manualmente il calendario.');
+ if(original.outside_catalog||incoming.outside_catalog)fail('Cambio con turno fuori catalogo: aggiorna manualmente il calendario dopo verifica aziendale.');
  if(incoming.calendar_actual)fail('Il turno ricevuto ha orari personali diversi dal prospetto: aggiorna manualmente dopo verifica.');
  if(!same(normalizeOffer(incoming),incoming))fail('Prospetto modificato: aggiorna manualmente dopo verifica.');
  let sources=parse(own?r.source_json:p.source_json);
@@ -460,7 +467,8 @@ const validRosterDate=date=>validDate(date)&&date>todayRome()&&date<=addDays(tod
 function rosterOffer(row,date){
  if(row.kind==='rest')return {kind:'rest',from:date,to:date,code:'Riposo'};
  if(row.kind==='comp_rest')return {kind:'comp_rest',from:date,to:date,code:'Riposo compensativo'};
- return row.kind==='work'?calendarOffer(row):null;
+ const offer=row.kind==='work'?calendarOffer(row):null;
+ return offer?.outside_catalog?null:offer;
 }
 function sharedCurrent(s){
  if(!s||!rosterEnabled(s.user_id)||!validRosterDate(s.shift_date))return false;
@@ -657,7 +665,7 @@ function directPlan(id,body){
  if(cross&&(!rest||rest.user_id!==target.user_id||rest.shift_date!==offer.from||!sharedCurrent(rest)||parse(rest.offer_json).kind!=='rest'))fail('Servono entrambe le giornate condivise del collega, compreso il suo riposo ordinario.');
  if(!cross&&body.target_rest_share)fail('Cambio nella stessa giornata: non occorre un riposo.',400);
  if(cross)restCheck(id,incoming.from,body.calendar===true,body.rest_confirmed===true);
- const wanted=normalizeWanted({mode:cross?'rest':'same',from:offer.from,code:offer.code},incoming);
+ const wanted=normalizeWanted({mode:cross?'rest':'same',from:offer.from,...(offer.outside_catalog?{}:{code:offer.code})},incoming);
  if(!wanted||!wantedMatches(incoming,wanted,offer))fail('Turni non compatibili.',400);
  lockCheck(id,offer,incoming);lockCheck(target.user_id,incoming,offer);
  if(screen(id,offer,incoming,[]).status!=='unknown'||screen(target.user_id,incoming,offer,parse(target.source_json)).status!=='unknown')fail('Possibile conflitto: verifica i turni prima di proporre il cambio.');

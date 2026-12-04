@@ -136,6 +136,6 @@ export function calendarScreen(rows,offered,incoming,sourceIds=[]) {
 export function estimate(offer,qualification){
  if(offer.kind==='vacation')return {kind:'vacation',calendar_days:days(offer.from,offer.to).length};
  const row=workRow(offer), totals=shiftTotals(row);
- const flags=suggestedAllowances({code:offer.code,date:offer.from,qualification,paidMinutes:offer.paid_minutes,template:shiftTemplate(offer.code,offer.from)});
- return {kind:'work',paid_minutes:offer.paid_minutes,presence_minutes:interval(row)[1]-interval(row)[0],overtime:totals.overtime_gross,shortfall:totals.shortfall,night:totals.night,allowances:allowanceItems.filter(x=>flags[x.id]).map(x=>x.label||x.etichetta||x.id)};
+ const flags=offer.outside_catalog?{}:suggestedAllowances({code:offer.code,date:offer.from,qualification,paidMinutes:offer.paid_minutes,template:shiftTemplate(offer.code,offer.from)});
+ return {kind:'work',paid_minutes:offer.paid_minutes,presence_minutes:interval(row)[1]-interval(row)[0],overtime:totals.overtime_gross,shortfall:totals.shortfall,night:totals.night,...(offer.outside_catalog?{allowances_known:false}:{}),allowances:allowanceItems.filter(x=>flags[x.id]).map(x=>x.label||x.etichetta||x.id)};
 }
