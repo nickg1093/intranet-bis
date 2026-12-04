@@ -28,29 +28,55 @@ export async function inspectComuneAttachments(record,{fetchFn=globalThis.fetch,
 }
 // The actual public detail pages expose a.download-link with javascript:void(0).
 // The browser performs the normal public download; never synthesize an attachment endpoint.
+// Capture the response to the actual visible download control, including inline PDF
+// responses which Chromium does not necessarily emit as a Download event.
 export async function inspectPublicComuneDownloads(page,record,{inspect=inspectPdf,maxAttachments=5}={}){
  const names=[...new Set(record.attachmentNames||[])];
- const results=[],failed=[];
+ const results=[],failed=[],downloadDiagnostics=[];
+ const dir=await mkdtemp(join(tmpdir(),'ali-comune-download-'));
+ try{
  for(const name of names.slice(0,maxAttachments)){
-  let download;
+  let download,listener,downloadListener,stop;
+  const trace=[],pending=[];
   try{
    const links=page.locator('a.download-link').filter({hasText:name});
    const exact=[];
    for(let i=0;i<Math.min(await links.count(),20);i++){const link=links.nth(i);if((await link.innerText()).trim()===name&&await link.isVisible())exact.push(link);}
-   if(exact.length!==1)throw Error('Controllo download non univoco');
-   const event=page.waitForEvent('download',{timeout:14000});
-   // Attach rejection handler immediately, even when click fails.
-   event.catch(()=>{});
-   await exact[0].click({timeout:5000});
-   download=await event;
-   const file=await download.path();
-   if(!file)throw Error('Download non disponibile');
+   if(exact.length!==1)throw Error('Controllo download non univoco: '+exact.length);
+   const payload=new Promise(resolve=>{
+    stop=()=>resolve(null);
+    downloadListener=d=>{download=d;resolve({download:d})};
+    listener=res=>{
+     try{
+      const u=new URL(res.url()),req=res.request(),headers=res.headers(),type=headers['content-type']||'',size=Number(headers['content-length']||0);
+      if(!['https://www.comune.venezia.it','https://gwapi.sad.ve.it'].includes(u.origin))return;
+      if(!['xhr','fetch','document','other'].includes(req.resourceType()))return;
+      if(trace.length<30)trace.push({origin:u.origin,path:u.pathname.replace(/[a-f0-9]{32,}/ig,'[id]').slice(0,200),status:res.status(),type:type.slice(0,100),resource:req.resourceType()});
+      if(!res.ok()||size>12*1024*1024||!/(?:pdf|octet-stream|json)/i.test(type))return;
+      // Only accept a real PDF signature. JSON envelope shape is not assumed.
+      const task=res.body().then(bytes=>{
+       if(bytes.length<=8*1024*1024&&bytes.subarray(0,5).toString()==='%PDF-')resolve({bytes});
+      }).catch(()=>{});
+      pending.push(task);
+     }catch{}
+    };
+    page.on('download',downloadListener);page.on('response',listener);
+   });
+   const timer=setTimeout(()=>stop?.(),14000);
+   let item;
+   try{await exact[0].click({timeout:5000});item=await payload;}finally{clearTimeout(timer)}
+   if(!item)throw Error('Nessun PDF o evento download ricevuto');
+   let file;
+   if(item.download){file=await item.download.path();if(!file)throw Error('Download non disponibile');}
+   else{file=join(dir,'attachment.pdf');await writeFile(file,item.bytes,{mode:0o600});}
    const result=await inspect(file,{source:'comune',title:record.title,ambito:record.ambito,luogo:record.luogo});
    results.push({...result,attachment:name});
-  }catch{failed.push(name)}
-  finally{await download?.delete().catch(()=>{})}
+   downloadDiagnostics.push({attachment:name,outcome:'acquisito',transport:item.download?'download':'risposta PDF',trace});
+  }catch(e){failed.push(name);downloadDiagnostics.push({attachment:name,outcome:'non acquisito',reason:String(e.message||e).split('\n')[0].slice(0,250),trace});}
+  finally{if(listener)page.off('response',listener);if(downloadListener)page.off('download',downloadListener);stop?.();await download?.delete().catch(()=>{});}
  }
- return combineComuneText(record,results,{failed,expected:names.length});
+ }finally{await rm(dir,{recursive:true,force:true})}
+ return {...combineComuneText(record,results,{failed,expected:names.length}),downloadDiagnostics};
 }
 export function combineComuneText(record,results,{failed=[],expected=results.length}={}){
  const textAttemptAt=new Date().toISOString();
@@ -78,7 +104,7 @@ export function comuneRequestAllowed(raw,type,method='GET'){
   const u=new URL(raw);
   if(u.protocol!=='https:'||u.username||u.password||u.port)return false;
   if(u.origin===ORIGIN)return ['GET','HEAD','POST','OPTIONS'].includes(method)&&['document','script','stylesheet','xhr','fetch'].includes(type);
-  if(u.origin==='https://gwapi.sad.ve.it')return ['GET','POST','OPTIONS'].includes(method)&&['xhr','fetch'].includes(type);
+  if(u.origin==='https://gwapi.sad.ve.it')return ['GET','POST','OPTIONS'].includes(method)&&['xhr','fetch','document','other'].includes(type);
   return ['https://cdn.datatables.net','https://unpkg.com'].includes(u.origin)&&method==='GET'&&['script','stylesheet'].includes(type);
  }catch{return false}
 }
