@@ -107,7 +107,8 @@ test('CRUD transazionale, ricorrenze e preferenze account: regressioni HTTP',asy
     await t.test('home valida, normalizza nuovi pannelli, persiste dopo riapertura SQLite e isola gli utenti',async()=>{
       assert.equal((await call(a,'/api/preferences/home','PUT',{home_order:['tpl','turni']})).status,200);
       const result=(await call(a,'/api/preferences')).data;
-      assert.deepEqual(result.home_order,['tpl','turni','marea','visibilita','flotta','orari']);
+      assert.deepEqual(result.home_order,['tpl','turni','marea','visibilita','flotta','orari','ordinanze']);
+      assert.deepEqual((await call(b,'/api/preferences')).data.home_order,['marea','visibilita','flotta','orari','turni','ordinanze','tpl']);
       assert.equal((await call(b,'/api/preferences')).data.home_order[0],'marea');
       for(const home_order of [['tpl','tpl'],['evil'],null,'marea'])assert.equal((await call(a,'/api/preferences/home','PUT',{home_order})).status,400);
       const child=spawnSync(process.execPath,['--input-type=module','-e',`import db from './src/config/database.js';import {userPreferences} from './src/services/user-preferences.js';console.log(JSON.stringify(userPreferences(${userId})));db.close();`],
