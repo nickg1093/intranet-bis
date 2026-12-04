@@ -10,6 +10,8 @@ const output=path.resolve(process.env.REVIEW_OUTPUT || 'work/review-e2e');await 
 const browser=await chromium.launch({headless:true,channel:process.env.REVIEW_BROWSER_CHANNEL || 'msedge'});
 const results=[],screenshots=[],errors=[];
 const wait=page=>page.waitForTimeout(180);
+const ordinanceFixture={records:[{source:'laguna',number:'77/2026',description:'Canale San Cristoforo - dati di collaudo',relevance:'area di possibile interesse',url:'https://www.autoritalaguna.it/wp-content/uploads/determine-manager-allegati/ordinanza-20261106-134503-1FJMVH.pdf'}],sources:[{id:'laguna',name:'Autorità per la Laguna',status:'indice acquisito',url:'https://www.autoritalaguna.it/ordinanze/'}],lastSuccess:Date.UTC(2026,11,4),partial:true};
+async function mockOrdinances(context){await context.route('**/api/ordinances',route=>route.fulfill({status:200,json:ordinanceFixture}));}
 async function login(page,url,account='DEMO'){
   await page.goto(url+'/login.html');await page.locator('#login-matricola').fill(account);await page.locator('#login-password').fill('DemoPassword!8');
   await page.getByRole('button',{name:'Accedi',exact:true}).click();await page.waitForURL(url+'/');
@@ -53,6 +55,7 @@ try{
       await page.locator('#tide-vessel-query').fill('ALILAGUNA 2');await page.locator('#tide-vessel-suggestions button').first().click();
       if(transitDialog){await shot(page,version,'verifica-transiti',width,theme);await page.getByRole('button',{name:'Chiudi transiti',exact:true}).click();}
       await shot(page,version,'marea',width,theme);
+      if(version==='dopo'){await mockOrdinances(context);await open(page,'ordinanze');await page.waitForSelector('#ordinances-list article');await shot(page,version,'ordinanze',width,theme);}
       await open(page,'visibilita');await shot(page,version,'meteo',width,theme);
       await page.locator('#meteo-tab-vento').click();await shot(page,version,'vento',width,theme);
       await open(page,'flotta');await page.locator('#vessel-query').fill('ALILAGUNA 2');await page.locator('#vessel-suggestions button').first().click();await wait(page);
@@ -92,6 +95,18 @@ try{
   assert.equal(await page.locator('.home-order-list li').first().getAttribute('data-panel-id'),'tpl');
   await page.getByRole('button',{name:'Ordine predefinito',exact:true}).click();await page.getByRole('button',{name:'Salva ordine',exact:true}).click();
   await page.waitForSelector('.home-order-dialog',{state:'detached'});console.log('Home personalization: OK');results.push({label:'Home: drag, accessible moves, cancel, reset and cross-device persistence',pass:true});
+  await mockOrdinances(context);
+  await open(page,'ordinanze');await page.waitForSelector('#ordinances-list article');
+  await page.locator('#ordinances-query').fill('nessuna corrispondenza');assert.equal(await page.locator('#ordinances-list article').count(),0);
+  await page.locator('#ordinances-query').fill('Cristoforo');assert.equal(await page.locator('#ordinances-list article').count(),1);
+  await page.locator('#ordinances-source').selectOption('comune');assert.equal(await page.locator('#ordinances-list article').count(),0);
+  await page.locator('#ordinances-source').selectOption('all');assert.equal(await page.locator('#ordinances-list article').count(),1);
+  await context.unroute('**/api/ordinances');await context.route('**/api/ordinances',route=>route.fulfill({status:503,json:{error:'fixture unavailable'}}));
+  await page.locator('#ordinances-refresh').click();await page.waitForFunction(()=>document.getElementById('ordinances-status').textContent.includes('Risultati precedenti conservati'));
+  assert.equal(await page.locator('#ordinances-list article').count(),1);
+  await context.unroute('**/api/ordinances');await mockOrdinances(context);
+  await home(page);assert.equal(await page.locator('[data-view="ordinanze"]').isVisible(),false);
+  results.push({label:'Ordinanze: search, source filter, failure cache and return to dashboard',pass:true});
   await open(page,'turni');await page.locator('.shift-chip').filter({hasText:'LAA1'}).click();await page.getByRole('button',{name:'Modifica turno',exact:true}).click();
   const existingColor=await page.locator('#shift-color').inputValue();assert.equal(existingColor,'#285fc1');
   await page.locator('#shift-kind').selectOption('vacation');assert.equal(await page.locator('#shift-follow-catalog').isChecked(),false);assert.equal(await page.locator('#shift-follow-catalog').isDisabled(),true);
@@ -132,7 +147,7 @@ try{
   results.push({label:'Critical trip opens the simulated map and stop rail',pass:true});
   // Reflow with enlarged text, including overlays, without shrinking controls.
   await page.reload();await wait(page);await page.evaluate(()=>document.documentElement.style.fontSize='200%');
-  for(const view of ['marea','visibilita','flotta','orari','turni']){await open(page,view);await audit(page,'200% '+view);await page.screenshot({path:path.join(output,'testo200-'+view+'.png'),fullPage:true});}
+  for(const view of ['marea','visibilita','flotta','orari','turni','ordinanze']){await open(page,view);await audit(page,'200% '+view);await page.screenshot({path:path.join(output,'testo200-'+view+'.png'),fullPage:true});}
   await page.evaluate(()=>document.documentElement.style.fontSize='');await home(page);await page.locator('#home-customize').click();
   await page.locator('.home-order-dialog button').first().focus();await page.keyboard.press('Shift+Tab');assert.equal(await page.locator('.home-order-dialog').evaluate(node=>node.contains(document.activeElement)),true);
   await page.keyboard.press('Escape');assert.equal(await page.locator('.home-order-dialog').count(),0);
