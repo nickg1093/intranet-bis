@@ -128,7 +128,7 @@ export async function collectComuneOffline({browser,limit=10,maxPages=5,known={}
   }
   const candidates={records:[...discovered.values()],rowsFound,unknown};
   const indexRecords=candidates.records.filter(c=>c.number&&c.title).slice(0,100).map(c=>({...c,id:'comune:'+c.practiceId,source:'comune',description:c.title,analysis:analyzeOrdinance({source:'comune',...c}),extraction:'metadati indice ufficiale; PDF da consultare',validity:'da verificare'}));
-  const records=[...indexRecords],failed=[];
+  const records=[...indexRecords],failed=[],attachmentDiagnostics=[];
   for(const candidate of (indexOnly?[]:prioritizeComuneCandidates(candidates.records,known).slice(0,limit))){
    try{
     const response=await page.goto(candidate.url,{waitUntil:'domcontentloaded',timeout:12000});
@@ -136,10 +136,16 @@ export async function collectComuneOffline({browser,limit=10,maxPages=5,known={}
     await page.waitForFunction(()=>document.body.innerText.includes('Numero Repertorio')&&document.body.innerText.includes('Data Repertorio'),null,{timeout:8000});
     await page.waitForFunction(()=>[...document.querySelectorAll('tr')].some(r=>/Numero Repertorio/i.test(r.cells[0]?.innerText||'')&&/^\d+$/.test(r.cells[1]?.innerText?.trim()||'')),null,{timeout:8000});
     const record=parseComuneDetail(await page.content(),candidate.practiceId);
+    if(attachmentDiagnostics.length<2){
+     attachmentDiagnostics.push({practiceId:candidate.practiceId,rows:await page.evaluate(()=>{
+      const rows=[...document.querySelectorAll('tr')].filter(r=>/\.pdf\b/i.test(r.innerText||''));
+      return rows.slice(0,8).map(r=>({text:r.innerText.slice(0,300),controls:[...r.querySelectorAll('a,button,input,[role="button"],[onclick]')].slice(0,8).map(e=>({tag:e.tagName,text:e.innerText?.trim().slice(0,120),title:e.getAttribute('title'),aria:e.getAttribute('aria-label'),href:e.getAttribute('href')?.startsWith('http')?new URL(e.href).origin:e.getAttribute('href')?.slice(0,120),classes:String(e.className).slice(0,160)}))}));
+     })});
+    }
     const pos=records.findIndex(r=>r.id===record.id);const base={...record,description:record.title,analysis:analyzeOrdinance({...record,pages:[],complete:false}),extraction:'scheda ufficiale acquisita; PDF da consultare',detailCheckedAt:new Date().toISOString()};if(pos>=0)records[pos]=base;else if(records.length<100)records.push(base);
    }catch{failed.push({practiceId:candidate.practiceId,status:'scheda non acquisita'})}
   }
-  return {source:'comune',checkedAt:new Date().toISOString(),partial:true,rowsFound:candidates.rowsFound,candidates:candidates.records.length,pagesRead,paginationStatus,filterStatus,unknown,processed:records.length,failed,records};
+  return {source:'comune',checkedAt:new Date().toISOString(),partial:true,attachmentDiagnostics,rowsFound:candidates.rowsFound,candidates:candidates.records.length,pagesRead,paginationStatus,filterStatus,unknown,processed:records.length,failed,records};
  }finally{await context.close()}
 }
 import {resolve} from 'node:path';
