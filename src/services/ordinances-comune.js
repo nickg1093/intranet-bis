@@ -1,4 +1,5 @@
 // Adapter for the municipal detail page, not an invented listing endpoint.
+import {municipalCoverage} from './ordinances-coverage.js';
 const ORIGIN='https://www.comune.venezia.it';
 const clean=s=>String(s??'').replace(/<[^>]*>/g,' ').replace(/&(?:nbsp|#160);/gi,' ').replace(/&amp;/gi,'&').replace(/&(?:agrave|#224);/gi,'à').replace(/&(?:rsquo|#8217|apos);/gi,"'").replace(/\s+/g,' ').trim();
 const key=s=>clean(s).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
@@ -48,7 +49,7 @@ export function parseComuneIndex(html){
    rowsFound++;
    const ambito=row[index.ambito]||'',luogo=row[index.luogo]||'';
    // If the metadata is absent, keep the candidate for verification.
-   if((ambito&&key(ambito)!=='traffico acqueo')||(luogo&&key(luogo)!=='venezia citta storica'))continue;
+   if(municipalCoverage({ambito,luogo,title:row[index.titolo]||''})==='estranea')continue;
    if(seen.has(id))continue;seen.add(id);
    records.push({practiceId:id,url:ORIGIN+'/it/content/ordinanza?idPratica='+id,title:row[index.titolo]||'',ambito,luogo,number:row[index['numero repertorio']]||'',published:row[index['data repertorio']]||''});
   }
