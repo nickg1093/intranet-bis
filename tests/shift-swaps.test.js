@@ -279,15 +279,15 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   const roster=await import('../src/services/shift-swaps-privacy.service.js');
   const service=await import('../src/services/shift-swaps.service.js');
   const rConsent=(who,choice)=>call(who,p+'/roster/consent','PUT',{choice,version:roster.rosterPolicy.version,hash:roster.rosterPolicyHash});
-  const first=addDays(today,89),second=addDays(today,91),compDate=addDays(second,1),privateDate=addDays(second,2);
+  const first=addDays(today,89),second=addDays(today,91),compDate=addDays(second,2),privateDate=addDays(second,3);
   for(const [who,date,body] of [['A',first,workA],['B',second,workB],['A',second,{kind:'comp_rest'}],['B',first,{kind:'rest'}],['B',compDate,{kind:'comp_rest'}],['A',compDate,workA]]){
    assert.equal((await call(who,'/api/shifts','POST',{...body,shift_date:date,repeat_forever:false,interval_days:0})).status,201);
   }
   const bUserId=db.prepare("SELECT id FROM users WHERE matricola='SWB'").get().id;
   const seedRoster=db.prepare("INSERT INTO personal_shifts(user_id,shift_date,code,kind,start_time,end_time,paid_minutes,note) VALUES(?,?,?,?,?,?,?,?)");
   seedRoster.run(bUserId,privateDate,'Malattia','sickness','00:00','00:00',0,'Private synthetic absence');
-  seedRoster.run(bUserId,addDays(second,3),'Ferie','vacation','00:00','00:00',0,'Private synthetic vacation');
-  seedRoster.run(bUserId,addDays(second,4),'Private work code','work','06:00','12:30',390,'Private code');
+  seedRoster.run(bUserId,addDays(second,4),'Ferie','vacation','00:00','00:00',0,'Private synthetic vacation');
+  seedRoster.run(bUserId,addDays(second,5),'Private work code','work','06:00','12:30',390,'Private code');
   const far=addDays(today,366),beyond=addDays(today,367);
   seedRoster.run(bUserId,far,'Riposo','rest','00:00','00:00',0,'Private note');
   seedRoster.run(bUserId,beyond,'Riposo','rest','00:00','00:00',0,'Private note');
@@ -300,7 +300,7 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await call('B',p+'/roster/consent','PUT',{choice:'accept',version:'2026-12-04.roster.3',hash:'legacy'})).status,400);
   const activated=await (await rConsent('B','accept')).json();assert.equal(activated.active,true);assert.equal(activated.pending,0);
   assert.ok(activated.mine.every(x=>['work','rest','comp_rest'].includes(x.offer.kind)));
-  assert.ok(activated.mine.some(x=>x.date===far));assert.ok(!activated.mine.some(x=>[privateDate,addDays(second,3),addDays(second,4),beyond].includes(x.date)));
+  assert.ok(activated.mine.some(x=>x.date===far));assert.ok(!activated.mine.some(x=>[privateDate,addDays(second,4),addDays(second,5),beyond].includes(x.date)));
   assert.doesNotMatch(JSON.stringify(activated.mine),/Private|source_json|series_id|note/);
   const sameActivation=await (await rConsent('B','accept')).json();assert.deepEqual(sameActivation.mine,activated.mine);
   const restShare=activated.mine.find(x=>x.date===first),workShare=activated.mine.find(x=>x.date===second),compShare=activated.mine.find(x=>x.date===compDate);
@@ -315,7 +315,7 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   const match=await (await call('A',p+'/search','POST',{offer:{kind:'work',from:first,code:'LAA1'},wanted:{mode:'rest',from:second,code:'LAA2'},calendar:true})).json();assert.ok(match.roster.some(x=>x.second.id===workShare.id));
   const compPeriod=await (await call('A',p+'/roster/period?from='+compDate+'&to='+privateDate)).json();assert.equal(compPeriod.items[0].entries.length,1);assert.equal(compPeriod.items[0].entries[0].offer.kind,'comp_rest');assert.doesNotMatch(JSON.stringify(compPeriod),/sickness|Malattia|note|source_json/);
   assert.equal((await call('A',p+'/direct/preview','POST',{offer:{kind:'work',from:compDate,code:'LAA1'},calendar:true,target_share:compShare.id})).status,400);
-  const rcPeer=await call('A',p+'/direct/preview','POST',{offer:{kind:'work',from:compDate,code:'LAA1'},calendar:true,target_share:workShare.id,target_rest_share:compShare.id});assert.equal(rcPeer.status,200);assert.deepEqual((await rcPeer.json()).rest,{own:'comp_rest',other:'comp_rest'});
+  const rcPeer=await call('A',p+'/direct/preview','POST',{offer:{kind:'work',from:compDate,code:'LAA1'},calendar:true,target_share:workShare.id,target_rest_share:compShare.id});const rcPeerBody=await rcPeer.json();assert.equal(rcPeer.status,200,JSON.stringify(rcPeerBody));assert.deepEqual(rcPeerBody.rest,{own:'comp_rest',other:'comp_rest'});
   const rcRequest=await call('B',p+'/requests/preview','POST',{offer:{kind:'work',from:second,code:'LAA2'},wanted:{mode:'rest',from:compDate},calendar:true});assert.equal(rcRequest.status,200);assert.deepEqual((await rcRequest.json()).wanted.comp_rest_dates,[compDate]);
   // Automatic publication of additions and changes, no manual interval.
   const autoFrom=addDays(second,10),autoTo=addDays(autoFrom,3),autoNext=addDays(autoFrom,1),autoPrivate=addDays(autoFrom,2);
