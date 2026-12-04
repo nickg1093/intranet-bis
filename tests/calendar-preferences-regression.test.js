@@ -28,6 +28,22 @@ test('CRUD transazionale, ricorrenze e preferenze account: regressioni HTTP',asy
   const create=async body=>{const result=await call(a,'/api/shifts','POST',body);assert.equal(result.status,201,JSON.stringify(result.data));return result.data;};
   const removeAll=()=>db.transaction(()=>{db.prepare('DELETE FROM shift_recurrence_rules WHERE user_id=?').run(userId);db.prepare('DELETE FROM personal_shifts WHERE user_id=?').run(userId);})();
   try{
+    await t.test('Ferie personali: inserimento, serie, conteggi mensile e annuale, isolamento e modifica',async()=>{
+      removeAll();
+      await create({...input,kind:'vacation',shift_date:'2027-02-01',interval_days:1,until:'2027-02-03'});
+      const month=(await call(a,'/api/shifts?from=2027-02-01&to=2027-02-28&detail=1')).data;
+      assert.equal(month.items.length,3);assert.ok(month.items.every(x=>x.kind==='vacation'&&x.code==='Ferie'&&x.paid_minutes===0));
+      assert.equal(month.totals.vacation_days,3);assert.equal(month.totals.absence_days,0);assert.equal(month.totals.paid_total,0);
+      assert.ok(month.daily_totals.every(x=>x.totals.vacation_days===1));
+      assert.equal((await call(aSecond,'/api/shifts/annual?year=2027')).data.totals.vacation_days,3);
+      assert.equal((await call(b,'/api/shifts/annual?year=2027')).data.totals.vacation_days,0);
+      const first=month.items[0];
+      assert.equal((await call(a,'/api/shifts/'+first.id,'PUT',{...input,shift_date:first.shift_date,kind:'absence'})).status,200);
+      const changed=(await call(aSecond,'/api/shifts?from=2027-02-01&to=2027-02-28')).data;
+      assert.equal(changed.totals.vacation_days,2);assert.equal(changed.totals.absence_days,1);
+      assert.equal((await call(a,'/api/shifts/annual?year=2027')).data.totals.vacation_days,2);
+      removeAll();
+    });
     await t.test('lavoro → tutte le causali → lavoro; normalizza anche payload di client precedenti',async()=>{
       for(const kind of ['vacation','rest','comp_rest','absence','missed_rest']){
         removeAll();await create(input);const previous=(await list()).items[0];

@@ -123,3 +123,12 @@ test('icone PWA locali con PNG correttamente dimensionati e variante maskable di
   }
   assert.ok(manifest.icons.some(icon=>icon.purpose==='maskable' && icon.type==='image/png' && icon.sizes==='512x512'));
 });
+
+
+test('Ferie restano selezionabili nel Calendario personale, non nei Cambi',()=>{
+ const html=readFileSync(join(process.cwd(),'public','index.html'),'utf8');
+ const personal=html.match(/<select id="shift-kind">([\s\S]*?)<\/select>/)?.[1];
+ const swaps=html.match(/<select id="swap-kind"[^>]*>([\s\S]*?)<\/select>/)?.[1];
+ assert.ok(personal&&swaps);assert.match(personal,/<option value="vacation">Ferie<\/option>/);assert.doesNotMatch(swaps,/value="vacation"/);
+ const ui=readFileSync(join(process.cwd(),'public','js','shifts-ui.js'),'utf8');assert.match(ui,/\['vacation_days', 'Ferie'\]/);
+});
