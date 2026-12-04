@@ -103,3 +103,6 @@ La perdita di consenso Bacheca (codice esplicito API) svuota i pannelli privati,
 
 ### Azzeramento dopo perdita di accesso (rev. 30)
 La pulizia della vista include anche campi di modulo, dettagli derivati, date di condivisione, riepiloghi nascosti e preferenze. La revoca esplicita usa la stessa procedura. Le risposte appartenenti a una generazione di accesso precedente vengono scartate anche se sono errori HTTP, prima di applicare effetti alla sessione corrente. Il test browser controlla i valori DOM anche quando i pannelli sono nascosti. Nessun cambiamento alle regole di conservazione o al calendario personale.
+
+### Revoca da un altro dispositivo (rev. 31)
+La verifica leggera GET /consent è separata dall'aggiornamento della bacheca, così può avvenire anche quando è aperto un editor o un campo ha il focus. Viene eseguita al ritorno del focus, al ritorno in primo piano e ogni 45 secondi con pagina visibile e connessione disponibile, senza interferire con scritture in corso. Una revoca rilevata azzera la vista e ricarica l'informativa. Non è una revoca push istantanea: le richieste API restano comunque protette dal controllo server a ogni invio. Il nuovo scenario browser usa due contesti autenticati per lo stesso account sintetico, revoca effettiva, pulizia del modulo aperto e nuovo consenso. Nessuna modifica alle durate di conservazione.
