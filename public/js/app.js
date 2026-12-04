@@ -1,3 +1,4 @@
+import {initCatalogReports} from './shift-catalog-reports-ui.js?v=54';
 import {initSwapActivity,setSwapActivityUser} from './shift-swap-activity.js?v=52';
 import { formatInstant } from './date-format.js';
 import { activateSwapView, deactivateSwapView, handleSwapBack, applyAccountTheme } from './shift-swaps-ui.js?v=53';
@@ -15,7 +16,7 @@ import { loadVisibility } from './visibility.js';
 import { moseEventTime } from './mose-event.js';
 import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded } from './schedule-ui.js';
 import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-ui.js';
-import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=53';
+import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=54';
 import { askConfirm, showNotice, beginAction } from './ui-feedback.js';
 import { initOnboarding } from './onboarding.js';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';
@@ -52,6 +53,7 @@ document.addEventListener('DOMContentLoaded', () => {
     trigger.focus(); trigger.click();
   });
   initDialogFocus();
+  initCatalogReports();
   initPrivacy();
   initReminders();
   initDiscussionBadges();

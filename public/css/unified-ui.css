@@ -1809,3 +1809,5 @@ details.meteo-history > summary { margin: 0px; padding: 12px 0px; }
 
 .btn-secondary { border:1px solid var(--control-border);background:var(--surface-2); }
 .field :is(input,select,textarea),.app-view .shift-view-switch button { border-color:var(--control-border); }
+
+.catalog-report-list{display:grid;gap:8px;margin-block:8px}.catalog-report-choice{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:44px;text-align:start;white-space:normal}.catalog-report-choice span{color:var(--muted)}#catalog-report-dialog .shift-form-actions :is(button,a){min-height:44px}#catalog-report-form{margin-block:12px}#catalog-report-form .field{min-width:0}#catalog-report-form[hidden],#catalog-report-admin[hidden]{display:none!important}

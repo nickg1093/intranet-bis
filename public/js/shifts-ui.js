@@ -1,3 +1,4 @@
+import {openCatalogContribution} from './shift-catalog-reports-ui.js?v=54';
 import { getUiPreferences, refreshUiPreferences } from './preferences-ui.js';
 import { colorPreferenceKey } from './shift-colors.js';
 import { formatCivilDate } from './date-format.js';
@@ -28,6 +29,7 @@ const summaryGroups = [
   { title: 'Dettaglio giorni non lavorati', type: 'counts', fields: [['vacation_days', 'Ferie'], ['absence_days', 'Assenze generiche'], ['leave_days', 'Congedi'], ['sickness_days', 'Malattia'], ['injury_days', 'Infortunio'], ['law104_days', 'Permessi L.104']] }
 ];
 let selected = todayInVenice(), summaryPeriod = 'month', items = [], catalog = [], allowanceRules = [], allowanceItems = [MEAL_ALLOWANCE], specialDays = {}, initialized = false, detailRequest = 0, professionalRole = 'sailor', extrasAutomatic = true;
+let catalogLoaded=false, catalogFlight=null;
 let previewDay = null, previewFocus = null, deletingShift = false, lastCalendarSnapshot = '';
 const monthYear = new Intl.DateTimeFormat('it-IT', {month:'long', year:'numeric', timeZone:'UTC'});
 const monthLabel = date => monthYear.format(dateOf(date)).replace(/^./u, initial => initial.toLocaleUpperCase('it-IT'));
@@ -375,7 +377,7 @@ function openPreviewDay(date, trigger, item = null) {
     const host=el('shift-detail');
     el('shift-preview-title').textContent=dateLabel(date);
     el('shift-preview-meta').hidden=true;
-    el('shift-preview-actions').hidden=true;el('shift-preview-swap-actions').hidden=true;
+    el('shift-preview-actions').hidden=true;el('shift-preview-swap-actions').hidden=true;el('shift-report-missing').hidden=true;
     el('shift-preview-confirmation').replaceChildren();
     host.replaceChildren();
     for (const entry of entries) {
@@ -406,6 +408,9 @@ function showPreviewItem(item) {
   el('shift-preview-swap-search').querySelector('span').textContent=item.kind==='work'?'Trova un cambio':'Sposta riposo';
   el('shift-preview-swap-offer').querySelector('span').textContent=item.kind==='work'?'Offri questo turno':'Offri cambio riposo';
   for(const action of ['search','offer'])el('shift-preview-swap-'+action).onclick=()=>{closePreview(false);document.dispatchEvent(new CustomEvent('calendar-swap-start',{detail:{date:item.shift_date,kind:item.kind,action}}));};
+  const code=String(item.code||'').trim().toUpperCase();
+  const report=el('shift-report-missing');report.hidden=!(catalogLoaded&&['captain','sailor'].includes(professionalRole)&&item.kind==='work'&&/^[A-Z0-9]{1,32}$/.test(code)&&!catalog.some(t=>t.codice===code&&catalogValid(t,item.shift_date)));
+  report.onclick=()=>{closePreview(false);openCatalogContribution({codice:code,inizio:item.start_time,fine:item.end_time,ore_retribuite:fmt(item.paid_minutes)},item.shift_date);};
   void showShiftDetail(item);
 }
 function closePreview(restoreFocus=true) {
@@ -483,7 +488,7 @@ function bindShiftDeletion(item, remove, host) {
     finally { deletingShift=false; finish(); }
   });
 }
-export function activateShifts(user) { professionalRole = user?.professional_role || 'sailor'; if (!initialized) init(); load(); }
+export function activateShifts(user) { professionalRole = user?.professional_role || 'sailor'; if (!initialized) init(); else void refreshCatalog(); load(); }
 export function refreshActiveShifts() { if (initialized) load({ silent: true }); }
 function closeCodeOptions() { el('shift-code-options').hidden = true; el('shift-code').setAttribute('aria-expanded', 'false'); }
 const catalogValid=(item,date)=>!date || (!item.valido_dal || date>=item.valido_dal) && (!item.valido_al || date<=item.valido_al);
@@ -544,6 +549,16 @@ function applyTemplateFromCatalog() {
   el('shift-follow-catalog').checked=true;
   applyAutomaticAllowances();
 }
+function refreshCatalog(initial=false){
+ if(catalogFlight)return catalogFlight;
+ catalogFlight=api('/catalog').then(data=>{
+   if(!Array.isArray(data.items))throw Error('Catalogo non disponibile.');
+   catalog=data.items;catalogLoaded=true;
+   if(initial){allowanceRules=data.allowances||[];allowanceItems=data.allowanceItems||[MEAL_ALLOWANCE];summaryGroups[2].fields=allowanceItems.map(x=>[x.id,x.label]);createDynamicAllowanceFields();applyTemplateFromCatalog();load({silent:true});}
+   if(document.activeElement===el('shift-code'))showCodeOptions();
+ }).catch(()=>{if(initial)el('shift-status').textContent='Catalogo turni non disponibile; puoi comunque inserire un turno manualmente.';}).finally(()=>{catalogFlight=null;});
+ return catalogFlight;
+}
 function init() {
   initialized = true;
   setupShiftPickers();
@@ -573,16 +588,7 @@ function init() {
     const name=event.key==='Home'?'calendar':event.key==='End'?'summary':event.target.dataset.shiftPane==='calendar'?'summary':'calendar';
     setPane(name);el('shift-tab-'+name).focus();load();
   });
-  api('/catalog').then(data => {
-    catalog=data.items;
-    allowanceRules=data.allowances||[];
-    allowanceItems=data.allowanceItems||[MEAL_ALLOWANCE];
-    summaryGroups[2].fields=allowanceItems.map(x=>[x.id,x.label]);
-    createDynamicAllowanceFields();
-    applyTemplateFromCatalog();
-    load({silent:true});
-    if (document.activeElement === el('shift-code')) showCodeOptions();
-  }).catch(() => { el('shift-status').textContent = 'Catalogo turni non disponibile; puoi comunque inserire un turno manualmente.'; });
+  void refreshCatalog(true);
   el('shift-kind').addEventListener('change', () => { toggleKind();applyTemplateFromCatalog();suggestPreferredColor(); });
   el('shift-code').addEventListener('focus', showCodeOptions);
   el('shift-code').addEventListener('input', () => { showCodeOptions(); applyTemplateFromCatalog();suggestPreferredColor(); });
