@@ -88,8 +88,8 @@ async function api(path='',method='GET',body){
  // A response from a previous access generation must not change the current view, even on denial.
  if(!viewActive||generation!==accessGeneration)throw Object.assign(Error('Accesso cambiato. Aggiorna la pagina prima di continuare.'),{uncertain:mutation});
  if(r.status===401){clearPrivateView();location.replace('/login.html?returnTo='+encodeURIComponent('/cambi'+(linkedId?'?richiesta='+linkedId:'')));throw Error('Sessione scaduta.');}
- if(r.status===409&&['SWAP_ACCOUNT_CHANGED','SWAP_ACCESS_CHANGED'].includes(j?.code)){clearPrivateView();if(j.code==='SWAP_ACCOUNT_CHANGED'){consent=null;}status('Accesso o autorizzazioni cambiati. Usa Aggiorna per ricaricare l’area personale.');}
- if(r.status===403&&(j?.code==='SWAP_CONSENT_REQUIRED'||path==='')){clearPrivateView();status('Accesso non disponibile. Usa Aggiorna per verificare il consenso.');}
+ if(r.status===409&&['SWAP_ACCOUNT_CHANGED','SWAP_ACCESS_CHANGED'].includes(j?.code)){clearPrivateView();if(j.code==='SWAP_ACCOUNT_CHANGED'){consent=null;}status('Accesso o autorizzazioni cambiati. Riprova aggiornamento per ricaricare l’area personale.');}
+ if(r.status===403&&(j?.code==='SWAP_CONSENT_REQUIRED'||path==='')){clearPrivateView();status('Accesso non disponibile. Riprova aggiornamento per verificare il consenso.');}
  if(!r.ok){const uncertain=mutation&&r.status>=500;const e=Error(uncertain?'Salvataggio non confermato. Riprova la stessa operazione senza modificare i dati, oppure controlla I miei cambi.':j?.error||(r.status===429?'Troppe richieste: riprova tra poco.':'Operazione non riuscita.'));e.status=r.status;e.code=j?.code;e.uncertain=uncertain;if(r.status===429){const retry=Number(r.headers.get('Retry-After'));e.retryMs=Number.isFinite(retry)&&retry>0?retry*1000:45000;}throw e;}
  if(!j||typeof j!=='object'||!r.headers.get('content-type')?.includes('json'))throw Object.assign(Error(mutation?'Risposta non valida: esito non confermato. Riprova lo stesso invio.':'Risposta del server non valida.'),{uncertain:mutation});
  return j;
@@ -120,11 +120,11 @@ async function dismissRecovery(){
 async function acknowledgeOperation(id){
  try{await api('/operations/recovery/ack','POST',{ids:[id]});}catch{/* The confirmed business write remains confirmed; its marker can be checked later. */}
 }
-function status(s){if(viewActive)$('status').textContent=s;}
+function status(s,retry=false){if(!viewActive)return;$('status').textContent=s;$('refresh').hidden=!(retry||s.includes('Riprova aggiornamento'));}
 function localError(id,message){const el=$(id);el.textContent=message||'';el.hidden=!message;}
 async function run(fn,button=null){if(!viewActive||busy)return;busy=true;const epoch=viewEpoch;clearNotice();status('');let release=null;
  if(button)release=beginAction(button,'Attendi…');
- const task=(async()=>{try{await fn();}catch(e){if(!viewActive||epoch!==viewEpoch)return;const msg=e.message||'Operazione non riuscita.';if(!$('review-modal').hidden)localError('review-error',msg);else if(!$('editor').hidden)localError('form-error',msg);else status(msg);showNotice(msg,'error');}
+ const task=(async()=>{try{await fn();}catch(e){if(!viewActive||epoch!==viewEpoch)return;const msg=e.message||'Operazione non riuscita.';if(!$('review-modal').hidden)localError('review-error',msg);else if(!$('editor').hidden)localError('form-error',msg);else status(msg,!data||button===$('refresh'));showNotice(msg,'error');}
  finally{release?.();busy=false;}})();runFlight=task;
  try{await task;}finally{if(runFlight===task)runFlight=null;}}
 function choice(){return consent.state.choice;}
@@ -138,7 +138,7 @@ async function loadConsent(snapshot=null){
  $('main').hidden=choice()!=='accept'||!consent.eligible;
  if(!consent.eligible)status('BETA riservata a Comandanti e Marinai approvati.');
  $('settings').disabled=$('main').hidden;$('refresh').disabled=false;
- if(!$('main').hidden){$('new').disabled=true;await Promise.all([refresh(),loadCatalog()]);$('new').disabled=false;if(tab==='roster')await loadRosterState();try{await recoverOperations();}catch(e){status('Verifica degli ultimi invii non disponibile: usa Aggiorna per riprovare.');}if(calendarEntryContext){const entry=calendarEntryContext;calendarEntryContext=null;if(data?.calendar)await startFromCalendar(entry);}}else {$('recovery').hidden=true;recoveryItems=[];data=null;linkedItem=null;linkedChecked=false;rosterResult=null;rosterState=null;recoveryItems=[];$('recovery').hidden=true;$('roster-results').replaceChildren();$('roster-state').replaceChildren();$('recent-list').replaceChildren();resetHistory();closeEditor();}if($('main').hidden)status(consent.eligible?'':'BETA riservata a Comandanti e Marinai approvati.');
+ if(!$('main').hidden){$('new').disabled=true;await Promise.all([refresh(),loadCatalog()]);$('new').disabled=false;if(tab==='roster')await loadRosterState();try{await recoverOperations();}catch(e){status('Verifica degli ultimi invii non disponibile: seleziona Riprova aggiornamento.');}if(calendarEntryContext){const entry=calendarEntryContext;calendarEntryContext=null;if(data?.calendar)await startFromCalendar(entry);}}else {$('recovery').hidden=true;recoveryItems=[];data=null;linkedItem=null;linkedChecked=false;rosterResult=null;rosterState=null;recoveryItems=[];$('recovery').hidden=true;$('roster-results').replaceChildren();$('roster-state').replaceChildren();$('recent-list').replaceChildren();resetHistory();closeEditor();}if($('main').hidden)status(consent.eligible?'':'BETA riservata a Comandanti e Marinai approvati.');
 }
 async function setConsent(c){
  if(c==='revoke'&&!await askConfirm('Revocare il consenso? Richieste, proposte e storico collegati verranno rimossi anche dalla vista degli altri partecipanti. Il calendario personale non sarà modificato.'))return;
@@ -148,7 +148,7 @@ async function setConsent(c){
 let catalogLoading=null;
 async function loadCatalog(){
  if(catalogLoading)return catalogLoading;
- catalogLoading=(async()=>{try{const result=await api('/catalog');if(!Array.isArray(result))throw Error('Risposta catalogo non valida.');catalog=result;catalogReady=true;fillLines();if(!$('editor').hidden){updateOfferFields();if(!$('code-options').hidden)showCodeOptions();}}catch(e){catalogReady=false;status('Catalogo non disponibile: usa Aggiorna per riprovare.');if(!$('editor').hidden)updateOfferFields();}})();
+ catalogLoading=(async()=>{try{const result=await api('/catalog');if(!Array.isArray(result))throw Error('Risposta catalogo non valida.');catalog=result;catalogReady=true;fillLines();if(!$('editor').hidden){updateOfferFields();if(!$('code-options').hidden)showCodeOptions();}}catch(e){catalogReady=false;status('Catalogo non disponibile: seleziona Riprova aggiornamento.');if(!$('editor').hidden)updateOfferFields();}})();
  try{await catalogLoading;}finally{catalogLoading=null;}
 }
 function fillLines(){
@@ -309,7 +309,7 @@ function updateOfferFields(){
  $('offer-start').value=selected?.start_time||found?.start||'';
  $('offer-end').value=selected?.end_time||found?.end||'';
  $('offer-paid').value=selected?String(Math.floor(selected.paid_minutes/60)).padStart(2,'0')+':'+String(selected.paid_minutes%60).padStart(2,'0'):found?.paid||'';
- $('code-status').textContent=code==='FUORI CATALOGO'&&$('use-calendar').checked?'Turno fuori catalogo: codice originale e note non condivisi. Indennità da verificare.':!catalogReady?'Catalogo non disponibile. Riprova con Aggiorna.':!date?'Inserisci una data valida.':!catalogFor(date).length?'Nessun prospetto disponibile per questa data.':found?found.line+[found.pontile&&'Cambio: '+found.pontile,found.cavana&&'Cavana: '+found.cavana].filter(Boolean).map(x=>' · '+x).join(''):code?'Scegli un codice presente nel prospetto.':'Scegli fra '+catalogFor(date).length+' turni disponibili.';
+ $('code-status').textContent=code==='FUORI CATALOGO'&&$('use-calendar').checked?'Turno fuori catalogo: codice originale e note non condivisi. Indennità da verificare.':!catalogReady?'Catalogo non disponibile. Riprova quando torna la connessione.':!date?'Inserisci una data valida.':!catalogFor(date).length?'Nessun prospetto disponibile per questa data.':found?found.line+[found.pontile&&'Cambio: '+found.pontile,found.cavana&&'Cavana: '+found.cavana].filter(Boolean).map(x=>' · '+x).join(''):code?'Scegli un codice presente nel prospetto.':'Scegli fra '+catalogFor(date).length+' turni disponibili.';
  $('source-info').textContent=$('manual').checked?'Assegnazione dichiarata da te, non verificata dal calendario.':chosenCalendar&&$('use-calendar').checked?(chosenCalendar.actual?'Selezionato dal calendario: orari e ore retribuite personali, diversi dal prospetto.':'Selezionato dal calendario personale. Le note rimangono private.'):$('use-calendar').checked?'Il server verificherà la corrispondenza con il calendario.':'';
 }
 function showCodeOptions(all=false){
@@ -344,8 +344,14 @@ function formVisibility(){
  $('rest-confirm-wrap').hidden=!rest;$('rest-detail').textContent=rest?'Riposo da cedere: '+(proposal?fmt(proposal.offer.from):[$('wanted-from').value,...restAlternatives.map(fmt)].filter(Boolean).join(', ')||'seleziona la data qui sotto')+'. Con il calendario collegato sono ammessi riposi ordinari e compensativi; senza collegamento soltanto riposi ordinari dichiarati. Le giornate senza dati non sono riposi verificati.':'';
  $('rest-confirm').disabled=$('use-calendar').checked;if($('use-calendar').checked)$('rest-confirm').checked=false;$('rest-confirm').parentElement.hidden=$('use-calendar').checked;
  const previous=$('wanted-code').value,desiredDate=rest?toIsoDate($('wanted-from').value):toIsoDate($('from').value);
- const codes=[...new Set((rest?[desiredDate,...restAlternatives]:[desiredDate]).flatMap(d=>catalogFor(d).map(x=>x.code)))].sort();
- $('wanted-code').replaceChildren(new Option('Qualsiasi codice',''),...codes.map(c=>new Option(c,c)));$('wanted-code').value=codes.includes(previous)?previous:'';
+ const bounds=readBounds(),line=$('wanted-line').value;
+ const all=(rest?[desiredDate,...restAlternatives]:[desiredDate]).flatMap(d=>catalogFor(d));
+ const compatible=all.filter(t=>(!line||t.line===line)&&matchesTime({kind:'work',start_time:t.start,end_time:t.end},bounds));
+ const codes=[...new Set(compatible.map(t=>t.code))].sort((a,b)=>a.localeCompare(b,'it',{numeric:true}));
+ $('wanted-code').replaceChildren(new Option('Qualsiasi codice',''),...codes.map(c=>{const times=[...new Set(compatible.filter(t=>t.code===c).map(t=>t.start+'–'+t.end))];return new Option(c+' · '+times.join(' / '),c);}));
+ if(previous&&!codes.includes(previous))$('wanted-code').append(new Option(previous+' · fuori dai criteri',previous));
+ $('wanted-code').value=previous||'';
+ $('catalog-matches').textContent=!validBounds(bounds)?'Controlla gli orari inseriti.':!desiredDate?'Scegli la data del turno desiderato.':!catalogReady?'Catalogo non disponibile.':!codes.length?'Nessun codice del catalogo soddisfa i criteri. Puoi comunque cercare turni fuori catalogo.':codes.length+' codici del catalogo compatibili con gli orari e la linea.';
  $('wanted-code-wrap').hidden=false;$('wanted-line-wrap').hidden=false;
   for(const id of ['start-wrap','start-before-wrap','end-wrap'])$(id).hidden=false;
  $('search').hidden=!!proposal||!!editing;$('search').disabled=false;
@@ -438,7 +444,7 @@ function payload(){
   if(a===b||paid>((b-a+1440)%1440)||!$('manual-declare').checked)throw Error('Verifica orari, ore retribuite e conferma del turno assegnato.');
   body.offer={kind:'work',from,to,code:'FUORI CATALOGO',outside_catalog:true,manual_declared:true,start_time:start,end_time:end,paid_minutes:paid};body.calendar=false;
  }if(proposal?.direct){body.target_share=proposal.target_share;if(proposal.target_rest_share)body.target_rest_share=proposal.target_rest_share;}
- if(!proposal){const mode=$('mode').value,bounds=readBounds();if(!validBounds(bounds))throw Error('Controlla gli orari desiderati: usa HH:MM e limiti coerenti.');body.wanted={mode,from:mode==='rest'?dateInput('wanted-from',true):'',line:$('wanted-line').value,start:bounds.start,end:bounds.end,...(bounds.start_before?{start_before:bounds.start_before}:{})};if(mode==='rest'){const dates=[...new Set([body.wanted.from,...restAlternatives])].sort();if(dates.some(d=>d===from||d<tomorrow()))throw Error('I riposi alternativi devono essere futuri e diversi dalla giornata di lavoro.');body.wanted.from=dates[0];if(dates.length>1){body.wanted.to=dates.at(-1);body.wanted.rest_dates=dates;}}if($('wanted-code').value)body.wanted.code=$('wanted-code').value;}
+ if(!proposal){const mode=$('mode').value,bounds=readBounds();if(!validBounds(bounds))throw Error('Controlla gli orari desiderati: usa HH:MM e limiti coerenti.');body.wanted={mode,from:mode==='rest'?dateInput('wanted-from',true):'',line:$('wanted-line').value,start:bounds.start,end:bounds.end,...(bounds.start_before?{start_before:bounds.start_before}:{})};if(mode==='rest'){const dates=[...new Set([body.wanted.from,...restAlternatives])].sort();if(dates.some(d=>d===from||d<tomorrow()))throw Error('I riposi alternativi devono essere futuri e diversi dalla giornata di lavoro.');body.wanted.from=dates[0];if(dates.length>1){body.wanted.to=dates.at(-1);body.wanted.rest_dates=dates;}}if($('wanted-code').value){const code=$('wanted-code').value,dates=mode==='rest'?[body.wanted.from,...restAlternatives]:[from];if(!dates.some(d=>catalogFor(d).some(t=>t.code===code&&(!body.wanted.line||t.line===body.wanted.line)&&matchesTime({kind:'work',start_time:t.start,end_time:t.end},bounds))))throw Error('Il codice scelto non soddisfa gli orari o la linea. Cambia codice oppure scegli Qualsiasi codice.');body.wanted.code=code;}}
  if((proposal?.wanted.mode||$('mode').value)==='rest')body.rest_confirmed=$('rest-confirm').checked;
  return body;
 }
@@ -693,11 +699,11 @@ $('new').addEventListener('click',()=>openEditor());
 $('draft-save').addEventListener('click',()=>run(savePrivateDraft,$('draft-save')));
 $('draft-resume').addEventListener('click',()=>run(resumePrivateDraft,$('draft-resume')));
 $('draft-discard').addEventListener('click',()=>run(discardPrivateDraft,$('draft-discard')));
-$('refresh').addEventListener('click',()=>run(async()=>{await loadConsent();if(tab==='roster'&&!$('main').hidden){if(rosterResult)await searchRoster();await loadRosterState();}}));
+$('refresh').addEventListener('click',()=>run(async()=>{await loadConsent();if(tab==='roster'&&!$('main').hidden&&rosterResult)await searchRoster();},$('refresh')));
 $('cancel-bottom').addEventListener('click',()=>run(leaveEditor));
 async function leaveEditor(){if(pending?.uncertain&&!await askConfirm('L’ultimo invio ha esito incerto. Controlla I miei cambi prima di creare una nuova richiesta.','Torna alla bacheca'))return;const origin=editorOrigin;closeEditor();editorOrigin=null;if(origin?.isConnected&&origin.getClientRects().length&&!origin.disabled)origin.focus();else (tab==='roster'?$('tab-roster'):$('new')).focus();}
 export function handleSwapBack(){if(!viewActive||$('editor').hidden)return false;void run(leaveEditor);return true;}
-$('consent-close').addEventListener('click',()=>{$('consent').hidden=true;$('settings').focus();});
+$('consent-close').addEventListener('click',()=>{$('consent').hidden=true;tab='mine';setTabs();$('settings').focus();});
 $('filter-toggle').addEventListener('click',()=>{$('filters').hidden=!$('filters').hidden;$('filter-toggle').setAttribute('aria-expanded',String(!$('filters').hidden));});
 $('clear-filters').addEventListener('click',clearFilters);
 $('roster-search').addEventListener('click',()=>run(()=>searchRoster(),$('roster-search')));$('roster-mode').addEventListener('change',rosterModeChanged);for(const id of ['roster-start','roster-start-before','roster-end']){ $(id).addEventListener('change',renderRoster);$(id).addEventListener('input',renderRoster); }for(const field of ['roster-date','roster-second'])$(field).addEventListener('change',()=>{rosterSearchVersion++;rosterResult=null;renderRoster();});$('roster-code').addEventListener('input',renderRoster);
@@ -727,8 +733,8 @@ for(const id of ['filter-date','filter-month','filter-kind','filter-line','filte
 $('history-toggle').addEventListener('click',()=>run(async()=>{if(!$('history').hidden){resetHistory();render();return;}$('history').hidden=false;$('history-toggle').setAttribute('aria-expanded','true');$('history-toggle').querySelector('span').textContent='Torna al riepilogo';render();await loadHistory();}));
 for(const id of ['history-type','history-kind','history-state'])$(id).addEventListener('change',()=>{if(tab==='mine'&&!$('history').hidden)void loadHistory().catch(e=>{if(e.status===403)void run(loadConsent);});});
 $('history-prev').addEventListener('click',()=>run(async()=>{await loadHistory(historyPage-1);$('history-status').focus();}));$('history-next').addEventListener('click',()=>run(async()=>{await loadHistory(historyPage+1);$('history-status').focus();}));
-const tabs=[...$('view').querySelectorAll('[data-tab]')];for(const b of tabs)b.addEventListener('click',()=>{tab=b.dataset.tab;setTabs();});
-tabs[0].parentElement.addEventListener('keydown',e=>{const i=tabs.indexOf(document.activeElement);if(i<0||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const next=tabs[e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length];tab=next.dataset.tab;setTabs();next.focus();});
+const tabs=[...$('view').querySelectorAll('[data-tab]')];for(const b of tabs)b.addEventListener('click',()=>{tab=b.dataset.tab;setTabs();void checkAndRefresh();});
+tabs[0].parentElement.addEventListener('keydown',e=>{const i=tabs.indexOf(document.activeElement);if(i<0||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const next=tabs[e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length];tab=next.dataset.tab;setTabs();next.focus();void checkAndRefresh();});
 $('matching').addEventListener('change',()=>{$('calendar-check').disabled=!data?.calendar||!$('matching').checked;if(!$('matching').checked)$('calendar-check').checked=false;});
 $('save-prefs').addEventListener('click',()=>run(async()=>{await api('/preferences','PUT',{matching:$('matching').checked,calendar_check:$('calendar-check').checked});hideModal('settings-modal');await refresh();showNotice('Preferenze salvate.');},$('save-prefs')));
 document.addEventListener('keydown',e=>{if(e.key!=='Escape'||e.defaultPrevented||busy)return;for(const id of ['review-modal','calendar-modal','settings-modal'])if(!$(id).hidden){hideModal(id);return;}});
@@ -738,8 +744,8 @@ const canAutoRefresh=()=>viewActive&&performance.now()>=boardRetryAt&&!document.
 async function autoRefresh(){
  if(passiveRefresh||!canAutoRefresh())return;
  passiveRefresh=true;const previous=data;
- try{const next=await api(),nextLinked=await fetchLinked();const oldRoster=tab==='roster'?rosterResult:null;let newRoster=null;if(oldRoster){newRoster=await api(rosterUrl(oldRoster));}if(canAutoRefresh()&&oldRoster&&rosterResult===oldRoster&&JSON.stringify(newRoster)!==JSON.stringify(oldRoster)){rosterResult=newRoster;renderRoster();}if(canAutoRefresh()&&data===previous&&(JSON.stringify(next)!==JSON.stringify(data)||JSON.stringify(nextLinked)!==JSON.stringify(linkedItem))){data=next;linkedItem=nextLinked;linkedChecked=!!linkedId;render();$('load-calendar').disabled=!data.calendar;$('use-calendar').disabled=!data.calendar;$('calendar-link-wrap').hidden=!data.calendar;$('calendar-hint').textContent=data.calendar?'':'Calendario personale non attivo. Puoi usare il catalogo.';}if(canAutoRefresh()&&tab==='mine'&&!$('history').hidden)await loadHistory(historyPage);if(canAutoRefresh()&&tab==='roster')await loadRosterState();}
- catch(e){if(e.status===429){boardRetryAt=performance.now()+Math.max(45000,Math.min(e.retryMs||45000,15*60*1000));if(!busy)status('Aggiornamento automatico sospeso per limite richieste. I dati potrebbero non essere aggiornati.');}else if((e.status===403||['SWAP_ACCESS_CHANGED','SWAP_ACCOUNT_CHANGED'].includes(e.code))&&!busy){if(data===previous)clearPrivateView();await run(loadConsent);}}
+ try{const next=await api(),nextLinked=await fetchLinked();const oldRoster=tab==='roster'?rosterResult:null;let newRoster=null;if(oldRoster){newRoster=await api(rosterUrl(oldRoster));}if(canAutoRefresh()&&oldRoster&&rosterResult===oldRoster&&JSON.stringify(newRoster)!==JSON.stringify(oldRoster)){rosterResult=newRoster;renderRoster();}if(canAutoRefresh()&&data===previous&&(JSON.stringify(next)!==JSON.stringify(data)||JSON.stringify(nextLinked)!==JSON.stringify(linkedItem))){data=next;linkedItem=nextLinked;linkedChecked=!!linkedId;render();$('load-calendar').disabled=!data.calendar;$('use-calendar').disabled=!data.calendar;$('calendar-link-wrap').hidden=!data.calendar;$('calendar-hint').textContent=data.calendar?'':'Calendario personale non attivo. Puoi usare il catalogo.';}if(canAutoRefresh()&&tab==='mine'&&!$('history').hidden)await loadHistory(historyPage);if(canAutoRefresh()&&tab==='roster')await loadRosterState();if(canAutoRefresh()&&!catalogReady)await loadCatalog();if(canAutoRefresh()&&/^(Aggiornamento non disponibile|Connessione assente|Aggiornamento automatico sospeso|Verifica del consenso non disponibile)/.test($('status').textContent))status('');}
+ catch(e){if(e.status===429){boardRetryAt=performance.now()+Math.max(45000,Math.min(e.retryMs||45000,15*60*1000));if(!busy)status('Aggiornamento automatico sospeso per limite richieste. I dati potrebbero non essere aggiornati.');}else if((e.status===403||['SWAP_ACCESS_CHANGED','SWAP_ACCOUNT_CHANGED'].includes(e.code))&&!busy){if(data===previous)clearPrivateView();await run(loadConsent);}else if(!busy){status('Aggiornamento non disponibile. Riprova aggiornamento.');}}
  finally{passiveRefresh=false;}
 }
 // Authorization checks must not depend on editor visibility, focused controls
@@ -767,7 +773,7 @@ function checkAccess(){
    return true;
   }catch(e){
    if(e.status===429)accessRetryAt=performance.now()+Math.max(45000,Math.min(e.retryMs||45000,15*60*1000));
-   if(generation===accessGeneration&&!busy)status('Verifica del consenso non disponibile. Usa Aggiorna per riprovare.');
+   if(generation===accessGeneration&&!busy)status('Verifica del consenso non disponibile. Seleziona Riprova aggiornamento.');
    return false;
   }
  })().finally(()=>{accessProbe=null;});
@@ -776,7 +782,7 @@ function checkAccess(){
 function checkAndRefresh(){
  if(!viewActive)return Promise.resolve();
  if(refreshCycle)return refreshCycle;
- refreshCycle=(async()=>{if(await checkAccess())await autoRefresh();})().finally(()=>{refreshCycle=null;});
+ refreshCycle=(async()=>{if(!consent&&!busy&&!document.hidden&&navigator.onLine!==false){await run(loadConsent);return;}if(await checkAccess())await autoRefresh();})().finally(()=>{refreshCycle=null;});
  return refreshCycle;
 }
 let viewTimer=null;
@@ -787,7 +793,7 @@ export function deactivateSwapView(){
  swapConfirmation?.querySelector('.btn-secondary')?.click();closePickers();
  clearPrivateView();consent=null;linkedId=null;catalog=[];catalogReady=false;
  $('consent').hidden=true;$('choice-state').textContent='';$('status').textContent='Caricamento…';
- $('settings').disabled=true;$('refresh').disabled=true;
+ $('settings').disabled=true;$('refresh').disabled=true;$('refresh').hidden=true;
 }
 export async function activateSwapView(requestId=null,context=null){
  const next=validLink(requestId);
@@ -802,7 +808,7 @@ export async function activateSwapView(requestId=null,context=null){
 
 }
 document.addEventListener('visibilitychange',()=>{if(viewActive&&!document.hidden)void checkAndRefresh();});
-window.addEventListener('focus',()=>{if(viewActive)void checkAccess();});
+window.addEventListener('focus',()=>{if(viewActive)void checkAndRefresh();});
 window.addEventListener('online',()=>{if(!viewActive)return;if(!busy&&$('main').hidden)void run(loadConsent);else void checkAndRefresh();});
 window.addEventListener('offline',()=>{if(viewActive)status('Connessione assente: i dati visualizzati potrebbero non essere aggiornati. Nessun invio automatico.');});
 // Back/forward cache may restore a previously authenticated DOM. Revalidate it.
