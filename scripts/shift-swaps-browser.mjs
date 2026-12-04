@@ -153,6 +153,26 @@ try{
    assert.equal(await page.locator('#swap-matching').isChecked(),false);
    assert.equal(await page.locator('#swap-calendar-check').isChecked(),false);
    await page.locator('#swap-refresh').click();await page.locator('#swap-main').waitFor({state:'visible'});
+   // A second authenticated device revokes access while this editor is open.
+   const device=await browser.newContext();
+   try{
+    assert.equal((await device.request.post(base+'/api/auth/login',{data:{matricola:'SWBROWSER',password:'Password!8'}})).status(),200);
+    await page.locator('#swap-new').click();await page.locator('#swap-editor').waitFor({state:'visible'});
+    await page.locator('#swap-code').fill('LAA1');
+    const before=await device.request.get(base+'/api/shift-swaps/consent');assert.equal(before.status(),200);
+    const policy=await before.json();
+    assert.equal((await device.request.put(base+'/api/shift-swaps/consent',{data:{choice:'revoke',version:policy.policy.version,hash:policy.hash}})).status(),200);
+    const denied=await device.request.get(base+'/api/shift-swaps');assert.equal(denied.status(),403);
+    // Focus performs only the lightweight authorization check, even in an editor.
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await page.locator('#swap-main').waitFor({state:'hidden'});
+    await page.locator('#swap-consent').waitFor({state:'visible'});
+    assert.equal(await page.locator('#swap-editor').isHidden(),true);
+    assert.equal(await page.locator('#swap-code').inputValue(),'');
+    assert.equal(await page.locator('#swap-recent-list').textContent(),'');
+    assert.equal((await device.request.put(base+'/api/shift-swaps/consent',{data:{choice:'accept',version:policy.policy.version,hash:policy.hash}})).status(),200);
+    await page.locator('#swap-refresh').click();await page.locator('#swap-main').waitFor({state:'visible'});
+   }finally{await device.close();}
   }
   assert.deepEqual(errors,[],'uncaught browser errors');
   await context.close();
