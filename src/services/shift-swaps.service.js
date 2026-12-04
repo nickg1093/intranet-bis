@@ -184,6 +184,7 @@ function lockCheck(id,off,inc,except){
 function projectedRows(id,from,to,stored,stats=null){
  const out=[...stored];
  const rules=prepare('SELECT * FROM shift_recurrence_rules WHERE user_id=? AND start_date<=? AND (until_date IS NULL OR until_date>=?)').all(id,to,from);
+ if(!rules.length)return out;
  const dates=days(from,to),storedKeys=new Set(stored.filter(r=>r.series_id).map(r=>r.series_id+'|'+r.shift_date));
  const exceptions=prepare('SELECT shift_date FROM shift_recurrence_exceptions WHERE series_id=? AND shift_date BETWEEN ? AND ?');
  for(const rule of rules){
@@ -522,8 +523,8 @@ function rosterOffer(row,date){
 }
 // A roster share is always bound to one exact ordinary calendar row.
 // Bulk reading shares and calendar rows never bypasses authorization.
-function sharedMatches(s,list,today){
- if(!s||s.shift_date<=today||s.shift_date>addDays(today,366)||list.length!==1)return false;
+function sharedMatches(s,list,today,horizon=addDays(today,366)){
+ if(!s||s.shift_date<=today||s.shift_date>horizon||list.length!==1)return false;
  const offer=parse(s.offer_json),sources=parse(s.source_json),row=list[0];
  if(sources.length!==1||sources[0].id!==row.id||sources[0].hash!==hash(row))return false;
  if(!['work','rest','comp_rest'].includes(row.kind)||offer.kind!==row.kind)return false;
@@ -535,15 +536,21 @@ function sharedCurrent(s){
  return sharedMatches(s,projectedRows(s.user_id,s.shift_date,s.shift_date,rows(s.user_id,s.shift_date,s.shift_date)),todayRome());
 }
 function currentSharesInRange(id,from,to,shares){
- const byDate=new Map(),today=todayRome();
+ const byDate=new Map(),today=todayRome(),horizon=addDays(today,366);
+ if(!shares.length)return [];
  for(const row of projectedRows(id,from,to,rows(id,from,to))){
   if(!byDate.has(row.shift_date))byDate.set(row.shift_date,[]);
   byDate.get(row.shift_date).push(row);
  }
- return shares.filter(s=>sharedMatches(s,byDate.get(s.shift_date)||[],today));
+ return shares.filter(s=>sharedMatches(s,byDate.get(s.shift_date)||[],today,horizon));
 }
 const publicShare=s=>({id:s.id,date:s.shift_date,offer:parse(s.offer_json)});
-export function rosterState(id){return {auto:autoState(id),policy:rosterPolicy,hash:rosterPolicyHash,state:rosterConsent(id),calendar:canCalendar(id),mine:prepare('SELECT * FROM shift_swap_roster WHERE user_id=? AND shift_date>? ORDER BY shift_date LIMIT 366').all(id,todayRome()).map(s=>({...publicShare(s),current:sharedCurrent(s)}))};}
+export function rosterState(id){
+ const today=todayRome(),horizon=addDays(today,366),shares=prepare('SELECT * FROM shift_swap_roster WHERE user_id=? AND shift_date>? ORDER BY shift_date LIMIT 366').all(id,today);
+ const candidates=shares.filter(s=>s.shift_date<=horizon&&validDate(s.shift_date));
+ const valid=rosterEnabled(id)&&candidates.length?new Set(currentSharesInRange(id,candidates[0].shift_date,candidates.at(-1).shift_date,candidates).map(s=>s.id)):new Set();
+ return {auto:autoState(id),policy:rosterPolicy,hash:rosterPolicyHash,state:rosterConsent(id),calendar:canCalendar(id),mine:shares.map(s=>({...publicShare(s),current:valid.has(s.id)}))};
+}
 export function rosterChoice(id,body){
  if(body.choice==='accept'&&(!enabled(id)||!canCalendar(id)))fail('Attiva prima il consenso Calendario.',403);
  if(!recordRosterConsent(id,body.choice,body.version,body.hash))fail('Scelta consenso non valida.',400);
@@ -706,7 +713,7 @@ export function rosterPeriod(id,from,to,page=1){
  const items=[];
  for(const peer of peers.slice(0,pageSize)){
   const colleague=enabled(peer.id);
-  if(!compatibleProfiles(me,colleague)||!rosterEnabled(peer.id))continue;
+  if(!compatibleProfiles(me,colleague)||!canCalendar(peer.id)||rosterConsent(peer.id).choice!=='accept')continue;
   const shares=prepare('SELECT * FROM shift_swap_roster WHERE user_id=? AND shift_date BETWEEN ? AND ? ORDER BY shift_date').all(peer.id,from,to);
   const entries=currentSharesInRange(peer.id,from,to,shares).map(publicShare);
   if(entries.length)items.push({owner:name(colleague),entries});
