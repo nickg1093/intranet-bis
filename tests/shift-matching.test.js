@@ -10,7 +10,9 @@ test('catalogo, stime e incrocio bidirezionale con prospetto valido',()=>{
  assert.equal(wantedMatches(a,{code:'LAA2'},b),true);assert.equal(wantedMatches(a,{code:'LAA3'},b),false);assert.equal(wantedMatches(a,{band:'morning'},b),true);assert.equal(wantedMatches(a,{band:'evening'},b),false);
  assert.equal(mutualMatch({offer:a,wanted:{mode:'open'}},{offer:b,wanted:{mode:'open'}}),true);
  assert.equal(compatibleProfiles({professional_role:'captain',group_name:'A'},{professional_role:'sailor',group_name:'A'}),false);
- assert.equal(compatibleProfiles({professional_role:'captain',group_name:'A'},{professional_role:'captain',group_name:'B'}),false);
+ assert.equal(compatibleProfiles({professional_role:'captain',group_name:'A'},{professional_role:'captain',group_name:'B'}),true);
+ assert.equal(compatibleProfiles({professional_role:'sailor'},{professional_role:'sailor'}),true);
+ assert.equal(compatibleProfiles({professional_role:'inspector'},{professional_role:'inspector'}),false);
  assert.equal(compatibleProfiles({professional_role:'captain',group_name:'A'},{professional_role:'captain',group_name:'a'}),true);
  assert.equal(calendarScreen([{...workRow(b),id:1}],a,b).status,'conflict');
  assert.equal(calendarScreen([{...workRow(b),id:1}],a,b,[1]).status,'unknown');

@@ -9,7 +9,7 @@ import { shiftTemplate } from './shift-catalog.service.js';
 import { materializeRules } from '../routes/shifts.routes.js';
 const parse=JSON.parse;
 export const fail=(message,status=409)=>{throw Object.assign(new Error(message),{swapStatus:status});};
-const user=id=>db.prepare('SELECT id,nome,cognome,professional_role,group_name,active,verified,approved_at FROM users WHERE id=?').get(id);
+const user=id=>db.prepare('SELECT id,nome,cognome,professional_role,active,verified,approved_at FROM users WHERE id=?').get(id);
 const enabled=id=>{const u=user(id);return u?.active===1&&u.verified===1&&u.approved_at&&swapConsent(id).choice==='accept'&&['captain','sailor'].includes(u.professional_role)?u:null;};
 const canCalendar=id=>privacyState(id).calendar.choice==='accept';
 const prefs=id=>db.prepare('SELECT matching,calendar_check FROM shift_swap_preferences WHERE user_id=?').get(id)||{matching:0,calendar_check:0};
@@ -316,7 +316,7 @@ export function proposalAction(id,pid,action){
    if(p.status!=='agreed'||p[field])fail('Esito già registrato o accordo non disponibile.');
    // Record the declared real-world outcome even if the personal calendar
    // has meanwhile been edited. Calendar application remains independently checked.
-   if(value==='yes'&&!compatibleProfiles(enabled(r.owner_id),enabled(p.proposer_id)))fail('I partecipanti devono essere ancora abilitati e appartenere alla stessa qualifica e gruppo.');
+   if(value==='yes'&&!compatibleProfiles(enabled(r.owner_id),enabled(p.proposer_id)))fail('I partecipanti devono essere ancora abilitati e appartenere alla stessa qualifica.');
    if(value==='yes'&&parse(r.offer_json).kind==='vacation'&&!wantedMatches(parse(r.offer_json),parse(r.wanted_json),parse(p.offer_json)))fail('Accordo ferie precedente o periodo non più valido: verifica con l’ufficio, non registrare un nuovo esito nella BETA.');
    db.prepare('UPDATE shift_swap_proposals SET '+field+'=? WHERE id=?').run(value,pid);
    const latest=prop(pid);
@@ -472,7 +472,7 @@ export function unshareRoster(id,key){
 export function listRoster(id,date,second){
  const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
  if(!validRosterDate(date)||second&&(!validRosterDate(second)||date===second))fail('Date del prospetto non valide.',400);
- const all=db.prepare("SELECT s.* FROM shift_swap_roster s JOIN users u ON u.id=s.user_id WHERE s.shift_date=? AND s.user_id<>? AND u.active=1 AND u.verified=1 AND u.professional_role=? AND lower(trim(u.group_name))=lower(trim(?)) ORDER BY u.cognome,u.nome LIMIT 500").all(date,id,me.professional_role,me.group_name);
+ const all=db.prepare("SELECT s.* FROM shift_swap_roster s JOIN users u ON u.id=s.user_id WHERE s.shift_date=? AND s.user_id<>? AND u.active=1 AND u.verified=1 AND u.professional_role=? ORDER BY u.cognome,u.nome LIMIT 500").all(date,id,me.professional_role);
  const items=[];
  for(const a of all){
   const colleague=enabled(a.user_id);if(!compatibleProfiles(me,colleague)||!sharedCurrent(a))continue;
@@ -521,10 +521,15 @@ export function createDirect(id,body){
   event(key,key,id,'direct_proposed');return {id:key};
  })();
 }
+export function linkedRequest(id,rid){
+ const me=enabled(id),r=req(rid);
+ if(!me||!r||directMarker(r.id)||!compatibleProfiles(me,enabled(r.owner_id))||r.status!=='open'||expiredRequest(r)||!wantedCurrent(r,parse(r.offer_json))||!current(r.owner_id,parse(r.offer_json),parse(r.source_json))||locked(r.owner_id,parse(r.offer_json),parse(r.offer_json)))fail('Richiesta non disponibile o non compatibile.',404);
+ return {...publicReq(r,enabled(r.owner_id)),own:r.owner_id===id};
+}
 export function board(id){
  const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
  const own=db.prepare('SELECT * FROM shift_swap_requests WHERE owner_id=? AND id NOT IN (SELECT request_id FROM shift_swap_direct) ORDER BY created_at DESC LIMIT 100').all(id);
- const requests=db.prepare("SELECT r.* FROM shift_swap_requests r JOIN users u ON u.id=r.owner_id WHERE r.status='open' AND r.id NOT IN (SELECT request_id FROM shift_swap_direct) AND r.owner_id<>? AND u.active=1 AND u.verified=1 AND u.approved_at IS NOT NULL AND u.professional_role=? AND lower(trim(coalesce(u.group_name,'')))=lower(trim(coalesce(?,''))) AND json_extract(r.offer_json,'$.from')>? AND (json_extract(r.wanted_json,'$.to') IS NULL OR json_extract(r.wanted_json,'$.to')>?) ORDER BY r.created_at DESC,r.id LIMIT 500").all(id,me.professional_role,me.group_name,todayRome(),todayRome());
+ const requests=db.prepare("SELECT r.* FROM shift_swap_requests r JOIN users u ON u.id=r.owner_id WHERE r.status='open' AND r.id NOT IN (SELECT request_id FROM shift_swap_direct) AND r.owner_id<>? AND u.active=1 AND u.verified=1 AND u.approved_at IS NOT NULL AND u.professional_role=? AND json_extract(r.offer_json,'$.from')>? AND (json_extract(r.wanted_json,'$.to') IS NULL OR json_extract(r.wanted_json,'$.to')>?) ORDER BY r.created_at DESC,r.id LIMIT 500").all(id,me.professional_role,todayRome(),todayRome());
  const available=requests.filter(r=>!expiredRequest(r)&&wantedCurrent(r,parse(r.offer_json))&&compatibleProfiles(me,enabled(r.owner_id))&&current(r.owner_id,parse(r.offer_json),parse(r.source_json))&&!locked(r.owner_id,parse(r.offer_json),parse(r.offer_json)));
  const myOpen=own.filter(r=>r.status==='open'&&!expiredRequest(r)&&wantedCurrent(r,parse(r.offer_json))&&current(id,parse(r.offer_json),parse(r.source_json))&&!locked(id,parse(r.offer_json),parse(r.offer_json)));
  const matches=prefs(id).matching?available.filter(r=>myOpen.some(m=>mutualMatch({offer:parse(m.offer_json),wanted:parse(m.wanted_json)},{offer:parse(r.offer_json),wanted:parse(r.wanted_json)})&&!locked(id,parse(m.offer_json),parse(r.offer_json))&&!locked(r.owner_id,parse(r.offer_json),parse(m.offer_json))&&screen(id,parse(m.offer_json),parse(r.offer_json),parse(m.source_json)).status==='unknown'&&screen(r.owner_id,parse(r.offer_json),parse(m.offer_json),parse(r.source_json)).status==='unknown')):[];

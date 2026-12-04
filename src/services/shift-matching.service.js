@@ -46,7 +46,7 @@ export function normalizeWanted(input,offer) {
  if(!['','morning','afternoon','evening'].includes(band))return null;
  return {mode:input.mode,from,to,start,end,line,...(code?{code}:{}),...(band?{band}:{})};
 }
-export function compatibleProfiles(a,b) {return !!a&&!!b&&['captain','sailor'].includes(a.professional_role)&&a.professional_role===b.professional_role&&String(a.group_name).trim().toLowerCase()===String(b.group_name).trim().toLowerCase();}
+export function compatibleProfiles(a,b) {return !!a&&!!b&&['captain','sailor'].includes(a.professional_role)&&a.professional_role===b.professional_role;}
 export function wantedMatches(offer,wanted,other) {
  if(!offer||!wanted||!other||offer.kind!==other.kind)return false;
  if(wanted.from&&(other.from<wanted.from||other.to>wanted.to))return false;

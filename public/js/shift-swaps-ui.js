@@ -11,6 +11,9 @@ const today=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('it-IT',{tim
 const tomorrow=()=>dayAdd(today(),1);
 const monthStart=d=>d.slice(0,7)+'-01';
 const monthMove=(m,n)=>{const d=new Date(m+'T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);return d.toISOString().slice(0,10);};
+const linkedRaw=new URLSearchParams(location.search).get('richiesta');
+const linkedId=linkedRaw&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(linkedRaw)?linkedRaw:null;
+let linkedItem=null,linkedChecked=false;
 const menus=[];
 function positionOptions(options,anchor){const rect=anchor.getBoundingClientRect(),v=window.visualViewport?.height||innerHeight;const below=v-rect.bottom-12,above=rect.top-12;const up=below<190&&above>below;options.classList.toggle('opens-up',up);options.style.maxHeight=Math.max(110,Math.min(340,up?above:below))+'px';}
 function setupMenu(id){
@@ -39,13 +42,13 @@ const outcome=v=>v==='yes'?'positivo':v==='no'?'negativo':'in attesa';
 const states={open:'Aperta',agreed:'Accordo tra colleghi',closed:'Conclusa',cancelled:'Annullata',pending:'Proposta in attesa',rejected:'Rifiutata',withdrawn:'Ritirata',approved:'Esito positivo dichiarato da entrambi',refused:'Esito negativo dichiarato'};
 let data=null,consent=null,catalog=[],vacationPeriods=[],vacationReady=false,catalogReady=false,tab='board',proposal=null,pending=null,busy=false,calendarMonth='',chosenCalendar=null,lastCalendarRequest=0,reviewAction=null;
 async function api(path='',method='GET',body){
- const mutation=method!=='GET'&&!path.endsWith('/preview')&&!path.endsWith('/calendar-preview');
+ const mutation=method!=='GET'&&!['/search','/roster/range-preview'].includes(path)&&!path.endsWith('/preview')&&!path.endsWith('/calendar-preview');
  let r,j;
  try{r=await fetch('/api/shift-swaps'+path,{method,cache:'no-store',signal:AbortSignal.timeout(25000),headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});}
  catch(e){throw Object.assign(Error(mutation?'Connessione interrotta: esito non confermato. Riprova la stessa operazione senza modificare i dati, oppure controlla I miei cambi.':'Connessione non disponibile. Riprova.'),{uncertain:mutation});}
- if(r.status===401){data=null;rosterResult=null;rosterState=null;clearRosterRange();$('roster-results').replaceChildren();$('roster-mine').replaceChildren();$('list').replaceChildren();closeEditor();$('main').hidden=true;location.replace('/login.html');throw Error('Sessione scaduta.');}
- try{j=await r.json();}catch{j={};}
- if(!r.ok){const uncertain=mutation&&r.status>=500;const e=Error(uncertain?'Salvataggio non confermato. Riprova la stessa operazione senza modificare i dati, oppure controlla I miei cambi.':j.error||(r.status===429?'Troppe richieste: riprova tra poco.':'Operazione non riuscita.'));e.status=r.status;e.uncertain=uncertain;throw e;}
+ if(r.status===401){data=null;rosterResult=null;rosterState=null;clearRosterRange();$('roster-results').replaceChildren();$('roster-mine').replaceChildren();$('list').replaceChildren();closeEditor();$('main').hidden=true;location.replace('/login.html?returnTo='+encodeURIComponent('/cambi'+(linkedId?'?richiesta='+linkedId:'')));throw Error('Sessione scaduta.');}
+ try{j=await r.json();}catch{j=null;}
+ if(!r.ok){const uncertain=mutation&&r.status>=500;const e=Error(uncertain?'Salvataggio non confermato. Riprova la stessa operazione senza modificare i dati, oppure controlla I miei cambi.':j?.error||(r.status===429?'Troppe richieste: riprova tra poco.':'Operazione non riuscita.'));e.status=r.status;e.uncertain=uncertain;throw e;}
  if(!j||typeof j!=='object'||!r.headers.get('content-type')?.includes('json'))throw Object.assign(Error(mutation?'Risposta non valida: esito non confermato. Riprova lo stesso invio.':'Risposta del server non valida.'),{uncertain:mutation});
  return j;
 }
@@ -65,7 +68,7 @@ async function loadConsent(){
  $('main').hidden=choice()!=='accept'||!consent.eligible;
  if(!consent.eligible)status('BETA riservata a Comandanti e Marinai approvati.');
  $('settings').disabled=$('main').hidden;$('refresh').disabled=false;
- if(!$('main').hidden){$('new').disabled=true;await Promise.all([refresh(),loadCatalog(),loadVacationPeriods()]);$('new').disabled=false;}else {data=null;$('list').replaceChildren();closeEditor();}if($('main').hidden)status(consent.eligible?'':'BETA riservata a Comandanti e Marinai approvati.');
+ if(!$('main').hidden){$('new').disabled=true;await Promise.all([refresh(),loadCatalog(),loadVacationPeriods()]);$('new').disabled=false;}else {data=null;linkedItem=null;linkedChecked=false;rosterResult=null;rosterState=null;clearRosterRange();$('roster-results').replaceChildren();$('roster-mine').replaceChildren();$('list').replaceChildren();closeEditor();}if($('main').hidden)status(consent.eligible?'':'BETA riservata a Comandanti e Marinai approvati.');
 }
 async function setConsent(c){
  if(c==='revoke'&&!await askConfirm('Revocare il consenso? Richieste, proposte e storico collegati verranno rimossi anche dalla vista degli altri partecipanti. Il calendario personale non sarà modificato.'))return;
@@ -100,7 +103,7 @@ function fillLines(){
  syncMenus();
 }
 async function refresh(){
- data=await api();$('matching').checked=!!data.preferences.matching;$('calendar-check').checked=!!data.preferences.calendar_check;
+ data=await api();if(linkedId){linkedItem=null;try{linkedItem=await api('/requests/'+linkedId);}catch(e){if(e.status!==404)throw e;}linkedChecked=true;} $('matching').checked=!!data.preferences.matching;$('calendar-check').checked=!!data.preferences.calendar_check;
  $('calendar-check').disabled=!data.calendar||!$('matching').checked;$('load-calendar').disabled=!data.calendar;$('use-calendar').disabled=!data.calendar;
  $('calendar-hint').textContent=data.calendar?'':'Calendario personale non attivo. Puoi usare il catalogo.';
  $('calendar-link-wrap').hidden=!data.calendar;
@@ -165,11 +168,11 @@ function proposalCard(p){
 function render(){
  if(!data)return;
  const roster=tab==='roster';$('roster-view').hidden=!roster;$('list').hidden=roster;$('new').parentElement.hidden=roster;if(roster){$('filters').hidden=true;$('filter-toggle').setAttribute('aria-expanded','false');return;}
- const list=$('list');list.replaceChildren();
+ const list=$('list');list.replaceChildren();if(tab==='board'&&linkedId&&linkedChecked){const entry=node('div',null,'swap-section');entry.append(node('h3','Richiesta condivisa'));if(linkedItem)entry.append(reqCard(linkedItem,linkedItem.own));else entry.append(node('p','La richiesta condivisa non è più disponibile, è scaduta oppure non appartiene alla tua qualifica.','muted'));list.append(entry);}
  const matching=tab==='compatible';
  if(matching&&!data.preferences.matching){const empty=node('div',null,'swap-empty');empty.append(svg('repeat'),node('p','Attiva il matching automatico nelle preferenze per vedere le corrispondenze.'),btn('Apri preferenze',()=>openModal('settings-modal'),false,'settings'));list.append(empty);return;}
- const items=(tab==='mine'?data.mine:matching?data.compatible:data.board).filter(filtered);
- if(!items.length){const empty=node('div',null,'swap-empty');empty.append(svg(matching?'repeat':'list'),node('p',tab==='mine'?(data.mine.length?'Nessuna richiesta per i filtri selezionati.':'Non hai ancora pubblicato richieste.'):matching?'Nessuna corrispondenza per i filtri selezionati.':'Nessuna richiesta per i filtri selezionati.'));list.append(empty);}
+ const items=(tab==='mine'?data.mine:matching?data.compatible:data.board).filter(r=>filtered(r)&&!(tab==='board'&&linkedItem?.id===r.id));
+ if(!items.length&&!linkedItem){const empty=node('div',null,'swap-empty');empty.append(svg(matching?'repeat':'list'),node('p',tab==='mine'?(data.mine.length?'Nessuna richiesta per i filtri selezionati.':'Non hai ancora pubblicato richieste.'):matching?'Nessuna corrispondenza per i filtri selezionati.':'Nessuna richiesta per i filtri selezionati.'));list.append(empty);}
  for(const r of items){const card=reqCard(r,tab==='mine');if(tab==='board'&&new URLSearchParams(location.search).get('richiesta')===r.id){card.setAttribute('tabindex','-1');list.prepend(card);}else list.append(card);}
  if(tab==='mine'){list.append(node('h2','Proposte e accordi'));if(!data.proposals.length)list.append(node('p','Nessuna proposta.'));for(const p of data.proposals)list.append(proposalCard(p));}
 }
@@ -336,14 +339,14 @@ async function previewRosterRange(){
 async function confirmRosterRange(){
  if(!rosterRange)return;
  const dates=selectedRosterDates();if(!dates.length)return;
- if(!await askConfirm('Condividere '+dates.length+' giornate selezionate con i colleghi della stessa qualifica e gruppo?','Condividi'))return;
+ if(!await askConfirm('Condividere '+dates.length+' giornate selezionate con i colleghi della stessa qualifica?','Condividi'))return;
  const result=await api('/roster/range-share','POST',{...rosterRange,dates});
  clearRosterRange();await loadRosterState();showNotice(result.shared+' giornate condivise.');
 }
 async function loadRosterState(){
  rosterState=await api('/roster/state');$('roster-policy').textContent=rosterState.policy.text;
  const active=rosterState.state.choice==='accept';if(!active)clearRosterRange();
- $('roster-accept').hidden=active;$('roster-accept').disabled=!rosterState.calendar;$('roster-revoke').hidden=!active;$('roster-own').hidden=!active;
+ $('roster-accept').hidden=active;$('roster-accept').disabled=!rosterState.calendar;$('roster-revoke').hidden=!active&&rosterState.state.previous!=='accept';$('roster-own').hidden=!active;
  if(!rosterState.calendar)$('roster-policy').textContent+=' Attiva prima il consenso Calendario per condividere giornate.';
  const host=$('roster-mine');host.replaceChildren();
  for(const r of rosterState.mine){const c=node('article',null,'surface swap-item');c.append(node('strong',fmt(r.date)+' · '+sharedText(r)),node('p',r.current?'Condivisa':'Modificata: non più visibile agli altri','muted'),btn('Rimuovi condivisione',async()=>{if(await askConfirm('Rimuovere questa giornata? Le proposte dirette in attesa collegate saranno eliminate.','Rimuovi')){await api('/roster/'+r.id+'/unshare','POST',{});await loadRosterState();}},false,'trash'));host.append(c);}

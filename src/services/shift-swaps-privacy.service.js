@@ -11,13 +11,13 @@ export function swapConsent(id) {
  return {choice:row?.version===swapPolicy.version&&row.policy_hash===swapPolicyHash?row.choice:'unset',created_at:row?.created_at||null,previous:row?.choice||'unset'};
 }
 export const rosterPolicy=Object.freeze({
- version:'2026-12-04.roster.1',
- text:'Consenso separato e facoltativo: condividi soltanto le giornate che selezioni nel prospetto, con nome, cognome, qualifica, data, codice turno, orari e ore retribuite, oppure riposo ordinario. Sono visibili ai colleghi verificati aderenti della stessa qualifica e gruppo. Non vengono condivisi note, assenze, ferie ordinarie, calendario completo, indennità personali, matricola o email. I colleghi possono inviarti una proposta privata su queste giornate. La revoca rimuove le giornate condivise e le proposte dirette ancora in attesa; gli accordi già accettati restano disciplinati dal consenso Bacheca, revocabile separatamente. La cancellazione delle copie pregresse segue la procedura di bonifica dell’archivio cifrato. Non è un prospetto ufficiale aziendale.'
+ version:'2026-12-04.roster.2',
+ text:'Consenso separato e facoltativo: condividi soltanto le giornate che selezioni nel prospetto, con nome, cognome, qualifica, data, codice turno, orari e ore retribuite, oppure riposo ordinario. Sono visibili ai colleghi verificati aderenti della stessa qualifica, indipendentemente dal gruppo. Alla conferma di questa nuova versione le giornate precedentemente condivise tornano visibili se ancora valide; puoi invece revocare tutte le condivisioni. Non vengono condivisi note, assenze, ferie ordinarie, calendario completo, indennità personali, matricola o email. I colleghi possono inviarti una proposta privata su queste giornate. La revoca rimuove le giornate condivise e le proposte dirette ancora in attesa; gli accordi già accettati restano disciplinati dal consenso Bacheca, revocabile separatamente. La cancellazione delle copie pregresse segue la procedura di bonifica dell’archivio cifrato. Non è un prospetto ufficiale aziendale.'
 });
 export const rosterPolicyHash=createHash('sha256').update(JSON.stringify(rosterPolicy)).digest('hex');
 export function rosterConsent(id){
  const row=db.prepare('SELECT choice,version,policy_hash,created_at FROM shift_swap_roster_consents WHERE user_id=? ORDER BY id DESC LIMIT 1').get(id);
- return {choice:row?.version===rosterPolicy.version&&row.policy_hash===rosterPolicyHash?row.choice:'unset',created_at:row?.created_at||null};
+ return {choice:row?.version===rosterPolicy.version&&row.policy_hash===rosterPolicyHash?row.choice:'unset',created_at:row?.created_at||null,previous:row?.choice||'unset'};
 }
 export function purgeRoster(id){
  db.prepare("DELETE FROM shift_swap_requests WHERE status='open' AND id IN (SELECT d.request_id FROM shift_swap_direct d JOIN shift_swap_roster s ON s.id=d.target_share OR s.id=d.target_rest_share WHERE s.user_id=?)").run(id);
@@ -32,7 +32,7 @@ export function recordRosterConsent(id,choice,version,hash){
 }
 export function purgeSwaps(id) {
  purgeRoster(id);
- if(rosterConsent(id).choice==='accept')recordRosterConsent(id,'revoke',rosterPolicy.version,rosterPolicyHash);
+ if(rosterConsent(id).previous==='accept')recordRosterConsent(id,'revoke',rosterPolicy.version,rosterPolicyHash);
  db.prepare('DELETE FROM shift_swap_requests WHERE id IN (SELECT d.request_id FROM shift_swap_direct d JOIN shift_swap_proposals p ON p.request_id=d.request_id WHERE p.proposer_id=?)').run(id);
  db.prepare('DELETE FROM shift_swap_proposals WHERE proposer_id=?').run(id);
  db.prepare('DELETE FROM shift_swap_requests WHERE owner_id=?').run(id);
@@ -64,7 +64,7 @@ export function exportSwaps(id) {
 }
 
 export function unlinkSwapCalendar(id){
- if(rosterConsent(id).choice==='accept')recordRosterConsent(id,'revoke',rosterPolicy.version,rosterPolicyHash);else purgeRoster(id);
+ if(rosterConsent(id).previous==='accept')recordRosterConsent(id,'revoke',rosterPolicy.version,rosterPolicyHash);else purgeRoster(id);
  db.prepare("UPDATE shift_swap_preferences SET calendar_check=0 WHERE user_id=?").run(id);
  const linked=db.prepare("SELECT id,status FROM shift_swap_requests WHERE owner_id=? AND source_json<>'[]'").all(id);
  for(const r of linked){

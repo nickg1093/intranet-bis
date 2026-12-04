@@ -2,6 +2,12 @@ import jwt from 'jsonwebtoken';
 import { getJwtSecret } from '../config/security.js';
 import db from '../config/database.js';
 
+function loginDestination(req){
+ if(req.path!=='/cambi'&&req.path!=='/cambi/')return '/login.html';
+ const id=req.query?.richiesta;
+ const valid=typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
+ return '/login.html?returnTo='+encodeURIComponent('/cambi'+(valid?'?richiesta='+id:''));
+}
 export function requireAuth(req, res, next) {
   const token = req.cookies?.auth_token;
   const pageNavigation = (req.path === '/' || req.path === '/cambi' || req.path === '/cambi/' || req.path.endsWith('.html'))
@@ -30,7 +36,7 @@ export function requireAuth(req, res, next) {
   }
 
   if (!token) {
-    if (pageNavigation) return res.redirect('/login.html');
+    if (pageNavigation) return res.redirect(loginDestination(req));
     return res.status(401).json({ error: 'Accesso negato. Autenticazione richiesta.' });
   }
 
@@ -43,7 +49,7 @@ export function requireAuth(req, res, next) {
     next();
   } catch (err) {
     res.clearCookie('auth_token');
-    if (pageNavigation) return res.redirect('/login.html');
+    if (pageNavigation) return res.redirect(loginDestination(req));
     return res.status(401).json({ error: 'Sessione scaduta o non valida.' });
   }
 }

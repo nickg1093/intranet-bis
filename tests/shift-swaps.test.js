@@ -16,7 +16,7 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
  const {default:app}=await import('../src/app.js');
  const {swapPolicy,swapPolicyHash}=await import('../src/services/shift-swaps-privacy.service.js');
  const insert=db.prepare("INSERT INTO users(matricola,nome,cognome,email,password_hash,verified,approved_at,professional_role,group_name) VALUES(?,?,?,?,?,1,CURRENT_TIMESTAMP,?,?)");
- for(const [i,role,group] of [['A','captain','G'],['B','captain','G'],['C','sailor','G'],['D','captain','G']])insert.run('SW'+i,'Test',i,'swap'+i+'@example.invalid',bcrypt.hashSync('Password!8',4),role,group);
+ for(const [i,role,group] of [['A','captain','G'],['B','captain','ALTRO'],['C','sailor','G'],['D','captain','G']])insert.run('SW'+i,'Test',i,'swap'+i+'@example.invalid',bcrypt.hashSync('Password!8',4),role,group);
  const server=createServer(app);await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const base='http://127.0.0.1:'+server.address().port,p='/api/shift-swaps',cookies={};
  const call=(who,url,method='GET',body,headers={})=>fetch(base+url,{method,redirect:'manual',headers:{'Content-Type':'application/json',Cookie:cookies[who]||'',...headers},body:body===undefined?undefined:JSON.stringify(body)});
@@ -45,6 +45,8 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await call('A',p+'/requests','POST',body)).status,200);assert.equal((await call('A',p+'/requests','POST',body)).status,200);
   assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_requests').get().n,1);
   assert.equal((await call('A',p+'/requests','POST',{...body,wanted:{mode:'dates',from:addDays(today,20),to:addDays(today,23)}})).status,409);
+  const redirect=await call('', '/cambi?richiesta='+rid,'GET',undefined,{Accept:'text/html'});assert.equal(new URL(redirect.headers.get('location'),base).searchParams.get('returnTo'),'/cambi?richiesta='+rid);
+  assert.equal((await call('C',p+'/requests/'+rid)).status,404);assert.equal((await call('B',p+'/requests/'+rid)).status,200);assert.equal((await call('A',p+'/requests/'+rid)).status,200);
   const visible=await (await call('B',p)).json();assert.equal(visible.board.length,1);assert.equal('source_json' in visible.board[0],false);assert.equal('email' in visible.board[0].owner,false);
   assert.equal((await (await call('C',p)).json()).board.length,0);
   assert.equal((await call('C',p+'/requests/'+rid+'/proposals','POST',{id:pid,offer:other})).status,404);
@@ -219,6 +221,7 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await call('A',p+'/direct','POST',{...directBody,id:dk,review_token:directReview.review_token})).status,200);
   assert.equal((await call('A',p+'/direct','POST',{...directBody,id:dk,review_token:directReview.review_token})).status,200);
   const bDirect=await (await call('B',p)).json();assert.ok(bDirect.proposals.some(x=>x.id===dk&&x.direct&&x.isOwner));assert.ok(!bDirect.mine.some(x=>x.id===dk));
+  assert.equal((await call('D',p+'/requests/'+dk)).status,404);assert.equal((await call('A',p+'/requests/'+dk)).status,404);
   const dDirect=await (await call('D',p)).json();assert.ok(!dDirect.board.some(x=>x.id===dk));assert.ok(!dDirect.proposals.some(x=>x.id===dk));
   assert.equal((await call('D',p+'/requests/'+dk+'/preview','POST',{offer:{kind:'work',from:first,code:'LAA1'}})).status,404);
   assert.equal((await call('A',p+'/proposals/'+dk+'/action','POST',{action:'accept'})).status,403);

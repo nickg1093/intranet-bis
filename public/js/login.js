@@ -71,7 +71,9 @@ formLogin.addEventListener('submit', async event => {
       matricola: document.getElementById('login-matricola').value.trim(),
       password: document.getElementById('login-password').value
     });
-    window.location.replace('/');
+    const destination=new URLSearchParams(window.location.search).get('returnTo')||'';
+    const safe=/^\/cambi(?:\?richiesta=[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})?$/i.test(destination);
+    window.location.replace(safe?destination:'/');
   } catch (error) {
     showMessage(error.message);
   } finally { finish(); }
