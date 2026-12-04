@@ -18,7 +18,7 @@ export function normalizeOffer(input,today=todayRome()) {
  const t=shiftTemplate(code,input.from);
  if(!t)return null;
  const row={kind:'work',shift_date:input.from,code,start_time:t.inizio,end_time:t.fine,paid_minutes:minutes(t.ore_retribuite),note:''};
- if(!validateShift(row))return null;
+ if(!validateShift(row)||!safetyInterval(row))return null;
  return {kind:'work',from:input.from,to,code,start_time:row.start_time,end_time:row.end_time,paid_minutes:row.paid_minutes,line:t.linea,pontile:t.pontile_cambio,cavana:t.cavana};
 }
 export const restDates=w=>w?.mode==='rest'?(w.rest_dates||[w.from]):[];
@@ -81,6 +81,35 @@ export function interval(row) {
  if(start==null||end==null||start===end||!validDate(row.shift_date))return null;
  return [minuteDate(row.shift_date)+start,minuteDate(row.shift_date)+end+(end<=start?1440:0)];
 }
+// Wall-clock arithmetic above remains the payroll/catalogue comparison.
+ // Real elapsed minutes are used only for safety checks in Europe/Rome.
+const romeClock=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const offsetCache=new Map();
+function localMinute(utc){
+ const p=Object.fromEntries(romeClock.formatToParts(new Date(utc*60000)).map(x=>[x.type,x.value]));
+ return minuteDate([p.year,p.month,p.day].join('-'))+Number(p.hour)*60+Number(p.minute);
+}
+function offsetsFor(date){
+ if(offsetCache.has(date))return offsetCache.get(date);
+ const d=minuteDate(date),offsets=[...new Set([-1440,720,2880].map(delta=>localMinute(d+delta)-(d+delta)))];
+ if(offsetCache.size>=400)offsetCache.delete(offsetCache.keys().next().value);
+ offsetCache.set(date,offsets);return offsets;
+}
+export function romeInstants(date,time){
+ const m=minutes(time);
+ if(!validDate(date)||m==null)return [];
+ const local=minuteDate(date)+m;
+ return offsetsFor(date).map(offset=>local-offset).filter(utc=>localMinute(utc)===local).sort((a,b)=>a-b);
+}
+export function safetyInterval(row){
+ const wall=interval(row);if(!wall)return null;
+ const endDate=row.end_time<=row.start_time?addDays(row.shift_date,1):row.shift_date;
+ const starts=romeInstants(row.shift_date,row.start_time),ends=romeInstants(endDate,row.end_time);
+ if(!starts.length||!ends.length)return null;
+ // Repeated autumn hours have no fold in the current calendar schema:
+ // use earliest start and latest end to avoid overstating available rest.
+ return [starts[0],ends.at(-1)];
+}
 export function workRow(offer){return {kind:'work',shift_date:offer.from,code:offer.code,start_time:offer.start_time,end_time:offer.end_time,paid_minutes:offer.paid_minutes,note:''};}
 export function calendarScreen(rows,offered,incoming,sourceIds=[]) {
  const others=rows.filter(r=>!sourceIds.includes(r.id));
@@ -88,15 +117,15 @@ export function calendarScreen(rows,offered,incoming,sourceIds=[]) {
  // A requested vacation replaces planned ordinary work/rest, subject to the
  // employer's approval; existing other leave or absence is a real conflict.
  if(incoming.kind==='vacation')return {status:others.some(r=>r.shift_date>=incoming.from&&r.shift_date<=incoming.to&&!['work','rest'].includes(r.kind))?'conflict':'unknown'};
- const next=interval(workRow(incoming));
- if(!next)return {status:'unknown'};
+ const next=safetyInterval(workRow(incoming));
+ if(!next)return {status:'rest_warning'};
  for(const row of others){
   if(!['work','missed_rest'].includes(row.kind)){
-   const day=minuteDate(row.shift_date);
-   if(day<next[1]&&day+1440>next[0]&&!(row.kind==='rest'&&offered.from!==incoming.from&&row.shift_date===incoming.from))return {status:'conflict'};
+   const day=romeInstants(row.shift_date,'00:00')[0],endDay=romeInstants(addDays(row.shift_date,1),'00:00')[0];
+   if(day<next[1]&&endDay>next[0]&&!(row.kind==='rest'&&offered.from!==incoming.from&&row.shift_date===incoming.from))return {status:'conflict'};
    continue;
   }
-  const i=interval(row);if(!i)continue;
+  const i=safetyInterval(row);if(!i){if(row.shift_date>=addDays(incoming.from,-1)&&row.shift_date<=addDays(incoming.from,1))return {status:'rest_warning'};continue;}
   if(i[0]<next[1]&&next[0]<i[1])return {status:'conflict'};
   const gap=Math.max(i[0]-next[1],next[0]-i[1]);
   if(gap<REST_MINUTES)return {status:'rest_warning'};

@@ -3,7 +3,7 @@ import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { swapConsent, rosterConsent, rosterPolicy, rosterPolicyHash, recordRosterConsent } from './shift-swaps-privacy.service.js';
 import { privacyState } from './privacy.js';
 import { getJwtSecret } from '../config/security.js';
-import { normalizeOffer, normalizeWanted, restDates, compatibleProfiles, wantedMatches, mutualMatch, todayRome, days, workRow, calendarScreen, estimate, interval } from './shift-matching.service.js';
+import { normalizeOffer, normalizeWanted, restDates, compatibleProfiles, wantedMatches, mutualMatch, todayRome, days, workRow, calendarScreen, estimate, interval, safetyInterval, romeInstants } from './shift-matching.service.js';
 import { addDays, minutes, validateShift, validDate } from './shift-math.js';
 import { suggestedAllowances, allowanceIds } from './shift-allowances.service.js';
 import { shiftTemplate } from './shift-catalog.service.js';
@@ -47,7 +47,7 @@ function activeWanted(r,offer){
 }
 const wantedCurrent=(r,offer)=>!!activeWanted(r,offer);
 const expiredRequest=r=>{const offer=parse(r.offer_json),wanted=parse(r.wanted_json),today=todayRome();return offer.from<=today||!!wanted.to&&wanted.to<=today;};
-const requestRevision=r=>reviewToken({id:r.id,offer:r.offer_json,wanted:r.wanted_json,source:r.source_json,status:r.status,event:db.prepare('SELECT max(id) n FROM shift_swap_events WHERE request_id=?').get(r.id).n});
+const requestRevision=r=>reviewToken({id:r.id,offer:r.offer_json,wanted:r.wanted_json,source:r.source_json,status:r.status,event:db.prepare("SELECT max(id) n FROM shift_swap_events WHERE request_id=? AND event_type IN ('published','edited')").get(r.id).n});
 const hasProposals=id=>!!db.prepare('SELECT 1 FROM shift_swap_proposals WHERE request_id=? LIMIT 1').get(id);
 const publicReq=(r,u)=>({id:r.id,owner:name(u),offer:parse(r.offer_json),wanted:r.status==='open'?(activeWanted(r,parse(r.offer_json))||parse(r.wanted_json)):parse(r.wanted_json),status:r.status,expired:expiredRequest(r),stale:r.status==='open'&&!expiredRequest(r)&&(!current(r.owner_id,parse(r.offer_json),parse(r.source_json))||!wantedCurrent(r,parse(r.offer_json)))});
 // Calendar offers come exclusively from the authenticated user's rows. The
@@ -56,6 +56,7 @@ function calendarOffer(row,today=todayRome()){
  if(!row||row.kind!=='work'||!validateShift(row))return null;
  const template=normalizeOffer({kind:'work',from:row.shift_date,code:row.code},today);
  if(!template)return null; // arbitrary private/free-text codes are never published
+ if(!safetyInterval(row))return null;
  const actual={...template,start_time:row.start_time,end_time:row.end_time,paid_minutes:row.paid_minutes};
  return same(actual,template)?template:{...actual,calendar_actual:true};
 }
@@ -154,9 +155,14 @@ function activeLocks(id,except) {
 }
 const intersects=(a,b)=>{
  if(a.from<=b.to&&b.from<=a.to)return true;
- const asInterval=o=>o.kind==='work'?interval(workRow(o)):[Date.parse(o.from+'T00:00:00Z')/60000,Date.parse(addDays(o.to,1)+'T00:00:00Z')/60000];
+ const asInterval=o=>o.kind==='work'?safetyInterval(workRow(o)):[romeInstants(o.from,'00:00')[0],romeInstants(addDays(o.to,1),'00:00')[0]];
  const x=asInterval(a),y=asInterval(b);
- return !!x&&!!y&&x[0]<y[1]&&y[0]<x[1];
+ if(!x||!y||x.some(v=>!Number.isFinite(v))||y.some(v=>!Number.isFinite(v))){
+  // Old records with an impossible local clock reading remain conservative.
+  const wall=o=>o.kind==='work'?interval(workRow(o)):[Date.parse(o.from+'T00:00:00Z')/60000,Date.parse(addDays(o.to,1)+'T00:00:00Z')/60000];
+  const aWall=wall(a),bWall=wall(b);return !!aWall&&!!bWall&&aWall[0]<bWall[1]&&bWall[0]<aWall[1];
+ }
+ return x[0]<y[1]&&y[0]<x[1];
 };
 const locked=(id,off,inc,except)=>activeLocks(id,except).some(l=>[parse(l.incoming),parse(l.outgoing)].some(o=>intersects(o,off)||intersects(o,inc)));
 

@@ -45,3 +45,9 @@ Prima di inviare una richiesta o proposta, il browser conserva per massimo sette
 
 ### Modifica richiesta pubblicata
 Il titolare può modificare una richiesta pubblica aperta e non scaduta finché non ha ricevuto alcuna proposta. In presenza di proposte anche storiche, si conserva immutato il contenuto originale per non alterare il significato delle proposte: occorre eventualmente annullare la richiesta aperta e ripubblicare. Gli accordi non sono modificabili. L’anteprima è vincolata alla revisione corrente e il salvataggio transazionale è idempotente tramite UUID, recuperabile dopo la riapertura. Il link originario resta valido; il token delle proposte già visualizzate è invalidato dalla revisione.
+
+### Ora legale e solare
+Le verifiche temporali di sicurezza usano gli istanti effettivi Europe/Rome, inclusi i giorni di 23/25 ore. Le ore di catalogo, presenze e stime retributive restano calcolate con l’aritmetica esistente. Per un’ora locale ripetuta si usa prudenzialmente l’intervallo più esteso; un orario inesistente non è selezionabile come nuova offerta. Non è una certificazione del riposo contrattuale.
+
+### Collaudo di carico riproducibile
+`tests/shift-swaps-load.test.js`: 100 account sintetici, 1.400 giornate condivise, richieste HTTP autenticate in gruppi di 20, controllo separazione delle qualifiche e privacy, proposte concorrenti con ritrasmissione e singolo accordo possibile. Stampa p95, massimo e picco RSS del processo di prova. Il risultato non rappresenta una misura del contenitore Render o una garanzia di capacità produttiva.

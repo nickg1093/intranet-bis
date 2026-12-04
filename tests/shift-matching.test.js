@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { vacationCatalog, validateVacationCatalog } from '../src/services/vacation-periods.service.js';
-import { normalizeOffer, normalizeWanted, compatibleProfiles, wantedMatches, mutualMatch, calendarScreen, estimate, workRow } from '../src/services/shift-matching.service.js';
+import { normalizeOffer, normalizeWanted, compatibleProfiles, wantedMatches, mutualMatch, calendarScreen, estimate, workRow, interval, safetyInterval, romeInstants } from '../src/services/shift-matching.service.js';
 test('catalogo, stime e incrocio bidirezionale con prospetto valido',()=>{
  const a=normalizeOffer({kind:'work',from:'2026-12-12',code:'LAA1'},'2026-12-01'),b=normalizeOffer({kind:'work',from:'2026-12-12',code:'LAA2'},'2026-12-01');
  assert.ok(a&&b);assert.equal(estimate(b,'captain').paid_minutes,445);assert.equal(estimate(b,'captain').overtime,55);
@@ -38,4 +38,22 @@ test('ferie: solo periodi aziendali interi e assegnati, distinti, niente misto, 
  assert.equal(calendarScreen([{kind:'absence',shift_date:b.from}],a,b).status,'conflict');
  assert.equal(normalizeOffer({kind:'vacation',from:'2026-12-01',to:'2026-12-02'},'2026-12-01'),null);
  delete process.env.SWAP_TEST_VACATION_PERIODS;assert.deepEqual(validateVacationCatalog([]),[]);assert.throws(()=>validateVacationCatalog([{id:'P',label:'Periodo',campaign:'X',from:'2027-01-01',to:'2027-01-01',source:'Prospetto'}]));assert.throws(()=>validateVacationCatalog([{id:'P',label:'Periodo',campaign:'X',from:'2027-01-01',to:'2028-01-02',source:'Prospetto'}]));assert.ok(vacationCatalog().every(p=>p.source!=='SOLO TEST – NON AZIENDALE'),'test periods must never leak to the production catalog');
+});
+
+test('Europe/Rome: elapsed rest, spring gaps and repeated autumn hours',()=>{
+ const spring={kind:'work',shift_date:'2027-03-28',start_time:'01:30',end_time:'03:30'};
+ assert.equal(interval(spring)[1]-interval(spring)[0],120);
+ assert.equal(safetyInterval(spring)[1]-safetyInterval(spring)[0],60);
+ assert.deepEqual(romeInstants('2027-03-28','02:30'),[]);
+ assert.equal(safetyInterval({...spring,start_time:'02:30'}),null);
+ const autumn={...spring,shift_date:'2027-10-31'};
+ assert.equal(safetyInterval(autumn)[1]-safetyInterval(autumn)[0],180);
+ assert.equal(romeInstants('2027-10-31','02:30').length,2);
+ const offered={kind:'work',from:'2027-03-28',to:'2027-03-28',start_time:'08:00',end_time:'14:30'};
+ const incoming={...offered,start_time:'07:00',end_time:'13:30'};
+ assert.equal(calendarScreen([{kind:'work',shift_date:'2027-03-27',start_time:'14:00',end_time:'20:00'}],offered,incoming).status,'rest_warning');
+ const fall={...incoming,from:'2027-10-31',to:'2027-10-31'};
+ assert.equal(calendarScreen([{kind:'work',shift_date:'2027-10-30',start_time:'14:00',end_time:'21:00'}],{...offered,from:fall.from},fall).status,'unknown');
+ assert.equal(calendarScreen([{kind:'work',shift_date:'2027-10-31',start_time:'00:30',end_time:'02:30'}],{...offered,from:fall.from},{...fall,start_time:'13:15',end_time:'19:45'}).status,'rest_warning');
+ assert.equal(calendarScreen([],offered,{...incoming,start_time:'02:30'}).status,'rest_warning');
 });
