@@ -5,7 +5,7 @@ import { vacationCatalog } from '../services/vacation-periods.service.js';
 import { todayRome } from '../services/shift-matching.service.js';
 import { addDays } from '../services/shift-math.js';
 import { shiftCatalog } from '../services/shift-catalog.service.js';
-import { previewAutoRoster,activateAutoRoster,syncAutoRoster,stopAutoRoster,editRequestState,previewEdit,editRequest,operationScope,operationsStatus,accountRecovery,registerRecovery,acknowledgeRecovery,recordRosterOperation,linkedRequest,rosterState,rosterChoice,previewRosterRange,shareRosterRange,shareRoster,unshareRoster,listRoster,rosterPeriod,refreshRosterPreview,refreshRosterShare,previewDirect,createDirect,searchRequests,history,board,createRequest,previewRequest,calendarChoices,previewProposal,propose,cancelRequest,proposalAction,previewCalendar,applyCalendar,setPrefs } from '../services/shift-swaps.service.js';
+import { previewAutoRoster,activateAutoRoster,syncAutoRoster,stopAutoRoster,editRequestState,previewEdit,editRequest,operationScope,accountTheme,setAccountTheme,getDraft,saveDraft,discardDraft,operationsStatus,accountRecovery,registerRecovery,acknowledgeRecovery,recordRosterOperation,linkedRequest,rosterState,rosterChoice,previewRosterRange,shareRosterRange,shareRoster,unshareRoster,listRoster,rosterPeriod,refreshRosterPreview,refreshRosterShare,previewDirect,createDirect,searchRequests,history,board,createRequest,previewRequest,calendarChoices,previewProposal,propose,cancelRequest,proposalAction,previewCalendar,applyCalendar,setPrefs } from '../services/shift-swaps.service.js';
 const router=Router();
 router.use((req,res,next)=>{
  res.set('Cache-Control','no-store, private');
@@ -14,13 +14,14 @@ router.use((req,res,next)=>{
  if(expected!==undefined&&expected!==operationScope(req.user.id))return res.status(409).json({error:'L’account autenticato è cambiato. Aggiorna l’area personale.',code:'SWAP_ACCOUNT_CHANGED'});
  next();
 });
-router.get('/consent',(req,res)=>res.json({policy:swapPolicy,hash:swapPolicyHash,state:swapConsent(req.user.id),account_scope:operationScope(req.user.id),eligible:['captain','sailor'].includes(req.user.professional_role),qualification:req.user.professional_role,calendar:hasPrivacyConsent(req.user.id,'calendar'),roster:rosterConsent(req.user.id).choice}));
+router.get('/consent',(req,res)=>res.json({policy:swapPolicy,hash:swapPolicyHash,state:swapConsent(req.user.id),account_scope:operationScope(req.user.id),theme:accountTheme(req.user.id),eligible:['captain','sailor'].includes(req.user.professional_role),qualification:req.user.professional_role,calendar:hasPrivacyConsent(req.user.id,'calendar'),roster:rosterConsent(req.user.id).choice}));
 router.put('/consent',(req,res)=>{
  if(req.body.choice==='accept'&&!['captain','sailor'].includes(req.user.professional_role))return res.status(403).json({error:'Funzione non disponibile per questa qualifica.'});
  if(!recordSwapConsent(req.user.id,req.body.choice,req.body.version,req.body.hash))return res.status(400).json({error:'Scelta non valida. Rileggi l’informativa.'});
  res.json({state:swapConsent(req.user.id)});
 });
 router.get('/export',(req,res)=>res.attachment('miei-cambi.json').json(exportSwaps(req.user.id)||{}));
+router.put('/appearance',(req,res,next)=>{try{res.json(setAccountTheme(req.user.id,req.body));}catch(e){if(e.swapStatus)return res.status(e.swapStatus).json({error:e.message});next(e);}});
 router.use((req,res,next)=>{
  if(swapConsent(req.user.id).choice!=='accept'||!['captain','sailor'].includes(req.user.professional_role))return res.status(403).json({error:'Attiva il consenso dedicato.',code:'SWAP_CONSENT_REQUIRED'});
  next();
@@ -29,6 +30,9 @@ router.get('/vacation-periods',(_req,res)=>{const today=todayRome();res.json(vac
 router.get('/catalog',(_req,res)=>res.json(shiftCatalog.map(t=>({code:t.codice,line:t.linea,from:t.valido_dal,to:t.valido_al,start:t.inizio,end:t.fine,paid:t.ore_retribuite,pontile:t.pontile_cambio,cavana:t.cavana}))));
 const call=fn=>(req,res,next)=>{try{res.json(fn(req));}catch(e){if(e.swapStatus)return res.status(e.swapStatus).json({error:e.message});next(e);}};
 router.get('/',call(req=>board(req.user.id)));
+router.get('/draft',call(req=>getDraft(req.user.id)));
+router.put('/draft',call(req=>saveDraft(req.user.id,req.body)));
+router.post('/draft/discard',call(req=>discardDraft(req.user.id,req.body)));
 router.get('/history',call(req=>history(req.user.id,req.query)));
 router.get('/calendar',call(req=>calendarChoices(req.user.id,String(req.query.from||''),String(req.query.to||''))));
 router.post('/roster/auto/preview',call(req=>previewAutoRoster(req.user.id,req.body)));
