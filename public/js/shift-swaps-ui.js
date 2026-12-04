@@ -342,6 +342,7 @@ function directDraft(r){const selected=r.second||r.first;return {direct:true,tar
 function renderRoster(){
  const host=$('roster-results');host.replaceChildren();
  if(!rosterResult)return;
+ if(rosterResult.from){renderRosterPeriod(host);return;}
  const q=$('roster-code').value.trim().toUpperCase(),band=$('roster-band').value;
  const items=rosterResult.items.filter(r=>{
   const selected=rosterResult.second?r.second:r.first;
@@ -362,9 +363,59 @@ function renderRoster(){
   host.append(c);
  }
 }
-async function searchRoster(){
- const date=dateInput('roster-date',true),second=dateInput('roster-second');
- rosterResult=null;renderRoster();rosterResult=await api('/roster?date='+encodeURIComponent(date)+'&second='+encodeURIComponent(second||''));renderRoster();
+function rosterFilter(offer){
+ const q=$('roster-code').value.trim().toUpperCase(),band=$('roster-band').value;
+ return (!q||offer.code===q)&&(!band||offer.kind==='work'&&(offer.start_time<'12:00'?'morning':offer.start_time<'18:00'?'afternoon':'evening')===band);
+}
+function renderRosterPeriod(host){
+ const result=rosterResult,dates=[];
+ for(let d=result.from;d<=result.to;d=dayAdd(d,1))dates.push(d);
+ const filtered=result.items.filter(r=>r.entries.some(s=>rosterFilter(s.offer)));
+ host.append(node('p',fmt(result.from)+' – '+fmt(result.to)+' · '+filtered.length+' colleghi in questa pagina. Il trattino indica un dato non condiviso, non un riposo.','muted'));
+ const scroll=node('div',null,'swap-roster-scroll');scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label','Prospetto turni scorrevole orizzontalmente');
+ const table=node('table',null,'swap-roster-table'),caption=node('caption','Turni e riposi condivisi','swap-visually-hidden'),thead=node('thead'),header=node('tr');
+ const col=node('th','Collega');col.scope='col';header.append(col);
+ for(const d of dates){const th=node('th',fmt(d).slice(0,5));th.scope='col';th.setAttribute('aria-label',fmt(d));header.append(th);}
+ thead.append(header);const tbody=node('tbody');
+ for(const r of filtered){
+  const tr=node('tr'),name=node('th',r.owner.name);name.scope='row';tr.append(name);
+  for(const d of dates){
+   const td=node('td'),entry=r.entries.find(s=>s.date===d);
+   if(!entry)td.append(node('span','—','muted'));
+   else if(entry.offer.kind==='rest')td.append(node('span','Riposo','swap-roster-rest'));
+   else{
+    const b=node('button',null,'swap-roster-cell');b.type='button';b.append(node('strong',entry.offer.code),node('span',entry.offer.start_time+'–'+entry.offer.end_time));
+    b.setAttribute('aria-label','Proponi cambio con '+r.owner.name+' il '+fmt(d)+', '+entry.offer.code+', '+entry.offer.start_time+' – '+entry.offer.end_time);
+    b.addEventListener('click',()=>openEditor(directDraft({first:entry,owner:r.owner})));td.append(b);
+   }
+   tr.append(td);
+  }
+  tbody.append(tr);
+ }
+ table.append(caption,thead,tbody);scroll.append(table);
+ if(filtered.length)host.append(scroll);else host.append(node('p','Nessuna giornata condivisa corrispondente in questa pagina.','muted'));
+ const nav=node('div',null,'shift-form-actions'),prev=btn('Pagina precedente',()=>searchRoster(result.page-1),false,'chevron-left'),next=btn('Pagina successiva',()=>searchRoster(result.page+1),false,'chevron-right');
+ prev.disabled=result.page===1;next.disabled=!result.hasNext;nav.append(prev,node('span','Pagina '+result.page),next);host.append(nav);
+}
+function rosterUrl(result){
+ return result.from?'/roster/period?from='+encodeURIComponent(result.from)+'&to='+encodeURIComponent(result.to)+'&page='+result.page:'/roster?date='+encodeURIComponent(result.date)+'&second='+encodeURIComponent(result.second||'');
+}
+async function searchRoster(page=1){
+ const date=dateInput('roster-date',true),mode=$('roster-mode').value;
+ let query;
+ if(mode==='day')query={date,second:dateInput('roster-second')};
+ else{
+  const first=mode==='month'?monthStart(date):date;
+  const from=first<tomorrow()?tomorrow():first;
+  const last=mode==='month'?dayAdd(monthMove(first,1),-1):dayAdd(date,6),max=dayAdd(today(),366);
+  query={from,to:last>max?max:last,page};
+ }
+ rosterResult=null;renderRoster();rosterResult=await api(rosterUrl(query));renderRoster();
+}
+function rosterModeChanged(){
+ const period=$('roster-mode').value!=='day';
+ $('roster-second-wrap').hidden=period;$('roster-period-hint').hidden=!period;
+ rosterResult=null;renderRoster();
 }
 function clearRosterRange(){
  rosterRange=null;$('roster-range-result').hidden=true;$('roster-range-items').replaceChildren();$('roster-range-confirm').disabled=true;
@@ -403,7 +454,7 @@ async function loadRosterState(){
  $('roster-accept').hidden=active;$('roster-accept').disabled=!rosterState.calendar;$('roster-revoke').hidden=!active&&rosterState.state.previous!=='accept';$('roster-own').hidden=!active;
  if(!rosterState.calendar)$('roster-policy').textContent+=' Attiva prima il consenso Calendario per condividere giornate.';
  const host=$('roster-mine');host.replaceChildren();
- for(const r of rosterState.mine){const c=node('article',null,'surface swap-item');c.append(node('strong',fmt(r.date)+' · '+sharedText(r)),node('p',r.current?'Condivisa':'Modificata: non più visibile agli altri','muted'),btn('Rimuovi condivisione',async()=>{if(await askConfirm('Rimuovere questa giornata? Le proposte dirette in attesa collegate saranno eliminate.','Rimuovi')){await api('/roster/'+r.id+'/unshare','POST',{});await loadRosterState();}},false,'trash'));host.append(c);}
+ for(const r of rosterState.mine){const c=node('article',null,'surface swap-item');c.append(node('strong',fmt(r.date)+' · '+sharedText(r)),node('p',r.current?'Condivisa':'Modificata: non più visibile agli altri','muted'));if(!r.current)c.append(btn('Controlla e aggiorna',async()=>{const preview=await api('/roster/'+r.id+'/refresh-preview','POST',{});if(!preview.items.length){showNotice('La giornata non è più condivisibile. Puoi rimuoverla.');return;}const next=preview.items[0];if(await askConfirm('Prima: '+sharedText(r)+'\nOra: '+sharedText(next)+'\nLe proposte dirette ancora in attesa sulla vecchia giornata saranno eliminate.','Aggiorna condivisione')){await api('/roster/'+r.id+'/refresh','POST',{token:preview.token});await loadRosterState();showNotice('Condivisione aggiornata.');}},true,'refresh'));c.append(btn('Rimuovi condivisione',async()=>{if(await askConfirm('Rimuovere questa giornata? Le proposte dirette in attesa collegate saranno eliminate.','Rimuovi')){await api('/roster/'+r.id+'/unshare','POST',{});await loadRosterState();}},false,'trash'));host.append(c);}
 }
 async function chooseRosterConsent(choice){
  if(choice==='revoke'&&!await askConfirm('Revocare il consenso al prospetto e rimuovere tutte le giornate condivise e le proposte dirette ancora in attesa?','Revoca'))return;
@@ -451,7 +502,7 @@ function formChange(id){
 initDialogFocus();
 setupShiftPickers([['swap-filter-date','date'],['swap-from','date'],['swap-to','date'],['swap-wanted-from','date'],['swap-wanted-to','date'],['swap-start','time'],['swap-end','time'],['swap-roster-date','date'],['swap-roster-second','date'],['swap-roster-share-date','date'],['swap-roster-range-from','date'],['swap-roster-range-to','date'],['swap-rest-extra-date','date']]);
 for(let m=monthStart(tomorrow());m<=monthStart(dayAdd(today(),366));m=monthMove(m,1)){const label=new Intl.DateTimeFormat('it-IT',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'T12:00:00Z'));$('filter-month').append(new Option(label,m.slice(5,7)+'/'+m.slice(0,4)));}
-for(const id of ['filter-month','filter-kind','filter-line','filter-time','kind','mode','wanted-line','vacation-period','wanted-period','wanted-type','wanted-code','roster-band'])setupMenu(id);
+for(const id of ['filter-month','filter-kind','filter-line','filter-time','kind','mode','wanted-line','vacation-period','wanted-period','wanted-type','wanted-code','roster-band','roster-mode'])setupMenu(id);
 document.addEventListener('click',e=>{if(!e.target.closest('.shift-code-search'))closeCodeOptions();for(const m of menus)if(!m.wrap.contains(e.target))m.close();});
 function repositionMenus(){for(const m of menus)if(!m.options.hidden)positionOptions(m.options,m.trigger);if(!$('code-options').hidden)positionOptions($('code-options'),$('code'));}
 window.addEventListener('resize',repositionMenus);window.visualViewport?.addEventListener('resize',repositionMenus);
@@ -468,7 +519,7 @@ $('back').addEventListener('click',e=>{if(!$('editor').hidden){e.preventDefault(
 $('consent-close').addEventListener('click',()=>{$('consent').hidden=true;$('settings').focus();});
 $('filter-toggle').addEventListener('click',()=>{$('filters').hidden=!$('filters').hidden;$('filter-toggle').setAttribute('aria-expanded',String(!$('filters').hidden));});
 $('clear-filters').addEventListener('click',clearFilters);
-$('roster-search').addEventListener('click',()=>run(searchRoster,$('roster-search')));$('roster-band').addEventListener('change',renderRoster);for(const field of ['roster-date','roster-second'])$(field).addEventListener('change',()=>{rosterResult=null;renderRoster();});$('roster-code').addEventListener('input',renderRoster);
+$('roster-search').addEventListener('click',()=>run(()=>searchRoster(),$('roster-search')));$('roster-mode').addEventListener('change',rosterModeChanged);$('roster-band').addEventListener('change',renderRoster);for(const field of ['roster-date','roster-second'])$(field).addEventListener('change',()=>{rosterResult=null;renderRoster();});$('roster-code').addEventListener('input',renderRoster);
 $('roster-manage').addEventListener('click',()=>run(async()=>{$('roster-sharing').hidden=!$('roster-sharing').hidden;if(!$('roster-sharing').hidden){$('roster-share-date').value=$('roster-date').value||fmt(tomorrow());$('roster-range-from').value=$('roster-share-date').value;$('roster-range-to').value=fmt(dayAdd(toIsoDate($('roster-range-from').value),29));clearRosterRange();await loadRosterState();}}));
 for(const field of ['roster-range-from','roster-range-to'])$(field).addEventListener('change',clearRosterRange);
 $('roster-range-preview').addEventListener('click',()=>run(previewRosterRange,$('roster-range-preview')));
@@ -505,7 +556,7 @@ const canAutoRefresh=()=>!document.hidden&&!busy&&data&&$('editor').hidden&&!$('
 async function autoRefresh(){
  if(passiveRefresh||!canAutoRefresh())return;
  passiveRefresh=true;const previous=data;
- try{const next=await api(),nextLinked=await fetchLinked();const oldRoster=tab==='roster'?rosterResult:null;let newRoster=null;if(oldRoster){newRoster=await api('/roster?date='+encodeURIComponent(oldRoster.date)+'&second='+encodeURIComponent(oldRoster.second||''));}if(canAutoRefresh()&&oldRoster&&rosterResult===oldRoster&&JSON.stringify(newRoster)!==JSON.stringify(oldRoster)){rosterResult=newRoster;renderRoster();}if(canAutoRefresh()&&data===previous&&(JSON.stringify(next)!==JSON.stringify(data)||JSON.stringify(nextLinked)!==JSON.stringify(linkedItem))){data=next;linkedItem=nextLinked;linkedChecked=!!linkedId;render();$('load-calendar').disabled=!data.calendar;$('use-calendar').disabled=!data.calendar;$('calendar-link-wrap').hidden=!data.calendar;$('calendar-hint').textContent=data.calendar?'':'Calendario personale non attivo. Puoi usare il catalogo.';}}
+ try{const next=await api(),nextLinked=await fetchLinked();const oldRoster=tab==='roster'?rosterResult:null;let newRoster=null;if(oldRoster){newRoster=await api(rosterUrl(oldRoster));}if(canAutoRefresh()&&oldRoster&&rosterResult===oldRoster&&JSON.stringify(newRoster)!==JSON.stringify(oldRoster)){rosterResult=newRoster;renderRoster();}if(canAutoRefresh()&&data===previous&&(JSON.stringify(next)!==JSON.stringify(data)||JSON.stringify(nextLinked)!==JSON.stringify(linkedItem))){data=next;linkedItem=nextLinked;linkedChecked=!!linkedId;render();$('load-calendar').disabled=!data.calendar;$('use-calendar').disabled=!data.calendar;$('calendar-link-wrap').hidden=!data.calendar;$('calendar-hint').textContent=data.calendar?'':'Calendario personale non attivo. Puoi usare il catalogo.';}}
  catch(e){if(e.status===403&&canAutoRefresh()&&data===previous){data=null;linkedItem=null;linkedChecked=false;rosterResult=null;rosterState=null;recoveryItems=[];$('recovery').hidden=true;clearRosterRange();$('roster-results').replaceChildren();$('roster-mine').replaceChildren();$('roster-sharing').hidden=true;$('list').replaceChildren();closeEditor();$('main').hidden=true;await run(loadConsent);}}
  finally{passiveRefresh=false;}
 }

@@ -54,3 +54,6 @@ Le verifiche temporali di sicurezza usano gli istanti effettivi Europe/Rome, inc
 
 ### Ottimizzazione dopo il collaudo di carico
 Riutilizzo del formatter della data italiana e di un insieme limitato di statement SQLite, con lettura del solo consenso Calendario richiesto. Non vengono memorizzati in cache gli esiti di consenso, i profili o i dati dei calendari. Il primo carico sintetico ha misurato 386 MiB RSS, p95 1.931 ms e massimo 1.937 ms per 280 richieste; il confronto va ripetuto a parità di scenario.
+
+### Prospetto settimanale e mensile
+La vista per periodo legge solo giornate esplicitamente condivise, ancora valide, della stessa qualifica. Massimo 31 giorni e 25 colleghi per pagina; celle vuote indicano dati non condivisi, non riposi. La ricerca giornaliera su due date resta dedicata ai cambi riposo. Un turno della tabella apre la proposta privata nella stessa data. Il titolare può aggiornare una giornata modificata dopo anteprima del dato precedente e nuovo, con token di verifica e ritiro delle proposte dirette in attesa sulla vecchia condivisione. Gli accordi già accettati restano invariati. Nessuna pubblicazione automatica o condivisione di assenze.

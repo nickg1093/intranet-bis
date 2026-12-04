@@ -236,6 +236,13 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal(restShare.offer.kind,'rest');assert.equal(workShare.offer.code,'LAA2');
   const rr=await (await call('A',p+'/roster?date='+first+'&second='+second)).json();
   assert.equal(rr.items.length,1);assert.equal(rr.items[0].first.id,restShare.id);
+  const period=await (await call('A',p+'/roster/period?from='+first+'&to='+second)).json();assert.equal(period.items.length,1);assert.deepEqual(period.items[0].entries.map(x=>x.id),[restShare.id,workShare.id]);assert.equal(period.hasNext,false);assert.doesNotMatch(JSON.stringify(period),/source_json|user_id|Nota privata|email|matricola/);
+  assert.equal((await (await call('C',p+'/roster/period?from='+first+'&to='+second)).json()).items.length,0);
+  assert.equal((await call('A',p+'/roster/period?from='+first+'&to='+addDays(first,31))).status,400);
+  assert.equal((await call('A',p+'/roster/'+workShare.id+'/refresh-preview','POST',{})).status,404);
+  const unchanged=await (await call('B',p+'/roster/'+workShare.id+'/refresh-preview','POST',{})).json();assert.equal(unchanged.items[0].already,true);
+  assert.equal((await call('B',p+'/roster/'+workShare.id+'/refresh','POST',{token:'stale'})).status,409);
+  assert.equal((await (await call('B',p+'/roster/'+workShare.id+'/refresh','POST',{token:unchanged.token})).json()).id,workShare.id);
   const match=await (await call('A',p+'/search','POST',{offer:{kind:'work',from:first,code:'LAA1'},wanted:{mode:'rest',from:second,code:'LAA2'},calendar:true})).json();assert.ok(match.roster.some(x=>x.second.id===workShare.id));
   assert.doesNotMatch(JSON.stringify(rr),/source_json|series_id|Nota privata|email|matricola/);
   assert.equal((await (await call('C',p+'/roster?date='+first+'&second='+second)).json()).items.length,0);

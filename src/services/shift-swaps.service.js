@@ -547,6 +547,36 @@ export function listRoster(id,date,second){
  }
  return {items,date,second:second||null};
 }
+export function rosterPeriod(id,from,to,page=1){
+ const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
+ if(!validRosterDate(from)||!validRosterDate(to)||from>to||to>addDays(from,30)||!Number.isInteger(page)||page<1||page>1000)fail('Intervallo del prospetto non valido (massimo 31 giorni).',400);
+ const pageSize=25;
+ // Select only consenting accounts of the same qualification. Never export
+ // an identifier of the account itself or the source calendar rows.
+ const peers=prepare("SELECT DISTINCT u.id FROM users u JOIN shift_swap_roster s ON s.user_id=u.id WHERE s.shift_date BETWEEN ? AND ? AND u.id<>? AND u.active=1 AND u.verified=1 AND u.approved_at IS NOT NULL AND u.professional_role=? ORDER BY u.cognome,u.nome,u.id LIMIT 26 OFFSET ?").all(from,to,id,me.professional_role,(page-1)*pageSize);
+ const items=[];
+ for(const peer of peers.slice(0,pageSize)){
+  const colleague=enabled(peer.id);
+  if(!compatibleProfiles(me,colleague)||!rosterEnabled(peer.id))continue;
+  const entries=prepare('SELECT * FROM shift_swap_roster WHERE user_id=? AND shift_date BETWEEN ? AND ? ORDER BY shift_date').all(peer.id,from,to).filter(sharedCurrent).map(publicShare);
+  if(entries.length)items.push({owner:name(colleague),entries});
+ }
+ return {items,from,to,page,hasNext:peers.length>pageSize};
+}
+export function refreshRosterPreview(id,key){
+ const s=shared(key);if(!s||s.user_id!==id)fail('Giornata condivisa non trovata.',404);
+ const result=previewRosterRange(id,{from:s.shift_date,to:s.shift_date});
+ return {...result,previous:publicShare(s)};
+}
+export function refreshRosterShare(id,key,body){
+ return db.transaction(()=>{
+  const s=shared(key);if(!s||s.user_id!==id)fail('Giornata condivisa non trovata.',404);
+  const result=previewRosterRange(id,{from:s.shift_date,to:s.shift_date});
+  if(!result.items.length)fail('La giornata non è più condivisibile. Rimuovi la vecchia condivisione.');
+  if(body.token!==result.token)fail('Il calendario è cambiato. Controlla nuovamente la giornata.');
+  return shareRoster(id,{date:s.shift_date});
+ })();
+}
 function directPlan(id,body){
  const me=enabled(id),target=shared(body.target_share),colleague=target&&enabled(target.user_id);
  if(!compatibleProfiles(me,colleague)||target.user_id===id||!sharedCurrent(target))fail('Giornata non più disponibile.',404);
