@@ -2,6 +2,7 @@
 // Bounded pagination via actual visible public controls; coverage is always partial.
 import {parseComuneIndex,parseComuneDetail} from '../src/services/ordinances-comune.js';
 import {analyzeOrdinance} from '../src/services/ordinances-analysis.js';
+import {buildAcquisitionKnowledge,dueAcquisition} from '../src/services/ordinances-acquisition-queue.js';
 import {fetchOrdinancePdf} from '../src/services/ordinances-pdf-transport.js';
 import {inspectPdf} from './inspect-ordinance-pdf.mjs';
 import {mkdtemp,writeFile,rm,readFile} from 'node:fs/promises';
@@ -172,7 +173,7 @@ async function applyComuneFilters(page){
  return statuses;
 }
 export async function collectComuneOffline({browser,limit=10,maxPages=5,known={},indexOnly=false,inspectDocuments=false,deadlineMs=165000}={}){
- if(!browser||!Number.isInteger(limit)||limit<1||limit>16||!Number.isInteger(maxPages)||maxPages<1||maxPages>5)throw Error('Parametri non validi');
+ if(!browser||!Number.isInteger(limit)||limit<1||limit>32||!Number.isInteger(maxPages)||maxPages<1||maxPages>5)throw Error('Parametri non validi');
  const context=await browser.newContext({acceptDownloads:inspectDocuments,serviceWorkers:'block'});
  try{
   // Allow the public portal dependencies observed in its actual network trace.
@@ -210,9 +211,10 @@ export async function collectComuneOffline({browser,limit=10,maxPages=5,known={}
   const candidates={records:[...discovered.values()],rowsFound,unknown};
   const indexRecords=candidates.records.filter(c=>c.number&&c.title).slice(0,100).map(c=>({...c,id:'comune:'+c.practiceId,source:'comune',description:c.title,analysis:analyzeOrdinance({source:'comune',...c}),extraction:'metadati indice ufficiale; PDF da consultare',validity:'da verificare'}));
   const records=[...indexRecords],failed=[],attachmentDiagnostics=[],started=Date.now();
-  const detailQueue=indexOnly?[]:prioritizeComuneCandidates(indexRecords.map(r=>({...r,practiceId:r.id.slice(7)})),known).slice(0,limit);
+  const detailQueue=indexOnly?[]:dueAcquisition(indexRecords.map(r=>({...r,practiceId:r.id.slice(7)})),known,r=>r.practiceId).slice(0,limit);
   for(const candidate of detailQueue){
    if(Date.now()-started>deadlineMs)break;
+   const attemptedAt=new Date().toISOString();
    try{
     const response=await page.goto(candidate.url,{waitUntil:'domcontentloaded',timeout:12000});
     if(!response?.ok()||new URL(page.url()).origin!==ORIGIN)throw Error('Scheda non disponibile');
@@ -228,7 +230,7 @@ export async function collectComuneOffline({browser,limit=10,maxPages=5,known={}
     const pos=records.findIndex(r=>r.id===record.id);let base={...record,description:record.title,analysis:analyzeOrdinance({...record,pages:[],complete:false}),extraction:'scheda ufficiale acquisita; PDF da consultare',detailCheckedAt:new Date().toISOString()};
     if(inspectDocuments&&Date.now()-started<deadlineMs-18000)base=await inspectPublicComuneDownloads(page,base);
     if(pos>=0)records[pos]=base;else if(records.length<100)records.push(base);
-   }catch{failed.push({practiceId:candidate.practiceId,status:'scheda non acquisita'})}
+   }catch{failed.push({practiceId:candidate.practiceId,status:'scheda non acquisita'});const pos=records.findIndex(r=>r.id===candidate.id);if(pos>=0)records[pos].textAttemptAt=attemptedAt}
   }
   return {source:'comune',checkedAt:new Date().toISOString(),partial:true,attachmentDiagnostics,rowsFound:candidates.rowsFound,candidates:candidates.records.length,pagesRead,paginationStatus,filterStatus,unknown,processed:records.length,failed,records};
  }finally{await context.close()}
@@ -240,12 +242,12 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
  try{
   const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
   browser=await chromium.launch({headless:true,...(process.env.ORDINANCES_BROWSER_CHANNEL?{channel:process.env.ORDINANCES_BROWSER_CHANNEL}:{})});
-  const known={};
+  let known={};
   if(process.env.ORDINANCES_PRIOR_ARCHIVE){
    const old=JSON.parse(await readFile(process.env.ORDINANCES_PRIOR_ARCHIVE,'utf8'));
-   for(const r of old.records||[])if(r.source==='comune'&&(r.textAttemptAt||r.textCheckedAt||r.detailCheckedAt))known[r.id.slice(7)]=r.textAttemptAt||r.textCheckedAt||r.detailCheckedAt;
+   known=buildAcquisitionKnowledge(old.records,'comune');
   }
-  console.log(JSON.stringify(await collectComuneOffline({browser,limit:Math.min(16,Math.max(1,Number(process.env.ORDINANCES_DETAIL_LIMIT)||4)),known,indexOnly:process.env.ORDINANCES_INDEX_ONLY==='1',inspectDocuments:process.env.ORDINANCES_INSPECT_PDF==='1'}),null,2));
+  console.log(JSON.stringify(await collectComuneOffline({browser,limit:Math.min(32,Math.max(1,Number(process.env.ORDINANCES_DETAIL_LIMIT)||4)),known,indexOnly:process.env.ORDINANCES_INDEX_ONLY==='1',inspectDocuments:process.env.ORDINANCES_INSPECT_PDF==='1'}),null,2));
  }catch(e){console.error('Acquisizione comunale non riuscita:',e.message);process.exitCode=1}
  finally{await browser?.close()}
 }
