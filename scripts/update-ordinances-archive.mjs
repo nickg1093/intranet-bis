@@ -19,7 +19,12 @@ else{
    const {collectComuneOffline}=await import('./probe-ordinances-comune.mjs');
    const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
    const browser=await chromium.launch({headless:true});
-   try{batch=await collectComuneOffline({browser})}finally{await browser.close()}
+   const known={};
+   for(const r of previous.records.filter(r=>r.source==='comune')){
+    const id=/^comune:(\d+)(?::|$)/.exec(r.id)?.[1];
+    if(id&&r.lastSeen&&(!known[id]||known[id]<r.lastSeen))known[id]=r.lastSeen;
+   }
+   try{batch=await collectComuneOffline({browser,known})}finally{await browser.close()}
   }
   const next=mergeArchive(previous,batch);
   await writeFile(temp,JSON.stringify(next),{flag:'wx',mode:0o600});
