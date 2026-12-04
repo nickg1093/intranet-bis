@@ -534,7 +534,7 @@ async function loadRosterState(){
 }
 async function chooseRosterConsent(choice){
  if(choice==='revoke'&&!await askConfirm('Revocare il consenso al prospetto e rimuovere tutte le giornate condivise e le proposte dirette ancora in attesa?','Revoca'))return;
- await api('/roster/consent','PUT',{choice,version:rosterState.policy.version,hash:rosterState.hash});await loadRosterState();rosterResult=null;renderRoster();
+ await api('/roster/consent','PUT',{choice,version:rosterState.policy.version,hash:rosterState.hash});await loadRosterState();if(consent)consent={...consent,roster:rosterState.state.choice};rosterResult=null;renderRoster();
 }
 let historyPage=1,historyVersion=0;
 function resetHistory(){historyVersion++;historyPage=1;$('history').hidden=true;$('history-toggle').setAttribute('aria-expanded','false');$('history-toggle').querySelector('span').textContent='Archivio completo';$('history-items').replaceChildren();$('history-status').textContent='';$('history-prev').disabled=true;$('history-next').disabled=true;$('recent-list').hidden=false;}
@@ -663,8 +663,10 @@ async function checkAccess(){
  try{
   const fresh=await api('/consent');
   if(generation!==accessGeneration||busy||!data)return;
-  if(!fresh.eligible||fresh.state.choice!=='accept'){
+  const permissionsChanged=consent&&(fresh.qualification!==consent.qualification||fresh.calendar!==consent.calendar||fresh.roster!==consent.roster||fresh.state.created_at!==consent.state.created_at);
+  if(!fresh.eligible||fresh.state.choice!=='accept'||permissionsChanged){
    clearPrivateView();await run(loadConsent);
+   if(!$('main').hidden&&permissionsChanged)status('Autorizzazioni dell’area personale aggiornate. Controlla i dati prima di proseguire.');
   }
  }catch(e){if(generation===accessGeneration&&!busy)status('Verifica del consenso non disponibile. Usa Aggiorna per riprovare.');}
  finally{accessProbe=false;}
