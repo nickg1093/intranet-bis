@@ -56,8 +56,8 @@ export function analyzeOrdinance({source,title='',pages=[],ambito='',luogo='',co
  // Maritime documents frequently cite Venice regulations in their preambles.
  // A geographic hit in a cited rule or office header is not a local operative area.
  const maritime=source==='capitaneria'||source==='provveditorato';
- const operativeText=safePages.flatMap(page=>page.split(/\n\s*\n|(?=\n\s*(?:art\.?\s*\d|ordina\b|dispone\b|visti?\b|considerato\b|richiamat[oa]\b))/i))
-  .map(normalize).filter(s=>! /^(?:visti?|vista|considerato|richiamat[oa]|premesso|ritenuto)\b/.test(s)&&(/\b(?:articolo|art\.|ordina|dispone|interdizion|interdett|vietat|diviet|navigazion|transit|lavor|sospension|regolament|limitazion|caut[ae]|pericolos)\w*/.test(s)));
+ const operativeText=safePages.flatMap(page=>page.split(/\n\s*\n|(?=\n\s*(?:art\.?\s*\d|ordina\b|dispone\b|vist[oaie]\b|considerato\b|richiamat[oa]\b))/i))
+  .map(normalize).filter(s=>! /^(?:vist[oaie]|considerato|richiamat[oa]|premesso|ritenuto)\b/.test(s)&&(/\b(?:articolo|art\.|ordina|dispone|interdizion|interdett|vietat|diviet|navigazion|transit|lavor|sospension|regolament|limitazion|caut[ae]|pericolos)\w*/.test(s)));
  const geographicText=maritime?normalize([title,...operativeText].join(' ')):full;
  const zones=ZONES.filter(([,re])=>re.test(geographicText)).map(([name])=>name);
  const explicit=LINE.test(full);
