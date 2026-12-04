@@ -2,7 +2,8 @@
 // The legacy archive remains the source of truth until migration and reader are verified.
 import {createHash} from 'node:crypto';
 import {parseArchive} from './ordinances-archive.js';
-import {selectRecords,textMatches} from '../../public/js/ordinances-consultation.js';
+import {selectRecords,textMatches,zonesOf,resultCounts} from '../../public/js/ordinances-consultation.js';
+import {declaredGroup,localDay} from '../../public/js/ordinances-periods.js';
 const SOURCES=new Set(['comune','capitaneria','laguna','provveditorato']);
 export const SHARD_MAX=768*1024,MANIFEST_MAX=2*1024*1024;
 const hash=s=>createHash('sha256').update(s).digest('hex');
@@ -103,11 +104,11 @@ export function decodePartition(body,shard,{metadataOnly=false}={}){
 // Read one bounded partition at a time; errors propagate, never masquerade as an empty search.
 // The caller supplies a trusted path reader. Results are globally ordered with the same
 // filter semantics as the existing PWA, and only the requested window is retained.
-export async function searchPartitions(manifest,read,{query='',source='all',period='all',zone='all',sort='priority',day,offset=0,limit=20,readAhead=1}={}){
+export async function searchPartitions(manifest,read,{query='',source='all',period='all',zone='all',sort='priority',day=localDay(),offset=0,limit=20,readAhead=1,prepareRecord=r=>r}={}){
  validateManifest(manifest);
  if(!Number.isSafeInteger(offset)||offset<0||offset>10000||!Number.isSafeInteger(limit)||limit<1||limit>100)throw Error('Pagina non valida');
  if(!Number.isSafeInteger(readAhead)||readAhead<1||readAhead>4)throw Error('Concorrenza lettura non valida');
- let total=0,window=[],scanned=0;const coverage={total:0,indexed:0,partial:0};
+ let total=0,window=[],scanned=0;const coverage={total:0,indexed:0,partial:0},counts={all:0,today:0,future:0,past:0,unknown:0},zoneSet=new Set(),pending={};
  const options={query,source,period,zone,sort,...(day?{day}:{})};
  const shards=manifest.shards.filter(s=>source==='all'||s.group.startsWith(source+'/'));
  const metadataOnly=!String(query).trim();
@@ -119,14 +120,18 @@ export async function searchPartitions(manifest,read,{query='',source='all',peri
   const failed=bodies.find(b=>b.status==='rejected');if(failed)throw failed.reason;
   for(let j=0;j<block.length;j++){
   const shard=block[j],entries=decodePartition(bodies[j].value,shard,{metadataOnly});
-  const current=entries.filter(e=>e.current).map(e=>({...e.record,archived:true}));
-  scanned+=current.length;
+  const entriesCurrent=entries.filter(e=>e.current);
+  scanned+=entriesCurrent.length;
+  const current=entriesCurrent.map(e=>prepareRecord({...e.record,archived:true})).filter(Boolean);
+  for(const r of current){for(const z of zonesOf(r))zoneSet.add(z);if(r.coverage==='da verificare')pending[r.source]=(pending[r.source]||0)+1;}
   for(const r of current){coverage.total++;if(r.textStatus==='testo indicizzato')coverage.indexed++;else if(r.textStatus==='testo parziale o scansione')coverage.partial++;}
-  const matches=selectRecords(current,options);total+=matches.length;
+  const allMatches=selectRecords(current,{...options,period:'all'});
+  const groupCounts=resultCounts(allMatches,day);for(const k of Object.keys(counts))counts[k]+=groupCounts[k];
+  const matches=period==='all'?allMatches:allMatches.filter(r=>declaredGroup(r,day)===period);total+=matches.length;
   // Keep the text out of the result window. Store only relevant page excerpts.
   const projected=matches.slice(0,offset+limit).map(r=>({...metadata(r),matches:textMatches(r,query)}));
   window=selectRecords([...window,...projected],{...options,query:''}).slice(0,offset+limit);
   }
  }
- return {records:window.slice(offset,offset+limit),total,coverage,scanned,offset,limit};
+ return {records:window.slice(offset,offset+limit),total,coverage,counts,zones:[...zoneSet].sort((a,b)=>a.localeCompare(b,'it')),pending,scanned,offset,limit};
 }
