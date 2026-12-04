@@ -5,8 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { createGitHubStore, decodeArchive } from '../src/services/github-store.js';
+import { swapSchemaObjects } from '../src/config/shift-swaps-schema.js';
 
-const archivePath = process.argv[2];
+const args=process.argv.slice(2),strictCambio=args.includes('--require-cambi');
+const paths=args.filter(x=>x!=='--require-cambi');
+if(paths.length>1||paths.some(x=>x.startsWith('--')))throw new Error('Uso: npm run backup:verify -- [file.enc] [--require-cambi]');
+const archivePath=paths[0];
 const scratch = await mkdtemp(path.join(os.tmpdir(), 'bis-backup-check-'));
 let database;
 try {
@@ -22,7 +26,13 @@ try {
   const required = ['users', 'boats', 'reports', 'personal_shifts'];
   const tables = new Set(database.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(row => row.name));
   if (required.some(name => !tables.has(name))) throw new Error('Archivio incompleto: mancano tabelle essenziali.');
-  console.log(`Ripristino di prova riuscito: integrità SQLite OK, ${archive.length} byte cifrati.`);
+  const foreign=database.pragma('foreign_key_check');
+  if(foreign.length)throw new Error('Controllo integrità relazionale SQLite fallito.');
+  if(strictCambio){
+    const objects=new Set(database.prepare("SELECT name FROM sqlite_master WHERE type IN ('table','index')").all().map(row=>row.name));
+    if(swapSchemaObjects.some(name=>!objects.has(name)))throw new Error('Archivio precedente o incompleto: schema Cambi richiesto non presente integralmente.');
+  }
+  console.log(`Ripristino di prova riuscito: integrità SQLite e chiavi esterne OK${strictCambio?', schema Cambi completo':''}, ${archive.length} byte cifrati.`);
 } finally {
   database?.close();
   await rm(scratch, { recursive: true, force: true });
