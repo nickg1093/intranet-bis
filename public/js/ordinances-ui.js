@@ -1,6 +1,6 @@
 import {declaredGroup,groupLabels,localDay} from './ordinances-periods.js?v=3';
 import {selectRecords,availableZones,zonesOf,resultCounts,analysisOf,displayNumber,searchCoverage,textMatches} from './ordinances-consultation.js?v=3';
-let initialized=false,flight=null,data=null,visibleLimit=20,loadState='idle';
+let initialized=false,flight=null,data=null,visibleLimit=20,loadState='idle',generation=0,queued=false,debounce=null;
 const expanded=new Set();
 const el=id=>document.getElementById(id);
 function node(tag,text,className){
@@ -34,19 +34,23 @@ function renderEvidence(row,r){
  for(const e of a.evidence||[])d.append(node('p','Pag. '+e.page+' · '+e.text+(e.truncated?' […]':'')));
  row.append(d);
 }
+const filters=()=>({source:el('ordinances-source').value,query:el('ordinances-query').value.slice(0,180),zone:el('ordinances-zone').value,sort:el('ordinances-sort').value,period:el('ordinances-period').value});
+const sameFilters=(a,b)=>a&&b&&['source','query','zone','sort','period'].every(k=>a[k]===b[k]);
+const isPartitioned=()=>data?.mode==='partitioned';
 function render(){
   if(!data)return;
-  const source=el('ordinances-source').value,query=el('ordinances-query').value,zone=el('ordinances-zone').value,sort=el('ordinances-sort').value;
-  const day=localDay(),period=el('ordinances-period').value;
+  const paged=isPartitioned(),active=paged?data.request:filters();
+  const {source,query,zone,sort,period}=active;
+  const day=paged?data.day:localDay();
   const options={source,query,zone,sort,day};
-  const counts=resultCounts(selectRecords(data.records,options),day);
+  const counts=paged?data.counts:resultCounts(selectRecords(data.records,options),day);
   for(const tab of document.querySelectorAll('[data-period]')){
    tab.setAttribute('aria-pressed',String(tab.dataset.period===period));
    tab.querySelector('[data-count]').textContent='('+counts[tab.dataset.period]+')';
   }
-  const records=selectRecords(data.records,{...options,period});
+  const records=paged?data.records:selectRecords(data.records,{...options,period});
   const list=el('ordinances-list');list.replaceChildren();
-  for(const r of records.slice(0,visibleLimit)){
+  for(const r of (paged?records:records.slice(0,visibleLimit))){
     const row=node('article',null,'surface ordinances-item');
     const heading=node('h3');heading.append(svg('list'),node('span','Ordinanza '+displayNumber(r)));
     row.append(heading,meta(names[r.source]||r.source,'shield'),node('p',r.description));
@@ -57,11 +61,11 @@ function render(){
     if(r.analysis?.dateStatus)row.append(node('p',r.analysis.dateStatus,'measurement-meta'));
     if(group==='unknown')for(const e of r.analysis?.commencementEvidence||[])row.append(meta('Decorrenza: '+date(e.start)+' · termine non indicato','calendar'));
     if(!r.analysis&&r.previousAnalysis&&group!=='unknown')row.append(meta('Periodo della copia PDF precedentemente acquisita','clock'));
-    if(r.textStatus==='testo indicizzato')row.append(meta('Testo indicizzato · '+(r.pageCount||r.textPages?.length||0)+' pagine','list'));
-    else row.append(meta(r.textPages?.length?'Testo parziale o scansione':r.previousTextPages?.length?'Testo di revisione precedente':'Testo PDF non ancora acquisito','alert'));
-    const ocrPages=(r.textPages?.length?r.textPages:r.previousTextPages||[]).filter(p=>p.method==='ocr').length;
+    if(r.textStatus==='testo indicizzato')row.append(meta('Testo indicizzato · '+(r.pageCount||r.indexedPageCount||r.textPages?.length||0)+' pagine','list'));
+    else row.append(meta((r.textStatus==='testo parziale o scansione'||r.textPages?.length)?'Testo parziale o scansione':r.previousTextPages?.length?'Testo di revisione precedente':'Testo PDF non ancora acquisito','alert'));
+    const ocrPages=paged?(r.ocrPageCount||0):(r.textPages?.length?r.textPages:r.previousTextPages||[]).filter(p=>p.method==='ocr').length;
     if(ocrPages)row.append(meta('OCR su '+ocrPages+' pagine · verificare il testo originale','alert'));
-    for(const match of textMatches(r,query))row.append(node('p','Riscontro '+(match.previous?'precedente · ':'')+(match.method==='ocr'?'OCR · ':'')+(match.attachment?match.attachment+' · ':'')+'pag. '+match.page+' · …'+match.text+'…','measurement-meta'));
+    for(const match of (paged?(r.matches||[]):textMatches(r,query)))row.append(node('p','Riscontro '+(match.previous?'precedente · ':'')+(match.method==='ocr'?'OCR · ':'')+(match.attachment?match.attachment+' · ':'')+'pag. '+match.page+' · …'+match.text+'…','measurement-meta'));
     if(zonesOf(r).length){const z=node('div',null,'ordinances-zones');for(const zone of zonesOf(r))z.append(node('span',zone,'ordinances-zone'));row.append(z);}
     if(r.extraction||r.previousExtraction)row.append(node('p',(r.extraction||'Analisi precedente: '+r.previousExtraction),'measurement-meta'));
     if(r.published)row.append(node('p','Pubblicazione: '+r.published,'measurement-meta'));
@@ -73,10 +77,12 @@ function render(){
     list.append(row);
   }
   if(!records.length){const empty=node('div',null,'ordinances-empty');empty.append(svg('alert'),node('p','Nessun documento acquisito corrisponde ai filtri. La copertura delle fonti non è completa.'));list.append(empty);}
-  const coverage=searchCoverage(data.records.filter(r=>source==='all'||r.source===source));
+  const coverage=paged?data.coverage:searchCoverage(data.records.filter(r=>source==='all'||r.source===source));
   el('ordinances-search-coverage').textContent=coverage.indexed+' documenti con testo indicizzato su '+coverage.total+' · '+coverage.partial+' parziali o precedenti. '+(coverage.indexed<coverage.total?'La ricerca non può ancora escludere corrispondenze nei PDF mancanti.':'');
-  el('ordinances-count').textContent=records.length+' risultati su '+data.records.length+' documenti acquisiti · '+Math.min(records.length,visibleLimit)+' mostrati';
-  el('ordinances-more').hidden=records.length<=visibleLimit;
+  const total=paged?data.total:records.length,shown=paged?records.length:Math.min(records.length,visibleLimit);
+  el('ordinances-count').textContent=total+' risultati su '+(paged?data.currentCount:data.records.length)+' documenti acquisiti · '+shown+' mostrati';
+  el('ordinances-more').hidden=total<=shown;
+  el('ordinances-more').disabled=loadState==='loading'||(paged&&!sameFilters(active,filters()));
   const sources=el('ordinances-sources');sources.replaceChildren();
   for(const s of data.sources){
     const li=node('li');li.append(link(s.name,s.url),node('span',' · '+s.status+(data.pending?.[s.id]?' · '+data.pending[s.id]+' candidati da verificare':''),'measurement-meta'));
@@ -86,44 +92,101 @@ function render(){
     }
     sources.append(li);
   }
-  const last=data.lastSuccess===null?'Nessuna acquisizione riuscita.':'Ultima acquisizione indice Laguna: '+fmt.format(new Date(data.lastSuccess));
+  const last=data.lastSuccess===null?'Nessuna acquisizione riuscita.':(paged?'Ultimo aggiornamento archivio: ':'Ultima acquisizione indice Laguna: ')+fmt.format(new Date(data.lastSuccess));
   if(loadState==='ready')el('ordinances-status').textContent=last+' · Copertura parziale.'+(data.archiveStatus?' · '+data.archiveStatus+'.':'');
 
 }
-async function load(){
-  if(flight)return flight;
-  const button=el('ordinances-refresh');button.disabled=true;loadState='loading';el('ordinances-list').setAttribute('aria-busy','true');
-  el('ordinances-status').textContent='Verifica indice in corso…';
-  flight=(async()=>{
-    try{
-      const response=await fetch('/api/ordinances',{cache:'no-store',signal:AbortSignal.timeout(12000)});
-      if(response.status===401){location.replace('/login.html');return;}
-      if(response.status===403){loadState='denied';data=null;expanded.clear();el('ordinances-list').replaceChildren();el('ordinances-count').textContent='';el('ordinances-more').hidden=true;for(const e of document.querySelectorAll('[data-count]'))e.textContent='';el('ordinances-status').textContent='Per consultare i dati operativi automatici, verifica la tua scelta nella sezione Privacy della home. Le fonti ufficiali restano consultabili.';return;}
-      if(!response.ok)throw Error('Fonte non disponibile');
-      const result=await response.json();
-      if(!Array.isArray(result.records)||!Array.isArray(result.sources))throw Error('Risposta non valida');
-      data=result;loadState='ready';
-      const selector=el('ordinances-zone'),selected=selector.value;
-      selector.replaceChildren(new Option('Tutte le zone','all'),new Option('Non identificata','unknown'),...availableZones(data.records).map(z=>new Option(z,z)));
-      selector.value=[...selector.options].some(o=>o.value===selected)?selected:'all';
-      render();
-    }catch{
-      loadState='error';el('ordinances-status').textContent='Consultazione automatica non disponibile. '+(data?'Risultati precedenti conservati. ':'')+'Usa i collegamenti alle fonti ufficiali.';
-
-    }finally{button.disabled=false;el('ordinances-list').removeAttribute('aria-busy');flight=null;}
-  })();
-  return flight;
+function validatePage(result,request,offset){
+ if(!Array.isArray(result.records)||!Array.isArray(result.sources))throw Error('Risposta non valida');
+ if(result.mode!=='partitioned')return;
+ if(!Number.isSafeInteger(result.total)||result.total<0||result.offset!==offset||result.limit!==20||
+    !Number.isSafeInteger(result.currentCount)||result.currentCount<result.total||
+    !/^[a-f0-9]{64}$/.test(result.snapshotId||'')||!/^\d{4}-\d{2}-\d{2}$/.test(result.day||'')||
+    !result.counts||!result.coverage||!Array.isArray(result.zones)||
+    result.records.length!==Math.min(20,Math.max(0,result.total-offset)))throw Error('Pagina non valida');
+ for(const k of ['all','today','future','past','unknown'])if(!Number.isSafeInteger(result.counts[k])||result.counts[k]<0)throw Error('Conteggi non validi');
+ if(result.counts.all!==result.counts.today+result.counts.future+result.counts.past+result.counts.unknown||
+    result.total!==result.counts[request.period])throw Error('Conteggi incoerenti');
+ if(new Set(result.records.map(r=>r.id)).size!==result.records.length)throw Error('Documenti duplicati');
+}
+function updateZones(result){
+ const selector=el('ordinances-zone'),selected=selector.value;
+ const values=result.mode==='partitioned'?result.zones:availableZones(result.records);
+ const zones=[...new Set([...values,...(selected!=='all'&&selected!=='unknown'?[selected]:[])])].sort((a,b)=>a.localeCompare(b,'it'));
+ selector.replaceChildren(new Option('Tutte le zone','all'),new Option('Non identificata','unknown'),...zones.map(z=>new Option(z,z)));
+ selector.value=selected;
+}
+function clearDenied(){
+ loadState='denied';data=null;expanded.clear();queued=false;
+ el('ordinances-list').replaceChildren();el('ordinances-count').textContent='';
+ el('ordinances-search-coverage').textContent='Consultazione non autorizzata.';
+ el('ordinances-more').hidden=true;
+ for(const e of document.querySelectorAll('[data-count]'))e.textContent='';
+ el('ordinances-status').textContent='Per consultare i dati operativi automatici, verifica la tua scelta nella sezione Privacy della home. Le fonti ufficiali restano consultabili.';
+}
+function markLoading(){
+ loadState='loading';el('ordinances-list').setAttribute('aria-busy','true');
+ el('ordinances-more').disabled=true;
+ el('ordinances-status').textContent='Ricerca archivio in corso…'+(data?' Risultati precedenti mostrati in attesa dell’aggiornamento.':'');
+}
+function load({append=false}={}){
+ clearTimeout(debounce);debounce=null;
+ if(flight){if(!append){queued=true;generation++;markLoading()}return flight}
+ const request=filters(),prior=data;
+ if(append&&(!isPartitioned()||!sameFilters(prior.request,request)||prior.records.length>=prior.total))return Promise.resolve();
+ const offset=append?prior.records.length:0;
+ const ticket=++generation;
+ const button=el('ordinances-refresh');button.disabled=true;markLoading();
+ const params=new URLSearchParams({view:'search',...request,offset:String(offset),limit:'20'});
+ if(append){params.set('snapshot',prior.snapshotId);params.set('day',prior.day)}
+ flight=(async()=>{
+  try{
+   const response=await fetch('/api/ordinances?'+params,{cache:'no-store',signal:AbortSignal.timeout(45000)});
+   if(response.status===401){queued=false;clearDenied();location.replace('/login.html');return}
+   if(response.status===403){clearDenied();return}
+   // If filters changed during a request, ignore its results, even on error.
+   if(ticket!==generation)return;
+   if(response.status===409&&append){queued=true;return}
+   if(!response.ok)throw Error('Fonte non disponibile');
+   const result=await response.json();
+   if(ticket!==generation)return;
+   validatePage(result,request,offset);
+   if(append){
+    if(result.mode!=='partitioned'||result.snapshotId!==prior.snapshotId||result.day!==prior.day||result.total!==prior.total)throw Error('Archivio cambiato');
+    const ids=new Set(prior.records.map(r=>r.id));if(result.records.some(r=>ids.has(r.id)))throw Error('Pagina sovrapposta');
+    data={...result,records:[...prior.records,...result.records],request};
+   }else{data={...result,request};visibleLimit=20}
+   loadState='ready';updateZones(data);render();
+  }catch{
+   if(ticket!==generation)return;
+   loadState='error';el('ordinances-status').textContent='Consultazione automatica non disponibile. '+(data?'Risultati precedenti conservati. ':'')+'Usa i collegamenti alle fonti ufficiali.';
+  }finally{
+   flight=null;button.disabled=false;
+   if(queued){queued=false;void load()}
+   else{el('ordinances-list').removeAttribute('aria-busy');el('ordinances-more').disabled=isPartitioned()&&!sameFilters(data.request,filters())}
+  }
+ })();
+ return flight;
+}
+function changeFilters({debounced=false}={}){
+ visibleLimit=20;
+ if(!isPartitioned()&&!flight&&data){render();return}
+ generation++;markLoading();
+ clearTimeout(debounce);
+ if(flight){queued=true;return}
+ if(debounced){debounce=setTimeout(()=>void load(),350)}
+ else void load();
 }
 export function activateOrdinances(){
   if(!initialized){
-    el('ordinances-refresh').addEventListener('click',load);
+    el('ordinances-refresh').addEventListener('click',()=>void load());
     const toggle=el('ordinances-filter-toggle'),filters=el('ordinances-filters');toggle.addEventListener('click',()=>{filters.hidden=!filters.hidden;toggle.setAttribute('aria-expanded',String(!filters.hidden))});
-    const update=()=>{visibleLimit=20;render()};
-    el('ordinances-query').addEventListener('input',update);
+    const update=()=>changeFilters();
+    el('ordinances-query').addEventListener('input',()=>changeFilters({debounced:true}));
     for(const id of ['ordinances-source','ordinances-zone','ordinances-sort','ordinances-period'])el(id).addEventListener('change',update);
     for(const tab of document.querySelectorAll('[data-period]'))tab.addEventListener('click',()=>{el('ordinances-period').value=tab.dataset.period;for(const t of document.querySelectorAll('[data-period]'))t.setAttribute('aria-pressed',String(t===tab));update()});
     el('ordinances-reset').addEventListener('click',()=>{el('ordinances-query').value='';for(const id of ['ordinances-source','ordinances-zone','ordinances-period'])el(id).value='all';el('ordinances-sort').value='priority';for(const t of document.querySelectorAll('[data-period]'))t.setAttribute('aria-pressed',String(t.dataset.period==='all'));update()});
-    el('ordinances-more').addEventListener('click',()=>{visibleLimit+=20;render()});
+    el('ordinances-more').addEventListener('click',()=>{if(isPartitioned())void load({append:true});else{visibleLimit+=20;render()}});
     initialized=true;
   }
   return load();
