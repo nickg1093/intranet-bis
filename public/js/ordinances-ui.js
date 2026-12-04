@@ -54,6 +54,7 @@ function render(){
     if(r.luogo)row.append(meta(r.luogo,'map'));
     const group=declaredGroup(r,day);row.append(meta(group==='unknown'&&r.analysis?.openEnded?'Termine non determinato nel testo':groupLabels[group],'calendar'));
     if(r.analysis?.dateStatus)row.append(node('p',r.analysis.dateStatus,'measurement-meta'));
+    if(!r.analysis&&r.previousAnalysis&&group!=='unknown')row.append(meta('Periodo della copia PDF precedentemente acquisita','clock'));
     if(r.textStatus==='testo indicizzato')row.append(meta('Testo indicizzato · '+(r.pageCount||r.textPages?.length||0)+' pagine','list'));
     else row.append(meta(r.textPages?.length?'Testo parziale o scansione':r.previousTextPages?.length?'Testo di revisione precedente':'Testo PDF non ancora acquisito','alert'));
     for(const match of textMatches(r,query))row.append(node('p','Riscontro '+(match.previous?'precedente · ':'')+(match.attachment?match.attachment+' · ':'')+'pag. '+match.page+' · …'+match.text+'…','measurement-meta'));
