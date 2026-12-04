@@ -185,7 +185,7 @@ function fillLines(){
 }
 async function fetchLinked(){if(!linkedId)return null;try{return await api('/requests/'+linkedId);}catch(e){if(e.status!==404)throw e;return null;}}
 async function refresh(){
- data=await api();linkedItem=await fetchLinked();linkedChecked=!!linkedId; $('matching').checked=!!data.preferences.matching;$('calendar-check').checked=!!data.preferences.calendar_check;
+ data=await api();boardRetryAt=0;linkedItem=await fetchLinked();linkedChecked=!!linkedId; $('matching').checked=!!data.preferences.matching;$('calendar-check').checked=!!data.preferences.calendar_check;
  $('calendar-check').disabled=!data.calendar||!$('matching').checked;$('load-calendar').disabled=!data.calendar;$('use-calendar').disabled=!data.calendar;
  $('calendar-hint').textContent=data.calendar?'':'Calendario personale non attivo. Puoi usare il catalogo.';
  $('calendar-link-wrap').hidden=!data.calendar;
@@ -716,13 +716,13 @@ $('save-prefs').addEventListener('click',()=>run(async()=>{await api('/preferenc
 document.addEventListener('keydown',e=>{if(e.key!=='Escape'||e.defaultPrevented||busy)return;for(const id of ['review-modal','calendar-modal','settings-modal'])if(!$(id).hidden){hideModal(id);return;}});
 $('refresh').disabled=false;
 run(loadConsent);
-let passiveRefresh=false;
-const canAutoRefresh=()=>!document.hidden&&!busy&&data&&$('editor').hidden&&!$('main').hidden&&$('settings-modal').hidden&&$('review-modal').hidden&&$('consent').hidden&&!$('list').contains(document.activeElement)&&!$('roster-view').contains(document.activeElement);
+let passiveRefresh=false,boardRetryAt=0;
+const canAutoRefresh=()=>performance.now()>=boardRetryAt&&!document.hidden&&!busy&&data&&$('editor').hidden&&!$('main').hidden&&$('settings-modal').hidden&&$('review-modal').hidden&&$('consent').hidden&&!['list','roster-view','draft-panel','recovery'].some(id=>$(id).contains(document.activeElement));
 async function autoRefresh(){
  if(passiveRefresh||!canAutoRefresh())return;
  passiveRefresh=true;const previous=data;
  try{const next=await api(),nextLinked=await fetchLinked();const oldRoster=tab==='roster'?rosterResult:null;let newRoster=null;if(oldRoster){newRoster=await api(rosterUrl(oldRoster));}if(canAutoRefresh()&&oldRoster&&rosterResult===oldRoster&&JSON.stringify(newRoster)!==JSON.stringify(oldRoster)){rosterResult=newRoster;renderRoster();}if(canAutoRefresh()&&data===previous&&(JSON.stringify(next)!==JSON.stringify(data)||JSON.stringify(nextLinked)!==JSON.stringify(linkedItem))){data=next;linkedItem=nextLinked;linkedChecked=!!linkedId;render();$('load-calendar').disabled=!data.calendar;$('use-calendar').disabled=!data.calendar;$('calendar-link-wrap').hidden=!data.calendar;$('calendar-hint').textContent=data.calendar?'':'Calendario personale non attivo. Puoi usare il catalogo.';}if(canAutoRefresh()&&tab==='mine'&&!$('history').hidden)await loadHistory(historyPage);}
- catch(e){if((e.status===403||['SWAP_ACCESS_CHANGED','SWAP_ACCOUNT_CHANGED'].includes(e.code))&&!busy){if(data===previous)clearPrivateView();await run(loadConsent);}}
+ catch(e){if(e.status===429){boardRetryAt=performance.now()+Math.max(45000,Math.min(e.retryMs||45000,15*60*1000));if(!busy)status('Aggiornamento automatico sospeso per limite richieste. I dati potrebbero non essere aggiornati.');}else if((e.status===403||['SWAP_ACCESS_CHANGED','SWAP_ACCOUNT_CHANGED'].includes(e.code))&&!busy){if(data===previous)clearPrivateView();await run(loadConsent);}}
  finally{passiveRefresh=false;}
 }
 // Authorization checks must not depend on editor visibility, focused controls
