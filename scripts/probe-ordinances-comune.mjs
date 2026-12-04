@@ -63,6 +63,23 @@ async function nextPage(page){
 export function prioritizeComuneCandidates(candidates,known={}){
  return [...candidates].sort((a,b)=>{const aTime=Object.hasOwn(known,a.practiceId)?Date.parse(known[a.practiceId]):0,bTime=Object.hasOwn(known,b.practiceId)?Date.parse(known[b.practiceId]):0;return (aTime||0)-(bTime||0)});
 }
+// Select only options actually present in the official page, never guess form parameter values.
+async function applyComuneFilters(page){
+ const statuses={};
+ for(const [field,label] of [['ambito','Traffico acqueo'],['luogo','Venezia Città Storica']]){
+  try{
+   const matches=await page.locator('select').evaluateAll((nodes,target)=>{
+    const norm=s=>String(s??'').normalize('NFD').replace(/\p{M}/gu,'').trim().toLowerCase();
+    return nodes.flatMap((select,index)=>[...select.options].filter(o=>norm(o.label)===norm(target)&&!o.disabled&&!select.disabled).map(o=>({index,value:o.value})));
+   },label);
+   if(matches.length!==1){statuses[field]='opzione non identificata';continue}
+   const select=page.locator('select').nth(matches[0].index);
+   await select.selectOption({value:matches[0].value},{timeout:5000});
+   statuses[field]=await select.inputValue()===matches[0].value?'selezionato':'non confermato';
+  }catch{statuses[field]='selezione non verificata'}
+ }
+ return statuses;
+}
 export async function collectComuneOffline({browser,limit=10,maxPages=3,known={}}={}){
  if(!browser||!Number.isInteger(limit)||limit<1||limit>16||!Number.isInteger(maxPages)||maxPages<1||maxPages>5)throw Error('Parametri non validi');
  const context=await browser.newContext({acceptDownloads:false,serviceWorkers:'block'});
@@ -77,6 +94,7 @@ export async function collectComuneOffline({browser,limit=10,maxPages=3,known={}
   const page=await context.newPage();
   const response=await page.goto(INDEX,{waitUntil:'domcontentloaded',timeout:15000});
   if(!response?.ok()||new URL(page.url()).origin!==ORIGIN)throw Error('Indice comunale non accessibile');
+  const filterStatus=await applyComuneFilters(page);
   let signature=await waitIndex(page);
   const discovered=new Map(),seenPages=new Set();
   let rowsFound=0,unknown=0,pagesRead=0,paginationStatus='limite pagine raggiunto';
@@ -103,7 +121,7 @@ export async function collectComuneOffline({browser,limit=10,maxPages=3,known={}
     records.push(...await inspectComuneAttachments(record));
    }catch{failed.push({practiceId:candidate.practiceId,status:'scheda non acquisita'})}
   }
-  return {source:'comune',checkedAt:new Date().toISOString(),partial:true,rowsFound:candidates.rowsFound,candidates:candidates.records.length,pagesRead,paginationStatus,unknown,processed:records.length,failed,records};
+  return {source:'comune',checkedAt:new Date().toISOString(),partial:true,rowsFound:candidates.rowsFound,candidates:candidates.records.length,pagesRead,paginationStatus,filterStatus,unknown,processed:records.length,failed,records};
  }finally{await context.close()}
 }
 import {resolve} from 'node:path';
