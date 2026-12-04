@@ -1,0 +1,75 @@
+import { addDays, minutes, validDate, validateShift, shiftTotals } from './shift-math.js';
+import { shiftTemplate, shiftCatalog } from './shift-catalog.service.js';
+import { suggestedAllowances, allowanceItems } from './shift-allowances.service.js';
+export const MAX_PERIOD=31;
+export const REST_MINUTES=11*60; // conservative screening only, not a legal or company rule.
+export const days=(from,to)=>{const a=[];for(let d=from;d<=to;d=addDays(d,1))a.push(d);return a;};
+export const todayRome=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return [p.year,p.month,p.day].join('-');};
+export function normalizeOffer(input,today=todayRome()) {
+ if(!input||!['work','vacation'].includes(input.kind)||!validDate(input.from)||input.from<=today||input.from>addDays(today,366))return null;
+ const to=input.kind==='work'?input.from:input.to;
+ if(!validDate(to)||to<input.from||to>addDays(input.from,MAX_PERIOD-1)||to>addDays(today,366))return null;
+ if(input.kind==='vacation')return {kind:'vacation',from:input.from,to};
+ const code=typeof input.code==='string'?input.code.trim().toUpperCase():'';
+ const t=shiftTemplate(code,input.from);
+ if(!t)return null;
+ const row={kind:'work',shift_date:input.from,code,start_time:t.inizio,end_time:t.fine,paid_minutes:minutes(t.ore_retribuite),note:''};
+ if(!validateShift(row))return null;
+ return {kind:'work',from:input.from,to,code,start_time:row.start_time,end_time:row.end_time,paid_minutes:row.paid_minutes,line:t.linea,pontile:t.pontile_cambio,cavana:t.cavana};
+}
+export function normalizeWanted(input,offer) {
+ if(!input||!['same','dates','open'].includes(input.mode)||!offer)return null;
+ if(input.mode==='same'&&offer.kind==='vacation')return null;
+ const from=input.mode==='same'?offer.from:input.mode==='open'?null:input.from;
+ const to=input.mode==='same'?offer.from:input.mode==='open'?null:input.to||from;
+ if(from&&(!validDate(from)||!validDate(to)||to<from||to>addDays(from,366)||to<=todayRome()||to>addDays(todayRome(),366)))return null;
+ if(input.mode==='dates'&&!from)return null;
+ const start=input.start||null,end=input.end||null;
+ if((start&&minutes(start)==null)||(end&&minutes(end)==null)||(start&&end&&start>end))return null;
+ const line=typeof input.line==='string'?input.line.trim():'';
+ if(line&&!shiftCatalog.some(t=>t.linea===line))return null;
+ return {mode:input.mode,from,to,start:offer.kind==='work'?start:null,end:offer.kind==='work'?end:null,line:offer.kind==='work'?line:''};
+}
+export function compatibleProfiles(a,b) {return !!a&&!!b&&['captain','sailor'].includes(a.professional_role)&&a.professional_role===b.professional_role&&String(a.group_name).trim().toLowerCase()===String(b.group_name).trim().toLowerCase();}
+export function wantedMatches(offer,wanted,other) {
+ if(!offer||!wanted||!other||offer.kind!==other.kind)return false;
+ if(wanted.from&&(other.from<wanted.from||other.to>wanted.to))return false;
+ if(offer.kind==='vacation')return (offer.to<other.from||other.to<offer.from)&&days(offer.from,offer.to).length===days(other.from,other.to).length;
+ if(offer.from===other.from&&offer.code===other.code)return false;
+ if(wanted.line&&wanted.line!==other.line)return false;
+ if(wanted.start&&other.start_time<wanted.start)return false;
+ if(wanted.end&&(other.end_time<=other.start_time||other.end_time>wanted.end))return false;
+ return true;
+}
+export function mutualMatch(a,b) {return wantedMatches(a.offer,a.wanted,b.offer)&&wantedMatches(b.offer,b.wanted,a.offer);}
+const minuteDate=d=>Date.parse(d+'T00:00:00Z')/60000;
+export function interval(row) {
+ const start=minutes(row.start_time),end=minutes(row.end_time);
+ if(start==null||end==null||start===end||!validDate(row.shift_date))return null;
+ return [minuteDate(row.shift_date)+start,minuteDate(row.shift_date)+end+(end<=start?1440:0)];
+}
+export function workRow(offer){return {kind:'work',shift_date:offer.from,code:offer.code,start_time:offer.start_time,end_time:offer.end_time,paid_minutes:offer.paid_minutes,note:''};}
+export function calendarScreen(rows,offered,incoming,sourceIds=[]) {
+ const others=rows.filter(r=>!sourceIds.includes(r.id));
+ // Unknown days are never evidence of availability.
+ if(incoming.kind==='vacation')return {status:others.some(r=>r.shift_date>=incoming.from&&r.shift_date<=incoming.to)?'conflict':'unknown'};
+ const next=interval(workRow(incoming));
+ if(!next)return {status:'unknown'};
+ for(const row of others){
+  if(!['work','missed_rest'].includes(row.kind)){
+   if(row.shift_date===incoming.from)return {status:'conflict'};
+   continue;
+  }
+  const i=interval(row);if(!i)continue;
+  if(i[0]<next[1]&&next[0]<i[1])return {status:'conflict'};
+  const gap=Math.max(i[0]-next[1],next[0]-i[1]);
+  if(gap<REST_MINUTES)return {status:'rest_warning'};
+ }
+ return {status:'unknown'}; // calendar may be incomplete
+}
+export function estimate(offer,qualification){
+ if(offer.kind==='vacation')return {kind:'vacation',calendar_days:days(offer.from,offer.to).length};
+ const row=workRow(offer), totals=shiftTotals(row);
+ const flags=suggestedAllowances({code:offer.code,date:offer.from,qualification,paidMinutes:offer.paid_minutes,template:shiftTemplate(offer.code,offer.from)});
+ return {kind:'work',paid_minutes:offer.paid_minutes,presence_minutes:interval(row)[1]-interval(row)[0],overtime:totals.overtime_gross,shortfall:totals.shortfall,night:totals.night,allowances:allowanceItems.filter(x=>flags[x.id]).map(x=>x.label||x.etichetta||x.id)};
+}

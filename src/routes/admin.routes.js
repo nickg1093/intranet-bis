@@ -1,3 +1,4 @@
+import { purgeSwaps,recordSwapConsent,swapConsent,swapPolicy,swapPolicyHash } from '../services/shift-swaps-privacy.service.js';
 import { Router } from 'express';
 import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
@@ -67,8 +68,11 @@ router.post('/users/:id/reset', (req, res) => {
   const user = db.prepare('SELECT id FROM users WHERE id = ?').get(id);
   if (!user) return res.status(404).json({ error: 'Account non trovato.' });
   // Le segnalazioni restano attribuite al medesimo ID per conservare la traccia.
-  db.prepare("UPDATE users SET active = 0, verified = 0, approved_at = NULL, approved_by = NULL, role = 'member', password_hash = ? WHERE id = ?")
-    .run(bcrypt.hashSync(randomBytes(32).toString('hex'), 12), id);
+  db.transaction(()=>{
+    if(swapConsent(id).previous!=='unset')recordSwapConsent(id,'revoke',swapPolicy.version,swapPolicyHash);
+    db.prepare("UPDATE users SET active = 0, verified = 0, approved_at = NULL, approved_by = NULL, role = 'member', password_hash = ? WHERE id = ?")
+      .run(bcrypt.hashSync(randomBytes(32).toString('hex'), 12), id);
+  })();
   res.json({ success: true, message: 'Account disattivato. Può registrarsi di nuovo con la stessa matricola ed email.' });
 });
 
@@ -83,6 +87,7 @@ router.delete('/users/:id', (req, res) => {
     db.prepare('DELETE FROM otps WHERE email = ?').run(user.email);
     db.prepare('DELETE FROM user_notifications WHERE user_id = ?').run(id);
     db.prepare('DELETE FROM boat_favorites WHERE user_id = ?').run(id);
+    purgeSwaps(id);
     db.prepare('DELETE FROM users WHERE id = ?').run(id);
   })();
   res.json({ success: true });

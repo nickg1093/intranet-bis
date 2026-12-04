@@ -19,6 +19,7 @@ import visibilityRoutes from './routes/visibility.routes.js';
 import favoritesRoutes from './routes/favorites.routes.js';
 import adminRoutes from './routes/admin.routes.js';
 import shiftsRoutes from './routes/shifts.routes.js';
+import shiftSwapsRoutes from './routes/shift-swaps.routes.js';
 import machineBoatsRoutes from './routes/machine-boats.routes.js';
 import privacyRoutes from './routes/privacy.routes.js';
 import preferencesRoutes from './routes/preferences.routes.js';
@@ -117,6 +118,7 @@ app.use((req, res, next) => {
 app.use('/api/auth', authRoutes);
 
 app.use(requireAuth);
+app.get('/cambi', (_req,res) => res.set('Cache-Control','no-store, private').sendFile(path.join(__dirname,'views/cambi.html')));
 app.use('/api', (req, res, next) => req.user ? apiLimiter(req, res, next) : next());
 
 // Le anteprime hanno nomi versionati e sono identiche per tutti: il browser le
@@ -135,6 +137,7 @@ app.use('/api/visibility', requirePrivacy('operational'), visibilityRoutes);
 app.use('/api/favorites', favoritesRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/shifts', requirePrivacy('calendar'), shiftsRoutes);
+app.use('/api/shift-swaps', shiftSwapsRoutes);
 app.use('/api/machine-boats', requirePrivacy('operational'), machineBoatsRoutes);
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Funzione non disponibile.' }));

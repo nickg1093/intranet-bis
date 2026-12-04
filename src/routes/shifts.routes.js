@@ -62,7 +62,7 @@ function insertShift(userId, entry, seriesId) {
 
 // Le serie senza fine vengono espanse solo nell'intervallo richiesto. Così il
 // calendario resta utilizzabile nel tempo senza generare infiniti record.
-function materializeRules(user, from, to) {
+export function materializeRules(user, from, to) {
   const rules = db.prepare('SELECT * FROM shift_recurrence_rules WHERE user_id = ? AND start_date <= ? AND (until_date IS NULL OR until_date >= ?)').all(user.id, to, from);
   if (!rules.length) return 0;
   let unavailable=0;
