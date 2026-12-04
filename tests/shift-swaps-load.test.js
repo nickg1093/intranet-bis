@@ -18,7 +18,7 @@ test('BETA load: 100 colleagues, selective roster, concurrent proposals and sing
  const {getJwtSecret}=await import('../src/config/security.js');
  const {policies,policyHash}=await import('../src/services/privacy.js');
  const {swapPolicy,swapPolicyHash,rosterPolicy,rosterPolicyHash,recordSwapConsent,recordRosterConsent}=await import('../src/services/shift-swaps-privacy.service.js');
- const {previewRosterRange,shareRosterRange,createRequest,rosterPeriod,rosterState,board,history,linkedRequest,setPrefs}=await import('../src/services/shift-swaps.service.js');
+ const {syncAutoRoster,createRequest,rosterPeriod,rosterState,board,history,linkedRequest,setPrefs}=await import('../src/services/shift-swaps.service.js');
  const {addDays}=await import('../src/services/shift-math.js');
  const users=[],start='2026-12-08',end=addDays(start,13);
  const dayList=Array.from({length:14},(_,i)=>addDays(start,i));
@@ -43,8 +43,7 @@ test('BETA load: 100 colleagues, selective roster, concurrent proposals and sing
    users.push({id,role,token:jwt.sign({id},getJwtSecret(),{expiresIn:'12h'})});
    const code=i===0?'LAA1':'LAA2';
    for(const date of dayList)shift.run(id,date,code,'work',i===0?'06:00':'10:15',i===0?'12:30':'18:10',i===0?390:445,'Private synthetic note');
-   const preview=previewRosterRange(id,{from:start,to:end});assert.equal(preview.items.length,14);
-   assert.equal(shareRosterRange(id,{from:start,to:end,dates:dayList,token:preview.token}).shared,14);
+   assert.deepEqual(syncAutoRoster(id),{updated:14,removed:0});
    sample();
   }
   assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_roster').get().n,1400);

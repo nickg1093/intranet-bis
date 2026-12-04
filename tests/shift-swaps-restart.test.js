@@ -41,11 +41,10 @@ test('Cambio turni: additive receipt migration and account recovery across proce
    const id=user();
    assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE name='shift_swap_roster_receipts'").get());
    assert.equal(db.prepare('SELECT note FROM personal_shifts WHERE user_id=? AND shift_date=?').get(id,date).note,'synthetic private note');
-   assert.equal(service.registerRecovery(id,{id:key,kind:'share'}).id,key);
+   assert.equal(service.registerRecovery(id,{id:key,kind:'sync'}).id,key);
    assert.equal(service.accountRecovery(id).items[0].recorded,false);
-   const preview=service.previewRosterRange(id,{from:date,to:date});
-   const body={from:date,to:date,dates:[date],token:preview.token,operation_id:key};
-   assert.deepEqual(service.recordRosterOperation(id,'share',body,null,()=>service.shareRosterRange(id,body)),{shared:1,already:0});
+   const body={operation_id:key};
+   assert.deepEqual(service.recordRosterOperation(id,'sync',body,null,()=>service.syncAutoRoster(id)),{updated:1,removed:0});
    assert.equal(service.accountRecovery(id).items[0].recorded,true);
    // Store the exact synthetic request only in a local test fixture for replay.
    db.prepare('INSERT INTO app_settings(key,value) VALUES(?,?)').run('swap_restart_test_body',JSON.stringify(body));
@@ -53,12 +52,12 @@ test('Cambio turni: additive receipt migration and account recovery across proce
   `);
   run(`
    const id=user(),body=JSON.parse(db.prepare("SELECT value FROM app_settings WHERE key='swap_restart_test_body'").get().value);
-   assert.deepEqual(service.accountRecovery(id).items,[{id:key,recorded:true,type:'roster',kind:'share',status:'recorded'}]);
-   assert.deepEqual(service.recordRosterOperation(id,'share',body,null,()=>{throw Error('Replay must never apply a second mutation');}),{shared:1,already:0});
+   assert.deepEqual(service.accountRecovery(id).items,[{id:key,recorded:true,type:'roster',kind:'sync',status:'recorded'}]);
+   assert.deepEqual(service.recordRosterOperation(id,'sync',body,null,()=>{throw Error('Replay must never apply a second mutation');}),{updated:1,removed:0});
    assert.equal(service.rosterState(id).mine.length,1);
    service.acknowledgeRecovery(id,{ids:[key]});
    assert.deepEqual(service.accountRecovery(id).items,[]);
-   assert.deepEqual(service.recordRosterOperation(id,'share',body,null,()=>{throw Error('Acknowledged replay must not apply');}),{shared:1,already:0});
+   assert.deepEqual(service.recordRosterOperation(id,'sync',body,null,()=>{throw Error('Acknowledged replay must not apply');}),{updated:1,removed:0});
    privacy.recordRosterConsent(id,'revoke',privacy.rosterPolicy.version,privacy.rosterPolicyHash);
    assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_roster_receipts WHERE user_id=?').get(id).n,0);
    assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_roster WHERE user_id=?').get(id).n,0);

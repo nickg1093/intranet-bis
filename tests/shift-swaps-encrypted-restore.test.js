@@ -84,9 +84,9 @@ test('Cambio: authenticated encrypted backup, clean restore, competing writer an
   service.setAccountTheme(id,{theme:'dark'});
   const draft=service.saveDraft(id,{revision:null,payload:{offer:{kind:'work',from:'2026-12-08',code:'LAA1'},wanted:{mode:'same'},calendar:true}}).draft;
   const operation=randomUUID(),date='2026-12-08';
-  service.registerRecovery(id,{id:operation,kind:'share'});
-  const preview=service.previewRosterRange(id,{from:date,to:date}),payload={from:date,to:date,dates:[date],token:preview.token,operation_id:operation};
-  assert.deepEqual(service.recordRosterOperation(id,'share',payload,null,()=>service.shareRosterRange(id,payload)),{shared:1,already:0});
+  service.registerRecovery(id,{id:operation,kind:'sync'});
+  const payload={operation_id:operation};
+  assert.deepEqual(service.recordRosterOperation(id,'sync',payload,null,()=>service.syncAutoRoster(id)),{updated:1,removed:0});
   const writer=createGitHubStore();
   assert.equal(await writer.restore(path.join(dir,'nonexistent-remote.db')),false);
   await persist(writer,db,sourcePath);assert.equal(puts,1);
@@ -109,8 +109,8 @@ test('Cambio: authenticated encrypted backup, clean restore, competing writer an
    const id=db.prepare("SELECT id FROM users WHERE matricola='SWRESTORE'").get().id;
    assert.equal(s.getDraft(id).draft.revision,process.env.SWRESTORE_DRAFT);
    assert.equal(s.accountTheme(id),'dark');
-   assert.deepEqual(s.accountRecovery(id).items,[{id:process.env.SWRESTORE_OPERATION,recorded:true,type:'roster',kind:'share',status:'recorded'}]);
-   assert.deepEqual(s.recordRosterOperation(id,'share',JSON.parse(process.env.SWRESTORE_PAYLOAD),null,()=>{throw Error('replay must not write');}),{shared:1,already:0});
+   assert.deepEqual(s.accountRecovery(id).items,[{id:process.env.SWRESTORE_OPERATION,recorded:true,type:'roster',kind:'sync',status:'recorded'}]);
+   assert.deepEqual(s.recordRosterOperation(id,'sync',JSON.parse(process.env.SWRESTORE_PAYLOAD),null,()=>{throw Error('replay must not write');}),{updated:1,removed:0});
    db.close();
   `;
   execFileSync(process.execPath,['--input-type=module','-e',child],{cwd:fileURLToPath(new URL('../',import.meta.url)),env:{...process.env,DB_PATH:restorePath,GITHUB_TOKEN:'',GITHUB_DATA_REPO:'',SWRESTORE_DRAFT:draft.revision,SWRESTORE_OPERATION:operation,SWRESTORE_PAYLOAD:JSON.stringify(payload)},timeout:30000});

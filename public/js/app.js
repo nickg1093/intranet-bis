@@ -1,5 +1,5 @@
 import { formatInstant } from './date-format.js';
-import { activateSwapView, deactivateSwapView, handleSwapBack, applyAccountTheme } from './shift-swaps-ui.js?v=39';
+import { activateSwapView, deactivateSwapView, handleSwapBack, applyAccountTheme } from './shift-swaps-ui.js?v=40';
 import { tideCategory } from './tide-category.js';
 import { initUiPreferences } from './preferences-ui.js';
 import { initDashboardLayout } from './dashboard-layout.js';

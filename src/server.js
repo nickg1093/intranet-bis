@@ -6,6 +6,7 @@ import { startTideCollector, stopTideCollector } from './services/tide.service.j
 import { startMeteoCollector, stopMeteoCollector } from './services/meteo-history.service.js';
 import { drainAndPersist } from './services/graceful-shutdown.js';
 import { retryStartup } from './services/startup-retry.js';
+import { syncAllRosters } from './services/shift-swaps.service.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -16,6 +17,7 @@ const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 // prima che il controllo di salute possa dichiarare il servizio pronto.
 const importedBoats = await syncBoatsFromCsv(db, path.join(projectRoot, 'resources', 'boats.csv'));
 console.log(`Imbarcazioni caricate dal CSV: ${importedBoats}`);
+syncAllRosters();
 try { await persistInitialDatabase(); } catch(error) { await retryStartup(error,db); }
 delete process.env.INTRANET_STARTUP_RETRY;
 
@@ -26,6 +28,12 @@ const server = app.listen(PORT, () => {
 startTideCollector();
 startMeteoCollector();
 startMoseCollector();
+let rosterSyncFlight=null;
+const rosterTimer=setInterval(()=>{
+ if(rosterSyncFlight||hasArchiveConflict())return;
+ rosterSyncFlight=Promise.resolve().then(()=>{syncAllRosters();return persistPendingWrites();}).catch(error=>console.warn('Riallineamento Prospetto non confermato:',error.name)).finally(()=>{rosterSyncFlight=null;});
+},15*60*1000);rosterTimer.unref();
+async function stopRosterSync(){clearInterval(rosterTimer);await rosterSyncFlight;}
 
 // Stesso controllo leggero del progetto Venezia TPL. Il ping locale è utile
 // mentre il processo è vivo; il workflow GitHub resta il controllo esterno.
@@ -44,7 +52,7 @@ async function closeGracefully(signal) {
   const deadline=setTimeout(()=>{console.error('Tempo di chiusura esaurito: ultimo consolidamento non confermato.');process.exit(1);},25_000);
   deadline.unref();
   try {
-    await drainAndPersist(server,[stopTideCollector,stopMeteoCollector,stopMoseCollector],async () => {
+    await drainAndPersist(server,[stopTideCollector,stopMeteoCollector,stopMoseCollector,stopRosterSync],async () => {
       // A stale instance must never flush its database over the newer archive.
       // Requests not durably saved receive 503; Render restarts and restores
       // the authoritative snapshot before accepting traffic again.
