@@ -1,12 +1,14 @@
 import { setupShiftPickers, toIsoDate, formatDate } from './shift-pickers.js';
-import { askConfirm, beginAction, showNotice as sharedNotice } from './ui-feedback.js';
+import { askConfirm as sharedConfirm, beginAction, showNotice as sharedNotice } from './ui-feedback.js';
 // Keep feedback local to this feature and avoid obsolete stacked messages.
 let dismissNotice=null;
 function clearNotice(){dismissNotice?.();dismissNotice=null;}
-function showNotice(message,kind='success'){clearNotice();dismissNotice=sharedNotice(message,kind);}
-import { initDialogFocus } from './dialog-focus.js';
+function showNotice(message,kind='success'){if(!viewActive)return;clearNotice();dismissNotice=sharedNotice(message,kind);}
 import { formatInstant } from './date-format.js';
-const $=id=>document.getElementById('swap-'+id);
+const $=id=>document.getElementById(id==='view-title'?'view-title':'swap-'+id);
+let viewActive=false,viewEpoch=0,runFlight=null,swapConfirmation=null;
+const readControllers=new Set();
+function askConfirm(message,label){const epoch=viewEpoch,p=sharedConfirm(message,label);const overlay=[...document.querySelectorAll('.ui-confirm')].at(-1);swapConfirmation=overlay;return p.then(ok=>ok&&viewActive&&epoch===viewEpoch).finally(()=>{if(swapConfirmation===overlay)swapConfirmation=null;});}
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const svg=id=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('class','ic sm');s.setAttribute('aria-hidden','true');const u=document.createElementNS(s.namespaceURI,'use');u.setAttribute('href','/icons/sprite.svg#i-'+id);s.append(u);return s;};
 const btn=(text,action,primary=false,icon='check')=>{const b=node('button',null,'btn '+(primary?'btn-primary':'btn-secondary'));b.type='button';b.append(svg(icon),node('span',text));b.addEventListener('click',()=>run(action,b));return b;};
@@ -15,8 +17,8 @@ const today=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('it-IT',{tim
 const tomorrow=()=>dayAdd(today(),1);
 const monthStart=d=>d.slice(0,7)+'-01';
 const monthMove=(m,n)=>{const d=new Date(m+'T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);return d.toISOString().slice(0,10);};
-const linkedRaw=new URLSearchParams(location.search).get('richiesta');
-const linkedId=linkedRaw&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(linkedRaw)?linkedRaw:null;
+let linkedId=null;
+const validLink=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)?value:null;
 let linkedItem=null,linkedChecked=false;
 const menus=[];
 function positionOptions(options,anchor){const rect=anchor.getBoundingClientRect(),v=window.visualViewport?.height||innerHeight;const below=v-rect.bottom-12,above=rect.top-12;const up=below<190&&above>below;options.classList.toggle('opens-up',up);options.style.maxHeight=Math.max(110,Math.min(340,up?above:below))+'px';}
@@ -49,8 +51,7 @@ let data=null,consent=null,catalog=[],vacationPeriods=[],vacationReady=false,cat
 let accessGeneration=0;
 let draftRevision=null;
 const systemTheme=()=>matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
-function applyTheme(theme){document.documentElement.dataset.theme=['light','dark'].includes(theme)?theme:systemTheme();}
-applyTheme(null);
+export function applyAccountTheme(theme){const root=document.documentElement;root.dataset.accountTheme=['light','dark'].includes(theme)?theme:'system';root.dataset.theme=root.dataset.accountTheme==='system'?systemTheme():root.dataset.accountTheme;}
 function clearPrivateView(){
  accessGeneration++;lastCalendarRequest++;rosterSearchVersion++;
  data=null;linkedItem=null;linkedChecked=false;rosterResult=null;rosterState=null;recoveryItems=[];
@@ -65,6 +66,7 @@ function clearPrivateView(){
  $('auto-active').hidden=true;$('auto-new').hidden=true;$('roster-own').hidden=true;syncMenus();clearNotice();
 }
 async function api(path='',method='GET',body){
+ if(!viewActive)throw Error('Sezione non attiva.');
  const generation=accessGeneration;
  const mutation=method!=='GET'&&!['/search','/roster/range-preview','/operations/status'].includes(path)&&!path.endsWith('/preview')&&!path.endsWith('/edit-preview')&&!path.endsWith('/calendar-preview');
  let r,j;
@@ -74,13 +76,15 @@ async function api(path='',method='GET',body){
   headers['X-Shift-Swap-Account']=consent.account_scope;
   if(path!=='/appearance'&&consent.access_revision)headers['X-Shift-Swap-Access']=consent.access_revision;
  }
- try{r=await fetch('/api/shift-swaps'+path,{method,cache:'no-store',signal:AbortSignal.timeout(25000),headers,body:body?JSON.stringify(body):undefined});}
+ const controller=mutation?null:new AbortController();if(controller)readControllers.add(controller);
+ const signal=controller?AbortSignal.any([controller.signal,AbortSignal.timeout(25000)]):AbortSignal.timeout(25000);
+ try{r=await fetch('/api/shift-swaps'+path,{method,cache:'no-store',signal,headers,body:body?JSON.stringify(body):undefined});try{j=await r.json();}catch{j=null;}}
  catch(e){throw Object.assign(Error(mutation?'Connessione interrotta: esito non confermato. Riprova la stessa operazione senza modificare i dati, oppure controlla I miei cambi.':'Connessione non disponibile. Riprova.'),{uncertain:mutation});}
- try{j=await r.json();}catch{j=null;}
+ finally{if(controller)readControllers.delete(controller);}
  // A response from a previous access generation must not change the current view, even on denial.
- if(generation!==accessGeneration)throw Object.assign(Error('Accesso cambiato. Aggiorna la pagina prima di continuare.'),{uncertain:mutation});
+ if(!viewActive||generation!==accessGeneration)throw Object.assign(Error('Accesso cambiato. Aggiorna la pagina prima di continuare.'),{uncertain:mutation});
  if(r.status===401){clearPrivateView();location.replace('/login.html?returnTo='+encodeURIComponent('/cambi'+(linkedId?'?richiesta='+linkedId:'')));throw Error('Sessione scaduta.');}
- if(r.status===409&&['SWAP_ACCOUNT_CHANGED','SWAP_ACCESS_CHANGED'].includes(j?.code)){clearPrivateView();if(j.code==='SWAP_ACCOUNT_CHANGED'){consent=null;$('theme').disabled=true;}status('Accesso o autorizzazioni cambiati. Usa Aggiorna per ricaricare l’area personale.');}
+ if(r.status===409&&['SWAP_ACCOUNT_CHANGED','SWAP_ACCESS_CHANGED'].includes(j?.code)){clearPrivateView();if(j.code==='SWAP_ACCOUNT_CHANGED'){consent=null;}status('Accesso o autorizzazioni cambiati. Usa Aggiorna per ricaricare l’area personale.');}
  if(r.status===403&&(j?.code==='SWAP_CONSENT_REQUIRED'||path==='')){clearPrivateView();status('Accesso non disponibile. Usa Aggiorna per verificare il consenso.');}
  if(!r.ok){const uncertain=mutation&&r.status>=500;const e=Error(uncertain?'Salvataggio non confermato. Riprova la stessa operazione senza modificare i dati, oppure controlla I miei cambi.':j?.error||(r.status===429?'Troppe richieste: riprova tra poco.':'Operazione non riuscita.'));e.status=r.status;e.code=j?.code;e.uncertain=uncertain;if(r.status===429){const retry=Number(r.headers.get('Retry-After'));e.retryMs=Number.isFinite(retry)&&retry>0?retry*1000:45000;}throw e;}
  if(!j||typeof j!=='object'||!r.headers.get('content-type')?.includes('json'))throw Object.assign(Error(mutation?'Risposta non valida: esito non confermato. Riprova lo stesso invio.':'Risposta del server non valida.'),{uncertain:mutation});
@@ -133,15 +137,16 @@ async function rosterMutation(kind,path,body={}){
  await acknowledgeOperation(id);
  return result;
 }
-function status(s){$('status').textContent=s;}
+function status(s){if(viewActive)$('status').textContent=s;}
 function localError(id,message){const el=$(id);el.textContent=message||'';el.hidden=!message;}
-async function run(fn,button=null){if(busy)return;busy=true;clearNotice();status('');let release=null;
+async function run(fn,button=null){if(!viewActive||busy)return;busy=true;const epoch=viewEpoch;clearNotice();status('');let release=null;
  if(button)release=beginAction(button,'Attendi…');
- try{await fn();}catch(e){const msg=e.message||'Operazione non riuscita.';if(!$('review-modal').hidden)localError('review-error',msg);else if(!$('editor').hidden)localError('form-error',msg);else status(msg);showNotice(msg,'error');}
- finally{release?.();busy=false;}}
+ const task=(async()=>{try{await fn();}catch(e){if(!viewActive||epoch!==viewEpoch)return;const msg=e.message||'Operazione non riuscita.';if(!$('review-modal').hidden)localError('review-error',msg);else if(!$('editor').hidden)localError('form-error',msg);else status(msg);showNotice(msg,'error');}
+ finally{release?.();busy=false;}})();runFlight=task;
+ try{await task;}finally{if(runFlight===task)runFlight=null;}}
 function choice(){return consent.state.choice;}
 async function loadConsent(snapshot=null){
- const fresh=snapshot||await api('/consent');if(data&&(!fresh.eligible||fresh.state.choice!=='accept'||fresh.account_scope!==consent?.account_scope||fresh.access_revision!==consent?.access_revision))clearPrivateView();consent=fresh;accessRetryAt=0;applyTheme(fresh.theme);$('theme').disabled=false;
+ const fresh=snapshot||await api('/consent');if(data&&(!fresh.eligible||fresh.state.choice!=='accept'||fresh.account_scope!==consent?.account_scope||fresh.access_revision!==consent?.access_revision))clearPrivateView();consent=fresh;accessRetryAt=0;applyAccountTheme(fresh.theme);
  $('policy').textContent=consent.policy.text;
  $('choice-state').textContent='Versione '+consent.policy.version+' · Stato: '+({accept:'Attivo',deny:'Rifiutato',revoke:'Revocato',unset:'Da esprimere'}[choice()]||'Da esprimere')+(consent.state.created_at?' · '+formatInstant(consent.state.created_at):'');
  $('consent').hidden=choice()==='accept'&&consent.eligible;
@@ -320,7 +325,7 @@ function openModal(id){closeAllMenus();$(id).hidden=false;}
 function hideModal(id){$(id).hidden=true;if(id==='review-modal')reviewAction=null;}
 let editorOrigin=null;
 function closeEditor(){
- hideModal('review-modal');hideModal('calendar-modal');closeAllMenus();$('editor').hidden=true;$('board-view').hidden=false;$('view-title').textContent='Cambi turno e ferie';pending=null;chosenCalendar=null;proposal=null;editing=null;draftRevision=null;
+ hideModal('review-modal');hideModal('calendar-modal');closeAllMenus();$('editor').hidden=true;$('board-view').hidden=false;if(viewActive)$('view-title').textContent='Cambi turno e ferie';pending=null;chosenCalendar=null;proposal=null;editing=null;draftRevision=null;
 }
 function openEditor(r=null){
  if($('editor').hidden)editorOrigin=document.activeElement;
@@ -610,7 +615,7 @@ async function loadHistory(page=1){
  const version=++historyVersion;const q=new URLSearchParams({type:$('history-type').value,kind:$('history-kind').value,state:$('history-state').value,page:String(page)});$('history-items').replaceChildren();$('history-status').textContent='Caricamento storico…';$('history-prev').disabled=true;$('history-next').disabled=true;
  try{const result=await api('/history?'+q);if(version!==historyVersion||tab!=='mine'||$('history').hidden)return;historyPage=result.page;$('history-status').textContent='Pagina '+result.page+' · '+result.items.length+(result.items.length===1?' elemento':' elementi')+(result.hasNext?' · altri disponibili':'')+(!result.items.length?' · Nessun elemento per questi filtri.':'');for(const r of result.items){const c=result.type==='requests'?reqCard(r,true):proposalCard(r);c.prepend(node('p','Registrazione: '+formatInstant(r.created_at),'swap-meta'));$('history-items').append(c);}$('history-prev').disabled=result.page<=1;$('history-next').disabled=!result.hasNext;}catch(e){if(version===historyVersion){$('history-items').replaceChildren();$('history-status').textContent=e.message;}throw e;}
 }
-function setTabs(){rosterSearchVersion++;for(const b of document.querySelectorAll('[data-tab]')){const active=b.dataset.tab===tab;b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;}$('list').setAttribute('aria-labelledby','swap-tab-'+tab);render();if(tab==='roster'){if(!$('roster-date').value)$('roster-date').value=fmt(tomorrow());rosterResult=null;renderRoster();}}
+function setTabs(){rosterSearchVersion++;for(const b of $('view').querySelectorAll('[data-tab]')){const active=b.dataset.tab===tab;b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;}$('list').setAttribute('aria-labelledby','swap-tab-'+tab);render();if(tab==='roster'){if(!$('roster-date').value)$('roster-date').value=fmt(tomorrow());rosterResult=null;renderRoster();}}
 async function loadCalendarMonth(){
  const request=++lastCalendarRequest,from=calendarMonth,to=dayAdd(monthMove(from,1),-1);
  $('calendar-period').textContent=new Intl.DateTimeFormat('it-IT',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(from+'T12:00:00Z'));
@@ -650,8 +655,7 @@ function formChange(id){
  if(id==='from'){closeCodeOptions();const date=toIsoDate($('from').value);if(date&&(!toIsoDate($('to').value)||toIsoDate($('to').value)<date))$('to').value=fmt(date);}
  if(!pending?.uncertain)pending=null;localError('form-error','');formVisibility();
 }
-initDialogFocus();
-setupShiftPickers([['swap-filter-date','date'],['swap-from','date'],['swap-to','date'],['swap-wanted-from','date'],['swap-wanted-to','date'],['swap-start','time'],['swap-end','time'],['swap-roster-date','date'],['swap-roster-second','date'],['swap-roster-share-date','date'],['swap-roster-range-from','date'],['swap-roster-range-to','date'],['swap-rest-extra-date','date'],['swap-manual-start','time'],['swap-manual-end','time']]);
+const closePickers=setupShiftPickers([['swap-filter-date','date'],['swap-from','date'],['swap-to','date'],['swap-wanted-from','date'],['swap-wanted-to','date'],['swap-start','time'],['swap-end','time'],['swap-roster-date','date'],['swap-roster-second','date'],['swap-roster-share-date','date'],['swap-roster-range-from','date'],['swap-roster-range-to','date'],['swap-rest-extra-date','date'],['swap-manual-start','time'],['swap-manual-end','time']]);
 for(let m=monthStart(tomorrow());m<=monthStart(dayAdd(today(),366));m=monthMove(m,1)){const label=new Intl.DateTimeFormat('it-IT',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'T12:00:00Z'));$('filter-month').append(new Option(label,m.slice(5,7)+'/'+m.slice(0,4)));}
 for(const id of ['filter-month','filter-kind','filter-line','filter-time','kind','mode','wanted-line','vacation-period','wanted-period','wanted-type','wanted-code','roster-band','roster-mode','history-type','history-kind','history-state'])setupMenu(id);
 document.addEventListener('click',e=>{if(!e.target.closest('.shift-code-search'))closeCodeOptions();for(const m of menus)if(!m.wrap.contains(e.target))m.close();});
@@ -660,7 +664,6 @@ window.addEventListener('resize',repositionMenus);window.visualViewport?.addEven
 for(const id of ['accept','deny','revoke'])$(id).addEventListener('click',()=>run(()=>setConsent(id),$(id)));
 $('settings').addEventListener('click',()=>openModal('settings-modal'));
 $('show-policy').addEventListener('click',()=>{hideModal('settings-modal');$('consent').hidden=false;$('consent').scrollIntoView();});
-$('theme').addEventListener('click',()=>run(async()=>{const theme=document.documentElement.dataset.theme==='dark'?'light':'dark';const saved=await api('/appearance','PUT',{theme});consent.theme=saved.theme;applyTheme(saved.theme);},$('theme')));
 $('recovery-mine').addEventListener('click',()=>{tab='mine';setTabs();$('tab-mine').focus();});$('recovery-roster').addEventListener('click',()=>run(async()=>{tab='roster';setTabs();$('roster-sharing').hidden=false;await loadRosterState();$('roster-manage').focus();}));$('recovery-check').addEventListener('click',()=>run(recoverOperations,$('recovery-check')));$('recovery-dismiss').addEventListener('click',()=>run(dismissRecovery,$('recovery-dismiss')));
 $('new').addEventListener('click',()=>openEditor());
 $('draft-save').addEventListener('click',()=>run(savePrivateDraft,$('draft-save')));
@@ -669,7 +672,7 @@ $('draft-discard').addEventListener('click',()=>run(discardPrivateDraft,$('draft
 $('refresh').addEventListener('click',()=>run(async()=>{await loadConsent();if(tab==='roster'&&!$('main').hidden){if(rosterResult)await searchRoster();if(!$('roster-sharing').hidden)await loadRosterState();}}));
 $('cancel-bottom').addEventListener('click',()=>run(leaveEditor));
 async function leaveEditor(){if(pending?.uncertain&&!await askConfirm('L’ultimo invio ha esito incerto. Controlla I miei cambi prima di creare una nuova richiesta.','Torna alla bacheca'))return;const origin=editorOrigin;closeEditor();editorOrigin=null;if(origin?.isConnected&&origin.getClientRects().length&&!origin.disabled)origin.focus();else (tab==='roster'?$('tab-roster'):$('new')).focus();}
-$('back').addEventListener('click',e=>{if(!$('editor').hidden){e.preventDefault();void run(leaveEditor);}});
+export function handleSwapBack(){if(!viewActive||$('editor').hidden)return false;void run(leaveEditor);return true;}
 $('consent-close').addEventListener('click',()=>{$('consent').hidden=true;$('settings').focus();});
 $('filter-toggle').addEventListener('click',()=>{$('filters').hidden=!$('filters').hidden;$('filter-toggle').setAttribute('aria-expanded',String(!$('filters').hidden));});
 $('clear-filters').addEventListener('click',clearFilters);
@@ -709,15 +712,14 @@ for(const id of ['filter-date','filter-month','filter-kind','filter-line','filte
 $('history-toggle').addEventListener('click',()=>run(async()=>{if(!$('history').hidden){resetHistory();render();return;}$('history').hidden=false;$('history-toggle').setAttribute('aria-expanded','true');$('history-toggle').querySelector('span').textContent='Torna al riepilogo';render();await loadHistory();}));
 for(const id of ['history-type','history-kind','history-state'])$(id).addEventListener('change',()=>{if(tab==='mine'&&!$('history').hidden)void loadHistory().catch(e=>{if(e.status===403)void run(loadConsent);});});
 $('history-prev').addEventListener('click',()=>run(async()=>{await loadHistory(historyPage-1);$('history-status').focus();}));$('history-next').addEventListener('click',()=>run(async()=>{await loadHistory(historyPage+1);$('history-status').focus();}));
-const tabs=[...document.querySelectorAll('[data-tab]')];for(const b of tabs)b.addEventListener('click',()=>{tab=b.dataset.tab;setTabs();});
+const tabs=[...$('view').querySelectorAll('[data-tab]')];for(const b of tabs)b.addEventListener('click',()=>{tab=b.dataset.tab;setTabs();});
 tabs[0].parentElement.addEventListener('keydown',e=>{const i=tabs.indexOf(document.activeElement);if(i<0||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const next=tabs[e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length];tab=next.dataset.tab;setTabs();next.focus();});
 $('matching').addEventListener('change',()=>{$('calendar-check').disabled=!data?.calendar||!$('matching').checked;if(!$('matching').checked)$('calendar-check').checked=false;});
 $('save-prefs').addEventListener('click',()=>run(async()=>{await api('/preferences','PUT',{matching:$('matching').checked,calendar_check:$('calendar-check').checked});hideModal('settings-modal');await refresh();showNotice('Preferenze salvate.');},$('save-prefs')));
 document.addEventListener('keydown',e=>{if(e.key!=='Escape'||e.defaultPrevented||busy)return;for(const id of ['review-modal','calendar-modal','settings-modal'])if(!$(id).hidden){hideModal(id);return;}});
 $('refresh').disabled=false;
-run(loadConsent);
 let passiveRefresh=false,boardRetryAt=0;
-const canAutoRefresh=()=>performance.now()>=boardRetryAt&&!document.hidden&&!busy&&data&&$('editor').hidden&&!$('main').hidden&&$('settings-modal').hidden&&$('review-modal').hidden&&$('consent').hidden&&!['list','roster-view','draft-panel','recovery'].some(id=>$(id).contains(document.activeElement));
+const canAutoRefresh=()=>viewActive&&performance.now()>=boardRetryAt&&!document.hidden&&!busy&&data&&$('editor').hidden&&!$('main').hidden&&$('settings-modal').hidden&&$('review-modal').hidden&&$('consent').hidden&&!['list','roster-view','draft-panel','recovery'].some(id=>$(id).contains(document.activeElement));
 async function autoRefresh(){
  if(passiveRefresh||!canAutoRefresh())return;
  passiveRefresh=true;const previous=data;
@@ -731,6 +733,7 @@ async function autoRefresh(){
 // a second board refresh before an existing authorization probe completes.
 let accessProbe=null,refreshCycle=null,accessRetryAt=0;
 function checkAccess(){
+ if(!viewActive)return Promise.resolve(false);
  if(accessProbe)return accessProbe;
  if(document.hidden||busy||!consent||navigator.onLine===false||performance.now()<accessRetryAt)return Promise.resolve(false);
  const generation=accessGeneration;
@@ -740,7 +743,7 @@ function checkAccess(){
    if(generation!==accessGeneration||busy||!consent)return false;
    const permissionsChanged=fresh.account_scope!==consent.account_scope||fresh.access_revision!==consent.access_revision||fresh.qualification!==consent.qualification||fresh.calendar!==consent.calendar||fresh.roster!==consent.roster||fresh.state.choice!==consent.state.choice;
    const shouldBeActive=fresh.eligible&&fresh.state.choice==='accept';
-   if(!permissionsChanged&&fresh.theme!==consent.theme){consent.theme=fresh.theme;applyTheme(fresh.theme);}
+   if(!permissionsChanged&&fresh.theme!==consent.theme){consent.theme=fresh.theme;applyAccountTheme(fresh.theme);}
    if(permissionsChanged||Boolean(data)!==shouldBeActive){
     clearPrivateView();await run(()=>loadConsent(fresh));
     if(!$('main').hidden&&permissionsChanged)status('Autorizzazioni dell’area personale aggiornate. Controlla i dati prima di proseguire.');
@@ -756,14 +759,35 @@ function checkAccess(){
  return accessProbe;
 }
 function checkAndRefresh(){
+ if(!viewActive)return Promise.resolve();
  if(refreshCycle)return refreshCycle;
  refreshCycle=(async()=>{if(await checkAccess())await autoRefresh();})().finally(()=>{refreshCycle=null;});
  return refreshCycle;
 }
-setInterval(()=>void checkAndRefresh(),45000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkAndRefresh();});
-window.addEventListener('focus',()=>void checkAccess());
-window.addEventListener('online',()=>{if(!busy&&$('main').hidden)void run(loadConsent);else void checkAndRefresh();});
-window.addEventListener('offline',()=>{status('Connessione assente: i dati visualizzati potrebbero non essere aggiornati. Nessun invio automatico.');});
+let viewTimer=null;
+export function deactivateSwapView(){
+ if(!viewActive&&!viewTimer&&$('view').hidden){viewEpoch++;return;}
+ viewEpoch++;viewActive=false;clearInterval(viewTimer);viewTimer=null;
+ for(const controller of readControllers)controller.abort();
+ swapConfirmation?.querySelector('.btn-secondary')?.click();closePickers();
+ clearPrivateView();consent=null;linkedId=null;catalog=[];catalogReady=false;vacationPeriods=[];vacationReady=false;
+ $('consent').hidden=true;$('choice-state').textContent='';$('status').textContent='Caricamento…';
+ $('settings').disabled=true;$('refresh').disabled=true;
+}
+export async function activateSwapView(requestId=null){
+ const next=validLink(requestId);
+ if(viewActive&&linkedId===next)return;
+ if(viewActive)deactivateSwapView();
+ const epoch=++viewEpoch;
+ await Promise.allSettled([runFlight,accessProbe,refreshCycle,catalogLoading].filter(Boolean));
+ if(epoch!==viewEpoch||$('view').hidden)return;
+ viewActive=true;linkedId=next;tab='board';setTabs();$('refresh').disabled=false;
+ viewTimer=setInterval(()=>void checkAndRefresh(),45000);
+ await run(loadConsent);
+}
+document.addEventListener('visibilitychange',()=>{if(viewActive&&!document.hidden)void checkAndRefresh();});
+window.addEventListener('focus',()=>{if(viewActive)void checkAccess();});
+window.addEventListener('online',()=>{if(!viewActive)return;if(!busy&&$('main').hidden)void run(loadConsent);else void checkAndRefresh();});
+window.addEventListener('offline',()=>{if(viewActive)status('Connessione assente: i dati visualizzati potrebbero non essere aggiornati. Nessun invio automatico.');});
 // Back/forward cache may restore a previously authenticated DOM. Revalidate it.
-window.addEventListener('pageshow',e=>{if(e.persisted){clearPrivateView();void run(loadConsent);}});
+window.addEventListener('pageshow',e=>{if(e.persisted&&viewActive){clearPrivateView();void run(loadConsent);}});

@@ -35,6 +35,7 @@ const server=createServer(app);await new Promise(r=>server.listen(0,'127.0.0.1',
 const base='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({headless:true,...(process.env.SWAP_BROWSER_CHANNEL?{channel:process.env.SWAP_BROWSER_CHANNEL}:{})});
 const output=path.resolve('work/shift-swaps-browser');await mkdir(output,{recursive:true});
+async function mockShell(context){await context.route('**/api/**',async route=>{const pathname=new URL(route.request().url()).pathname;if(pathname==='/api/auth/reminders')return route.fulfill({json:{access:{hidden:true},discussion:{hidden:true}}});if(pathname.startsWith('/api/auth/')||pathname.startsWith('/api/privacy')||pathname.startsWith('/api/preferences')||pathname.startsWith('/api/shift-swaps'))return route.continue();return route.fulfill({status:503,json:{error:'Synthetic operational feed disabled'}});});}
 try{
  // Home/menu visibility: real authenticated identities, no external operational feeds.
  const navUser=insert.run('SWNAV','Navigation','Test','swap-nav@example.invalid',bcrypt.hashSync('Password!8',4)).lastInsertRowid;
@@ -57,12 +58,15 @@ try{
    await p.locator('#nav-more summary').click();
    assert.equal(await p.locator('#btn-cambi').isVisible(),allowed);
    if(allowed){
-    await p.locator('#btn-cambi').click();await p.waitForURL(base+'/cambi');
+    await p.evaluate(()=>{window.__navIdentity=document.querySelector('.top-nav');});
+    await p.locator('#btn-cambi').click();await p.waitForURL(base+'/?view=cambi');assert.equal(await p.evaluate(()=>window.__navIdentity===document.querySelector('.top-nav')),true);assert.equal(await p.locator('.top-nav').count(),1);
     await p.locator('#swap-consent').waitFor({state:'visible'});
     assert.equal((await (await nav.request.get(base+'/api/shift-swaps/consent')).json()).state.choice,'unset');
     assert.equal((await nav.request.get(base+'/api/shift-swaps')).status(),403);
-    await p.goto(base+'/');await p.locator('#home-cambi').click();await p.waitForURL(base+'/cambi');
+    await p.locator('#btn-back').click();await p.locator('#dashboard').waitFor({state:'visible'});assert.equal(await p.locator('#swap-view').isHidden(),true);
+    await p.locator('#home-cambi').click();await p.waitForURL(base+'/?view=cambi');assert.equal(await p.evaluate(()=>window.__navIdentity===document.querySelector('.top-nav')),true);
     await p.locator('#swap-consent').waitFor({state:'visible'});
+    await p.goBack();await p.locator('#dashboard').waitFor({state:'visible'});assert.equal(await p.locator('#swap-view').isHidden(),true);
    }else{
     await p.locator('#nav-more summary').click();await p.locator('#home-customize').click();
     assert.equal(await p.locator('.home-order-list [data-panel-id="cambi"]').count(),0);
@@ -75,13 +79,14 @@ try{
   const context=await browser.newContext({viewport:{width,height:844},deviceScaleFactor:1,colorScheme:theme,isMobile:width<500,hasTouch:width<500});
   await context.addInitScript(({date,theme})=>{const Native=Date;globalThis.Date=class extends Native{constructor(...a){super(...(a.length?a:[date]));}static now(){return date;}};localStorage.removeItem('intranet.theme');},{date,theme});
   const response=await context.request.post(base+'/api/auth/login',{data:{matricola:'SWBROWSER',password:'Password!8'}});assert.equal(response.status(),200);
+  await mockShell(context);
   const page=await context.newPage(),errors=[];page.setDefaultTimeout(12000);console.log('Viewport',width,theme);page.on('pageerror',e=>errors.push(e.message));
   const audit=async label=>{
-   const layout=await page.evaluate(()=>({w:innerWidth,scroll:document.documentElement.scrollWidth,unnamed:[...document.querySelectorAll('button,input:not([type=hidden]),select')].filter(n=>n.getClientRects().length&&!n.disabled&&!n.getAttribute('aria-label')&&!n.getAttribute('aria-labelledby')&&!n.textContent.trim()&&!n.labels?.length).map(n=>n.id),icons:document.querySelectorAll('svg use').length}));
+   const layout=await page.evaluate(()=>({w:innerWidth,scroll:document.documentElement.scrollWidth,unnamed:[...document.querySelectorAll('#swap-view button,#swap-view input:not([type=hidden]),#swap-view select,[id^=swap-][role=dialog] button,.modal-overlay[id^=swap-] button')].filter(n=>n.getClientRects().length&&!n.disabled&&!n.getAttribute('aria-label')&&!n.getAttribute('aria-labelledby')&&!n.textContent.trim()&&!n.labels?.length).map(n=>n.id),icons:document.querySelectorAll('svg use').length}));
    assert.ok(layout.scroll<=layout.w+1,label+' horizontal overflow '+JSON.stringify(layout));assert.deepEqual(layout.unnamed,[],label+' unnamed controls');assert.ok(layout.icons>10);
    const brokenTabs=await page.evaluate(()=>[...document.querySelectorAll('.swap-tabs [role=tab]:not(#swap-tab-mine) span')].filter(e=>e.getClientRects().length).flatMap(e=>{const r=document.createRange();r.selectNodeContents(e);const rects=[...r.getClientRects()],b=e.closest('button').getBoundingClientRect();return rects.length!==1||rects.some(x=>x.left<b.left-1||x.right>b.right+1)?[e.textContent]:[];}));assert.deepEqual(brokenTabs,[],label+' fragmented tab labels');
    assert.ok(await page.locator('#ui-notices .ui-notice').count()<=1,label+' stacked notices');
-   const issues=await page.evaluate(()=>{const parse=s=>{const m=s.match(/^rgba?\(([^)]+)\)$/);return m?m[1].split(',').map(Number):null;};const lum=c=>c.slice(0,3).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);const background=e=>{for(let p=e;p;p=p.parentElement){const c=parse(getComputedStyle(p).backgroundColor);if(c&&(c[3]===undefined||c[3]>=.999))return c;}return null;};return [...document.querySelectorAll('#swap-view-title,.swap-item h3,.swap-menu-trigger,.swap-menu-option:not(:disabled),.swap-roster-cell,#swap-review-title,#swap-history-status,.swap-tabs button')].filter(e=>e.getClientRects().length&&!e.disabled&&e.textContent.trim()).flatMap(e=>{const fg=parse(getComputedStyle(e).color),bg=background(e);if(!fg||!bg||(fg[3]!==undefined&&fg[3]<.999))return [];const a=lum(fg),b=lum(bg),ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);return ratio<4.5?[{text:e.textContent.trim().slice(0,45),ratio:Math.round(ratio*100)/100,fg,bg}]:[];});});
+   const issues=await page.evaluate(()=>{const parse=s=>{const m=s.match(/^rgba?\(([^)]+)\)$/);return m?m[1].split(',').map(Number):null;};const lum=c=>c.slice(0,3).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);const background=e=>{for(let p=e;p;p=p.parentElement){const c=parse(getComputedStyle(p).backgroundColor);if(c&&(c[3]===undefined||c[3]>=.999))return c;}return null;};return [...document.querySelectorAll('#view-title,.swap-item h3,.swap-menu-trigger,.swap-menu-option:not(:disabled),.swap-roster-cell,#swap-review-title,#swap-history-status,.swap-tabs button')].filter(e=>e.getClientRects().length&&!e.disabled&&e.textContent.trim()).flatMap(e=>{const fg=parse(getComputedStyle(e).color),bg=background(e);if(!fg||!bg||(fg[3]!==undefined&&fg[3]<.999))return [];const a=lum(fg),b=lum(bg),ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);return ratio<4.5?[{text:e.textContent.trim().slice(0,45),ratio:Math.round(ratio*100)/100,fg,bg}]:[];});});
    assert.deepEqual(issues,[],label+' low contrast on sampled controls');
    await page.screenshot({path:path.join(output,width+'-'+theme+'-'+label+'.png'),fullPage:!(await page.locator('.modal-overlay:not([hidden])').count())});
   };
@@ -117,9 +122,9 @@ try{
    await page.locator('#swap-draft-save').click();await page.locator('#swap-draft-panel').waitFor({state:'visible'});
    assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_requests WHERE owner_id=?').get(u).n,0);
    await audit('private-draft');
-   await page.locator('#swap-theme').click();await page.waitForFunction(()=>document.documentElement.dataset.theme==='light');
-   await page.locator('#swap-theme').click();await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
-   const draftDevice=await browser.newContext({viewport:{width:430,height:844},colorScheme:'light'});
+   await page.locator('#btn-theme').click();await page.waitForFunction(()=>document.documentElement.dataset.theme==='light');
+   await page.locator('#btn-theme').click();await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
+   const draftDevice=await browser.newContext({viewport:{width:430,height:844},colorScheme:'light'});await mockShell(draftDevice);
    try{
     assert.equal((await draftDevice.request.post(base+'/api/auth/login',{data:{matricola:'SWBROWSER',password:'Password!8'}})).status(),200);
     const draftPage=await draftDevice.newPage();
@@ -149,11 +154,11 @@ try{
    await page.getByRole('button',{name:'Modifica richiesta',exact:true}).click();assert.equal(await page.locator('#swap-from').inputValue(),'08/12/2026');assert.equal(await page.locator('#swap-code').inputValue(),'LAA1');
    await page.locator('#swap-wanted-type-trigger').click();await page.locator('#swap-wanted-type-options [role=option]').filter({hasText:'Qualsiasi'}).click();
    await page.locator('#swap-submit').click();await page.locator('#swap-review-modal').waitFor({state:'visible'});await audit('edit-request');await page.locator('#swap-review-confirm').click();await page.getByRole('button',{name:'Modifica richiesta',exact:true}).waitFor();assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_edits').get().n,1);assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_requests WHERE owner_id=?').get(u).n,1);
-   const peer=await browser.newContext({viewport:{width:390,height:844},colorScheme:'dark'});
+   const peer=await browser.newContext({viewport:{width:390,height:844},colorScheme:'dark'});await mockShell(peer);
    await peer.addInitScript(({date})=>{const Native=Date;globalThis.Date=class extends Native{constructor(...a){super(...(a.length?a:[date]));}static now(){return date;}};localStorage.setItem('intranet.theme','dark');},{date});
    const p2=await peer.newPage();p2.on('pageerror',e=>errors.push('peer: '+e.message));
    const link=db.prepare('SELECT id FROM shift_swap_requests WHERE owner_id=?').get(u).id;
-   await p2.goto(base+'/cambi?richiesta='+link);await p2.waitForURL(/login\.html/);await p2.locator('#login-matricola').fill('SWOTHER');await p2.locator('#login-password').fill('Password!8');await p2.locator('#form-login [type=submit]').click();await p2.waitForURL(base+'/cambi?richiesta='+link);await p2.getByText('Richiesta condivisa',{exact:true}).waitFor();await p2.locator('#swap-new').click();await p2.locator('#swap-from').fill('08/12/2026');
+   await p2.goto(base+'/cambi?richiesta='+link);await p2.waitForURL(/login\.html/);await p2.locator('#login-matricola').fill('SWOTHER');await p2.locator('#login-password').fill('Password!8');await p2.locator('#form-login [type=submit]').click();await p2.waitForURL(base+'/?view=cambi&richiesta='+link);await p2.getByText('Richiesta condivisa',{exact:true}).waitFor();await p2.locator('#swap-new').click();await p2.locator('#swap-from').fill('08/12/2026');
    assert.equal(await p2.locator('#swap-from').inputValue(),'08/12/2026');
    await p2.locator('#swap-code').fill('LAA2');await p2.locator('#swap-code-options [role=option]').filter({hasText:'LAA2'}).click();
    await p2.locator('#swap-search').click();await p2.locator('#swap-search-results').getByRole('button',{name:'Controlla proposta',exact:true}).click();await p2.locator('#swap-review-modal').waitFor({state:'visible'});assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_proposals').get().n,0);assert.match(await p2.locator('#swap-review-comparison').innerText(),/Ore retribuite/);
@@ -180,7 +185,7 @@ try{
    await p2.locator('#swap-roster-range-confirm').click();await p2.getByRole('alertdialog').getByRole('button',{name:'Condividi',exact:true}).click();
    await p2.locator('#swap-status').getByText(/Esito della modifica del prospetto non confermato/).waitFor();
    await p2.locator('#swap-roster-mine').getByText(/11\/12\/2026/).waitFor();
-   const freshRosterDevice=await browser.newContext();
+   const freshRosterDevice=await browser.newContext();await mockShell(freshRosterDevice);
    try{
     await freshRosterDevice.addCookies(await peer.cookies());
     const freshRosterPage=await freshRosterDevice.newPage();
@@ -199,7 +204,7 @@ try{
    await page.locator('#swap-roster-mode-trigger').click();await page.locator('#swap-roster-mode-options [role=option]').filter({hasText:'Mese'}).click();await page.locator('#swap-roster-search').click();await page.locator('.swap-roster-table').waitFor();assert.equal(await page.locator('.swap-roster-table thead th').count(),28);assert.equal(await page.locator('.swap-roster-comp').count(),1);await audit('roster-month');
    await page.locator('.swap-roster-cell').click();assert.equal(await page.locator('#swap-from').inputValue(),'11/12/2026');await page.locator('#swap-code').fill('LAA2');await page.locator('#swap-code-options [role=option]').filter({hasText:'LAA2'}).click();await page.locator('#swap-submit').click();await page.locator('#swap-review-modal').waitFor({state:'visible'});await audit('direct');await page.route('**/api/shift-swaps/direct',async route=>{const response=await route.fetch();assert.equal(response.status(),200);await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Simulated connection loss'})});},{times:1});await page.locator('#swap-review-confirm').click();await page.locator('#swap-review-error').getByText(/Salvataggio non confermato/).waitFor();
    // A fresh device has no browser recovery history, but the account has the marker.
-   const recoveryDevice=await browser.newContext();
+   const recoveryDevice=await browser.newContext();await mockShell(recoveryDevice);
    try{
     await recoveryDevice.addCookies(await context.cookies());
     const recoveryPage=await recoveryDevice.newPage();
@@ -229,7 +234,7 @@ try{
    // Wait for the online authorization check to complete before opening the editor.
    await page.locator('#swap-new').waitFor({state:'visible'});
    // A second authenticated device revokes access while this editor is open.
-   const device=await browser.newContext();
+   const device=await browser.newContext();await mockShell(device);
    try{
     assert.equal((await device.request.post(base+'/api/auth/login',{data:{matricola:'SWBROWSER',password:'Password!8'}})).status(),200);
     await page.locator('#swap-new').click();await page.locator('#swap-editor').waitFor({state:'visible'});

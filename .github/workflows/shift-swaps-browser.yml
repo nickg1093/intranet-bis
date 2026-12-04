@@ -3,7 +3,11 @@ on:
   push:
     branches: ['main','beta-cambi-*']
     paths:
-      - 'src/views/cambi.html'
+      - 'public/index.html'
+      - 'public/js/app.js'
+      - 'src/app.js'
+      - 'src/middleware/auth.js'
+      - 'src/routes/preferences.routes.js'
       - 'src/services/shift-*.js'
       - 'src/services/vacation-periods.service.js'
       - 'resources/vacation-periods.json'
@@ -19,7 +23,11 @@ on:
   pull_request:
     branches: ['main']
     paths:
-      - 'src/views/cambi.html'
+      - 'public/index.html'
+      - 'public/js/app.js'
+      - 'src/app.js'
+      - 'src/middleware/auth.js'
+      - 'src/routes/preferences.routes.js'
       - 'src/services/shift-*.js'
       - 'src/services/vacation-periods.service.js'
       - 'resources/vacation-periods.json'

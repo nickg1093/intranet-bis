@@ -3,7 +3,7 @@ import { getJwtSecret } from '../config/security.js';
 import db from '../config/database.js';
 
 function loginDestination(req){
- if(req.path!=='/cambi'&&req.path!=='/cambi/')return '/login.html';
+ if(req.path!=='/cambi'&&req.path!=='/cambi/'&&!(req.path==='/'&&req.query?.view==='cambi'))return '/login.html';
  const id=req.query?.richiesta;
  const valid=typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
  return '/login.html?returnTo='+encodeURIComponent('/cambi'+(valid?'?richiesta='+id:''));

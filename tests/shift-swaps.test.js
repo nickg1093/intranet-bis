@@ -27,7 +27,10 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   for(const who of ['A','B','C','D']){
    const login=await call(who,'/api/auth/login','POST',{matricola:'SW'+who,password:'Password!8'});assert.equal(login.status,200);cookies[who]=login.headers.get('set-cookie').split(';')[0];
   }
-  const page=await call('A','/cambi');assert.equal(page.status,200);assert.match(page.headers.get('cache-control'),/no-store/);assert.match(page.headers.get('x-robots-tag'),/noindex/);
+  const legacy=await call('A','/cambi');assert.equal(legacy.status,302);assert.equal(legacy.headers.get('location'),'/?view=cambi');
+  const page=await call('A','/?view=cambi');assert.equal(page.status,200);assert.match(page.headers.get('cache-control'),/no-store/);assert.match(legacy.headers.get('x-robots-tag'),/noindex/);
+  assert.equal((await call('A','/api/preferences/theme','PUT',{theme:'dark',account_id:-1})).status,409);
+  const me=await (await call('A','/api/auth/me')).json();assert.equal((await call('A','/api/preferences/theme','PUT',{theme:'dark',account_id:me.id})).status,200);assert.equal((await (await call('A','/api/auth/me')).json()).theme,'dark');assert.equal((await (await call('B','/api/auth/me')).json()).theme,null);
   const denied=await call('A',p);assert.equal(denied.status,403);assert.equal((await denied.json()).code,'SWAP_CONSENT_REQUIRED');
   const sw=await readFile(new URL('../public/sw.js',import.meta.url),'utf8');assert.doesNotMatch(sw,/['"]\/cambi['"]|['"]\/api\/shift-swaps/);
   const home=await (await call('A','/')).text();assert.match(home,/id="home-cambi"[^>]+hidden/);assert.match(home,/id="btn-cambi"[^>]+hidden/);

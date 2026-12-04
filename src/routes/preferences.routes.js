@@ -1,9 +1,11 @@
 import { Router } from 'express';
+import { setAccountTheme } from '../services/shift-swaps.service.js';
 import db from '../config/database.js';
 import { HOME_PANELS, normalizeHomeOrder, userPreferences } from '../services/user-preferences.js';
 import { privacyState, requirePrivacy } from '../services/privacy.js';
 import {validShiftColor} from '../../public/js/shift-colors.js';
 const router=Router();
+router.put('/theme',(req,res,next)=>{if(req.body.account_id!==req.user.id)return res.status(409).json({error:'Account cambiato.'});try{res.json(setAccountTheme(req.user.id,req.body));}catch(e){if(e.swapStatus)return res.status(e.swapStatus).json({error:e.message});next(e);}});
 router.get('/',(req,res)=>res.json(userPreferences(req.user.id,privacyState(req.user.id).calendar.choice==='accept')));
 router.put('/home',(req,res)=>{
   const order=req.body.home_order;

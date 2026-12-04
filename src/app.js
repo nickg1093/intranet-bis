@@ -129,7 +129,7 @@ app.use((req, res, next) => {
 app.use('/api/auth', authRoutes);
 
 app.use(requireAuth);
-app.get('/cambi', (_req,res) => res.set('Cache-Control','no-store, private').set('X-Robots-Tag','noindex, nofollow').sendFile(path.join(__dirname,'views/cambi.html')));
+app.get('/cambi', (req,res) => {const id=req.query.richiesta;const valid=typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);return res.set('Cache-Control','no-store, private').set('X-Robots-Tag','noindex, nofollow').redirect('/?view=cambi'+(valid?'&richiesta='+encodeURIComponent(id):''));});
 app.get('/ordinanze', (_req,res) => res.set('Cache-Control','no-store, private').set('X-Robots-Tag','noindex, nofollow').sendFile(path.join(__dirname,'views/ordinanze.html')));
 app.use('/api', (req, res, next) => {
   if(!req.user)return next();

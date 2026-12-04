@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { accountTheme } from '../services/shift-swaps.service.js';
 import { randomInt } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -151,7 +152,7 @@ router.post('/logout', requireAuth, (req, res) => {
 
 router.get('/me', requireAuth, (req, res) => {
   const user = db.prepare('SELECT id, matricola, nome, cognome, email, role, professional_role, group_name FROM users WHERE id = ?').get(req.user.id);
-  res.json(user);
+  res.json({...user,theme:accountTheme(req.user.id)});
 });
 
 router.post('/request-update-otp', requireAuth, async (req, res) => {

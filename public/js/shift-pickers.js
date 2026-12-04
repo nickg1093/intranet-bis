@@ -120,4 +120,5 @@ export function setupShiftPickers(fields = [['shift-date', 'date'], ['shift-unti
     const opened = all.find(item => !item.popup.hidden);
     if (opened) { closeAll(); opened.trigger.focus(); }
   });
+  return closeAll;
 }
