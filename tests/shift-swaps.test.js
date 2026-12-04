@@ -249,7 +249,8 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await call('A',p+'/roster/'+restShare.id+'/unshare','POST',{})).status,404);
   const compDate=addDays(second,1),privateDate=addDays(second,2);
   assert.equal((await call('B','/api/shifts','POST',{shift_date:compDate,kind:'comp_rest'})).status,201);
-  assert.equal((await call('B','/api/shifts','POST',{shift_date:privateDate,kind:'sickness'})).status,201);
+  // Future sickness is rejected by the ordinary calendar API; seed a private synthetic absence solely to exercise the roster exclusion.
+  db.prepare("INSERT INTO personal_shifts(user_id,shift_date,code,kind,start_time,end_time,paid_minutes,note) VALUES((SELECT id FROM users WHERE matricola='SWB'),?,'Malattia','sickness','00:00','00:00',0,'Private synthetic absence')").run(privateDate);
   assert.equal((await call('A','/api/shifts','POST',{...workA,shift_date:compDate})).status,201);
   const compPreview=await (await call('B',p+'/roster/range-preview','POST',{from:compDate,to:privateDate})).json();
   assert.equal(compPreview.items.length,1);assert.equal(compPreview.items[0].offer.kind,'comp_rest');assert.equal(compPreview.skipped,1);
