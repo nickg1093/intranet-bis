@@ -1,6 +1,7 @@
 // Optional read-only snapshot, strictly independent of the authenticated user database.
 import {readArchive} from './ordinances-archive.js';
 import {ordinanceCoverage} from './ordinances-coverage.js';
+import {analyzeOrdinance} from './ordinances-analysis.js';
 import {configuredRemoteArchive} from './ordinances-remote.js';
 import {fileURLToPath} from 'node:url';
 const BUNDLED=fileURLToPath(new URL('../../resources/ordinances-public.json',import.meta.url));
@@ -29,7 +30,8 @@ export async function combineOrdinances(snapshot,file=process.env.ORDINANCES_ARC
    if(current.has(r.id))continue;
    const coverage=ordinanceCoverage(r);
    if(coverage==='estranea')continue;
-   records.push({...r,archived:true,coverage,indexZones:r.indexZones||[]});
+   const titleAnalysis=analyzeOrdinance({source:r.source,title:r.description,ambito:r.ambito,luogo:r.luogo});
+   records.push({...r,archived:true,coverage,indexZones:titleAnalysis.zones,relevance:titleAnalysis.explicit?'riferimento alla linea':r.relevance});
    if(coverage==='da verificare')pending[r.source]=(pending[r.source]||0)+1;
   }
   return {...snapshot,records,pending,archiveStatus,sources:(snapshot.sources||[]).map(s=>({...s,status:archive.checks?.[s.id]&&s.mode==='manual'?'metadati acquisiti (vedi data)':s.status,archiveCheck:archive.checks?.[s.id]||null})),partial:true};
