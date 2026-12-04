@@ -100,3 +100,6 @@ Nella gestione dell'intervallo continuativo viene calcolato un indicatore `pendi
 
 ### Sessione, offline e risposte tardive
 La perdita di consenso Bacheca (codice esplicito API) svuota i pannelli privati, inclusi riepiloghi e calendario, invalida le letture pendenti e rende disponibile Aggiorna. Un 403 specifico di una singola funzione non è automaticamente una revoca Bacheca. Al ripristino da back/forward cache si rivalida l'accesso; offline viene mostrato un avviso e non si programma alcun invio automatico. Il service worker continua a non memorizzare le API o le pagine autenticate. Test di no-store, origine esterna e percorso offline/ripristino con dati sintetici.
+
+### Azzeramento dopo perdita di accesso (rev. 30)
+La pulizia della vista include anche campi di modulo, dettagli derivati, date di condivisione, riepiloghi nascosti e preferenze. La revoca esplicita usa la stessa procedura. Le risposte appartenenti a una generazione di accesso precedente vengono scartate anche se sono errori HTTP, prima di applicare effetti alla sessione corrente. Il test browser controlla i valori DOM anche quando i pannelli sono nascosti. Nessun cambiamento alle regole di conservazione o al calendario personale.
