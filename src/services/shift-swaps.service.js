@@ -725,6 +725,8 @@ export function operationsStatus(id,body){
  if(!Array.isArray(body.ids)||!body.ids.length||body.ids.length>20)fail('Elenco operazioni non valido.',400);
  const ids=[...new Set(body.ids.map(validKey))];
  return {items:ids.map(key=>{
+  const receipt=rosterReceipt(id,key);
+  if(receipt)return {id:key,recorded:receipt.result_json!==null,type:'roster',kind:receipt.kind,...(receipt.result_json!==null?{status:'recorded'}:{})};
   const p=prop(key),r=req(key),e=editOperation(key);
   if(e&&req(e.request_id)?.owner_id===id)return {id:key,recorded:true,type:'edit',status:'recorded'};
   if(p&&p.proposer_id===id)return {id:key,recorded:true,type:'proposal',status:p.status};
@@ -735,6 +737,34 @@ export function operationsStatus(id,body){
 }
 // The recovery journal belongs to the authenticated account, not to a browser.
 const recoveryWindow="created_at>=datetime('now','-7 days')";
+const rosterReceiptKinds=new Set(['share','refresh','unshare','activate','sync','stop']);
+const rosterReceipt=(id,key)=>prepare('SELECT * FROM shift_swap_roster_receipts WHERE user_id=? AND operation_id=?').get(id,key);
+const recoveryMarker=(id,key)=>prepare('SELECT 1 FROM shift_swap_recovery WHERE user_id=? AND operation_id=? AND '+recoveryWindow).get(id,key);
+// Only counters are retained, never dates, shifts, target ids or policy content.
+function rosterReceiptResult(kind,result){
+ if(kind==='share')return {shared:result.shared,already:result.already};
+ if(kind==='sync')return {updated:result.updated,removed:result.removed};
+ return {ok:true};
+}
+export function recordRosterOperation(id,kind,body,target,apply){
+ if(body.operation_id===undefined)return apply(); // compatibility for older clients
+ if(!rosterReceiptKinds.has(kind)||!rosterEnabled(id))fail('Attiva prima il consenso Prospetto.',403);
+ const {operation_id,...payload}=body,key=validKey(operation_id);
+ const fingerprint=reviewToken({kind,target:target||null,payload});
+ return db.transaction(()=>{
+  const receipt=rosterReceipt(id,key);
+  if(!receipt||receipt.kind!==kind||!prepare('SELECT 1 FROM shift_swap_roster_receipts WHERE user_id=? AND operation_id=? AND '+recoveryWindow).get(id,key))fail('Riferimento di recupero non valido o scaduto. Riapri il prospetto.');
+  if(receipt.result_json!==null){
+   if(receipt.input_hash!==fingerprint)fail('Il riferimento appartiene a un’altra operazione.');
+   return parse(receipt.result_json);
+  }
+  if(!recoveryMarker(id,key))fail('Riferimento di recupero chiuso. Riapri il prospetto.');
+  const result=rosterReceiptResult(kind,apply());
+  prepare('UPDATE shift_swap_roster_receipts SET input_hash=?,result_json=? WHERE user_id=? AND operation_id=?').run(fingerprint,JSON.stringify(result),id,key);
+  return result;
+ })();
+}
+
 export function accountRecovery(id){
  if(!enabled(id))fail('Accesso non disponibile.',403);
  const ids=prepare("SELECT operation_id FROM shift_swap_recovery WHERE user_id=? AND "+recoveryWindow+" ORDER BY created_at,operation_id LIMIT 20").all(id).map(r=>r.operation_id);
@@ -742,13 +772,18 @@ export function accountRecovery(id){
 }
 export function registerRecovery(id,body){
  if(!enabled(id))fail('Accesso non disponibile.',403);
- const key=validKey(body.id);
+ const key=validKey(body.id),kind=body.kind;
+ if(kind!==undefined&&!rosterReceiptKinds.has(kind))fail('Tipo operazione non valido.',400);
+ if(kind!==undefined&&!rosterEnabled(id))fail('Attiva prima il consenso Prospetto.',403);
  return db.transaction(()=>{
   // Expiration applies only to technical recovery markers, never to business records.
   prepare("DELETE FROM shift_swap_recovery WHERE user_id=? AND NOT ("+recoveryWindow+")").run(id);
-  const old=prepare('SELECT 1 FROM shift_swap_recovery WHERE user_id=? AND operation_id=?').get(id,key);
+  prepare("DELETE FROM shift_swap_roster_receipts WHERE user_id=? AND NOT ("+recoveryWindow+")").run(id);
+  const old=recoveryMarker(id,key),receipt=rosterReceipt(id,key);
+  if(receipt&&receipt.kind!==kind||old&&!receipt&&kind!==undefined||receipt&&!old)fail('Riferimento già utilizzato o chiuso.');
   if(!old&&prepare('SELECT count(*) n FROM shift_swap_recovery WHERE user_id=?').get(id).n>=20)fail('Controlla e chiudi gli invii da verificare prima di iniziare una nuova operazione.');
   prepare('INSERT OR IGNORE INTO shift_swap_recovery(user_id,operation_id) VALUES(?,?)').run(id,key);
+  if(kind!==undefined)prepare('INSERT OR IGNORE INTO shift_swap_roster_receipts(user_id,operation_id,kind) VALUES(?,?,?)').run(id,key,kind);
   return {id:key};
  })();
 }
