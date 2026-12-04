@@ -38,7 +38,7 @@ const output=path.resolve('work/shift-swaps-browser');await mkdir(output,{recurs
 try{
  for(const [width,theme] of [[320,'light'],[320,'dark'],[390,'light'],[430,'light'],[430,'dark'],[1280,'light'],[1280,'dark'],[390,'dark']]){
   const context=await browser.newContext({viewport:{width,height:844},deviceScaleFactor:1,colorScheme:theme,isMobile:width<500,hasTouch:width<500});
-  await context.addInitScript(({date,theme})=>{const Native=Date;globalThis.Date=class extends Native{constructor(...a){super(...(a.length?a:[date]));}static now(){return date;}};localStorage.setItem('intranet.theme',theme);},{date,theme});
+  await context.addInitScript(({date,theme})=>{const Native=Date;globalThis.Date=class extends Native{constructor(...a){super(...(a.length?a:[date]));}static now(){return date;}};localStorage.removeItem('intranet.theme');},{date,theme});
   const response=await context.request.post(base+'/api/auth/login',{data:{matricola:'SWBROWSER',password:'Password!8'}});assert.equal(response.status(),200);
   const page=await context.newPage(),errors=[];page.setDefaultTimeout(12000);console.log('Viewport',width,theme);page.on('pageerror',e=>errors.push(e.message));
   const audit=async label=>{
@@ -79,6 +79,27 @@ try{
   await page.locator('#swap-review-cancel').click();assert.equal(await page.locator('#swap-code').inputValue(),'LAA1');
   await page.locator('#swap-mode-trigger').click();await page.locator('#swap-mode-options [role=option]').filter({hasText:'Cambio riposo'}).click();await page.locator('#swap-wanted-from').fill('12/12/2026');await page.locator('#swap-rest-extra-date').fill('13/12/2026');await page.locator('#swap-rest-extra-add').click();await page.locator('#swap-rest-alternatives').getByText('13/12/2026',{exact:true}).waitFor();await audit('alternative-rest');await page.locator('#swap-rest-alternatives button').click();assert.equal(await page.locator('#swap-rest-alternatives button').count(),0);await page.locator('#swap-mode-trigger').click();await page.locator('#swap-mode-options [role=option]').filter({hasText:'Cambio turno'}).click();
   if(width===390&&theme==='dark'){
+   await page.locator('#swap-draft-save').click();await page.locator('#swap-draft-panel').waitFor({state:'visible'});
+   assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_requests WHERE owner_id=?').get(u).n,0);
+   await audit('private-draft');
+   await page.locator('#swap-theme').click();await page.waitForFunction(()=>document.documentElement.dataset.theme==='light');
+   await page.locator('#swap-theme').click();await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
+   const draftDevice=await browser.newContext({viewport:{width:430,height:844},colorScheme:'light'});
+   try{
+    assert.equal((await draftDevice.request.post(base+'/api/auth/login',{data:{matricola:'SWBROWSER',password:'Password!8'}})).status(),200);
+    const draftPage=await draftDevice.newPage();
+    await draftPage.goto(base+'/cambi');await draftPage.locator('#swap-draft-panel').waitFor({state:'visible'});
+    assert.equal(await draftPage.locator('html').getAttribute('data-theme'),'dark');
+    assert.equal(await draftPage.evaluate(()=>localStorage.getItem('intranet.theme')),null);
+    await draftPage.locator('#swap-draft-resume').click();await draftPage.locator('#swap-editor').waitFor({state:'visible'});
+    assert.equal(await draftPage.locator('#swap-code').inputValue(),'LAA1');
+    assert.equal(await draftPage.locator('#swap-from').inputValue(),'08/12/2026');
+    assert.equal(await draftPage.locator('#swap-use-calendar').isChecked(),true);
+    assert.equal(await draftPage.locator('#swap-review-modal').isHidden(),true);
+    await draftPage.locator('#swap-cancel-bottom').click();await draftPage.locator('#swap-draft-panel').waitFor({state:'visible'});
+   }finally{await draftDevice.close();}
+   await page.bringToFront();
+   await page.locator('#swap-draft-resume').click();await page.locator('#swap-editor').waitFor({state:'visible'});
    await page.locator('#swap-submit').click();
    // Simulate a response lost after the server committed the request.
    await page.route('**/api/shift-swaps/requests',async route=>{
@@ -89,7 +110,7 @@ try{
    await page.locator('#swap-review-confirm').click();
    await page.locator('#swap-review-error').getByText(/Salvataggio non confermato/).waitFor();
    await page.locator('#swap-review-confirm').click();await page.locator('#swap-board-view').waitFor({state:'visible'});
-   assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_requests WHERE owner_id=?').get(u).n,1);await page.locator('#swap-list').getByText('LAA1 · Arancio',{exact:true}).waitFor();await audit('published');await page.locator('#swap-history-toggle').click();await page.locator('#swap-history-type-trigger').click();await page.locator('#swap-history-type-options [role=option]').filter({hasText:'Richieste pubblicate'}).click();await page.locator('#swap-history-items').getByText('LAA1 · Arancio',{exact:true}).waitFor();await audit('history-record');await page.locator('#swap-history-toggle').click();
+   assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_requests WHERE owner_id=?').get(u).n,1);assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_drafts WHERE user_id=?').get(u).n,0);await page.locator('#swap-draft-panel').waitFor({state:'hidden'});await page.locator('#swap-list').getByText('LAA1 · Arancio',{exact:true}).waitFor();await audit('published');await page.locator('#swap-history-toggle').click();await page.locator('#swap-history-type-trigger').click();await page.locator('#swap-history-type-options [role=option]').filter({hasText:'Richieste pubblicate'}).click();await page.locator('#swap-history-items').getByText('LAA1 · Arancio',{exact:true}).waitFor();await audit('history-record');await page.locator('#swap-history-toggle').click();
    await page.getByRole('button',{name:'Modifica richiesta',exact:true}).click();assert.equal(await page.locator('#swap-from').inputValue(),'08/12/2026');assert.equal(await page.locator('#swap-code').inputValue(),'LAA1');
    await page.locator('#swap-wanted-type-trigger').click();await page.locator('#swap-wanted-type-options [role=option]').filter({hasText:'Qualsiasi'}).click();
    await page.locator('#swap-submit').click();await page.locator('#swap-review-modal').waitFor({state:'visible'});await audit('edit-request');await page.locator('#swap-review-confirm').click();await page.getByRole('button',{name:'Modifica richiesta',exact:true}).waitFor();assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_edits').get().n,1);assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_requests WHERE owner_id=?').get(u).n,1);
