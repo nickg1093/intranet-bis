@@ -775,7 +775,7 @@ async function autoRefresh(){
 // or whether a passive board refresh is safe. They never publish data.
 // Coalesce overlapping focus/visibility/timer events, rather than starting
 // a second board refresh before an existing authorization probe completes.
-let accessProbe=null,refreshCycle=null,accessRetryAt=0;
+let accessProbe=null,refreshCycle=null,refreshQueued=false,accessRetryAt=0;
 function checkAccess(){
  if(!viewActive)return Promise.resolve(false);
  if(accessProbe)return accessProbe;
@@ -784,7 +784,8 @@ function checkAccess(){
  accessProbe=(async()=>{
   try{
    const fresh=await api('/consent');
-   if(generation!==accessGeneration||busy||!consent)return false;
+   if(generation!==accessGeneration||!consent)return false;
+   if(busy){refreshQueued=true;return false;}
    const permissionsChanged=fresh.account_scope!==consent.account_scope||fresh.access_revision!==consent.access_revision||fresh.qualification!==consent.qualification||fresh.calendar!==consent.calendar||fresh.roster!==consent.roster||fresh.state.choice!==consent.state.choice;
    const shouldBeActive=fresh.eligible&&fresh.state.choice==='accept';
    if(!permissionsChanged&&fresh.theme!==consent.theme){consent.theme=fresh.theme;applyAccountTheme(fresh.theme);}
@@ -804,14 +805,24 @@ function checkAccess(){
 }
 function checkAndRefresh(){
  if(!viewActive)return Promise.resolve();
- if(refreshCycle)return refreshCycle;
- refreshCycle=(async()=>{if(!consent&&!busy&&!document.hidden&&navigator.onLine!==false){await run(loadConsent);return;}if(await checkAccess())await autoRefresh();})().finally(()=>{refreshCycle=null;});
+ if(refreshCycle){refreshQueued=true;return refreshCycle;}
+ const epoch=viewEpoch;
+ refreshCycle=(async()=>{
+  do {
+   refreshQueued=false;
+   // A focus event during a mutation must not lose the authorization check.
+   if(busy&&runFlight)await runFlight;
+   if(!viewActive||viewEpoch!==epoch||document.hidden||navigator.onLine===false)break;
+   if(!consent&&!busy)await run(loadConsent);
+   else if(await checkAccess())await autoRefresh();
+  }while(refreshQueued&&viewActive&&viewEpoch===epoch);
+ })().finally(()=>{refreshCycle=null;refreshQueued=false;});
  return refreshCycle;
 }
 let viewTimer=null;
 export function deactivateSwapView(){
  if(!viewActive&&!viewTimer&&$('view').hidden){viewEpoch++;return;}
- viewEpoch++;viewActive=false;clearInterval(viewTimer);viewTimer=null;
+ viewEpoch++;viewActive=false;refreshQueued=false;clearInterval(viewTimer);viewTimer=null;
  for(const controller of readControllers)controller.abort();
  swapConfirmation?.querySelector('.btn-secondary')?.click();closePickers();
  clearPrivateView();consent=null;linkedId=null;catalog=[];catalogReady=false;

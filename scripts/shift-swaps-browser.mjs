@@ -267,14 +267,17 @@ try{
     assert.equal(await page.locator('#swap-matching').isChecked(),false);
     assert.equal(await page.locator('#swap-calendar-check').isChecked(),false);
     assert.equal((await device.request.put(base+'/api/shift-swaps/consent',{data:{choice:'accept',version:policy.policy.version,hash:policy.hash}})).status(),200);
-    await refreshFromFocus(page);await page.locator('#swap-new').waitFor({state:'visible'});await page.locator('#swap-new').isEnabled();
+    await refreshFromFocus(page);await page.locator('#swap-new').waitFor({state:'visible'});await page.waitForFunction(()=>!document.getElementById('swap-new').disabled&&document.getElementById('swap-status').textContent.includes('Autorizzazioni dell’area personale aggiornate'));
     // Independent Calendar and Roster consents belong to the same account.
     const rosterPolicy=await (await device.request.get(base+'/api/shift-swaps/roster/state')).json();
     assert.equal((await device.request.put(base+'/api/shift-swaps/roster/consent',{data:{choice:'accept',version:rosterPolicy.policy.version,hash:rosterPolicy.hash}})).status(),200);
-    await refreshFromFocus(page);await page.waitForFunction(()=>!document.getElementById('swap-new').disabled);
+    const acceptedRosterResponse=page.waitForResponse(async response=>response.url().endsWith('/api/shift-swaps/consent')&&response.request().method()==='GET'&&response.ok()&&(await response.json()).roster==='accept');
+    await refreshFromFocus(page);await acceptedRosterResponse;
+    await page.locator('#swap-new').waitFor({state:'visible'});await page.waitForFunction(()=>!document.getElementById('swap-new').disabled&&document.getElementById('swap-status').textContent.includes('Autorizzazioni dell’area personale aggiornate'));
     await page.locator('#swap-new').click();await page.locator('#swap-editor').waitFor({state:'visible'});
     assert.equal((await device.request.put(base+'/api/shift-swaps/roster/consent',{data:{choice:'revoke',version:rosterPolicy.policy.version,hash:rosterPolicy.hash}})).status(),200);
     await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await page.locator('#swap-editor').waitFor({state:'hidden'});
     await page.locator('#swap-status').getByText(/Autorizzazioni dell’area personale aggiornate/).waitFor();
     assert.equal(await page.locator('#swap-editor').isHidden(),true);
     assert.equal(await page.locator('#swap-main').isVisible(),true);
