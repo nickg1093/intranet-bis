@@ -103,15 +103,22 @@ export function decodePartition(body,shard,{metadataOnly=false}={}){
 // Read one bounded partition at a time; errors propagate, never masquerade as an empty search.
 // The caller supplies a trusted path reader. Results are globally ordered with the same
 // filter semantics as the existing PWA, and only the requested window is retained.
-export async function searchPartitions(manifest,read,{query='',source='all',period='all',zone='all',sort='priority',day,offset=0,limit=20}={}){
+export async function searchPartitions(manifest,read,{query='',source='all',period='all',zone='all',sort='priority',day,offset=0,limit=20,readAhead=1}={}){
  validateManifest(manifest);
  if(!Number.isSafeInteger(offset)||offset<0||offset>10000||!Number.isSafeInteger(limit)||limit<1||limit>100)throw Error('Pagina non valida');
+ if(!Number.isSafeInteger(readAhead)||readAhead<1||readAhead>4)throw Error('Concorrenza lettura non valida');
  let total=0,window=[],scanned=0;const coverage={total:0,indexed:0,partial:0};
  const options={query,source,period,zone,sort,...(day?{day}:{})};
- for(const shard of manifest.shards){
-  if(source!=='all'&&!shard.group.startsWith(source+'/'))continue;
-  const metadataOnly=!String(query).trim();
-  const entries=decodePartition(await read(metadataOnly?shard.index.path:shard.full.path),shard,{metadataOnly});
+ const shards=manifest.shards.filter(s=>source==='all'||s.group.startsWith(source+'/'));
+ const metadataOnly=!String(query).trim();
+ for(let i=0;i<shards.length;i+=readAhead){
+  const block=shards.slice(i,i+readAhead);
+  // Wait for all started reads to settle before throwing; no lingering requests
+  // can overlap the next search after a failed batch.
+  const bodies=await Promise.allSettled(block.map(async shard=>read(metadataOnly?shard.index.path:shard.full.path)));
+  const failed=bodies.find(b=>b.status==='rejected');if(failed)throw failed.reason;
+  for(let j=0;j<block.length;j++){
+  const shard=block[j],entries=decodePartition(bodies[j].value,shard,{metadataOnly});
   const current=entries.filter(e=>e.current).map(e=>({...e.record,archived:true}));
   scanned+=current.length;
   for(const r of current){coverage.total++;if(r.textStatus==='testo indicizzato')coverage.indexed++;else if(r.textStatus==='testo parziale o scansione')coverage.partial++;}
@@ -119,6 +126,7 @@ export async function searchPartitions(manifest,read,{query='',source='all',peri
   // Keep the text out of the result window. Store only relevant page excerpts.
   const projected=matches.slice(0,offset+limit).map(r=>({...metadata(r),matches:textMatches(r,query)}));
   window=selectRecords([...window,...projected],{...options,query:''}).slice(0,offset+limit);
+  }
  }
  return {records:window.slice(offset,offset+limit),total,coverage,scanned,offset,limit};
 }
