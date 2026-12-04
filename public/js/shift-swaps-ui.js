@@ -9,6 +9,7 @@ function clearNotice(){dismissNotice?.();dismissNotice=null;}
 document.addEventListener('swapactivitynotice',e=>{if(viewActive&&!busy&&!dismissNotice&&typeof e.detail==='string')showNotice(e.detail);});
 function showNotice(message,kind='success',options={}){if(!viewActive)return;clearNotice();dismissNotice=sharedNotice(message,kind,options);}
 import { formatInstant } from './date-format.js';
+import { readRosterView as preferredRosterMode, writeRosterView } from './roster-view-preference.js?v=1';
 const $=id=>document.getElementById(id==='view-title'?'view-title':'swap-'+id);
 let viewActive=false,viewEpoch=0,runFlight=null,swapConfirmation=null;
 const readControllers=new Set();
@@ -576,9 +577,7 @@ async function confirmReview(){
  try{await reviewAction();}finally{release();}
 }
 let rosterState=null,rosterResult=null,rosterSearchVersion=0,rosterLoadTimer=null,rosterFlight=null;
-const rosterPreferenceKey='ali.swap.roster.mode';
-function preferredRosterMode(){try{const mode=localStorage.getItem(rosterPreferenceKey);return ['day','week','month'].includes(mode)?mode:'day';}catch{return 'day';}}
-function saveRosterMode(){try{localStorage.setItem(rosterPreferenceKey,$('roster-mode').value);}catch{}}
+function saveRosterMode(){writeRosterView($('roster-mode').value);}
 function rosterFeedback(message='',retry=false,loading=false){$('roster-feedback').textContent=message;$('roster-retry-wrap').hidden=!retry;$('roster-results').setAttribute('aria-busy',String(loading));}
 function cancelRosterLoad(){clearTimeout(rosterLoadTimer);rosterLoadTimer=null;rosterSearchVersion++;rosterFlight=null;rosterFeedback();}
 function queueRosterLoad(delay=120){clearTimeout(rosterLoadTimer);rosterLoadTimer=null;if(!viewActive||!data||tab!=='roster'||!$('editor').hidden)return;const epoch=viewEpoch;rosterLoadTimer=setTimeout(()=>{rosterLoadTimer=null;if(epoch===viewEpoch&&viewActive&&tab==='roster'&&$('editor').hidden)void searchRoster().catch(()=>{});},delay);}

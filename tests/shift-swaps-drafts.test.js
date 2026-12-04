@@ -7,6 +7,22 @@ import path from 'node:path';
 import os from 'node:os';
 import bcrypt from 'bcryptjs';
 
+test('Roster display preference stores only one validated non-personal enum',async()=>{
+ const {readRosterView,writeRosterView}=await import('../public/js/roster-view-preference.js');
+ const entries=new Map(),reads=[],writes=[];
+ const storage={getItem(key){reads.push(key);return entries.get(key)??null;},setItem(key,value){writes.push([key,value]);entries.set(key,value);}};
+ assert.equal(readRosterView(storage),'day');
+ for(const mode of ['day','week','month']){assert.equal(writeRosterView(mode,storage),true);assert.equal(readRosterView(storage),mode);}
+ const count=writes.length;
+ for(const invalid of ['2026-12-08','LAA1','SECRET NOTE','month:123',null,undefined,{mode:'week',account:123},['month']])assert.equal(writeRosterView(invalid,storage),false);
+ assert.equal(writes.length,count);
+ assert.deepEqual([...entries],[['ali.swap.roster.mode','month']]);
+ assert.ok(reads.every(key=>key==='ali.swap.roster.mode'));
+ assert.deepEqual(writes,[['ali.swap.roster.mode','day'],['ali.swap.roster.mode','week'],['ali.swap.roster.mode','month']]);
+ entries.set('ali.swap.roster.mode','invalid');assert.equal(readRosterView(storage),'day');
+ const unavailable={getItem(){throw Error('Storage disabled');},setItem(){throw Error('Storage disabled');}};
+ assert.equal(readRosterView(unavailable),'day');assert.equal(writeRosterView('week',unavailable),false);
+});
 test('Private account drafts and appearance: independent sessions, optimistic revision, publication and erasure',async t=>{
  t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-04T10:00:00Z')});
  const dir=await mkdtemp(path.join(os.tmpdir(),'swap-draft-'));
