@@ -492,7 +492,9 @@ export function proposalAction(id,pid,action,options={}){
    if([screen(a.id,off,inc,parse(r.source_json)),screen(b.id,inc,off,parse(p.source_json))].some(x=>x.status!=='unknown'))fail('Possibile sovrapposizione o riposo insufficiente: verifica il calendario prima di riprovare.');
    prepare("UPDATE shift_swap_proposals SET status='agreed' WHERE id=?").run(pid);
    prepare("UPDATE shift_swap_requests SET status='agreed' WHERE id=?").run(r.id);
+   const competing=prepare("SELECT id FROM shift_swap_proposals WHERE request_id=? AND id<>? AND status='pending'").all(r.id,pid);
    prepare("UPDATE shift_swap_proposals SET status='rejected' WHERE request_id=? AND id<>? AND status='pending'").run(r.id,pid);
+   for(const declined of competing)event(r.id,declined.id,id,'reject');
   }else if(action==='reject'||action==='withdraw'){
    const status=action==='reject'?'rejected':'withdrawn';
    if((action==='reject')!==owner)fail('Operazione non autorizzata.',403);

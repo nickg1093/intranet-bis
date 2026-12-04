@@ -20,7 +20,7 @@ test('CRUD transazionale, ricorrenze e preferenze account: regressioni HTTP',asy
   };
   const login=async matricola=>(await fetch(base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({matricola,password:'RevisionTest!8'})})).headers.get('set-cookie').split(';')[0];
-  const a=await login('REVIEWA'),b=await login('REVIEWB');
+  const a=await login('REVIEWA'),b=await login('REVIEWB'),aSecond=await login('REVIEWA');
   const userId=db.prepare("SELECT id FROM users WHERE matricola='REVIEWA'").get().id;
   const input={shift_date:'2026-11-24',kind:'work',code:'LAA1',start_time:'22:30',end_time:'05:30',paid_minutes:390,
     note:'Nota da conservare',color:'#123456',follow_catalog:true,extras_auto:false,extras:{meal:1,cash:1}};
@@ -109,6 +109,11 @@ test('CRUD transazionale, ricorrenze e preferenze account: regressioni HTTP',asy
       const result=(await call(a,'/api/preferences')).data;
       assert.deepEqual(result.home_order,['tpl','turni','marea','visibilita','flotta','orari','cambi']);
       assert.equal((await call(b,'/api/preferences')).data.home_order[0],'marea');
+      assert.deepEqual((await call(aSecond,'/api/preferences')).data,result);
+      const wrong=await fetch(base+'/api/preferences/home',{method:'PUT',headers:{Cookie:b,'Content-Type':'application/json','X-Preference-Account':String(userId)},body:JSON.stringify({home_order:['turni']})});
+      assert.equal(wrong.status,409);
+      assert.equal((await call(b,'/api/preferences')).data.home_order[0],'marea');
+      assert.deepEqual((await call(aSecond,'/api/preferences')).data,result);
       for(const home_order of [['tpl','tpl'],['evil'],null,'marea'])assert.equal((await call(a,'/api/preferences/home','PUT',{home_order})).status,400);
       const child=spawnSync(process.execPath,['--input-type=module','-e',`import db from './src/config/database.js';import {userPreferences} from './src/services/user-preferences.js';console.log(JSON.stringify(userPreferences(${userId})));db.close();`],
         {cwd:process.cwd(),env:{...process.env,GITHUB_TOKEN:'',GITHUB_DATA_REPO:'',DATA_ENCRYPTION_KEY:''},encoding:'utf8'});

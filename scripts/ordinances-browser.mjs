@@ -28,6 +28,8 @@ try{
   try{
    await context.addInitScript(({day,theme})=>{const Native=Date;globalThis.Date=class extends Native{constructor(...a){super(...(a.length?a:[day]))}static now(){return day}};localStorage.setItem('intranet.theme',theme)},{day,theme});
    const response=await context.request.post(base+'/api/auth/login',{data:{matricola:'ORDBROWSER',password:'Password!8'}});assert.equal(response.status(),200);
+   const account=await (await context.request.get(base+'/api/auth/me')).json();
+   assert.equal((await context.request.put(base+'/api/preferences/theme',{data:{account_id:account.id,theme}})).status(),200);
    let status=200;
    await context.route(url=>url.pathname==='/api/ordinances',route=>route.fulfill({status,json:status===200?fixture:{error:'fixture'}}));
    const page=await context.newPage(),errors=[];page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message));
@@ -49,7 +51,12 @@ try{
    status=403;await page.locator('#ordinances-refresh').click();await page.waitForFunction(()=>document.querySelector('#ordinances-status').textContent.includes('Privacy'));
    assert.equal(await page.locator('#ordinances-list article').count(),0);
    status=200;await page.locator('#ordinances-refresh').click();await page.locator('#ordinances-list article').first().waitFor();
-   await page.locator('#ordinances-theme').click();for(const id of await page.locator('svg use').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href').split('#').at(-1))))assert.ok(sprite.includes('id="'+id+'"'),'Missing SVG '+id);
+   await page.locator('#ordinances-theme').click();const expected=theme==='dark'?'light':'dark';await page.waitForFunction(value=>document.documentElement.dataset.accountTheme===value,expected);
+   const second=await browser.newContext({colorScheme:theme});try{
+    assert.equal((await second.request.post(base+'/api/auth/login',{data:{matricola:'ORDBROWSER',password:'Password!8'}})).status(),200);
+    assert.equal((await (await second.request.get(base+'/api/auth/me')).json()).theme,expected);
+   }finally{await second.close();}
+   for(const id of await page.locator('svg use').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href').split('#').at(-1))))assert.ok(sprite.includes('id="'+id+'"'),'Missing SVG '+id);
    await page.evaluate(()=>document.documentElement.style.fontSize='200%');await audit('zoom');
    assert.deepEqual(errors,[]);
    if(width===390){

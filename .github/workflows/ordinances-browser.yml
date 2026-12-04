@@ -1,5 +1,13 @@
 name: Ordinanze browser
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/views/ordinanze.html'
+      - 'public/js/ordinances-page.js'
+      - 'public/js/account-theme.js'
+      - 'scripts/ordinances-browser.mjs'
+      - '.github/workflows/ordinances-browser.yml'
   pull_request:
     branches: [main]
     paths:

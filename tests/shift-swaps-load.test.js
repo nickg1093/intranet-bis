@@ -112,6 +112,21 @@ test('BETA load: 100 colleagues, selective roster, concurrent proposals and sing
   assert.equal(accepted.filter(x=>x.status===409).length,19);
   assert.equal(db.prepare("SELECT count(*) n FROM shift_swap_proposals WHERE request_id=? AND status='agreed'").get(target).n,1);
   assert.equal(db.prepare("SELECT count(*) n FROM shift_swap_proposals WHERE request_id=? AND status='rejected'").get(target).n,19);
+  {
+   const winner=proposals[accepted.findIndex(x=>x.status===200)].u;
+   const device=()=>({...winner,token:jwt.sign({id:winner.id,device:randomUUID()},getJwtSecret(),{expiresIn:'12h'})});
+   const devices=[device(),device(),device()];
+   const notices=await Promise.all(peers.map(u=>call(u,'/activity')));
+   assert.ok(notices.every(x=>x.status===200&&x.json.events.some(e=>!e.read)));
+   const initialActivity=await call(devices[0],'/activity'),activityIds=initialActivity.json.events.filter(e=>!e.read).map(e=>e.id);
+   assert.ok(activityIds.length>0);
+   const receipts=await Promise.all(devices.slice(0,2).map(u=>call(u,'/activity/read','POST',{account_id:winner.id,ids:activityIds})));
+   assert.ok(receipts.every(x=>x.status===200));
+   const synced=await call(devices[2],'/activity');
+   assert.equal(synced.json.unread,0);assert.equal(synced.json.actions,initialActivity.json.actions);
+   const another=peers.find(x=>x.id!==winner.id);assert.ok((await call(another,'/activity')).json.unread>0);
+   assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_activity_reads WHERE user_id=?').get(winner.id).n,activityIds.length);
+  }
   // Repeated reads in the same process, beyond the initial warm-up.
   const baselineRss=Math.round(process.memoryUsage().rss/1048576),samples=[];
   for(let round=0;round<6;round++){

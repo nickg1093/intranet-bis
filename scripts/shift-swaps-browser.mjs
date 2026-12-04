@@ -182,7 +182,24 @@ try{
    await p2.locator('#swap-list').getByText('Proposta in attesa',{exact:true}).waitFor();
    await refreshFromFocus(page);await page.getByRole('button',{name:'Controlla proposta',exact:true}).click();
    await page.locator('#swap-review-modal').waitFor({state:'visible'});assert.match(await page.locator('#swap-review-comparison').innerText(),/Ore retribuite/);await audit('acceptance');
+   const consentFlag=page.locator('#swap-review-comparison label.shift-extra-flag');await consentFlag.locator('input').check();
+   const flag=await consentFlag.evaluate(e=>{const box=e.getBoundingClientRect(),input=e.querySelector('input').getBoundingClientRect(),label=e.querySelector('span').getBoundingClientRect();return {height:box.height,width:input.width,inputHeight:input.height,delta:Math.abs(input.top-label.top),gap:label.left-input.right};});
+   assert.ok(flag.height>=44&&Math.abs(flag.width-18)<1&&Math.abs(flag.inputHeight-18)<1&&flag.delta<=3&&flag.gap>=8,JSON.stringify(flag));
    await page.locator('#swap-review-confirm').click();await page.locator('#swap-list').getByText('Accordo tra colleghi',{exact:true}).first().waitFor();
+   await refreshFromFocus(p2);await p2.getByRole('button',{name:'Prepara email all’ufficio',exact:true}).click();
+   await p2.locator('#swap-review-mail-link').waitFor({state:'visible'});
+   const href=await p2.locator('#swap-review-mail-link').getAttribute('href'),mail=new URL(href);
+   assert.equal(mail.protocol,'mailto:');assert.equal(mail.pathname,'cambioturno@alilaguna.it');
+   assert.equal(mail.searchParams.get('cc'),'swap-browser@example.invalid');assert.match(mail.searchParams.get('subject'),/08\/12\/2026/);
+   assert.match(mail.searchParams.get('body'),/LAA1/);assert.match(mail.searchParams.get('body'),/LAA2/);
+   assert.doesNotMatch(mail.searchParams.get('body'),/Nota privata/);assert.ok(href.includes('%0D%0A'));
+   assert.equal(await p2.locator('#swap-review-confirm').isHidden(),true);
+   const mailGeometry=await p2.locator('#swap-review-mail-link').boundingBox();assert.ok(mailGeometry.height>=44);
+   await p2.screenshot({path:path.join(output,'390-dark-mail-draft.png')});
+   // The operating system's native mail handler is not available in headless CI.
+   await p2.locator('#swap-review-mail-link').evaluate(e=>e.addEventListener('click',event=>event.preventDefault(),{once:true}));
+   await p2.locator('#swap-review-mail-link').click();await p2.locator('#swap-review-modal').waitFor({state:'hidden'});
+   assert.equal(await p2.locator('#swap-review-mail-link').getAttribute('href'),null);
    await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:base});
    await page.bringToFront();await page.getByRole('button',{name:'Copia riepilogo',exact:true}).click();
    await page.waitForFunction(()=>[...document.querySelectorAll('.ui-notice')].some(n=>n.textContent.includes('Riepilogo copiato'))||document.querySelector('.swap-copy-text'));

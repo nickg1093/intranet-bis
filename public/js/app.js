@@ -95,7 +95,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const finish=beginAction(btnTheme);if(!finish)return;
     try{
       const theme=document.documentElement.dataset.theme==='dark'?'light':'dark';
-      const account=currentUser.id;const saved=await saveAccountTheme(account,theme);
+      const account=currentUser.id;++themeRevision;const saved=await saveAccountTheme(account,theme);
       if(currentUser?.id===account)applyAccountTheme(saved);
     }catch(error){showNotice(error.message,'error');}finally{finish();}
   });
@@ -267,11 +267,11 @@ let favoriteBoatIds = new Set();
 let boatRecords = [];
 let selectedBoatId = null;
 let tideData = null;
-let currentUser = null,themeFlight=null;
+let currentUser = null,themeFlight=null,themeRevision=0;
 function refreshPersonalTheme(){
  if(!currentUser||document.hidden||themeFlight||document.getElementById('btn-theme').disabled)return themeFlight;
- const id=currentUser.id;
- themeFlight=fetchThemeAccount().then(u=>{if(currentUser?.id!==id)return;if(u.id!==id){location.reload();return;}if(!document.getElementById('btn-theme').disabled)applyAccountTheme(u.theme);}).catch(e=>{if(e.status===401)location.replace('/login.html');}).finally(()=>{themeFlight=null;});return themeFlight;
+ const id=currentUser.id,revision=themeRevision;
+ themeFlight=fetchThemeAccount().then(u=>{if(currentUser?.id!==id||revision!==themeRevision)return;if(u.id!==id){location.reload();return;}if(!document.getElementById('btn-theme').disabled)applyAccountTheme(u.theme);}).catch(e=>{if(e.status===401)location.replace('/login.html');}).finally(()=>{themeFlight=null;});return themeFlight;
 }
 const reportsReadOnly = () => !['captain', 'inspector'].includes(currentUser?.professional_role);
 async function openUnreadDiscussion() {
