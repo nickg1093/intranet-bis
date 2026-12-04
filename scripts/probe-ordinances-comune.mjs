@@ -37,7 +37,7 @@ export async function inspectPublicComuneDownloads(page,record,{inspect=inspectP
  try{
  for(const name of names.slice(0,maxAttachments)){
   let download,listener,downloadListener,stop;
-  const trace=[],pending=[];
+  const trace=[];
   try{
    const links=page.locator('a.download-link').filter({hasText:name});
    const exact=[];
@@ -57,7 +57,7 @@ export async function inspectPublicComuneDownloads(page,record,{inspect=inspectP
       const task=res.body().then(bytes=>{
        if(bytes.length<=8*1024*1024&&bytes.subarray(0,5).toString()==='%PDF-')resolve({bytes});
       }).catch(()=>{});
-      pending.push(task);
+      void task;
      }catch{}
     };
     page.on('download',downloadListener);page.on('response',listener);
@@ -104,7 +104,7 @@ export function comuneRequestAllowed(raw,type,method='GET'){
   const u=new URL(raw);
   if(u.protocol!=='https:'||u.username||u.password||u.port)return false;
   if(u.origin===ORIGIN)return ['GET','HEAD','POST','OPTIONS'].includes(method)&&['document','script','stylesheet','xhr','fetch'].includes(type);
-  if(u.origin==='https://gwapi.sad.ve.it')return ['GET','POST','OPTIONS'].includes(method)&&['xhr','fetch','document','other'].includes(type);
+  if(u.origin==='https://gwapi.sad.ve.it')return ['GET','POST','OPTIONS'].includes(method)&&['xhr','fetch'].includes(type);
   return ['https://cdn.datatables.net','https://unpkg.com'].includes(u.origin)&&method==='GET'&&['script','stylesheet'].includes(type);
  }catch{return false}
 }
