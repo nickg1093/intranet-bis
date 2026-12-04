@@ -30,7 +30,7 @@ test('BETA load: 100 colleagues, selective roster, concurrent proposals and sing
  const base='http://127.0.0.1:'+server.address().port+'/api/shift-swaps';
  const call=async(u,url='',method='GET',body)=>{
   const t0=performance.now();
-  const response=await fetch(base+url,{method,headers:{Cookie:'auth_token='+u.token,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+  const response=await fetch(base+url,{method,headers:{Cookie:'auth_token='+u.token,'Content-Type':'application/json','X-Shift-Swap-Account':u.scope,'X-Shift-Swap-Access':u.access},body:body===undefined?undefined:JSON.stringify(body)});
   const json=await response.json(),elapsed=performance.now()-t0;timings.push(elapsed);const key=method+' '+(url.split('?')[0]||'/').replace(/\/[0-9a-f-]{36}(?=\/|$)/ig,'/:id');if(!byEndpoint.has(key))byEndpoint.set(key,[]);byEndpoint.get(key).push(elapsed);sample();
   return {status:response.status,json};
  };
@@ -50,6 +50,21 @@ test('BETA load: 100 colleagues, selective roster, concurrent proposals and sing
   assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_roster').get().n,1400);
   const target=randomUUID();createRequest(users[0].id,{id:target,offer:{kind:'work',from:start,code:'LAA1'},wanted:{mode:'same'},calendar:true});
   for(const u of users.slice(1))createRequest(u.id,{id:randomUUID(),offer:{kind:'work',from:start,code:'LAA2'},wanted:{mode:'same'},calendar:true});
+  // Measure the real read-only access probe separately from operational HTTP.
+  const accessTimes=[],beforeAccess=db.prepare('SELECT total_changes() n').get().n;
+  for(let batch=0;batch<100;batch+=20){
+   await Promise.all(users.slice(batch,batch+20).map(async u=>{
+    const start=performance.now(),response=await fetch(base+'/consent',{headers:{Cookie:'auth_token='+u.token}});
+    const state=await response.json();accessTimes.push(performance.now()-start);sample();
+    assert.equal(response.status,200);assert.equal(state.state.choice,'accept');assert.equal(state.qualification,u.role);
+    assert.match(state.account_scope,/^[a-f0-9]{64}$/);assert.match(state.access_revision,/^[a-f0-9]{64}$/);
+    u.scope=state.account_scope;u.access=state.access_revision;
+   }));
+  }
+  assert.equal(new Set(users.map(u=>u.scope)).size,100);assert.equal(new Set(users.map(u=>u.access)).size,100);
+  assert.equal(db.prepare('SELECT total_changes() n').get().n,beforeAccess);
+  accessTimes.sort((a,b)=>a-b);
+  console.log('SWAP_ACCESS_LOAD '+JSON.stringify({users:100,parallel:20,requests:accessTimes.length,p95ms:Math.round(accessTimes[Math.ceil(accessTimes.length*.95)-1]),maxMs:Math.round(accessTimes.at(-1)),writes:0}));
   // The actual authenticated HTTP handlers, including JSON parsing and ACL.
   for(let batch=0;batch<100;batch+=20){
    const part=users.slice(batch,batch+20);
@@ -104,7 +119,7 @@ test('BETA load: 100 colleagues, selective roster, concurrent proposals and sing
   const sorted=timings.sort((a,b)=>a-b),p95=sorted[Math.ceil(sorted.length*.95)-1];
   console.log('SWAP_LOAD_METRICS '+JSON.stringify({users:100,sharedDates:1400,requests:sorted.length,parallel:40,p95ms:Math.round(p95),maxMs:Math.round(sorted.at(-1)),peakRssMiB:Math.round(peak/1048576),agreements:1}));
   // Exercise the same services directly to extend the test without weakening
-  // or exhausting the HTTP limiter (600 requests per 15 min/IP).
+  // or exhausting the HTTP limiter (600 requests per 15 min/account).
   const readStart=performance.now(),changes=db.prepare('SELECT total_changes() n').get().n;
   const monthlyEnd=addDays(start,30),readSamples=[];let readCount=0,readPeak=process.memoryUsage().rss;
   const readSample=()=>{readPeak=Math.max(readPeak,process.memoryUsage().rss);};
