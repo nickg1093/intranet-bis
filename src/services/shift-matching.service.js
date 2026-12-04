@@ -16,6 +16,12 @@ export function normalizeOffer(input,today=todayRome()) {
   return {kind:'vacation',from:p.from,to:p.to,period_id:p.id,campaign:p.campaign,label:p.label,assigned:true};
  }
  const code=typeof input.code==='string'?input.code.trim().toUpperCase():'';
+ if(input.outside_catalog===true){
+  if(code!=='FUORI CATALOGO'||input.manual_declared!==true||input.calendar_actual===true)return null;
+  const row={kind:'work',shift_date:input.from,code,start_time:input.start_time,end_time:input.end_time,paid_minutes:input.paid_minutes,note:''};
+  if(typeof row.start_time!=='string'||typeof row.end_time!=='string'||!/^\d{2}:\d{2}$/.test(row.start_time)||!/^\d{2}:\d{2}$/.test(row.end_time)||!validateShift(row)||!safetyInterval(row))return null;
+  return {kind:'work',from:input.from,to,code,start_time:row.start_time,end_time:row.end_time,paid_minutes:row.paid_minutes,line:'',pontile:'',cavana:'',outside_catalog:true,manual_declared:true};
+ }
  const t=shiftTemplate(code,input.from);
  if(!t)return null;
  const row={kind:'work',shift_date:input.from,code,start_time:t.inizio,end_time:t.fine,paid_minutes:minutes(t.ore_retribuite),note:''};

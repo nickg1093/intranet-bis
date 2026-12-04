@@ -218,6 +218,17 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   db.prepare("UPDATE personal_shifts SET code='ALTRO PRIVATO' WHERE user_id=? AND shift_date=?").run(aUser,unknownDate);
   assert.equal((await call('B',p+'/requests/'+uk)).status,404);
   assert.equal((await call('A',p+'/requests/'+uk+'/cancel','POST',{})).status,200);
+  // Explicit manual outside-catalog offer: strict duration and declaration, no arbitrary metadata.
+  const md={offer:{kind:'work',from:addDays(today,81),code:'FUORI CATALOGO',outside_catalog:true,manual_declared:true,start_time:'22:00',end_time:'04:30',paid_minutes:390,line:'PRIVATE LINE',note:'PRIVATE NOTE'},wanted:{mode:'same'},calendar:false};
+  for(const changes of [{manual_declared:false},{paid_minutes:391},{paid_minutes:'390'},{start_time:'22:60'},{end_time:'22:00'},{code:'PRIVATE CODE'},{calendar_actual:true}]){
+   assert.equal((await call('A',p+'/requests/preview','POST',{...md,offer:{...md.offer,...changes}})).status,400);
+  }
+  assert.equal((await call('A',p+'/requests/preview','POST',{...md,calendar:true})).status,400);
+  const mp=await (await call('A',p+'/requests/preview','POST',md)).json();assert.ok(mp.review_token);assert.equal(mp.offered.allowances_known,false);assert.equal(mp.offered.presence_minutes,390);assert.doesNotMatch(JSON.stringify(mp),/PRIVATE LINE|PRIVATE NOTE/);
+  const mk=randomUUID();assert.equal((await call('A',p+'/requests','POST',{...md,id:mk,review_token:mp.review_token})).status,200);
+  const mb=await (await call('B',p+'/requests/'+mk)).json();assert.equal(mb.offer.manual_declared,true);assert.equal(mb.offer.start_time,'22:00');assert.doesNotMatch(JSON.stringify(mb),/PRIVATE LINE|PRIVATE NOTE/);
+  assert.equal((await call('C',p+'/requests/'+mk)).status,404);
+  assert.equal((await call('A',p+'/requests/'+mk+'/cancel','POST',{})).status,200);
   // Separate roster consent, selective sharing and private two-day exchanges.
   const roster=await import('../src/services/shift-swaps-privacy.service.js');
   const rConsent=(who,choice)=>call(who,p+'/roster/consent','PUT',{choice,version:roster.rosterPolicy.version,hash:roster.rosterPolicyHash});

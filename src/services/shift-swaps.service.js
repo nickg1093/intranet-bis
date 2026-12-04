@@ -95,8 +95,9 @@ function resolveOffer(id,body){
   if(!offer)fail('Scegli un intero periodo aziendale disponibile e dichiara che ti è stato assegnato.',400);
   return offer;
  }
- if(body.calendar!==true||body.offer?.kind!=='work')return body.offer?.outside_catalog?null:normalizeOffer(body.offer);
+ if(body.calendar!==true||body.offer?.kind!=='work')return normalizeOffer(body.offer);
  if(!canCalendar(id))fail('Attiva prima il calendario personale.',403);
+ if(body.offer.manual_declared===true)fail('Il turno dichiarato manualmente non può essere collegato al calendario. Selezionalo dal calendario.',400);
  const outside=body.offer.outside_catalog===true&&body.offer.code===outsideCode;
  const original=outside?null:normalizeOffer(body.offer);
  if(!original&&!outside)return null;
