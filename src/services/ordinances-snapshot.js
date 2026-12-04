@@ -15,7 +15,7 @@ export async function combineOrdinances(snapshot,file=process.env.ORDINANCES_ARC
    // No assumption that the live URL still points to the same content.
    return historical?{...r,previousAnalysis:historical.analysis,previousCheckedAt:historical.lastSeen,previousExtraction:historical.extraction}:r;
   });
-  for(const r of known.values())if(!current.has(r.id))records.push({...r,archived:true});
+  for(const r of known.values())if(!current.has(r.id)&&(r.source!=='comune'||r.relevance==='riferimento alla linea'))records.push({...r,archived:true});
   return {...snapshot,records,archiveStatus:'archivio consultabile',partial:true};
  }catch{return {...snapshot,archiveStatus:'archivio non disponibile',partial:true}}
 }
