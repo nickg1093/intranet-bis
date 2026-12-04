@@ -2,7 +2,7 @@ import { showNotice, beginAction, askConfirm } from './ui-feedback.js';
 import { applyShiftColor,openColorDialog,setShiftColorValue } from './shift-colors.js';
 let preferences={home_order:[],colors:[]},flight=null,editing=false;
 const panels=()=>[...document.querySelectorAll('#dashboard > .home-panel')];
-const defaultOrder=['marea','visibilita','flotta','orari','turni','ordinanze','tpl'];
+const defaultOrder=['marea','visibilita','flotta','orari','turni','tpl'];
 export const getUiPreferences=()=>preferences;
 export async function refreshUiPreferences(){
   if(flight)return flight;
