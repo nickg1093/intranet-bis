@@ -60,8 +60,11 @@ async function nextPage(page){
  await eligible[0].click({timeout:5000});
  return true;
 }
-export async function collectComuneOffline({browser,limit=10,maxPages=3}={}){
- if(!browser||!Number.isInteger(limit)||limit<1||limit>20||!Number.isInteger(maxPages)||maxPages<1||maxPages>5)throw Error('Parametri non validi');
+export function prioritizeComuneCandidates(candidates,known={}){
+ return [...candidates].sort((a,b)=>{const aTime=Object.hasOwn(known,a.practiceId)?Date.parse(known[a.practiceId]):0,bTime=Object.hasOwn(known,b.practiceId)?Date.parse(known[b.practiceId]):0;return (aTime||0)-(bTime||0)});
+}
+export async function collectComuneOffline({browser,limit=10,maxPages=3,known={}}={}){
+ if(!browser||!Number.isInteger(limit)||limit<1||limit>16||!Number.isInteger(maxPages)||maxPages<1||maxPages>5)throw Error('Parametri non validi');
  const context=await browser.newContext({acceptDownloads:false,serviceWorkers:'block'});
  try{
   // Restrict all network activity to the official public domain.
@@ -83,7 +86,6 @@ export async function collectComuneOffline({browser,limit=10,maxPages=3}={}){
    const parsed=parseComuneIndex(await page.content());
    pagesRead++;rowsFound+=parsed.rowsFound;unknown+=parsed.unknown;
    for(const candidate of parsed.records)discovered.set(candidate.practiceId,candidate);
-   if(discovered.size>=limit){paginationStatus='limite schede raggiunto';break}
    if(i+1>=maxPages)break;
    try{
     if(!await nextPage(page)){paginationStatus='controllo successivo non identificato o non disponibile';break}
@@ -92,7 +94,7 @@ export async function collectComuneOffline({browser,limit=10,maxPages=3}={}){
   }
   const candidates={records:[...discovered.values()],rowsFound,unknown};
   const records=[],failed=[];
-  for(const candidate of candidates.records.slice(0,limit)){
+  for(const candidate of prioritizeComuneCandidates(candidates.records,known).slice(0,limit)){
    try{
     const response=await page.goto(candidate.url,{waitUntil:'domcontentloaded',timeout:12000});
     if(!response?.ok()||new URL(page.url()).origin!==ORIGIN)throw Error('Scheda non disponibile');
