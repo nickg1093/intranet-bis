@@ -30,7 +30,10 @@ test('bundled verified municipal index remains consultable if remote archive is 
  const bundled=fileURLToPath(new URL('../resources/ordinances-public.json',import.meta.url));
  const remote=createRemoteOrdinancesReader({fetchFn:async()=>new Response('unavailable',{status:503})});
  const result=await combineOrdinances({records:[],sources:[{id:'comune',mode:'manual',status:'consultazione manuale'}],partial:true},'',remote,bundled);
- assert.equal(result.records.length,100);
+ assert.equal(result.records.length,125);
+ assert.equal(result.records.filter(r=>r.source==='comune').length,100);
+ assert.equal(result.records.filter(r=>r.source==='capitaneria').length,25);
+ assert.ok(result.records.some(r=>r.id==='capitaneria:88/2026'&&r.published==='22/09/2026'&&r.url.startsWith('https://www.guardiacostiera.gov.it/portale/documents/49535/')));
  assert.ok(result.records.some(r=>r.id==='comune:3660240'&&r.number==='980'));
  assert.ok(result.records.some(r=>r.luogo==='Lido - Pellestrina'));
  assert.ok(result.records.some(r=>r.id==='comune:3652164'&&r.indexZones.includes('Cannaregio')));
