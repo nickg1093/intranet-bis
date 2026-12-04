@@ -13,7 +13,7 @@ export function declaredGroup(record,day=localDay()){
  if(!validDay(day))return 'unknown';
  // Earlier analyses of a URL can refer to an outdated document.
  if(record.previousAnalysis&&!record.analysis)return 'unknown';
- const intervals=record.analysis?.periods||[];
+ const intervals=record.analysis?.operativePeriods??record.analysis?.periods??[];
  const periods=[];
  for(const p of intervals){const start=validDay(p.start),end=validDay(p.end);if(!start||!end||start>end)return 'unknown';periods.push({start,end})}
  const start=fromItalian(record.declaredStart),end=fromItalian(record.declaredEnd);
