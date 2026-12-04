@@ -488,7 +488,7 @@ function bindShiftDeletion(item, remove, host) {
     finally { deletingShift=false; finish(); }
   });
 }
-export function activateShifts(user) { professionalRole = user?.professional_role || 'sailor'; if (!initialized) init(); else void refreshCatalog(); load(); }
+export function activateShifts(user) { professionalRole = user?.professional_role || 'sailor'; if (!initialized) init(); else void refreshCatalog(); return load(); }
 export function refreshActiveShifts() { if (initialized) load({ silent: true }); }
 function closeCodeOptions() { el('shift-code-options').hidden = true; el('shift-code').setAttribute('aria-expanded', 'false'); }
 const catalogValid=(item,date)=>!date || (!item.valido_dal || date>=item.valido_dal) && (!item.valido_al || date<=item.valido_al);

@@ -88,3 +88,25 @@ export function askConfirm(message, actionLabel = 'Conferma') {
     cancel.focus();
   });
 }
+
+// Delayed, reference-counted foreground feedback. Never use for polling or waiting on user confirmation.
+const loadingOperations=new Map();
+let loadingTimer=null,loadingHost=null;
+function paintLoading(){
+ if(!loadingOperations.size){if(loadingHost)loadingHost.hidden=true;return;}
+ if(!loadingHost){
+  loadingHost=document.createElement('div');loadingHost.id='ui-loading';loadingHost.className='ui-loading';loadingHost.hidden=true;
+  const panel=document.createElement('div');panel.className='surface ui-loading-panel';panel.setAttribute('role','status');panel.setAttribute('aria-live','polite');panel.setAttribute('aria-atomic','true');
+  panel.innerHTML='<svg class="ui-loading-icon ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" opacity=".22" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span></span>';
+  loadingHost.append(panel);document.body.append(loadingHost);
+ }
+ loadingHost.querySelector('span').textContent=[...loadingOperations.values()].at(-1);loadingHost.hidden=false;
+}
+export function beginLoading(label='Caricamento…'){
+ const token=Symbol();loadingOperations.set(token,label);
+ if(loadingHost&&!loadingHost.hidden)paintLoading();
+ else if(loadingTimer===null)loadingTimer=setTimeout(()=>{loadingTimer=null;paintLoading();},180);
+ let released=false;
+ return ()=>{if(released)return;released=true;loadingOperations.delete(token);if(!loadingOperations.size){clearTimeout(loadingTimer);loadingTimer=null;if(loadingHost)loadingHost.hidden=true;}else if(loadingHost&&!loadingHost.hidden)paintLoading();};
+}
+export async function withLoading(label,operation){const end=beginLoading(label);try{return await operation();}finally{end();}}

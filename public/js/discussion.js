@@ -11,7 +11,7 @@ async function api(path, options) {
   const data = await r.json(); if (!r.ok) throw Error(data.error || 'Discussione non disponibile.'); return data;
 }
 export function setDiscussionUser(value) { user = value; }
-export function openDiscussion(id) { if (sending) return; boat = String(id || ''); if (initialized) { $('discussion-boat').value = boat; changeBoat(); } }
+export function openDiscussion(id) { if (sending) return; boat = String(id || ''); if (initialized) { $('discussion-boat').value = boat; return changeBoat(); } }
 // Il compositore resta un normale textarea accessibile, esterno alla filigrana.
 function fitComposer() {
   const input = $('discussion-text');
@@ -105,7 +105,7 @@ function changeBoat() {
   $('discussion-new').hidden = true;
   $('discussion-status').textContent = boat ? 'Caricamento messaggi…' : 'Scegli un’imbarcazione';
   fitComposer();
-  if (boat) load();
+  if (boat) return load();
 }
 export async function activateDiscussion() {
   if (!user || !['captain','inspector'].includes(user.professional_role)) return;

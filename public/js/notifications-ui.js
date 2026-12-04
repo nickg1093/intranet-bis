@@ -1,11 +1,11 @@
 import {formatInstant,formatCivilDate} from './date-format.js';
-import {showNotice} from './ui-feedback.js';
+import {showNotice,withLoading} from './ui-feedback.js';
 const $=id=>document.getElementById(id);
 const categoryNames={swaps:'Cambi turno',discussion:'Discussioni',admin:'Amministrazione',system:'Sistema',operational:'Avvisi operativi'};
 const iconNames={swaps:'repeat',discussion:'chat',admin:'clipboard',system:'bell',operational:'bell'};
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 function svg(name){const n=document.createElementNS('http://www.w3.org/2000/svg','svg'),u=document.createElementNS(n.namespaceURI,'use');n.setAttribute('class','ic');n.setAttribute('aria-hidden','true');u.setAttribute('href','/icons/sprite.svg#i-'+name);n.append(u);return n;}
-let user=null,epoch=0,flight=null,queued=false,reading=false,snapshot=null,filter='all',started=false,signature='',known=null,dismiss=null,openTarget=null,last=0;
+let user=null,epoch=0,flight=null,queued=false,reading=false,navigating=false,snapshot=null,filter='all',started=false,signature='',known=null,dismiss=null,openTarget=null,last=0;
 function close(){if($('modal-notifications').hidden)return;$('modal-notifications').hidden=true;$('btn-notifications').setAttribute('aria-expanded','false');if(!$('btn-notifications').hidden)$('btn-notifications').focus();}
 function status(message='',retry=false){$('notification-status').textContent=message;$('notification-retry').hidden=!retry;}
 function clearNotice(){dismiss?.();dismiss=null;}
@@ -48,7 +48,7 @@ function accept(data,announce=true){
  }
 }
 async function request(path='',body){
- const account=user?.id;const response=await fetch('/api/notifications'+path,{cache:'no-store',headers:{'X-Notification-Account':String(account),...(body?{'Content-Type':'application/json'}:{})},...(body?{method:'POST',body:JSON.stringify({account_id:account,...body})}:{})});
+ const account=user?.id;const response=await fetch('/api/notifications'+path,{cache:'no-store',signal:AbortSignal.timeout(25000),headers:{'X-Notification-Account':String(account),...(body?{'Content-Type':'application/json'}:{})},...(body?{method:'POST',body:JSON.stringify({account_id:account,...body})}:{})});
  if(!response.ok)throw Object.assign(Error('Notifiche temporaneamente non disponibili.'),{status:response.status});
  return response.json();
 }
@@ -79,11 +79,13 @@ async function mark(keys){
  finally{reading=false;paint();const again=queued||generation!==epoch;queued=false;if(again&&user)void refreshNotifications(true);}
 }
 async function selectItem(item){
- if(reading)return;
- // Reading and navigation are separate; marking a notice never performs a task.
- if(!item.read&&!await mark([item.key]))return;
- if($('modal-notifications').hidden||item.target.kind==='notice')return;
- close();try{await openTarget?.(item.target);}catch(e){showNotice(e.message||'Elemento non più disponibile.','warning');}
+ if(reading||navigating)return;navigating=true;
+ const generation=epoch;
+ try{
+  if(!item.read&&!await withLoading('Registrazione lettura…',()=>mark([item.key])))return;
+  if(epoch!==generation||$('modal-notifications').hidden||item.target.kind==='notice')return;
+  close();await openTarget?.(item.target);
+ }catch(e){if(epoch===generation)showNotice(e.message||'Elemento non più disponibile.','warning');}finally{navigating=false;}
 }
 export function initNotifications(navigate){
  if(started)return;started=true;openTarget=navigate;
@@ -92,7 +94,7 @@ export function initNotifications(navigate){
  $('modal-notifications').addEventListener('click',e=>{if(e.target===$('modal-notifications'))close();});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('modal-notifications').hidden){e.preventDefault();e.stopImmediatePropagation();close();}},true);
  $('notification-filters').addEventListener('click',e=>{const b=e.target.closest('[data-notification-filter]');if(!b||b.disabled)return;filter=b.dataset.notificationFilter;signature='';paint();});
- $('notification-read-all').addEventListener('click',()=>void mark((snapshot?.items||[]).filter(i=>!i.read).map(i=>i.key)));
+ $('notification-read-all').addEventListener('click',()=>void withLoading('Registrazione letture…',()=>mark((snapshot?.items||[]).filter(i=>!i.read).map(i=>i.key))));
  $('notification-retry').addEventListener('click',()=>void refreshNotifications(true));
  for(const name of ['swapactivitychange','discussionchange','privacychange','notificationrefresh'])document.addEventListener(name,()=>void refreshNotifications(true));
  document.addEventListener('notificationdismiss',clearNotice);

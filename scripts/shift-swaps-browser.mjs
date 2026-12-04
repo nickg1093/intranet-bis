@@ -203,9 +203,10 @@ try{
    await page.locator('#modal-notifications').waitFor({state:'visible'});
    await page.locator('[data-notification-filter=swaps]').click();
    const notice=page.locator('#notification-items .notification-item').filter({hasText:'Proposta di cambio ricevuta'});await notice.waitFor();
-   assert.equal(await notice.getAttribute('data-unread'),'true');assert.ok((await notice.boundingBox()).height>=44);
+   assert.equal(await notice.getAttribute('data-unread'),'true');assert.ok((await notice.boundingBox()).height>=76);
+   const overflow=await page.locator('#notification-items').evaluate(host=>[...host.querySelectorAll('.notification-item')].flatMap(card=>{const rect=card.getBoundingClientRect();return [...card.querySelectorAll('.notification-item-content>*')].flatMap(child=>{const b=child.getBoundingClientRect();return b.top<rect.top-1||b.bottom>rect.bottom+1||b.right>rect.right+1?[child.textContent]:[];});}));assert.deepEqual(overflow,[],'Notification text must stay inside its card');
    await page.screenshot({path:path.join(output,'390-dark-notifications.png')});
-   await notice.click();await page.locator('#modal-notifications').waitFor({state:'hidden'});
+   await page.route('**/api/shift-swaps/proposals/*',async route=>{if(route.request().method()==='GET'){await new Promise(r=>setTimeout(r,500));await route.continue();}else await route.continue();},{times:1});await notice.click();await page.locator('#ui-loading').waitFor({state:'visible'});await page.locator('#modal-notifications').waitFor({state:'hidden'});await page.locator('#ui-loading').waitFor({state:'hidden'});
    await page.getByRole('button',{name:'Controlla proposta',exact:true}).click();
    await page.locator('#swap-review-modal').waitFor({state:'visible'});assert.match(await page.locator('#swap-review-comparison').innerText(),/Ore retribuite/);await audit('acceptance');
    await page.locator('#swap-review-confirm').click();await page.locator('#swap-list').getByText('Accordo tra colleghi',{exact:true}).first().waitFor();

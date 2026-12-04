@@ -1,4 +1,4 @@
-import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=67';
+import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=68';
 import {initCatalogReports,openCatalogReports} from './shift-catalog-reports-ui.js?v=65';
 import {initSwapActivity,setSwapActivityUser,clearSwapActivityNotice} from './shift-swap-activity.js?v=65';
 import { formatInstant } from './date-format.js';
@@ -19,7 +19,7 @@ import { moseEventTime } from './mose-event.js';
 import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded } from './schedule-ui.js';
 import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-ui.js';
 import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=65';
-import { askConfirm, showNotice, beginAction } from './ui-feedback.js';
+import { askConfirm, showNotice, beginAction, withLoading } from './ui-feedback.js';
 import { initOnboarding } from './onboarding.js';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';
 import { activateDiscussion, setDiscussionUser, openDiscussion } from './discussion.js';
@@ -280,15 +280,16 @@ async function openNotificationTarget(target){
  if(!currentUser||!target)throw Error('Elemento non disponibile.');
  if(target.kind==='swap'){
   if(!document.getElementById('swap-view').hidden&&!document.getElementById('swap-editor').hidden)throw Error('Completa o chiudi la richiesta aperta, poi riapri la notifica.');
-  await openView('cambi');await openNotificationProposal(target.id);return;
+  await withLoading('Apertura pratica di cambio…',async()=>{await openView('cambi');await openNotificationProposal(target.id);});return;
  }
  if(target.kind==='discussion'){
   if(!['captain','inspector'].includes(currentUser.professional_role))throw Error('Discussione non disponibile.');
   if(!await ensurePrivacy('discussion'))return;
-  await openView('flotta');await showFleetTab('reports');openDiscussion(Number(target.id));return;
+  await openView('flotta');await showFleetTab('reports');await withLoading('Apertura discussione…',()=>openDiscussion(Number(target.id)));return;
  }
  if(['registration','catalog'].includes(target.kind)){
   if(currentUser.role!=='admin'||!await ensurePrivacy('administrative'))throw Error('Area amministrativa non disponibile.');
+  return withLoading(target.kind==='catalog'?'Caricamento segnalazione…':'Caricamento registrazione…',async()=>{
   document.getElementById('modal-admin').hidden=false;
   if(target.kind==='catalog'){await openCatalogReports(Number(target.id));return;}
   if(!await loadAdminUsers())throw Error('Elenco utenti non disponibile.');
@@ -296,6 +297,7 @@ async function openNotificationTarget(target){
   const row=[...document.querySelectorAll('#admin-users [data-user-id]')].find(n=>Number(n.dataset.userId)===target.id);
   if(!row)throw Error('Registrazione già gestita o non disponibile.');
   row.tabIndex=-1;row.focus({preventScroll:true});row.scrollIntoView({block:'center'});return;
+  });
  }
  throw Error('Elemento non disponibile.');
 }
@@ -374,12 +376,12 @@ async function showView(name,swapContext=null) {
   if ((!active || active === 'marea' || active === 'flotta') && Date.now() - boatsLoadedAt > 10 * 60_000) loadBoats();
   if (!active && Date.now() - homeShiftsLoadedAt > 60_000) loadHomeShifts();
   if (!active || active === 'visibilita') loadVisibility();
-  if (active === 'orari') activateSchedule();
+  if (active === 'orari') await withLoading('Caricamento orari…',()=>activateSchedule());
   else deactivateSchedule();
   if (active === 'marea' && tideData) requestAnimationFrame(renderTideSVG);
   if (active === 'flotta' && !document.getElementById('fleet-reports').hidden) loadAllReports();
-  if (active === 'turni') activateShifts(currentUser);
-  if(active==='cambi'){clearSwapActivityNotice();await activateSwapView(new URL(location.href).searchParams.get('richiesta'),swapContext);}
+  if (active === 'turni') await withLoading('Caricamento calendario…',()=>activateShifts(currentUser));
+  if(active==='cambi'){clearSwapActivityNotice();await withLoading('Caricamento cambi…',()=>activateSwapView(new URL(location.href).searchParams.get('richiesta'),swapContext));}
   window.scrollTo(0, 0);
   syncReportProtection();
 }
@@ -401,7 +403,7 @@ async function showFleetTab(name, focusSearch = false) {
     tab.tabIndex = active ? 0 : -1;
     document.getElementById(`fleet-${key}`).hidden = !active;
   }
-  if (name === 'reports') { showChatGuidance(); loadAllReports(); }
+  if (name === 'reports') { await withLoading('Caricamento discussioni…',()=>loadAllReports()); showChatGuidance(); }
   if (focusSearch) document.getElementById('vessel-query').focus();
   syncReportProtection();
 }
