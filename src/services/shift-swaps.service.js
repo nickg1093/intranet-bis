@@ -223,11 +223,52 @@ export function setPrefs(id,body){
  prepare('INSERT INTO shift_swap_preferences(user_id,matching,calendar_check) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET matching=excluded.matching,calendar_check=excluded.calendar_check').run(id,+body.matching,+body.calendar_check);
  return prefs(id);
 }
+const draftRow=id=>prepare('SELECT revision,payload_json,calendar_linked,updated_at FROM shift_swap_drafts WHERE user_id=?').get(id);
+const draftSummary=r=>r?{revision:r.revision,updated_at:r.updated_at}:null;
+function checkDraftRevision(id,revision){
+ if(revision!==null)validKey(revision);
+ const current=draftRow(id);
+ if((current?.revision||null)!==revision)fail('La bozza è cambiata in un’altra sessione. Aggiorna prima di continuare.');
+ return current;
+}
+export function getDraft(id){
+ if(!enabled(id))fail('Accesso non disponibile.',403);
+ const r=draftRow(id);
+ return {draft:r&&(!r.calendar_linked||canCalendar(id))?{...draftSummary(r),payload:parse(r.payload_json)}:null};
+}
+export function saveDraft(id,body){
+ if(!enabled(id))fail('Accesso non disponibile.',403);
+ return db.transaction(()=>{
+  checkDraftRevision(id,body.revision);
+  if(!body.payload||typeof body.payload!=='object'||Array.isArray(body.payload))fail('Bozza non valida.',400);
+  const p=body.payload,preview=previewRequest(id,p);
+  // Only the canonical request content; never raw form data, colleague data or review tokens.
+  const payload={offer:preview.offer,wanted:preview.wanted,calendar:p.calendar===true,rest_confirmed:p.rest_confirmed===true};
+  const revision=randomUUID();
+  prepare('INSERT INTO shift_swap_drafts(user_id,revision,payload_json,calendar_linked) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET revision=excluded.revision,payload_json=excluded.payload_json,calendar_linked=excluded.calendar_linked,updated_at=CURRENT_TIMESTAMP').run(id,revision,JSON.stringify(payload),+payload.calendar);
+  return {draft:draftSummary(draftRow(id))};
+ })();
+}
+export function discardDraft(id,body){
+ if(!enabled(id))fail('Accesso non disponibile.',403);
+ return db.transaction(()=>{
+  checkDraftRevision(id,body.revision);
+  prepare('DELETE FROM shift_swap_drafts WHERE user_id=?').run(id);
+  return {draft:null};
+ })();
+}
+export function accountTheme(id){return prepare('SELECT theme FROM shift_swap_appearance WHERE user_id=?').get(id)?.theme||null;}
+export function setAccountTheme(id,body){
+ if(!['light','dark'].includes(body.theme))fail('Tema non valido.',400);
+ prepare('INSERT INTO shift_swap_appearance(user_id,theme) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET theme=excluded.theme').run(id,body.theme);
+ return {theme:accountTheme(id)};
+}
 export function createRequest(id,body){
  return db.transaction(()=>{
   const key=validKey(body.id),prior=req(key),fingerprint=inputHash(body);
   if(editOperation(key)||prop(key))fail('Identificativo già utilizzato.');
   if(prior){if(directMarker(key)||prior.owner_id!==id||prior.input_hash!==fingerprint)fail('Identificativo già utilizzato per un’altra operazione.');return {id:key};}
+  if(body.draft_revision!==undefined){if(body.draft_revision===null)fail('Riferimento bozza non valido.',400);checkDraftRevision(id,body.draft_revision);}
   const offer=resolveOffer(id,body),wanted=normalizeWanted(body.wanted,offer);
   if(!offer||!wanted)fail('Controlla date, turno e preferenze.',400);
  validateNewWanted(id,offer,wanted,body);
@@ -238,7 +279,9 @@ export function createRequest(id,body){
   if(ownActive.length>=30)fail('Limite di richieste aperte raggiunto.');
   if(ownActive.some(x=>intersects(parse(x.offer_json),offer)))fail('Esiste già una richiesta per questo periodo.');
   prepare("INSERT INTO shift_swap_requests(id,owner_id,offer_json,wanted_json,source_json,input_hash,status) VALUES(?,?,?,?,?,?,'open')").run(key,id,JSON.stringify(offer),JSON.stringify(wanted),JSON.stringify(source),fingerprint);
-  event(key,null,id,'published');return {id:key};
+  event(key,null,id,'published');
+  if(body.draft_revision!==undefined)prepare('DELETE FROM shift_swap_drafts WHERE user_id=? AND revision=?').run(id,body.draft_revision);
+  return {id:key};
  })();
 }
 function validatePreviewSource(id,body,offer){
@@ -835,5 +878,5 @@ export function board(id){
  const myOpen=own.filter(r=>r.status==='open'&&!expiredRequest(r)&&wantedCurrent(r,parse(r.offer_json))&&current(id,parse(r.offer_json),parse(r.source_json))&&!locked(id,parse(r.offer_json),parse(r.offer_json)));
  const matches=prefs(id).matching?available.filter(r=>myOpen.some(m=>mutualMatch({offer:parse(m.offer_json),wanted:activeWanted(m,parse(m.offer_json))},{offer:parse(r.offer_json),wanted:activeWanted(r,parse(r.offer_json))})&&!locked(id,parse(m.offer_json),parse(r.offer_json))&&!locked(r.owner_id,parse(r.offer_json),parse(m.offer_json))&&screen(id,parse(m.offer_json),parse(r.offer_json),parse(m.source_json)).status==='unknown'&&screen(r.owner_id,parse(r.offer_json),parse(m.offer_json),parse(r.source_json)).status==='unknown')):[];
  const proposals=prepare("SELECT p.* FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id WHERE r.owner_id=? OR p.proposer_id=? ORDER BY CASE WHEN p.status IN ('pending','agreed') THEN 0 ELSE 1 END,p.created_at DESC,p.id LIMIT 200").all(id,id).flatMap(p=>publicProposal(id,me,p));
- return {operation_scope:operationScope(id),board:available.map(r=>publicReq(r,enabled(r.owner_id))),compatible:matches.map(r=>publicReq(r,enabled(r.owner_id))),mine:own.map(r=>({...publicReq(r,me),editable:r.status==='open'&&!expiredRequest(r)&&!hasProposals(r.id)})),proposals,preferences:prefs(id),calendar:canCalendar(id)};
+ return {operation_scope:operationScope(id),draft:draftSummary(draftRow(id)),board:available.map(r=>publicReq(r,enabled(r.owner_id))),compatible:matches.map(r=>publicReq(r,enabled(r.owner_id))),mine:own.map(r=>({...publicReq(r,me),editable:r.status==='open'&&!expiredRequest(r)&&!hasProposals(r.id)})),proposals,preferences:prefs(id),calendar:canCalendar(id)};
 }
