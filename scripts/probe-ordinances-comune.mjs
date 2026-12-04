@@ -4,7 +4,7 @@ import {parseComuneIndex,parseComuneDetail} from '../src/services/ordinances-com
 import {analyzeOrdinance} from '../src/services/ordinances-analysis.js';
 import {fetchOrdinancePdf} from '../src/services/ordinances-pdf-transport.js';
 import {inspectPdf} from './inspect-ordinance-pdf.mjs';
-import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,writeFile,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
@@ -134,8 +134,9 @@ export async function collectComuneOffline({browser,limit=10,maxPages=5,known={}
     const response=await page.goto(candidate.url,{waitUntil:'domcontentloaded',timeout:12000});
     if(!response?.ok()||new URL(page.url()).origin!==ORIGIN)throw Error('Scheda non disponibile');
     await page.waitForFunction(()=>document.body.innerText.includes('Numero Repertorio')&&document.body.innerText.includes('Data Repertorio'),null,{timeout:8000});
+    await page.waitForFunction(()=>[...document.querySelectorAll('tr')].some(r=>/Numero Repertorio/i.test(r.cells[0]?.innerText||'')&&/^\d+$/.test(r.cells[1]?.innerText?.trim()||'')),null,{timeout:8000});
     const record=parseComuneDetail(await page.content(),candidate.practiceId);
-    const pos=records.findIndex(r=>r.id===record.id);const base={...record,description:record.title,analysis:analyzeOrdinance({...record,pages:[],complete:false}),extraction:'scheda ufficiale acquisita; PDF da consultare'};if(pos>=0)records[pos]=base;else if(records.length<100)records.push(base);
+    const pos=records.findIndex(r=>r.id===record.id);const base={...record,description:record.title,analysis:analyzeOrdinance({...record,pages:[],complete:false}),extraction:'scheda ufficiale acquisita; PDF da consultare',detailCheckedAt:new Date().toISOString()};if(pos>=0)records[pos]=base;else if(records.length<100)records.push(base);
    }catch{failed.push({practiceId:candidate.practiceId,status:'scheda non acquisita'})}
   }
   return {source:'comune',checkedAt:new Date().toISOString(),partial:true,rowsFound:candidates.rowsFound,candidates:candidates.records.length,pagesRead,paginationStatus,filterStatus,unknown,processed:records.length,failed,records};
@@ -148,7 +149,12 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
  try{
   const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
   browser=await chromium.launch({headless:true,...(process.env.ORDINANCES_BROWSER_CHANNEL?{channel:process.env.ORDINANCES_BROWSER_CHANNEL}:{})});
-  console.log(JSON.stringify(await collectComuneOffline({browser,indexOnly:process.env.ORDINANCES_INDEX_ONLY==='1'}),null,2));
+  const known={};
+  if(process.env.ORDINANCES_PRIOR_ARCHIVE){
+   const old=JSON.parse(await readFile(process.env.ORDINANCES_PRIOR_ARCHIVE,'utf8'));
+   for(const r of old.records||[])if(r.source==='comune'&&r.detailCheckedAt)known[r.id.slice(7)]=r.detailCheckedAt;
+  }
+  console.log(JSON.stringify(await collectComuneOffline({browser,limit:4,known,indexOnly:process.env.ORDINANCES_INDEX_ONLY==='1'}),null,2));
  }catch(e){console.error('Acquisizione comunale non riuscita:',e.message);process.exitCode=1}
  finally{await browser?.close()}
 }
