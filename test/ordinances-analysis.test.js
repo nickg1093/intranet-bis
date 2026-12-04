@@ -23,3 +23,17 @@ test('invalid dates rejected, multiple periods not merged',()=>{
  const r=analyzeOrdinance({source:'laguna',pages:['Dal 30/02/2026 al 03/03/2026. Dal 01/12/2026 al 03/12/2026. Dal 05/12/2026 al 06/12/2026.']});
  assert.equal(r.periods.length,2);
 });
+
+test('maritime issuers require local waterway evidence, not just Venice office or line terminology',()=>{
+ for(const source of ['capitaneria','provveditorato']){
+  const remote=analyzeOrdinance({source,title:'Capitaneria di Porto di Venezia',pages:['Interdizione nelle acque di Chioggia. Servizio pubblico di linea.'],complete:true});
+  assert.equal(remote.relevance,'area non riconosciuta');
+  const local=analyzeOrdinance({source,title:'Interdizione nel Canale delle Navi',pages:['È vietato il transito di tutte le unità durante i lavori.'],complete:true});
+  assert.equal(local.relevance,'area di possibile interesse');
+  assert.ok(local.zones.includes('Canale delle Navi'));
+ }
+});
+test('municipal scope is not satisfied by non-line public transport',()=>{
+ const r=analyzeOrdinance({source:'comune',ambito:'Traffico acqueo',luogo:'Venezia Città Storica',title:'Servizio pubblico non di linea',pages:['Disciplina del servizio taxi e delle unità di noleggio con conducente.'],complete:true});
+ assert.equal(r.relevance,'nessun riferimento esplicito');
+});
