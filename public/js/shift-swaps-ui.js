@@ -46,7 +46,7 @@ async function api(path='',method='GET',body){
  let r,j;
  try{r=await fetch('/api/shift-swaps'+path,{method,cache:'no-store',signal:AbortSignal.timeout(25000),headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});}
  catch(e){throw Object.assign(Error(mutation?'Connessione interrotta: esito non confermato. Riprova la stessa operazione senza modificare i dati, oppure controlla I miei cambi.':'Connessione non disponibile. Riprova.'),{uncertain:mutation});}
- if(r.status===401){data=null;linkedItem=null;linkedChecked=false;rosterResult=null;rosterState=null;recoveryItems=[];$('recovery').hidden=true;clearRosterRange();$('roster-results').replaceChildren();$('roster-mine').replaceChildren();$('list').replaceChildren();closeEditor();$('main').hidden=true;location.replace('/login.html?returnTo='+encodeURIComponent('/cambi'+(linkedId?'?richiesta='+linkedId:'')));throw Error('Sessione scaduta.');}
+ if(r.status===401){data=null;linkedItem=null;linkedChecked=false;rosterResult=null;rosterState=null;recoveryItems=[];$('recovery').hidden=true;clearRosterRange();$('roster-results').replaceChildren();$('roster-mine').replaceChildren();$('recent-list').replaceChildren();resetHistory();closeEditor();$('main').hidden=true;location.replace('/login.html?returnTo='+encodeURIComponent('/cambi'+(linkedId?'?richiesta='+linkedId:'')));throw Error('Sessione scaduta.');}
  try{j=await r.json();}catch{j=null;}
  if(!r.ok){const uncertain=mutation&&r.status>=500;const e=Error(uncertain?'Salvataggio non confermato. Riprova la stessa operazione senza modificare i dati, oppure controlla I miei cambi.':j?.error||(r.status===429?'Troppe richieste: riprova tra poco.':'Operazione non riuscita.'));e.status=r.status;e.uncertain=uncertain;throw e;}
  if(!j||typeof j!=='object'||!r.headers.get('content-type')?.includes('json'))throw Object.assign(Error(mutation?'Risposta non valida: esito non confermato. Riprova lo stesso invio.':'Risposta del server non valida.'),{uncertain:mutation});
@@ -96,11 +96,11 @@ async function loadConsent(){
  $('main').hidden=choice()!=='accept'||!consent.eligible;
  if(!consent.eligible)status('BETA riservata a Comandanti e Marinai approvati.');
  $('settings').disabled=$('main').hidden;$('refresh').disabled=false;
- if(!$('main').hidden){$('new').disabled=true;await Promise.all([refresh(),loadCatalog(),loadVacationPeriods()]);$('new').disabled=false;try{await recoverOperations();}catch(e){status('Verifica degli ultimi invii non disponibile: usa Aggiorna per riprovare.');}}else {$('recovery').hidden=true;recoveryItems=[];data=null;linkedItem=null;linkedChecked=false;rosterResult=null;rosterState=null;recoveryItems=[];$('recovery').hidden=true;clearRosterRange();$('roster-results').replaceChildren();$('roster-mine').replaceChildren();$('list').replaceChildren();closeEditor();}if($('main').hidden)status(consent.eligible?'':'BETA riservata a Comandanti e Marinai approvati.');
+ if(!$('main').hidden){$('new').disabled=true;await Promise.all([refresh(),loadCatalog(),loadVacationPeriods()]);$('new').disabled=false;try{await recoverOperations();}catch(e){status('Verifica degli ultimi invii non disponibile: usa Aggiorna per riprovare.');}}else {$('recovery').hidden=true;recoveryItems=[];data=null;linkedItem=null;linkedChecked=false;rosterResult=null;rosterState=null;recoveryItems=[];$('recovery').hidden=true;clearRosterRange();$('roster-results').replaceChildren();$('roster-mine').replaceChildren();$('recent-list').replaceChildren();resetHistory();closeEditor();}if($('main').hidden)status(consent.eligible?'':'BETA riservata a Comandanti e Marinai approvati.');
 }
 async function setConsent(c){
  if(c==='revoke'&&!await askConfirm('Revocare il consenso? Richieste, proposte e storico collegati verranno rimossi anche dalla vista degli altri partecipanti. Il calendario personale non sarà modificato.'))return;
- await api('/consent','PUT',{choice:c,version:consent.policy.version,hash:consent.hash});if(c==='revoke')clearRecovery();rosterResult=null;rosterState=null;clearRosterRange();$('roster-results').replaceChildren();$('roster-mine').replaceChildren();$('roster-sharing').hidden=true;data=null;$('list').replaceChildren();closeEditor();hideModal('settings-modal');await loadConsent();
+ await api('/consent','PUT',{choice:c,version:consent.policy.version,hash:consent.hash});if(c==='revoke')clearRecovery();rosterResult=null;rosterState=null;clearRosterRange();$('roster-results').replaceChildren();$('roster-mine').replaceChildren();$('roster-sharing').hidden=true;data=null;$('recent-list').replaceChildren();resetHistory();closeEditor();hideModal('settings-modal');await loadConsent();
 }
 let catalogLoading=null;
 async function loadCatalog(){
@@ -136,7 +136,7 @@ async function refresh(){
  $('calendar-check').disabled=!data.calendar||!$('matching').checked;$('load-calendar').disabled=!data.calendar;$('use-calendar').disabled=!data.calendar;
  $('calendar-hint').textContent=data.calendar?'':'Calendario personale non attivo. Puoi usare il catalogo.';
  $('calendar-link-wrap').hidden=!data.calendar;
- render();
+ render();if(tab==='mine'&&!$('history').hidden)await loadHistory(historyPage);
 }
 function offerText(o){return o.kind==='vacation'?(o.label||'Ferie (richiesta precedente)')+' · '+fmt(o.from)+' – '+fmt(o.to):o.code+' · '+fmt(o.from)+' · '+o.start_time+'–'+o.end_time+(o.end_time<=o.start_time?' (+1 giorno)':'')+(o.line?' · '+o.line:'');}
 function wantedText(w){return (w.mode==='same'?'Stessa giornata':w.mode==='rest'?'Cambio riposo · cedo uno dei riposi: '+(w.rest_dates||[w.from]).map(fmt).join(', '):w.mode==='open'?'Ricerca aperta':(w.label?w.label+' · ':'')+fmt(w.from)+' – '+fmt(w.to))+(w.code?' · '+w.code:'')+(w.band?' · '+({morning:'Mattina',afternoon:'Pomeriggio',evening:'Sera'}[w.band]):'')+(w.start?' · dalle '+w.start:'')+(w.end?' · entro '+w.end:'')+(w.line?' · '+w.line:'');}
@@ -198,14 +198,15 @@ function proposalCard(p){
 }
 function render(){
  if(!data)return;
+ $('history-controls').hidden=tab!=='mine';if(tab!=='mine')resetHistory();
  const roster=tab==='roster';$('roster-view').hidden=!roster;$('list').hidden=roster;$('new').parentElement.hidden=roster;if(roster){$('filters').hidden=true;$('filter-toggle').setAttribute('aria-expanded','false');return;}
- const list=$('list');list.replaceChildren();if(tab==='board'&&linkedId&&linkedChecked){const entry=node('div',null,'swap-section');entry.append(node('h3','Richiesta condivisa'));if(linkedItem)entry.append(reqCard(linkedItem,linkedItem.own));else entry.append(node('p','La richiesta condivisa non è più disponibile, è scaduta oppure non appartiene alla tua qualifica.','muted'));list.append(entry);}
+ const list=$('recent-list');list.hidden=tab==='mine'&&!$('history').hidden;list.replaceChildren();if(tab==='board'&&linkedId&&linkedChecked){const entry=node('div',null,'swap-section');entry.append(node('h3','Richiesta condivisa'));if(linkedItem)entry.append(reqCard(linkedItem,linkedItem.own));else entry.append(node('p','La richiesta condivisa non è più disponibile, è scaduta oppure non appartiene alla tua qualifica.','muted'));list.append(entry);}
  const matching=tab==='compatible';
  if(matching&&!data.preferences.matching){const empty=node('div',null,'swap-empty');empty.append(svg('repeat'),node('p','Attiva il matching automatico nelle preferenze per vedere le corrispondenze.'),btn('Apri preferenze',()=>openModal('settings-modal'),false,'settings'));list.append(empty);return;}
  const items=(tab==='mine'?data.mine:matching?data.compatible:data.board).filter(r=>filtered(r)&&!(tab==='board'&&linkedItem?.id===r.id));
  if(!items.length&&!(tab==='board'&&linkedItem)){const empty=node('div',null,'swap-empty');empty.append(svg(matching?'repeat':'list'),node('p',tab==='mine'?(data.mine.length?'Nessuna richiesta per i filtri selezionati.':'Non hai ancora pubblicato richieste.'):matching?'Nessuna corrispondenza per i filtri selezionati.':'Nessuna richiesta per i filtri selezionati.'));list.append(empty);}
  for(const r of items){const card=reqCard(r,tab==='mine');if(tab==='board'&&new URLSearchParams(location.search).get('richiesta')===r.id){card.setAttribute('tabindex','-1');list.prepend(card);}else list.append(card);}
- if(tab==='mine'){list.append(node('h2','Proposte e accordi'));if(!data.proposals.length)list.append(node('p','Nessuna proposta.'));for(const p of data.proposals)list.append(proposalCard(p));}
+ if(tab==='mine'){list.prepend(node('p','Riepilogo recente. Per consultare tutti i cambi usa Archivio completo.','muted'));list.append(node('h2','Proposte e accordi'));if(!data.proposals.length)list.append(node('p','Nessuna proposta.'));for(const p of data.proposals)list.append(proposalCard(p));}
 }
 
 const catalogFor=date=>catalog.filter(t=>date&&(!t.from||t.from<=date)&&(!t.to||t.to>=date));
@@ -513,7 +514,13 @@ async function chooseRosterConsent(choice){
  if(choice==='revoke'&&!await askConfirm('Revocare il consenso al prospetto e rimuovere tutte le giornate condivise e le proposte dirette ancora in attesa?','Revoca'))return;
  await api('/roster/consent','PUT',{choice,version:rosterState.policy.version,hash:rosterState.hash});await loadRosterState();rosterResult=null;renderRoster();
 }
-function setTabs(){rosterSearchVersion++;for(const b of document.querySelectorAll('[data-tab]')){const active=b.dataset.tab===tab;b.setAttribute('aria-pressed',String(active));b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;}$('list').setAttribute('aria-labelledby','swap-tab-'+tab);render();if(tab==='roster'){if(!$('roster-date').value)$('roster-date').value=fmt(tomorrow());rosterResult=null;renderRoster();}}
+let historyPage=1,historyVersion=0;
+function resetHistory(){historyVersion++;historyPage=1;$('history').hidden=true;$('history-toggle').setAttribute('aria-expanded','false');$('history-items').replaceChildren();$('history-status').textContent='';$('history-prev').disabled=true;$('history-next').disabled=true;$('recent-list').hidden=false;}
+async function loadHistory(page=1){
+ const version=++historyVersion;const q=new URLSearchParams({type:$('history-type').value,kind:$('history-kind').value,state:$('history-state').value,page:String(page)});$('history-items').replaceChildren();$('history-status').textContent='Caricamento storico…';$('history-prev').disabled=true;$('history-next').disabled=true;
+ try{const result=await api('/history?'+q);if(version!==historyVersion||tab!=='mine'||$('history').hidden)return;historyPage=result.page;$('history-status').textContent='Pagina '+result.page+' · '+result.items.length+' elementi'+(result.hasNext?' · altri disponibili':'');for(const r of result.items){const c=result.type==='requests'?reqCard(r,true):proposalCard(r);c.prepend(node('p','Registrazione: '+formatInstant(r.created_at),'swap-meta'));$('history-items').append(c);}$('history-prev').disabled=result.page<=1;$('history-next').disabled=!result.hasNext;}catch(e){if(version===historyVersion)$('history-status').textContent=e.message;throw e;}
+}
+function setTabs(){rosterSearchVersion++;for(const b of document.querySelectorAll('[data-tab]')){const active=b.dataset.tab===tab;b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;}$('list').setAttribute('aria-labelledby','swap-tab-'+tab);render();if(tab==='roster'){if(!$('roster-date').value)$('roster-date').value=fmt(tomorrow());rosterResult=null;renderRoster();}}
 async function loadCalendarMonth(){
  const request=++lastCalendarRequest,from=calendarMonth,to=dayAdd(monthMove(from,1),-1);
  $('calendar-period').textContent=new Intl.DateTimeFormat('it-IT',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(from+'T12:00:00Z'));
@@ -556,7 +563,7 @@ function formChange(id){
 initDialogFocus();
 setupShiftPickers([['swap-filter-date','date'],['swap-from','date'],['swap-to','date'],['swap-wanted-from','date'],['swap-wanted-to','date'],['swap-start','time'],['swap-end','time'],['swap-roster-date','date'],['swap-roster-second','date'],['swap-roster-share-date','date'],['swap-roster-range-from','date'],['swap-roster-range-to','date'],['swap-rest-extra-date','date'],['swap-manual-start','time'],['swap-manual-end','time']]);
 for(let m=monthStart(tomorrow());m<=monthStart(dayAdd(today(),366));m=monthMove(m,1)){const label=new Intl.DateTimeFormat('it-IT',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'T12:00:00Z'));$('filter-month').append(new Option(label,m.slice(5,7)+'/'+m.slice(0,4)));}
-for(const id of ['filter-month','filter-kind','filter-line','filter-time','kind','mode','wanted-line','vacation-period','wanted-period','wanted-type','wanted-code','roster-band','roster-mode'])setupMenu(id);
+for(const id of ['filter-month','filter-kind','filter-line','filter-time','kind','mode','wanted-line','vacation-period','wanted-period','wanted-type','wanted-code','roster-band','roster-mode','history-type','history-kind','history-state'])setupMenu(id);
 document.addEventListener('click',e=>{if(!e.target.closest('.shift-code-search'))closeCodeOptions();for(const m of menus)if(!m.wrap.contains(e.target))m.close();});
 function repositionMenus(){for(const m of menus)if(!m.options.hidden)positionOptions(m.options,m.trigger);if(!$('code-options').hidden)positionOptions($('code-options'),$('code'));}
 window.addEventListener('resize',repositionMenus);window.visualViewport?.addEventListener('resize',repositionMenus);
@@ -605,6 +612,9 @@ $('from').addEventListener('input',()=>formChange('from'));
 // Invalidate the declaration on typing, not just when focus leaves a field.
 for(const id of ['manual-start','manual-end','manual-paid'])$(id).addEventListener('input',()=>{$('manual-declare').checked=false;if(!pending?.uncertain)pending=null;$('search-results').hidden=true;$('search-results').replaceChildren();});
 for(const id of ['filter-date','filter-month','filter-kind','filter-line','filter-time']){ $(id).addEventListener('input',render);$(id).addEventListener('change',render); }
+$('history-toggle').addEventListener('click',()=>run(async()=>{if(!$('history').hidden){resetHistory();render();return;}$('history').hidden=false;$('history-toggle').setAttribute('aria-expanded','true');$('recent-list').hidden=true;await loadHistory();}));
+for(const id of ['history-type','history-kind','history-state'])$(id).addEventListener('change',()=>run(()=>loadHistory()));
+$('history-prev').addEventListener('click',()=>run(()=>loadHistory(historyPage-1)));$('history-next').addEventListener('click',()=>run(()=>loadHistory(historyPage+1)));
 const tabs=[...document.querySelectorAll('[data-tab]')];for(const b of tabs)b.addEventListener('click',()=>{tab=b.dataset.tab;setTabs();});
 tabs[0].parentElement.addEventListener('keydown',e=>{const i=tabs.indexOf(document.activeElement);if(i<0||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const next=tabs[e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length];tab=next.dataset.tab;setTabs();next.focus();});
 $('matching').addEventListener('change',()=>{$('calendar-check').disabled=!data?.calendar||!$('matching').checked;if(!$('matching').checked)$('calendar-check').checked=false;});
@@ -613,12 +623,12 @@ document.addEventListener('keydown',e=>{if(e.key!=='Escape'||e.defaultPrevented|
 $('refresh').disabled=false;
 run(loadConsent);
 let passiveRefresh=false;
-const canAutoRefresh=()=>!document.hidden&&!busy&&data&&$('editor').hidden&&!$('main').hidden&&$('settings-modal').hidden&&$('review-modal').hidden&&$('consent').hidden&&!$('list').contains(document.activeElement)&&!$('roster-view').contains(document.activeElement);
+const canAutoRefresh=()=>$('history').hidden&&!document.hidden&&!busy&&data&&$('editor').hidden&&!$('main').hidden&&$('settings-modal').hidden&&$('review-modal').hidden&&$('consent').hidden&&!$('list').contains(document.activeElement)&&!$('roster-view').contains(document.activeElement);
 async function autoRefresh(){
  if(passiveRefresh||!canAutoRefresh())return;
  passiveRefresh=true;const previous=data;
  try{const next=await api(),nextLinked=await fetchLinked();const oldRoster=tab==='roster'?rosterResult:null;let newRoster=null;if(oldRoster){newRoster=await api(rosterUrl(oldRoster));}if(canAutoRefresh()&&oldRoster&&rosterResult===oldRoster&&JSON.stringify(newRoster)!==JSON.stringify(oldRoster)){rosterResult=newRoster;renderRoster();}if(canAutoRefresh()&&data===previous&&(JSON.stringify(next)!==JSON.stringify(data)||JSON.stringify(nextLinked)!==JSON.stringify(linkedItem))){data=next;linkedItem=nextLinked;linkedChecked=!!linkedId;render();$('load-calendar').disabled=!data.calendar;$('use-calendar').disabled=!data.calendar;$('calendar-link-wrap').hidden=!data.calendar;$('calendar-hint').textContent=data.calendar?'':'Calendario personale non attivo. Puoi usare il catalogo.';}}
- catch(e){if(e.status===403&&canAutoRefresh()&&data===previous){data=null;linkedItem=null;linkedChecked=false;rosterResult=null;rosterState=null;recoveryItems=[];$('recovery').hidden=true;clearRosterRange();$('roster-results').replaceChildren();$('roster-mine').replaceChildren();$('roster-sharing').hidden=true;$('list').replaceChildren();closeEditor();$('main').hidden=true;await run(loadConsent);}}
+ catch(e){if(e.status===403&&canAutoRefresh()&&data===previous){data=null;linkedItem=null;linkedChecked=false;rosterResult=null;rosterState=null;recoveryItems=[];$('recovery').hidden=true;clearRosterRange();$('roster-results').replaceChildren();$('roster-mine').replaceChildren();$('roster-sharing').hidden=true;$('recent-list').replaceChildren();resetHistory();closeEditor();$('main').hidden=true;await run(loadConsent);}}
  finally{passiveRefresh=false;}
 }
 setInterval(()=>void autoRefresh(),45000);

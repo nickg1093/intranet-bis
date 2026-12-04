@@ -69,3 +69,6 @@ Un turno lavorativo univoco valido del proprio calendario, senza modello valido 
 
 ### Proposte dalla ricerca e carico ripetuto
 I risultati della ricerca permettono di passare direttamente al riepilogo della proposta (pubblica o privata) utilizzando il turno già selezionato, senza ripetere la compilazione. Nessun invio senza conferma; se il modulo cambia durante la ricerca il risultato viene scartato. Il test di carico aggiunge sei cicli di letture concorrenti nello stesso processo, campiona RSS e heap, verifica l'assenza di duplicazioni e una soglia prudenziale RSS di 400 MiB nel runner. Non è un test di durata di giorni né una misura di produzione.
+
+### Storico e conservazione
+I miei cambi contiene il riepilogo recente e un archivio server paginato (20 elementi, filtri per registro, tipologia e stato). Le richieste private non compaiono nel registro delle pubblicazioni. Le proposte sono accessibili soltanto ai partecipanti ancora abilitati; le vecchie pagine non espongono soggetti revocati. Gli accordi senza esito restano gestibili anche dopo la data. Il riepilogo privilegia le operazioni in corso. Esportazione personale già esistente resa accessibile. Nessuna nuova cancellazione automatica: durata e conservazione sono da definire prima di uscire dalla BETA; revoca e bonifica restano distinte.

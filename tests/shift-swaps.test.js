@@ -54,6 +54,12 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   const visible=await (await call('B',p)).json();assert.equal(visible.board.length,1);assert.equal('source_json' in visible.board[0],false);assert.equal('email' in visible.board[0].owner,false);
   assert.equal((await (await call('C',p)).json()).board.length,0);
   assert.equal((await call('C',p+'/requests/'+rid+'/proposals','POST',{id:pid,offer:other})).status,404);
+  assert.equal((await call('',p+'/history')).status,401);
+  assert.equal((await call('A',p+'/history?page=-1')).status,400);
+  assert.equal((await call('A',p+'/history?state=bad')).status,400);
+  const hist=await (await call('A',p+'/history?type=requests&kind=vacation&state=active')).json();assert.equal(hist.items.length,1);assert.equal(hist.items[0].id,rid);assert.equal(hist.hasNext,false);assert.doesNotMatch(JSON.stringify(hist),/source_json|input_hash|email/);
+  assert.equal((await (await call('B',p+'/history?type=requests')).json()).items.length,0);
+  assert.equal((await (await call('A',p+'/history?type=requests&state=archive')).json()).items.length,0);
   const beforeEdit=await (await call('A',p+'/requests/'+rid+'/edit')).json();
   assert.equal((await call('B',p+'/requests/'+rid+'/edit')).status,404);
   const oldProposal=await (await call('B',p+'/requests/'+rid+'/preview','POST',{offer:other})).json();

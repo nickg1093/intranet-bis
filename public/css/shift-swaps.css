@@ -120,3 +120,5 @@
 .swap-page .swap-roster-comp{display:inline-block;font-weight:650;border:1px dashed var(--line-strong);border-radius:var(--r-sm);padding:4px 8px}
 
 .swap-page #swap-auto-items{max-height:min(35dvh,300px);overflow-y:auto}.swap-page #swap-auto-review{margin-top:10px}.swap-page #swap-auto-review .shift-catalog-choice{align-items:flex-start;margin:10px 0}
+
+.swap-page #swap-history-controls .shift-form-actions{flex-wrap:wrap;gap:8px}.swap-page #swap-history-controls a{display:inline-flex;align-items:center;text-decoration:none;min-height:44px}.swap-page #swap-history h2{color:var(--accent);font-size:var(--fs-md)}.swap-page #swap-history-status{font-size:var(--fs-xs);color:var(--muted)}

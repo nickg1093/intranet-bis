@@ -1,6 +1,6 @@
 import db from '../config/database.js';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
-import { swapConsent, rosterConsent, rosterPolicy, rosterPolicyHash, recordRosterConsent } from './shift-swaps-privacy.service.js';
+import { swapConsent, swapPolicy, swapPolicyHash, rosterConsent, rosterPolicy, rosterPolicyHash, recordRosterConsent } from './shift-swaps-privacy.service.js';
 import { hasPrivacyConsent } from './privacy.js';
 import { getJwtSecret } from '../config/security.js';
 import { normalizeOffer, normalizeWanted, restDates, compatibleProfiles, wantedMatches, mutualMatch, todayRome, days, workRow, calendarScreen, estimate, interval, safetyInterval, romeInstants } from './shift-matching.service.js';
@@ -712,18 +712,38 @@ export function linkedRequest(id,rid){
  if(!me||!r||directMarker(r.id)||!compatibleProfiles(me,enabled(r.owner_id))||r.status!=='open'||expiredRequest(r)||!wantedCurrent(r,parse(r.offer_json))||!current(r.owner_id,parse(r.offer_json),parse(r.source_json))||locked(r.owner_id,parse(r.offer_json),parse(r.offer_json)))fail('Richiesta non disponibile o non compatibile.',404);
  return {...publicReq(r,enabled(r.owner_id)),own:r.owner_id===id,...(r.owner_id===id?{editable:!hasProposals(r.id)}:{})};
 }
-export function board(id){
- const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
- const own=prepare('SELECT * FROM shift_swap_requests WHERE owner_id=? AND id NOT IN (SELECT request_id FROM shift_swap_direct) ORDER BY created_at DESC LIMIT 100').all(id);
- const requests=prepare("SELECT r.* FROM shift_swap_requests r JOIN users u ON u.id=r.owner_id WHERE r.status='open' AND r.id NOT IN (SELECT request_id FROM shift_swap_direct) AND r.owner_id<>? AND u.active=1 AND u.verified=1 AND u.approved_at IS NOT NULL AND u.professional_role=? AND json_extract(r.offer_json,'$.from')>? AND (json_extract(r.wanted_json,'$.to') IS NULL OR json_extract(r.wanted_json,'$.to')>?) ORDER BY r.created_at DESC,r.id LIMIT 500").all(id,me.professional_role,todayRome(),todayRome());
- const available=requests.filter(r=>!expiredRequest(r)&&wantedCurrent(r,parse(r.offer_json))&&compatibleProfiles(me,enabled(r.owner_id))&&current(r.owner_id,parse(r.offer_json),parse(r.source_json))&&!locked(r.owner_id,parse(r.offer_json),parse(r.offer_json)));
- const myOpen=own.filter(r=>r.status==='open'&&!expiredRequest(r)&&wantedCurrent(r,parse(r.offer_json))&&current(id,parse(r.offer_json),parse(r.source_json))&&!locked(id,parse(r.offer_json),parse(r.offer_json)));
- const matches=prefs(id).matching?available.filter(r=>myOpen.some(m=>mutualMatch({offer:parse(m.offer_json),wanted:activeWanted(m,parse(m.offer_json))},{offer:parse(r.offer_json),wanted:activeWanted(r,parse(r.offer_json))})&&!locked(id,parse(m.offer_json),parse(r.offer_json))&&!locked(r.owner_id,parse(r.offer_json),parse(m.offer_json))&&screen(id,parse(m.offer_json),parse(r.offer_json),parse(m.source_json)).status==='unknown'&&screen(r.owner_id,parse(r.offer_json),parse(m.offer_json),parse(r.source_json)).status==='unknown')):[];
- const proposals=prepare('SELECT p.* FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id WHERE r.owner_id=? OR p.proposer_id=? ORDER BY p.created_at DESC LIMIT 200').all(id,id).flatMap(p=>{
+function publicProposal(id,me,p){
   const r=req(p.request_id),a=enabled(r.owner_id),b=enabled(p.proposer_id);
   if(!a||!b)return [];
   const isOwner=r.owner_id===id,off=parse(isOwner?r.offer_json:p.offer_json),inc=parse(isOwner?p.offer_json:r.offer_json);
   return [{id:p.id,request_id:r.id,direct:!!directMarker(r.id),isOwner,owner:name(a),proposer:name(b),offered:off,incoming:inc,status:p.status,own_outcome:isOwner?p.owner_outcome:p.proposer_outcome,other_outcome:isOwner?p.proposer_outcome:p.owner_outcome,applied:!!(isOwner?p.owner_applied:p.proposer_applied),comparison:{offered:estimate(off,me.professional_role),incoming:estimate(inc,me.professional_role)},expired:expiredRequest(r)||inc.from<=todayRome()||off.from<=todayRome(),stale:p.status==='pending'&&!livePending(p),legacyVacation:off.kind==='vacation'&&!wantedMatches(parse(r.offer_json),parse(r.wanted_json),parse(p.offer_json))}];
- });
+}
+export function history(id,query={}){
+ const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
+ const type=query.type||'requests',kind=query.kind||'all',state=query.state||'all',page=Number(query.page||1);
+ if(!['requests','proposals'].includes(type)||!['all','work','vacation'].includes(kind)||!Number.isSafeInteger(page)||page<1||page>100000||!(['all','active','archive'].includes(state)))fail('Filtri dello storico non validi.',400);
+ const size=20,today=todayRome(),offset=(page-1)*size;
+ const reqActive="(r.status IN ('open','agreed') AND (r.status='agreed' OR (json_extract(r.offer_json,'$.from')>? AND (json_extract(r.wanted_json,'$.to') IS NULL OR json_extract(r.wanted_json,'$.to')>?))))";
+ if(type==='requests'){
+  const sql="SELECT r.* FROM shift_swap_requests r WHERE r.owner_id=? AND NOT EXISTS(SELECT 1 FROM shift_swap_direct d WHERE d.request_id=r.id) AND (?='all' OR json_extract(r.offer_json,'$.kind')=?) AND (CASE ? WHEN 'all' THEN 1 WHEN 'active' THEN "+reqActive+" ELSE NOT "+reqActive+" END) ORDER BY r.created_at DESC,r.id DESC LIMIT ? OFFSET ?";
+  const all=prepare(sql).all(id,kind,kind,state,today,today,today,today,size+1,offset);
+  return {type,kind,state,page,hasNext:all.length>size,items:all.slice(0,size).map(r=>({...publicReq(r,me),created_at:r.created_at,editable:r.status==='open'&&!expiredRequest(r)&&!hasProposals(r.id)}))};
+ }
+ // History preserves the existing visibility rules. An inactive or revoked
+ // peer must not appear through an older page or through pagination counts.
+ const propActive="(p.status='agreed' OR (p.status='pending' AND json_extract(r.offer_json,'$.from')>? AND json_extract(p.offer_json,'$.from')>? AND (json_extract(r.wanted_json,'$.to') IS NULL OR json_extract(r.wanted_json,'$.to')>?)) OR (p.status='approved' AND json_extract(r.offer_json,'$.from')>? AND json_extract(p.offer_json,'$.from')>? AND CASE WHEN r.owner_id=? THEN p.owner_applied=0 ELSE p.proposer_applied=0 END))";
+ const sql="SELECT p.* FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id JOIN users u ON u.id=CASE WHEN r.owner_id=? THEN p.proposer_id ELSE r.owner_id END JOIN shift_swap_consents c ON c.id=(SELECT max(c2.id) FROM shift_swap_consents c2 WHERE c2.user_id=u.id) WHERE (r.owner_id=? OR p.proposer_id=?) AND u.active=1 AND u.verified=1 AND u.approved_at IS NOT NULL AND u.professional_role IN ('captain','sailor') AND c.choice='accept' AND c.version=? AND c.policy_hash=? AND (?='all' OR json_extract(p.offer_json,'$.kind')=?) AND (CASE ? WHEN 'all' THEN 1 WHEN 'active' THEN "+propActive+" ELSE NOT "+propActive+" END) ORDER BY p.created_at DESC,p.id DESC LIMIT ? OFFSET ?";
+ const args=[today,today,today,today,today,id];
+ const all=prepare(sql).all(id,id,id,swapPolicy.version,swapPolicyHash,kind,kind,state,...args,...args,size+1,offset);
+ return {type,kind,state,page,hasNext:all.length>size,items:all.slice(0,size).flatMap(p=>publicProposal(id,me,p).map(v=>({...v,created_at:p.created_at})))};
+}
+export function board(id){
+ const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
+ const own=prepare("SELECT * FROM shift_swap_requests WHERE owner_id=? AND id NOT IN (SELECT request_id FROM shift_swap_direct) ORDER BY CASE WHEN status IN ('open','agreed') AND json_extract(offer_json,'$.from')>? THEN 0 ELSE 1 END,created_at DESC,id LIMIT 100").all(id,todayRome());
+ const requests=prepare("SELECT r.* FROM shift_swap_requests r JOIN users u ON u.id=r.owner_id WHERE r.status='open' AND r.id NOT IN (SELECT request_id FROM shift_swap_direct) AND r.owner_id<>? AND u.active=1 AND u.verified=1 AND u.approved_at IS NOT NULL AND u.professional_role=? AND json_extract(r.offer_json,'$.from')>? AND (json_extract(r.wanted_json,'$.to') IS NULL OR json_extract(r.wanted_json,'$.to')>?) ORDER BY r.created_at DESC,r.id LIMIT 500").all(id,me.professional_role,todayRome(),todayRome());
+ const available=requests.filter(r=>!expiredRequest(r)&&wantedCurrent(r,parse(r.offer_json))&&compatibleProfiles(me,enabled(r.owner_id))&&current(r.owner_id,parse(r.offer_json),parse(r.source_json))&&!locked(r.owner_id,parse(r.offer_json),parse(r.offer_json)));
+ const myOpen=own.filter(r=>r.status==='open'&&!expiredRequest(r)&&wantedCurrent(r,parse(r.offer_json))&&current(id,parse(r.offer_json),parse(r.source_json))&&!locked(id,parse(r.offer_json),parse(r.offer_json)));
+ const matches=prefs(id).matching?available.filter(r=>myOpen.some(m=>mutualMatch({offer:parse(m.offer_json),wanted:activeWanted(m,parse(m.offer_json))},{offer:parse(r.offer_json),wanted:activeWanted(r,parse(r.offer_json))})&&!locked(id,parse(m.offer_json),parse(r.offer_json))&&!locked(r.owner_id,parse(r.offer_json),parse(m.offer_json))&&screen(id,parse(m.offer_json),parse(r.offer_json),parse(m.source_json)).status==='unknown'&&screen(r.owner_id,parse(r.offer_json),parse(m.offer_json),parse(r.source_json)).status==='unknown')):[];
+ const proposals=prepare("SELECT p.* FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id WHERE r.owner_id=? OR p.proposer_id=? ORDER BY CASE WHEN p.status IN ('pending','agreed') THEN 0 ELSE 1 END,p.created_at DESC,p.id LIMIT 200").all(id,id).flatMap(p=>publicProposal(id,me,p));
  return {operation_scope:operationScope(id),board:available.map(r=>publicReq(r,enabled(r.owner_id))),compatible:matches.map(r=>publicReq(r,enabled(r.owner_id))),mine:own.map(r=>({...publicReq(r,me),editable:r.status==='open'&&!expiredRequest(r)&&!hasProposals(r.id)})),proposals,preferences:prefs(id),calendar:canCalendar(id)};
 }
