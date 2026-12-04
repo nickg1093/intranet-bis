@@ -43,6 +43,12 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await call('A',p+'/operations/recovery','POST',{id:rid})).status,200);
   const secondLogin=await call('A2','/api/auth/login','POST',{matricola:'SWA',password:'Password!8'});assert.equal(secondLogin.status,200);cookies.A2=secondLogin.headers.get('set-cookie').split(';')[0];
   assert.deepEqual((await (await call('A2',p+'/operations/recovery')).json()).items,[{id:rid,recorded:false}]);
+  const aScope=(await (await call('A',p+'/consent')).json()).account_scope,bScope=(await (await call('B',p+'/consent')).json()).account_scope;
+  assert.equal((await (await call('A2',p+'/consent')).json()).account_scope,aScope);assert.notEqual(aScope,bScope);
+  const mismatch=await call('B',p+'/operations/recovery','POST',{id:rid},{'X-Shift-Swap-Account':aScope});
+  assert.equal(mismatch.status,409);assert.equal((await mismatch.json()).code,'SWAP_ACCOUNT_CHANGED');
+  assert.equal((await call('B',p+'/history','GET',undefined,{'X-Shift-Swap-Account':aScope})).status,409);
+  assert.equal((await call('A2',p+'/operations/recovery','GET',undefined,{'X-Shift-Swap-Account':aScope})).status,200);
   assert.deepEqual((await (await call('B',p+'/operations/recovery')).json()).items,[]);
   assert.equal((await call('B',p+'/operations/recovery/ack','POST',{ids:[rid]})).status,200);
   assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_recovery').get().n,1);
