@@ -39,3 +39,56 @@ test('archive above legacy 8 MiB / 2000-record limits is partitioned and searche
  assert.equal(r.total,1);assert.equal(r.records[0].id,'comune:2100');assert.ok(!r.records[0].textPages);
  assert.equal(reads,a.manifest.shards.length);assert.equal(r.coverage.indexed,2100);
 });
+
+import {readPartitionedRecords,mergePartitionedBatches} from '../src/services/ordinances-partition-publisher.js';
+import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+const exec=promisify(execFile);
+const batch=(records,extra={})=>({source:'comune',partial:true,checkedAt:'2026-12-05T10:00:00.000Z',records,...extra});
+test('partition publisher isolates invalid sources and preserves untouched immutable history',async()=>{
+ const old=record(1,{published:'04/11/2026',sha256:'a'.repeat(64)});
+ const untouched=record(2,{published:'02/10/2026'});
+ const next=record(1,{sha256:'b'.repeat(64),textPages:[{page:1,text:'Modifica delle disposizioni per la navigazione di Alilaguna.'}]});
+ const previous=buildPartitionedArchive([old,untouched]);
+ const good=batch([next,record(3)]);
+ const bad=batch([{...record(4),url:'https://evil.example/'}],{source:'comune'});
+ const result=mergePartitionedBatches({records:[old,untouched]},[bad,good]);
+ assert.equal(result.accepted,1);assert.equal(result.rejected.length,1);
+ assert.equal(result.manifest.revisionCount,4);assert.equal(result.manifest.currentCount,3);
+ const rows=await readPartitionedRecords(result.manifest,async p=>result.files.get(p));
+ assert.ok(rows.some(r=>r.sha256===old.sha256));assert.deepEqual(rows.find(r=>r.id===untouched.id),untouched);
+ const oldShard=previous.manifest.shards.find(s=>s.group==='comune/2026/10');
+ assert.deepEqual(result.manifest.shards.find(s=>s.group===oldShard.group),oldShard);
+ assert.equal(result.manifest.checks.comune.processed,2);
+});
+test('partition publisher updates archive larger than old record cap and retains older index date for enrichment',async()=>{
+ const rows=Array.from({length:2100},(_,i)=>record(i+1));
+ const extra=record(2101),hist={...rows[0],archiveOnly:true,declaredStart:'04/12/2026',declaredEnd:'12/12/2026',detailCheckedAt:'2026-12-05T10:00:00.000Z'};
+ const p=mergePartitionedBatches({records:rows},[batch([extra,hist])]);
+ assert.equal(p.manifest.currentCount,2101);
+ const result=await readPartitionedRecords(p.manifest,async path=>p.files.get(path));
+ assert.equal(result.find(r=>r.id===hist.id).lastSeen,at);
+ assert.equal(result.find(r=>r.id===hist.id).declaredEnd,'12/12/2026');
+ assert.equal(p.manifest.checks.comune.processed,1);
+});
+test('real CLI switches manifest only after verified publication and does not change legacy file',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'ordinances-v2-cli-'));
+ try{
+  const legacy=join(dir,'legacy.json'),dest=join(dir,'v2'),input=join(dir,'batch.json');
+  const original=JSON.stringify({version:1,records:[record(1)],checks:{}});
+  await writeFile(legacy,original);
+  await exec(process.execPath,['scripts/migrate-ordinances-partitions.mjs',legacy,dest]);
+  const old=await readFile(join(dest,'manifest.json'),'utf8');
+  await writeFile(input,JSON.stringify(batch([record(2)])));
+  await exec(process.execPath,['scripts/publish-ordinances-partitions.mjs',dest,input]);
+  const updated=await readFile(join(dest,'manifest.json'),'utf8');
+  assert.notEqual(updated,old);assert.equal(JSON.parse(updated).currentCount,2);
+  assert.equal(await readFile(legacy,'utf8'),original);
+  await writeFile(input,JSON.stringify(batch([{...record(3),url:'https://evil.example/'}])));
+  await assert.rejects(exec(process.execPath,['scripts/publish-ordinances-partitions.mjs',dest,input]));
+  assert.equal(await readFile(join(dest,'manifest.json'),'utf8'),updated);
+ }finally{await rm(dir,{recursive:true,force:true})}
+});
