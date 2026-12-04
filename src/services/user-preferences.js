@@ -5,6 +5,10 @@ export const HOME_PANELS = ['marea','visibilita','flotta','orari','turni','cambi
 export function normalizeHomeOrder(order) {
   return [...new Set([...(Array.isArray(order) ? order.filter(id=>HOME_PANELS.includes(id)) : []), ...HOME_PANELS])];
 }
+export function preferredShiftColor(userId,shift) {
+  const saved=db.prepare('SELECT color FROM user_shift_colors WHERE user_id=? AND preference_key=?').get(userId,colorPreferenceKey(shift.kind,shift.code));
+  return validShiftColor(saved?.color)?saved.color:'blue';
+}
 export function rememberShiftColor(userId, shift) {
   if (!validShiftColor(shift.color)) return;
   db.prepare(`INSERT INTO user_shift_colors(user_id, preference_key, color, uses, updated_at)

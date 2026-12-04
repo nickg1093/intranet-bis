@@ -202,3 +202,5 @@
 @media(max-width:600px){
   :is(.swap-page,#swap-review-modal) .swap-allowance-fields{grid-template-columns:1fr}
 }
+
+.swap-calendar-colors{display:flex;flex-wrap:wrap;gap:8px;margin-block:8px}.swap-color-preview{padding:7px 10px;border-radius:var(--r-sm);background:var(--shift-fill);color:var(--shift-ink);font-weight:650;font-size:var(--fs-sm)}

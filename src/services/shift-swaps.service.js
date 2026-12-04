@@ -1,3 +1,4 @@
+import { preferredShiftColor } from './user-preferences.js';
 import db from '../config/database.js';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { swapConsent, swapPolicy, swapPolicyHash, rosterConsent, rosterPolicy, rosterPolicyHash, recordRosterConsent } from './shift-swaps-privacy.service.js';
@@ -515,6 +516,7 @@ function calendarPlan(id,pid,options={}){
  const cleared=JSON.stringify(Object.fromEntries([...allowanceIds].map(k=>[k,0])));
  for(const change of changes){
   change.next=change.kind==='work'?{...change.row,...nextWork,note:change.row.note,series_id:null,break_start:null,break_end:null}:{...change.row,kind:change.kind,code:change.kind==='comp_rest'?'Riposo compensativo':'Riposo',start_time:'00:00',end_time:'00:00',paid_minutes:0,extras_json:cleared,series_id:null,break_start:null,break_end:null};
+  change.next.color=preferredShiftColor(id,change.next);
  }
  const monthTotals=[];
  for(const month of [...new Set(changes.map(c=>c.row.shift_date.slice(0,7)))].sort()){
@@ -533,14 +535,14 @@ function calendarPlan(id,pid,options={}){
  comparison.incoming={...comparison.incoming,allowances:labels(extras),allowances_known:true};
  comparison.private_calendar=true;comparison.calendar_months=monthTotals;
  comparison.allowance_items=allowanceItems;
- const token=reviewToken({pid,id,changes:changes.map(c=>[hash(c.row),c.row.extras_json,c.kind,c.next.code,c.next.start_time,c.next.end_time,c.next.paid_minutes,c.next.extras_json]),monthTotals});
+ const token=reviewToken({pid,id,changes:changes.map(c=>[hash(c.row),c.row.extras_json,c.row.color,c.kind,c.next.code,c.next.start_time,c.next.end_time,c.next.paid_minutes,c.next.extras_json,c.next.color]),monthTotals});
  return {p,r,field,changes,token,comparison,allowances:{items:allowanceItems,extras,extras_auto:automatic}};
 }
 export function previewCalendar(id,pid,options={}){
  return db.transaction(()=>{
   const plan=calendarPlan(id,pid,options);
   if(plan.already)return {already:true};
-  return {token:plan.token,comparison:plan.comparison,allowances:plan.allowances,changes:plan.changes.map(c=>({date:c.row.shift_date,from:c.row.code,to:c.next.code,previous_start:c.row.start_time,previous_end:c.row.end_time,start:isRestKind(c.kind)?null:c.next.start_time,end:isRestKind(c.kind)?null:c.next.end_time,paid_minutes:c.next.paid_minutes}))};
+  return {token:plan.token,comparison:plan.comparison,allowances:plan.allowances,changes:plan.changes.map(c=>({date:c.row.shift_date,from:c.row.code,to:c.next.code,previous_start:c.row.start_time,previous_end:c.row.end_time,start:isRestKind(c.kind)?null:c.next.start_time,end:isRestKind(c.kind)?null:c.next.end_time,paid_minutes:c.next.paid_minutes,color:c.next.color,series_exception:!!c.row.series_id}))};
  })();
 }
 export function applyCalendar(id,pid,token,options={}){
@@ -553,7 +555,7 @@ export function applyCalendar(id,pid,token,options={}){
    const row=c.row;
    if(row.series_id&&prepare('SELECT 1 FROM shift_recurrence_rules WHERE series_id=? AND user_id=?').get(row.series_id,id))prepare('INSERT OR IGNORE INTO shift_recurrence_exceptions(series_id,shift_date) VALUES(?,?)').run(row.series_id,row.shift_date);
    const next=c.next;
-   prepare("UPDATE personal_shifts SET kind=?,code=?,start_time=?,end_time=?,paid_minutes=?,break_start=NULL,break_end=NULL,extras_json=?,series_id=NULL WHERE id=? AND user_id=?").run(next.kind,next.code,next.start_time,next.end_time,next.paid_minutes,next.extras_json,row.id,id);
+   prepare("UPDATE personal_shifts SET kind=?,code=?,start_time=?,end_time=?,paid_minutes=?,break_start=NULL,break_end=NULL,extras_json=?,color=?,series_id=NULL WHERE id=? AND user_id=?").run(next.kind,next.code,next.start_time,next.end_time,next.paid_minutes,next.extras_json,next.color,row.id,id);
   }
   prepare('UPDATE shift_swap_proposals SET '+field+'=1 WHERE id=?').run(pid);
   event(r.id,pid,id,'calendar_applied');return {ok:true};
@@ -865,7 +867,7 @@ function publicProposal(id,me,p){
   const a=enabled(r.owner_id),b=enabled(p.proposer_id);
   if(!a||!b)return [];
   const isOwner=r.owner_id===id,off=parse(isOwner?r.offer_json:p.offer_json),inc=parse(isOwner?p.offer_json:r.offer_json);
-  return [{id:p.id,request_id:r.id,direct:!!directMarker(r.id),isOwner,owner:name(a),proposer:name(b),offered:off,incoming:inc,status:p.status,own_outcome:isOwner?p.owner_outcome:p.proposer_outcome,other_outcome:isOwner?p.proposer_outcome:p.owner_outcome,applied:!!(isOwner?p.owner_applied:p.proposer_applied),comparison:exchangeComparison(off,inc,me.professional_role,ownTerms(proposalRestTerms(r,p),isOwner)),expired:expiredRequest(r)||inc.from<=todayRome()||off.from<=todayRome(),stale:p.status==='pending'&&!livePending(p),legacyVacation:off.kind==='vacation'&&!wantedMatches(parse(r.offer_json),parse(r.wanted_json),parse(p.offer_json))}];
+  return [{id:p.id,request_id:r.id,direct:!!directMarker(r.id),isOwner,owner:name(a),proposer:name(b),offered:off,incoming:inc,status:p.status,own_outcome:isOwner?p.owner_outcome:p.proposer_outcome,other_outcome:isOwner?p.proposer_outcome:p.owner_outcome,applied:!!(isOwner?p.owner_applied:p.proposer_applied),other_applied:!!(isOwner?p.proposer_applied:p.owner_applied),comparison:exchangeComparison(off,inc,me.professional_role,ownTerms(proposalRestTerms(r,p),isOwner)),expired:expiredRequest(r)||inc.from<=todayRome()||off.from<=todayRome(),stale:p.status==='pending'&&!livePending(p),legacyVacation:off.kind==='vacation'&&!wantedMatches(parse(r.offer_json),parse(r.wanted_json),parse(p.offer_json))}];
 }
 export function history(id,query={}){
  const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);

@@ -1,3 +1,4 @@
+import {applyShiftColor} from './shift-colors.js';
 import {legacyBounds,validBounds,matchesTime} from './shift-swap-time.js?v=47';
 import { setupShiftPickers, toIsoDate, formatDate } from './shift-pickers.js';
 import { askConfirm as sharedConfirm, beginAction, showNotice as sharedNotice } from './ui-feedback.js';
@@ -224,7 +225,7 @@ function reqCard(r,mine){
 async function reviewCalendarUpdate(p){
  const path='/proposals/'+p.id,initial=await api(path+'/calendar-preview','POST',{});
  if(initial.already){await refresh();return;}
- let preview=initial,options={},dirty=false;
+ let preview=initial,options={},dirty=false,revision=0,timer=null,flight=false;
  const panel=node('section',null,'swap-form-section swap-private-allowances');
  panel.append(node('h3','Le mie indennità'),node('p','Usa i suggerimenti automatici del Calendario o modifica le indennità del turno ricevuto. Solo tu vedi queste scelte.','muted'));
  const automatic=node('input');automatic.type='checkbox';automatic.id='swap-calendar-extras-auto';automatic.checked=true;
@@ -232,21 +233,35 @@ async function reviewCalendarUpdate(p){
  const fields=node('div',null,'swap-allowance-fields'),inputs=new Map();
  for(const item of initial.allowances.items){const label=node('label',null,'shift-extra-flag'),input=node('input');input.type='checkbox';input.dataset.swapExtra=item.id;input.checked=!!initial.allowances.extras[item.id];input.disabled=true;inputs.set(item.id,input);label.append(input,node('span',item.label));fields.append(label);}
  panel.append(fields);
- const recalc=node('button',null,'shift-control');recalc.type='button';recalc.id='swap-calendar-recalculate';recalc.append(svg('refresh'),node('span','Aggiorna riepilogo'));recalc.disabled=true;panel.append(recalc);
- const result=node('div',null,'swap-private-calendar-comparison');result.append(compare(initial.comparison));
- const markDirty=()=>{dirty=true;recalc.disabled=false;$('review-confirm').disabled=true;};
+ const feedback=node('p','', 'muted');feedback.setAttribute('role','status');panel.append(feedback);
+ const retry=node('button','Riprova calcolo','shift-control');retry.type='button';retry.hidden=true;panel.append(retry);
+ const result=node('div',null,'swap-private-calendar-comparison');
+ const palette=node('div',null,'swap-calendar-colors');
+ function displayPreview(next){
+  palette.replaceChildren();
+  for(const x of next.changes){const chip=node('span',fmt(x.date)+' · '+x.to,'swap-color-preview');applyShiftColor(chip,x.color);palette.append(chip);}
+  result.replaceChildren(compare(next.comparison));
+ }
+ displayPreview(initial);
+ const active=()=>viewActive&&panel.isConnected&&!$('review-modal').hidden;
+ async function recalculate(){
+  if(!active()||flight)return;
+  flight=true;const rev=revision,choice=automatic.checked?{}:{extras_auto:false,extras:Object.fromEntries([...inputs].map(([key,input])=>[key,+input.checked]))};
+  try{
+   const next=await api(path+'/calendar-preview','POST',choice);
+   if(!active()||rev!==revision)return;
+   if(next.already){hideModal('review-modal');await run(refresh);return;}
+   preview=next;options=choice;for(const [key,input] of inputs)input.checked=!!next.allowances.extras[key];
+   displayPreview(next);dirty=false;feedback.textContent='Riepilogo aggiornato.';retry.hidden=true;$('review-confirm').disabled=false;localError('review-error','');
+  }catch(e){if(active()&&rev===revision){feedback.textContent='Calcolo non disponibile. Riprova.';retry.hidden=false;localError('review-error',e.message);}}
+  finally{flight=false;if(active()&&rev!==revision){clearTimeout(timer);timer=setTimeout(recalculate,180);}}
+ }
+ function markDirty(){revision++;dirty=true;retry.hidden=true;feedback.textContent='Ricalcolo in corso…';$('review-confirm').disabled=true;clearTimeout(timer);timer=setTimeout(recalculate,180);}
  automatic.addEventListener('change',()=>{for(const input of inputs.values())input.disabled=automatic.checked;markDirty();});
  for(const input of inputs.values())input.addEventListener('change',markDirty);
- recalc.addEventListener('click',()=>run(async()=>{
-  options=automatic.checked?{}:{extras_auto:false,extras:Object.fromEntries([...inputs].map(([key,input])=>[key,+input.checked]))};
-  const next=await api(path+'/calendar-preview','POST',options);
-  if($('review-modal').hidden||!panel.isConnected)return;
-  if(next.already){hideModal('review-modal');await refresh();return;}
-  preview=next;for(const [key,input] of inputs)input.checked=!!next.allowances.extras[key];
-  result.replaceChildren(compare(next.comparison));dirty=false;recalc.disabled=true;$('review-confirm').disabled=false;localError('review-error','');
- }));
- const content=node('div');content.append(panel,result);
- showReview({title:'Controlla il calendario',rows:initial.changes.map(x=>reviewRow(fmt(x.date),x.from+' → '+x.to+(x.start?' ('+x.start+'–'+x.end+' · '+min(x.paid_minutes)+' retribuite)':''))),comparison:content,label:'Aggiorna',note:'Le modifiche devono corrispondere al prospetto autorizzato. Le serie future e le note delle date non cambiano.',action:async()=>{if(dirty)throw Error('Aggiorna prima il riepilogo.');await api(path+'/calendar','POST',{token:preview.token,...options});document.dispatchEvent(new Event('personalshiftschange'));hideModal('review-modal');await refresh();showNotice('Calendario personale aggiornato.');}});
+ retry.addEventListener('click',markDirty);
+ const content=node('div');content.append(palette,panel,result);
+ showReview({title:'Controlla il calendario',rows:initial.changes.map(x=>reviewRow(fmt(x.date),x.from+' → '+x.to+(x.start?' ('+x.start+'–'+x.end+' · '+min(x.paid_minutes)+' retribuite)':''))),comparison:content,label:'Aggiorna il mio calendario',note:initial.changes.some(x=>x.series_exception)?'Si modifica soltanto la giornata interessata (o le due giornate del cambio riposo), non la serie. I colori sono quelli delle tue preferenze personali.':'I colori sono quelli delle tue preferenze personali. Le note rimangono invariate.',action:async()=>{if(dirty)throw Error('Il riepilogo deve essere aggiornato prima della conferma.');await api(path+'/calendar','POST',{token:preview.token,...options});document.dispatchEvent(new Event('personalshiftschange'));hideModal('review-modal');await refresh();showNotice('Calendario personale aggiornato.');}});
 }
 function proposalCard(p){
  const c=node('article',null,'surface swap-item');const title=node('h3');title.append(svg('exchange'),node('span',(p.direct?'Proposta diretta · ':'')+(states[p.status]||p.status)));c.append(title,node('p','Con '+(p.isOwner?p.proposer.name:p.owner.name),'swap-meta'),pairText(offerText(p.offered),offerText(p.incoming)));if(p.offered.kind==='work'&&p.offered.from!==p.incoming.from){const detail=node('div',null,'shift-review-data');detail.append(...restRows(p.offered,p.incoming,p.comparison.rest));c.append(detail);}const details=node('details'),summary=node('summary');summary.append(svg('chart'),node('span','Confronto ore e indennità'),svg('chevron-down'));details.append(summary,compare(p.comparison));c.append(details);
@@ -259,6 +274,7 @@ function proposalCard(p){
  }
  if(p.status==='agreed'){c.append(node('p','Esito personale: '+outcome(p.own_outcome)+' · collega: '+outcome(p.other_outcome)));if(!p.own_outcome&&!p.other_outcome)a.append(btn('Ritira accordo',async()=>{if(await askConfirm('Ritira l’accordo soltanto se non è stato autorizzato dall’azienda. L’altra parte vedrà l’annullamento.','Ritira accordo'))await act('cancel_agreement');},false,'close'));if(p.legacyVacation)c.append(node('p','Accordo ferie della versione precedente: verifica con l’ufficio. Non è possibile registrare un nuovo esito positivo.','muted'));if(!p.own_outcome&&!p.legacyVacation)a.append(btn('Autorizzazione ricevuta',async()=>{if(await askConfirm('Dichiari di aver ricevuto la conferma aziendale effettiva?','Registra esito'))await act('company_yes');},true));if(!p.own_outcome)a.append(btn('Esito negativo',async()=>{if(await askConfirm('Registrare esito negativo?','Registra esito'))await act('company_no');}));}
  if(p.status==='approved'){
+  c.append(node('p','Calendario del collega: '+(p.other_applied?'aggiornato':'aggiornamento non ancora registrato'),'muted'));
   if(p.applied)c.append(node('p','Calendario personale aggiornato.'));
   else if(data.calendar&&p.offered.kind==='work'&&!p.expired)a.append(btn('Verifica aggiornamento calendario',()=>reviewCalendarUpdate(p),true,'calendar'));
   else c.append(node('p','Attiva il calendario personale oppure, per date trascorse, verifica e aggiorna manualmente il tuo calendario.','muted'));
