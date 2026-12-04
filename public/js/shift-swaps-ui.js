@@ -75,19 +75,8 @@ async function api(path='',method='GET',body){
  if(!j||typeof j!=='object'||!r.headers.get('content-type')?.includes('json'))throw Object.assign(Error(mutation?'Risposta non valida: esito non confermato. Riprova lo stesso invio.':'Risposta del server non valida.'),{uncertain:mutation});
  return j;
 }
-// Only opaque identifiers and timestamps, never shifts, names, notes or form data.
-const recoveryKey='intranet.swap.recovery.v1',recoveryTTL=7*86400000;
+// Recovery references are persisted by the authenticated account on the server.
 let recoveryItems=[];
-function recoveryStore(){
- try{const raw=JSON.parse(localStorage.getItem(recoveryKey)||'[]'),now=Date.now();return Array.isArray(raw)?raw.filter(x=>x&&typeof x.scope==='string'&&/^[0-9a-f]{64}$/.test(x.scope)&&typeof x.id==='string'&&/^[0-9a-f-]{36}$/i.test(x.id)&&Number.isFinite(x.at)&&x.at<=now&&now-x.at<recoveryTTL).slice(-20):[];}catch{return [];}
-}
-function saveRecovery(items){try{if(items.length)localStorage.setItem(recoveryKey,JSON.stringify(items.slice(-20)));else localStorage.removeItem(recoveryKey);}catch{}}
-function rememberOperation(id){
- const scope=data?.operation_scope;if(!scope)return;
- const items=recoveryStore();if(!items.some(x=>x.scope===scope&&x.id===id))saveRecovery([...items,{scope,id,at:Date.now()}]);
-}
-function forgetOperation(id,scope=data?.operation_scope){if(scope)saveRecovery(recoveryStore().filter(x=>x.scope!==scope||x.id!==id));}
-function clearRecovery(scope=data?.operation_scope){if(scope)saveRecovery(recoveryStore().filter(x=>x.scope!==scope));recoveryItems=[];$('recovery').hidden=true;}
 function displayRecovery(){
  const count=recoveryItems.filter(x=>x.recorded).length,unknown=recoveryItems.length-count;
  $('recovery').hidden=!recoveryItems.length;
@@ -95,13 +84,19 @@ function displayRecovery(){
  $('recovery-check').hidden=!unknown;
 }
 async function recoverOperations(){
- const scope=data?.operation_scope;if(!scope)return;
- const entries=recoveryStore().filter(x=>x.scope===scope);saveRecovery(recoveryStore());
- if(!entries.length){recoveryItems=[];displayRecovery();return;}
- const result=await api('/operations/status','POST',{ids:entries.map(x=>x.id)});
- if(!Array.isArray(result.items)||result.items.length!==entries.length||new Set(result.items.map(x=>x?.id)).size!==entries.length||result.items.some(x=>!entries.some(e=>e.id===x.id)||typeof x.recorded!=='boolean'))throw Error('Esito verifica non disponibile.');
- if(data?.operation_scope!==scope)return;
+ if(!data)return;
+ const generation=accessGeneration,result=await api('/operations/recovery');
+ if(!Array.isArray(result.items)||result.items.length>20||new Set(result.items.map(x=>x?.id)).size!==result.items.length||result.items.some(x=>typeof x.id!=='string'||typeof x.recorded!=='boolean'))throw Error('Esito verifica non disponibile.');
+ if(generation!==accessGeneration||!data)return;
  recoveryItems=result.items;displayRecovery();
+}
+async function dismissRecovery(){
+ const ids=recoveryItems.map(x=>x.id);
+ if(ids.length)await api('/operations/recovery/ack','POST',{ids});
+ await recoverOperations();
+}
+async function acknowledgeOperation(id){
+ try{await api('/operations/recovery/ack','POST',{ids:[id]});}catch{/* The confirmed business write remains confirmed; its marker can be checked later. */}
 }
 function status(s){$('status').textContent=s;}
 function localError(id,message){const el=$(id);el.textContent=message||'';el.hidden=!message;}
@@ -123,7 +118,7 @@ async function loadConsent(){
 }
 async function setConsent(c){
  if(c==='revoke'&&!await askConfirm('Revocare il consenso? Richieste, proposte e storico collegati verranno rimossi anche dalla vista degli altri partecipanti. Il calendario personale non sarà modificato.'))return;
- await api('/consent','PUT',{choice:c,version:consent.policy.version,hash:consent.hash});if(c==='revoke')clearRecovery();clearPrivateView();await loadConsent();
+ await api('/consent','PUT',{choice:c,version:consent.policy.version,hash:consent.hash});clearPrivateView();await loadConsent();
 }
 let catalogLoading=null;
 async function loadCatalog(){
@@ -379,9 +374,10 @@ async function submit(){
 async function commitReviewed(){
  if(!pending?.reviewed)return;
  const body=payload();if(editing)body.revision=editing.revision;if(JSON.stringify(body)!==pending.signature){hideModal('review-modal');throw Error('La richiesta è cambiata. Controllala di nuovo.');}
- const key=pending.id,scope=data?.operation_scope;rememberOperation(key);
- try{const saved=await api(editing?'/requests/'+editing.id+'/edit':proposal?.direct?'/direct':proposal?'/requests/'+proposal.id+'/proposals':'/requests',editing?'PUT':'POST',{...pending.body,id:key,review_token:pending.token});if(saved.id!==key)throw Object.assign(Error('Salvataggio non confermato. Verifica I miei cambi.'),{uncertain:true});}catch(e){if(e.uncertain||pending?.uncertain){if(pending)pending.uncertain=true;}else if(e.status&&e.status>=400&&e.status<500)forgetOperation(key,scope);throw e;}
- forgetOperation(key,scope);
+ const key=pending.id;
+ try{const marker=await api('/operations/recovery','POST',{id:key});if(marker.id!==key)throw Error('Riferimento non valido.');}catch{throw Error('Non è stato possibile registrare il riferimento di recupero nell’area personale. Nessun nuovo invio effettuato.');}
+ try{const saved=await api(editing?'/requests/'+editing.id+'/edit':proposal?.direct?'/direct':proposal?'/requests/'+proposal.id+'/proposals':'/requests',editing?'PUT':'POST',{...pending.body,id:key,review_token:pending.token});if(saved.id!==key)throw Object.assign(Error('Salvataggio non confermato. Verifica I miei cambi.'),{uncertain:true});}catch(e){if(e.uncertain||pending?.uncertain){if(pending)pending.uncertain=true;}else if(e.status&&e.status>=400&&e.status<500)await acknowledgeOperation(key);throw e;}
+ await acknowledgeOperation(key);
  closeEditor();editorOrigin=null;tab='mine';setTabs();await refresh();$('tab-mine').focus();showNotice('Operazione confermata.');
 }
 async function confirmReview(){
@@ -597,7 +593,7 @@ for(const id of ['accept','deny','revoke'])$(id).addEventListener('click',()=>ru
 $('settings').addEventListener('click',()=>openModal('settings-modal'));
 $('show-policy').addEventListener('click',()=>{hideModal('settings-modal');$('consent').hidden=false;$('consent').scrollIntoView();});
 $('theme').addEventListener('click',()=>{const theme=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=theme;try{localStorage.setItem('intranet.theme',theme);}catch{}});
-$('recovery-mine').addEventListener('click',()=>{tab='mine';setTabs();$('tab-mine').focus();});$('recovery-check').addEventListener('click',()=>run(recoverOperations,$('recovery-check')));$('recovery-dismiss').addEventListener('click',()=>{clearRecovery();});
+$('recovery-mine').addEventListener('click',()=>{tab='mine';setTabs();$('tab-mine').focus();});$('recovery-check').addEventListener('click',()=>run(recoverOperations,$('recovery-check')));$('recovery-dismiss').addEventListener('click',()=>run(dismissRecovery,$('recovery-dismiss')));
 $('new').addEventListener('click',()=>openEditor());
 $('refresh').addEventListener('click',()=>run(async()=>{await loadConsent();if(tab==='roster'&&!$('main').hidden){if(rosterResult)await searchRoster();if(!$('roster-sharing').hidden)await loadRosterState();}}));
 $('cancel-bottom').addEventListener('click',()=>run(leaveEditor));
