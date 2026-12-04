@@ -16,7 +16,20 @@ const ZONES=[
  ['Marittima',/\bmarittima\b/],
  ['Tronchetto',/\btronchetto\b/],
  ['Scomenzera',/\bscomenzera\b/],
- ['Santa Chiara',/\bcanal(?:e)? (?:di )?santa chiara\b/]
+ ['Santa Chiara',/\bcanal(?:e)? (?:di )?santa chiara\b/],
+ ['Canale delle Navi',/\bcanal(?:e)? delle navi\b/],
+ ['Canale di San Felice',/\bcanal(?:e)? (?:di )?san felice\b/],
+ ['Canale di Fusina',/\bcanal(?:e)? (?:di )?fusina\b/],
+ ['Canale Vittorio Emanuele III',/\bcanal(?:e)? (?:di )?vittorio emanuele(?: iii)?\b/],
+ ['Bocca di porto di Lido',/\bbocc[ah]e? (?:di porto )?(?:del |di )?lido\b/],
+ ['Lido – Santa Maria Elisabetta',/\bsanta maria elisabetta\b/],
+ ['Punta della Dogana',/\bpunta (?:della |di )?dogana\b/],
+ ['San Zaccaria',/\bsan zaccaria\b/],
+ ['Zattere',/\bzattere\b/],
+ ['Mazzorbo',/\bmazzorbo\b/],
+ ['Torcello',/\btorcello\b/],
+ ['Sant’Elena',/\bsant[' ]?elena\b/],
+ ['Laguna di Venezia',/\b(?:laguna (?:di )?venezia|laguna veneziana)\b/]
 ];
 const OPERATIVE=/\b(?:vietat[oaie]|diviet[oi]|interdett[oaie]|interdizion[ei]|sospension[ei]|derog[ae]|eccettu|esclus[oi]|consentit[oaie]|obblig[oi]|devono|dovranno|velocita|moto ondoso|senso unico|prorog|revoc)/;
 const MONTHS=['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
@@ -42,9 +55,10 @@ export function analyzeOrdinance({source,title='',pages=[],ambito='',luogo='',co
  const full=normalize([title,...safePages].join(' '));
  const zones=ZONES.filter(([,re])=>re.test(full)).map(([name])=>name);
  const explicit=LINE.test(full);
+ const requiresLocalWater=source==='capitaneria'||source==='provveditorato';
  const scope=source!=='comune'?true:!normalize(ambito)||!normalize(luogo)?null:(normalize(ambito)==='traffico acqueo'&&normalize(luogo)==='venezia citta storica');
  const readable=complete===true&&safePages.length>0&&safePages.every(p=>normalize(p).length>=40)&&Array.isArray(pages)&&pages.length<=100&&pages.every(p=>typeof p==='string'&&p.length<=30000);
- const relevance=scope===null?'ambito da verificare':scope===false?'fuori ambito':explicit?'riferimento alla linea':!readable?'da verificare':source==='comune'?'nessun riferimento esplicito':zones.length?'area di possibile interesse':'area non riconosciuta';
+ const relevance=scope===null?'ambito da verificare':scope===false?'fuori ambito':requiresLocalWater&&!zones.length?'area non riconosciuta':explicit?'riferimento alla linea':source!=='comune'&&zones.length?'area di possibile interesse':!readable?'da verificare':source==='comune'?'nessun riferimento esplicito':'area non riconosciuta';
  const evidence=[];
  for(const [index,page] of safePages.entries()){
   // Keep the whole paragraph or nearby context instead of isolated keywords.
