@@ -1,5 +1,5 @@
 // Optional external browser probe; no production dependency or server import.
-// Only the first rendered public result page is examined; coverage is always partial.
+// Bounded pagination via actual visible public controls; coverage is always partial.
 import {parseComuneIndex,parseComuneDetail} from '../src/services/ordinances-comune.js';
 import {analyzeOrdinance} from '../src/services/ordinances-analysis.js';
 import {fetchOrdinancePdf} from '../src/services/ordinances-pdf-transport.js';
@@ -28,8 +28,40 @@ export async function inspectComuneAttachments(record,{fetchFn=globalThis.fetch,
 }
 const INDEX='https://www.comune.venezia.it/it/ordinanze?field_ambito_value%5B%5D=Traffico+acqueo&field_titolo_ordinanza_value=&title_field_value=';
 const ORIGIN=new URL(INDEX).origin;
-export async function collectComuneOffline({browser,limit=10}={}){
- if(!browser||!Number.isInteger(limit)||limit<1||limit>20)throw Error('Parametri non validi');
+// Wait for a populated index and verify that a next-page action changes its rows.
+async function waitIndex(page,previous=null){
+ await page.waitForFunction(old=>{
+  const table=[...document.querySelectorAll('table')].find(t=>t.innerText.includes('ID Pratica')&&t.innerText.includes('Numero Repertorio'));
+  if(!table)return false;
+  const rows=[...table.querySelectorAll('tr')].filter(r=>[...r.cells].some(c=>/^\d{4,12}$/.test(c.textContent.trim())));
+  const signature=rows.map(r=>r.innerText).join('\n');
+  return !!signature&&signature!==old;
+ },previous,{timeout:15000});
+ return page.evaluate(()=>{
+  const t=[...document.querySelectorAll('table')].find(t=>t.innerText.includes('ID Pratica')&&t.innerText.includes('Numero Repertorio'));
+  return [...t.querySelectorAll('tr')].filter(r=>[...r.cells].some(c=>/^\d{4,12}$/.test(c.textContent.trim()))).map(r=>r.innerText).join('\n');
+ });
+}
+async function nextPage(page){
+ const controls=page.locator('a[rel="next"], .dataTables_paginate .next, .dt-paging .next, .pagination a, .pagination button, .pager a, .pager button');
+ const eligible=[];
+ for(let i=0;i<Math.min(await controls.count(),60);i++){
+  const item=controls.nth(i);
+  if(!await item.isVisible()||!await item.isEnabled())continue;
+  const meta=await item.evaluate(e=>({label:[e.textContent,e.getAttribute('aria-label'),e.getAttribute('title')].filter(Boolean).join(' '),rel:e.getAttribute('rel'),href:e.getAttribute('href'),disabled:!!e.closest('[aria-disabled="true"],.disabled,[disabled]')}));
+  if(meta.disabled||!(meta.rel==='next'||/^(?:\s*(?:pagina\s+)?(?:successiv[ao]|avanti|next)\s*[»›>]?\s*)+$/i.test(meta.label.trim())))continue;
+  if(meta.href&&!meta.href.startsWith('#')){
+   const u=new URL(meta.href,page.url());
+   if(u.origin!==ORIGIN||!['/it/ordinanze','/ordinanze'].includes(u.pathname))continue;
+  }
+  eligible.push(item);
+ }
+ if(eligible.length!==1)return false;
+ await eligible[0].click({timeout:5000});
+ return true;
+}
+export async function collectComuneOffline({browser,limit=10,maxPages=3}={}){
+ if(!browser||!Number.isInteger(limit)||limit<1||limit>20||!Number.isInteger(maxPages)||maxPages<1||maxPages>5)throw Error('Parametri non validi');
  const context=await browser.newContext({acceptDownloads:false,serviceWorkers:'block'});
  try{
   // Restrict all network activity to the official public domain.
@@ -42,11 +74,23 @@ export async function collectComuneOffline({browser,limit=10}={}){
   const page=await context.newPage();
   const response=await page.goto(INDEX,{waitUntil:'domcontentloaded',timeout:15000});
   if(!response?.ok()||new URL(page.url()).origin!==ORIGIN)throw Error('Indice comunale non accessibile');
-  await page.waitForFunction(()=>[...document.querySelectorAll('table')].some(table=>{
-   const rows=[...table.querySelectorAll('tr')];
-   return rows.some(r=>r.textContent.includes('ID Pratica')&&r.textContent.includes('Numero Repertorio'))&&rows.some(r=>[...r.cells].some(c=>/^\d{4,12}$/.test(c.textContent.trim())));
-  }),null,{timeout:15000});
-  const candidates=parseComuneIndex(await page.content());
+  let signature=await waitIndex(page);
+  const discovered=new Map(),seenPages=new Set();
+  let rowsFound=0,unknown=0,pagesRead=0,paginationStatus='limite pagine raggiunto';
+  for(let i=0;i<maxPages;i++){
+   if(seenPages.has(signature)){paginationStatus='pagina ripetuta';break}
+   seenPages.add(signature);
+   const parsed=parseComuneIndex(await page.content());
+   pagesRead++;rowsFound+=parsed.rowsFound;unknown+=parsed.unknown;
+   for(const candidate of parsed.records)discovered.set(candidate.practiceId,candidate);
+   if(discovered.size>=limit){paginationStatus='limite schede raggiunto';break}
+   if(i+1>=maxPages)break;
+   try{
+    if(!await nextPage(page)){paginationStatus='controllo successivo non identificato o non disponibile';break}
+    signature=await waitIndex(page,signature);
+   }catch{paginationStatus='pagina successiva non verificata';break}
+  }
+  const candidates={records:[...discovered.values()],rowsFound,unknown};
   const records=[],failed=[];
   for(const candidate of candidates.records.slice(0,limit)){
    try{
@@ -57,7 +101,7 @@ export async function collectComuneOffline({browser,limit=10}={}){
     records.push(...await inspectComuneAttachments(record));
    }catch{failed.push({practiceId:candidate.practiceId,status:'scheda non acquisita'})}
   }
-  return {source:'comune',checkedAt:new Date().toISOString(),partial:true,rowsFound:candidates.rowsFound,candidates:candidates.records.length,processed:records.length,failed,records};
+  return {source:'comune',checkedAt:new Date().toISOString(),partial:true,rowsFound:candidates.rowsFound,candidates:candidates.records.length,pagesRead,paginationStatus,unknown,processed:records.length,failed,records};
  }finally{await context.close()}
 }
 import {resolve} from 'node:path';
