@@ -53,9 +53,15 @@ function declaredPeriods(text){
 export function analyzeOrdinance({source,title='',pages=[],ambito='',luogo='',complete=false}={}){
  const safePages=Array.isArray(pages)?pages.slice(0,100).map(s=>String(s??'').slice(0,30000)):[];
  const full=normalize([title,...safePages].join(' '));
- const zones=ZONES.filter(([,re])=>re.test(full)).map(([name])=>name);
+ // Maritime documents frequently cite Venice regulations in their preambles.
+ // A geographic hit in a cited rule or office header is not a local operative area.
+ const maritime=source==='capitaneria'||source==='provveditorato';
+ const operativeText=safePages.flatMap(page=>page.split(/\n\s*\n|(?=\n\s*(?:art\.?\s*\d|ordina\b|dispone\b|visti?\b|considerato\b|richiamat[oa]\b))/i))
+  .map(normalize).filter(s=>! /^(?:visti?|vista|considerato|richiamat[oa]|premesso|ritenuto)\b/.test(s)&&(/\b(?:articolo|art\.|ordina|dispone|interdizion|interdett|vietat|diviet|navigazion|transit|lavor|sospension|regolament|limitazion|caut[ae]|pericolos)\w*/.test(s)));
+ const geographicText=maritime?normalize([title,...operativeText].join(' ')):full;
+ const zones=ZONES.filter(([,re])=>re.test(geographicText)).map(([name])=>name);
  const explicit=LINE.test(full);
- const requiresLocalWater=source==='capitaneria'||source==='provveditorato';
+ const requiresLocalWater=maritime;
  const scope=source!=='comune'?true:!normalize(ambito)||!normalize(luogo)?null:(normalize(ambito)==='traffico acqueo'&&normalize(luogo)==='venezia citta storica');
  const readable=complete===true&&safePages.length>0&&safePages.every(p=>normalize(p).length>=40)&&Array.isArray(pages)&&pages.length<=100&&pages.every(p=>typeof p==='string'&&p.length<=30000);
  const relevance=scope===null?'ambito da verificare':scope===false?'fuori ambito':requiresLocalWater&&!zones.length?'area non riconosciuta':explicit?'riferimento alla linea':source!=='comune'&&zones.length?'area di possibile interesse':!readable?'da verificare':source==='comune'?'nessun riferimento esplicito':'area non riconosciuta';
