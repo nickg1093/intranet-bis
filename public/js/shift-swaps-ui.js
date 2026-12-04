@@ -72,6 +72,7 @@ async function api(path='',method='GET',body){
  if(!(path==='/consent'&&method==='GET')){
   if(!consent?.account_scope)throw Error('Verifica prima l’account autenticato.');
   headers['X-Shift-Swap-Account']=consent.account_scope;
+  if(path!=='/appearance'&&consent.access_revision)headers['X-Shift-Swap-Access']=consent.access_revision;
  }
  try{r=await fetch('/api/shift-swaps'+path,{method,cache:'no-store',signal:AbortSignal.timeout(25000),headers,body:body?JSON.stringify(body):undefined});}
  catch(e){throw Object.assign(Error(mutation?'Connessione interrotta: esito non confermato. Riprova la stessa operazione senza modificare i dati, oppure controlla I miei cambi.':'Connessione non disponibile. Riprova.'),{uncertain:mutation});}
@@ -79,9 +80,9 @@ async function api(path='',method='GET',body){
  // A response from a previous access generation must not change the current view, even on denial.
  if(generation!==accessGeneration)throw Object.assign(Error('Accesso cambiato. Aggiorna la pagina prima di continuare.'),{uncertain:mutation});
  if(r.status===401){clearPrivateView();location.replace('/login.html?returnTo='+encodeURIComponent('/cambi'+(linkedId?'?richiesta='+linkedId:'')));throw Error('Sessione scaduta.');}
- if(r.status===409&&j?.code==='SWAP_ACCOUNT_CHANGED'){clearPrivateView();consent=null;status('Account cambiato. Usa Aggiorna per ricaricare l’area personale.');}
+ if(r.status===409&&['SWAP_ACCOUNT_CHANGED','SWAP_ACCESS_CHANGED'].includes(j?.code)){clearPrivateView();if(j.code==='SWAP_ACCOUNT_CHANGED'){consent=null;$('theme').disabled=true;}status('Accesso o autorizzazioni cambiati. Usa Aggiorna per ricaricare l’area personale.');}
  if(r.status===403&&(j?.code==='SWAP_CONSENT_REQUIRED'||path==='')){clearPrivateView();status('Accesso non disponibile. Usa Aggiorna per verificare il consenso.');}
- if(!r.ok){const uncertain=mutation&&r.status>=500;const e=Error(uncertain?'Salvataggio non confermato. Riprova la stessa operazione senza modificare i dati, oppure controlla I miei cambi.':j?.error||(r.status===429?'Troppe richieste: riprova tra poco.':'Operazione non riuscita.'));e.status=r.status;e.uncertain=uncertain;throw e;}
+ if(!r.ok){const uncertain=mutation&&r.status>=500;const e=Error(uncertain?'Salvataggio non confermato. Riprova la stessa operazione senza modificare i dati, oppure controlla I miei cambi.':j?.error||(r.status===429?'Troppe richieste: riprova tra poco.':'Operazione non riuscita.'));e.status=r.status;e.code=j?.code;e.uncertain=uncertain;if(r.status===429){const retry=Number(r.headers.get('Retry-After'));e.retryMs=Number.isFinite(retry)&&retry>0?retry*1000:45000;}throw e;}
  if(!j||typeof j!=='object'||!r.headers.get('content-type')?.includes('json'))throw Object.assign(Error(mutation?'Risposta non valida: esito non confermato. Riprova lo stesso invio.':'Risposta del server non valida.'),{uncertain:mutation});
  return j;
 }
@@ -139,8 +140,8 @@ async function run(fn,button=null){if(busy)return;busy=true;clearNotice();status
  try{await fn();}catch(e){const msg=e.message||'Operazione non riuscita.';if(!$('review-modal').hidden)localError('review-error',msg);else if(!$('editor').hidden)localError('form-error',msg);else status(msg);showNotice(msg,'error');}
  finally{release?.();busy=false;}}
 function choice(){return consent.state.choice;}
-async function loadConsent(){
- const fresh=await api('/consent');if(data&&(!fresh.eligible||fresh.state.choice!=='accept'||fresh.account_scope!==consent?.account_scope))clearPrivateView();consent=fresh;applyTheme(fresh.theme);$('theme').disabled=false;
+async function loadConsent(snapshot=null){
+ const fresh=snapshot||await api('/consent');if(data&&(!fresh.eligible||fresh.state.choice!=='accept'||fresh.account_scope!==consent?.account_scope))clearPrivateView();consent=fresh;applyTheme(fresh.theme);$('theme').disabled=false;
  $('policy').textContent=consent.policy.text;
  $('choice-state').textContent='Versione '+consent.policy.version+' · Stato: '+({accept:'Attivo',deny:'Rifiutato',revoke:'Revocato',unset:'Da esprimere'}[choice()]||'Da esprimere')+(consent.state.created_at?' · '+formatInstant(consent.state.created_at):'');
  $('consent').hidden=choice()==='accept'&&consent.eligible;
@@ -600,7 +601,7 @@ async function loadRosterState(){
 }
 async function chooseRosterConsent(choice){
  if(choice==='revoke'&&!await askConfirm('Revocare il consenso al prospetto e rimuovere tutte le giornate condivise e le proposte dirette ancora in attesa?','Revoca'))return;
- await api('/roster/consent','PUT',{choice,version:rosterState.policy.version,hash:rosterState.hash});await loadRosterState();if(consent)consent={...consent,roster:rosterState.state.choice};rosterResult=null;renderRoster();
+ const changed=await api('/roster/consent','PUT',{choice,version:rosterState.policy.version,hash:rosterState.hash});if(consent)consent={...consent,roster:changed.state.choice,access_revision:changed.access_revision};await loadRosterState();rosterResult=null;renderRoster();
 }
 let historyPage=1,historyVersion=0;
 function resetHistory(){historyVersion++;historyPage=1;$('history').hidden=true;$('history-toggle').setAttribute('aria-expanded','false');$('history-toggle').querySelector('span').textContent='Archivio completo';$('history-items').replaceChildren();$('history-status').textContent='';$('history-prev').disabled=true;$('history-next').disabled=true;$('recent-list').hidden=false;}
@@ -720,29 +721,43 @@ async function autoRefresh(){
  if(passiveRefresh||!canAutoRefresh())return;
  passiveRefresh=true;const previous=data;
  try{const next=await api(),nextLinked=await fetchLinked();const oldRoster=tab==='roster'?rosterResult:null;let newRoster=null;if(oldRoster){newRoster=await api(rosterUrl(oldRoster));}if(canAutoRefresh()&&oldRoster&&rosterResult===oldRoster&&JSON.stringify(newRoster)!==JSON.stringify(oldRoster)){rosterResult=newRoster;renderRoster();}if(canAutoRefresh()&&data===previous&&(JSON.stringify(next)!==JSON.stringify(data)||JSON.stringify(nextLinked)!==JSON.stringify(linkedItem))){data=next;linkedItem=nextLinked;linkedChecked=!!linkedId;render();$('load-calendar').disabled=!data.calendar;$('use-calendar').disabled=!data.calendar;$('calendar-link-wrap').hidden=!data.calendar;$('calendar-hint').textContent=data.calendar?'':'Calendario personale non attivo. Puoi usare il catalogo.';}if(canAutoRefresh()&&tab==='mine'&&!$('history').hidden)await loadHistory(historyPage);}
- catch(e){if(e.status===403&&!busy){if(data===previous)clearPrivateView();await run(loadConsent);}}
+ catch(e){if((e.status===403||['SWAP_ACCESS_CHANGED','SWAP_ACCOUNT_CHANGED'].includes(e.code))&&!busy){if(data===previous)clearPrivateView();await run(loadConsent);}}
  finally{passiveRefresh=false;}
 }
 // Authorization checks must not depend on editor visibility, focused controls
 // or whether a passive board refresh is safe. They never publish data.
-let accessProbe=false;
-async function checkAccess(){
- if(accessProbe||document.hidden||busy||!data||$('main').hidden||navigator.onLine===false)return;
- accessProbe=true;const generation=accessGeneration;
- try{
-  const fresh=await api('/consent');
-  if(generation!==accessGeneration||busy||!data)return;
-  const permissionsChanged=consent&&(fresh.account_scope!==consent.account_scope||fresh.qualification!==consent.qualification||fresh.calendar!==consent.calendar||fresh.roster!==consent.roster||fresh.state.created_at!==consent.state.created_at);
-  if(!permissionsChanged&&fresh.theme!==consent?.theme){consent.theme=fresh.theme;applyTheme(fresh.theme);}
-  if(!fresh.eligible||fresh.state.choice!=='accept'||permissionsChanged){
-   clearPrivateView();await run(loadConsent);
-   if(!$('main').hidden&&permissionsChanged)status('Autorizzazioni dell’area personale aggiornate. Controlla i dati prima di proseguire.');
+// Coalesce overlapping focus/visibility/timer events, rather than starting
+// a second board refresh before an existing authorization probe completes.
+let accessProbe=null,refreshCycle=null,accessRetryAt=0;
+function checkAccess(){
+ if(accessProbe)return accessProbe;
+ if(document.hidden||busy||!consent||navigator.onLine===false||performance.now()<accessRetryAt)return Promise.resolve(false);
+ const generation=accessGeneration;
+ accessProbe=(async()=>{
+  try{
+   const fresh=await api('/consent');
+   if(generation!==accessGeneration||busy||!consent)return false;
+   const permissionsChanged=fresh.account_scope!==consent.account_scope||fresh.access_revision!==consent.access_revision||fresh.qualification!==consent.qualification||fresh.calendar!==consent.calendar||fresh.roster!==consent.roster||fresh.state.choice!==consent.state.choice;
+   const shouldBeActive=fresh.eligible&&fresh.state.choice==='accept';
+   if(!permissionsChanged&&fresh.theme!==consent.theme){consent.theme=fresh.theme;applyTheme(fresh.theme);}
+   if(permissionsChanged||Boolean(data)!==shouldBeActive){
+    clearPrivateView();await run(()=>loadConsent(fresh));
+    if(!$('main').hidden&&permissionsChanged)status('Autorizzazioni dell’area personale aggiornate. Controlla i dati prima di proseguire.');
+    return false;
+   }
+   return true;
+  }catch(e){
+   if(e.status===429)accessRetryAt=performance.now()+Math.max(45000,Math.min(e.retryMs||45000,15*60*1000));
+   if(generation===accessGeneration&&!busy)status('Verifica del consenso non disponibile. Usa Aggiorna per riprovare.');
+   return false;
   }
- }catch(e){if(generation===accessGeneration&&!busy)status('Verifica del consenso non disponibile. Usa Aggiorna per riprovare.');}
- finally{accessProbe=false;}
+ })().finally(()=>{accessProbe=null;});
+ return accessProbe;
 }
-async function checkAndRefresh(){
- await checkAccess();await autoRefresh();
+function checkAndRefresh(){
+ if(refreshCycle)return refreshCycle;
+ refreshCycle=(async()=>{if(await checkAccess())await autoRefresh();})().finally(()=>{refreshCycle=null;});
+ return refreshCycle;
 }
 setInterval(()=>void checkAndRefresh(),45000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkAndRefresh();});
