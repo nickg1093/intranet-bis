@@ -80,8 +80,8 @@ try{
    await page.locator('#swap-review-confirm').click();await page.locator('#swap-list').getByText('Accordo tra colleghi',{exact:true}).waitFor();
    await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:base});
    await page.bringToFront();await page.getByRole('button',{name:'Copia riepilogo',exact:true}).click();
-   await page.waitForFunction(()=>document.querySelector('.ui-notice')?.textContent.includes('Riepilogo copiato')||document.querySelector('.swap-copy-text'));
-   await page.getByRole('button',{name:'Autorizzazione ricevuta',exact:true}).click();await page.getByRole('alertdialog').getByRole('button',{name:'Registra esito'}).click();
+   await page.waitForFunction(()=>[...document.querySelectorAll('.ui-notice')].some(n=>n.textContent.includes('Riepilogo copiato'))||document.querySelector('.swap-copy-text'));
+   await page.getByRole('button',{name:'Autorizzazione ricevuta',exact:true}).click();await page.getByRole('alertdialog').getByRole('button',{name:'Registra esito'}).click();await page.getByText('Esito personale: positivo · collega: in attesa',{exact:true}).waitFor();
    await p2.locator('#swap-refresh').click();await p2.getByRole('button',{name:'Autorizzazione ricevuta',exact:true}).click();await p2.getByRole('alertdialog').getByRole('button',{name:'Registra esito'}).click();
    await p2.getByText('Esito positivo dichiarato da entrambi',{exact:true}).waitFor();await peer.close();
    await page.locator('#swap-refresh').click();await page.getByRole('button',{name:'Verifica aggiornamento calendario',exact:true}).click();
