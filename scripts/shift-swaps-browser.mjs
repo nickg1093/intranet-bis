@@ -52,7 +52,7 @@ try{
   try{
    assert.equal((await nav.request.post(base+'/api/auth/login',{data:{matricola,password:'Password!8'}})).status(),200);
    const p=await nav.newPage();
-   let swapCalls=0;p.on('request',request=>{if(new URL(request.url()).pathname.startsWith('/api/shift-swaps'))swapCalls++;});
+   let swapCalls=0;p.on('request',request=>{if(new URL(request.url()).pathname.startsWith('/api/shift-swaps')&&new URL(request.url()).pathname!=='/api/shift-swaps/activity')swapCalls++;});
    await p.route('**/api/**',async route=>{
     const url=new URL(route.request().url()),pathname=url.pathname;
     if(pathname==='/api/auth/reminders')return route.fulfill({json:{access:{hidden:true},discussion:{hidden:true}}});
@@ -187,7 +187,7 @@ try{
    await page.waitForFunction(()=>[...document.querySelectorAll('.ui-notice')].some(n=>n.textContent.includes('Riepilogo copiato'))||document.querySelector('.swap-copy-text'));
    await page.getByRole('button',{name:'Autorizzazione ricevuta',exact:true}).click();await page.getByRole('alertdialog').getByRole('button',{name:'Registra esito'}).click();await page.getByText('Esito personale: positivo · collega: in attesa',{exact:true}).waitFor();
    await refreshFromFocus(p2);await p2.getByRole('button',{name:'Autorizzazione ricevuta',exact:true}).click();await p2.getByRole('alertdialog').getByRole('button',{name:'Registra esito'}).click();
-   await p2.getByText('Esito positivo dichiarato da entrambi',{exact:true}).waitFor();
+   await p2.getByText('Esito positivo dichiarato da entrambi',{exact:true}).waitFor();await p2.locator('#swap-review-modal').waitFor({state:'visible'});await p2.locator('#swap-review-cancel').click();
    await refreshFromFocus(page);await page.getByRole('button',{name:'Verifica aggiornamento calendario',exact:true}).click();
    await page.locator('#swap-review-modal').waitFor({state:'visible'});assert.match(await page.locator('#swap-review-data').innerText(),/LAA1 → LAA2/);await page.locator('#swap-calendar-extras-auto').uncheck();await page.locator('[data-swap-extra="meal"]').uncheck();assert.equal(await page.locator('#swap-review-confirm').isDisabled(),true);assert.equal(await page.locator('#swap-calendar-recalculate').count(),0);await page.locator('#swap-review-confirm').waitFor({state:'visible'});await page.waitForFunction(()=>!document.getElementById('swap-review-confirm').disabled);assert.match(await page.locator('#swap-review-comparison').innerText(),/Riepilogo mensile del mio calendario/);await audit('calendar-update');
    await page.locator('#swap-review-confirm').click();await page.getByText('Calendario personale aggiornato.',{exact:true}).first().waitFor();

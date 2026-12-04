@@ -1,5 +1,6 @@
+import {initSwapActivity,setSwapActivityUser} from './shift-swap-activity.js?v=52';
 import { formatInstant } from './date-format.js';
-import { activateSwapView, deactivateSwapView, handleSwapBack, applyAccountTheme } from './shift-swaps-ui.js?v=51';
+import { activateSwapView, deactivateSwapView, handleSwapBack, applyAccountTheme } from './shift-swaps-ui.js?v=52';
 import { tideCategory } from './tide-category.js';
 import { initUiPreferences } from './preferences-ui.js';
 import { initDashboardLayout } from './dashboard-layout.js';
@@ -54,6 +55,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initPrivacy();
   initReminders();
   initDiscussionBadges();
+  initSwapActivity();
   initExternalLinks();
   const more=document.getElementById('nav-more');
   document.addEventListener('click',event=>{
@@ -871,6 +873,7 @@ async function loadUser({ announce = true } = {}) {
   for(const id of ['home-cambi','btn-cambi'])document.getElementById(id).hidden=!canUseSwaps;
   setDiscussionUser(u);
   setDiscussionBadgeUser(u);
+  setSwapActivityUser(u);
   renderBoatSummary();
   syncReportProtection();
   if (announce) {

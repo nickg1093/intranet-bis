@@ -112,7 +112,7 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await (await call('D',p)).json()).proposals.length,0);
   const action=(who,a)=>call(who,p+'/proposals/'+pid+'/action','POST',{action:a});
   assert.equal((await action('D','accept')).status,404);assert.equal((await action('B','accept')).status,403);
-  assert.equal((await action('A','accept')).status,200);assert.equal((await action('A','accept')).status,200);
+  assert.equal((await (await call('A',p+'/activity')).json()).actions,1);assert.equal((await (await call('D',p+'/activity')).json()).actions,0);assert.equal((await action('A','accept')).status,200);assert.equal((await action('A','accept')).status,200);assert.ok((await (await call('B',p+'/activity')).json()).events.some(e=>e.type==='accept'));
   const mailPath=p+'/proposals/'+pid;
   assert.equal((await call('B',mailPath+'/mail-draft')).status,409);
   assert.equal((await call('B',mailPath+'/mail-cc','PUT',{allow:true})).status,403);
@@ -151,6 +151,17 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await (await call('A',p+'/history?type=proposals')).json()).items.length,0);
   assert.equal((await call('B',p+'/history')).status,403);
   assert.equal((await consent('B','accept')).status,200);
+  {
+   // Concurrent approvals on one request and the same offered shift across requests.
+   const raceDate=addDays(today,25),raceOffer={kind:'work',from:raceDate,code:'LAA1'},raceOther={kind:'work',from:raceDate,code:'LAA2'};
+   const ra=randomUUID(),rd=randomUUID(),pb=randomUUID(),pd=randomUUID(),pb2=randomUUID();
+   assert.equal((await call('A',p+'/requests','POST',{id:ra,offer:raceOffer,wanted:{mode:'same'}})).status,200);
+   assert.equal((await call('D',p+'/requests','POST',{id:rd,offer:raceOffer,wanted:{mode:'same'}})).status,200);
+   const simultaneous=await Promise.all([call('B',p+'/requests/'+ra+'/proposals','POST',{id:pb,offer:raceOther}),call('D',p+'/requests/'+ra+'/proposals','POST',{id:pd,offer:raceOther}),call('B',p+'/requests/'+rd+'/proposals','POST',{id:pb2,offer:raceOther})]);assert.deepEqual(simultaneous.map(x=>x.status),[200,200,200]);
+   const decisions=await Promise.all([call('A',p+'/proposals/'+pb+'/action','POST',{action:'accept'}),call('A',p+'/proposals/'+pd+'/action','POST',{action:'accept'}),call('D',p+'/proposals/'+pb2+'/action','POST',{action:'accept'})]);
+   const accepted=db.prepare("SELECT id FROM shift_swap_proposals WHERE id IN (?,?,?) AND status='agreed'").all(pb,pd,pb2);assert.equal(accepted.length,1);assert.equal(decisions.filter(x=>x.status===200).length,1);assert.ok(decisions.filter(x=>x.status!==200).every(x=>x.status===409));
+   db.prepare('DELETE FROM shift_swap_requests WHERE id IN (?,?)').run(ra,rd);
+  }
   const {policies,policyHash}=await import('../src/services/privacy.js');
   const calendarConsent=who=>call(who,'/api/privacy','POST',{purpose:'calendar',choice:'accept',version:policies.calendar.version,policy_hash:policyHash('calendar')});
   for(const who of ['A','B'])assert.equal((await calendarConsent(who)).status,200);

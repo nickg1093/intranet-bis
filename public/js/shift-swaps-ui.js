@@ -143,12 +143,12 @@ async function loadConsent(snapshot=null){
 async function setConsent(c){
  if(c==='revoke'&&!await askConfirm('Revocare il consenso? Richieste, proposte e storico collegati verranno rimossi anche dalla vista degli altri partecipanti. Il calendario personale non sarà modificato.'))return;
  const entry=c==='accept'&&calendarEntryContext?.scope===consent.account_scope?calendarEntryContext:null;
- await api('/consent','PUT',{choice:c,version:consent.policy.version,hash:consent.hash});clearPrivateView();calendarEntryContext=entry;await loadConsent();
+ await api('/consent','PUT',{choice:c,version:consent.policy.version,hash:consent.hash});document.dispatchEvent(new Event('swapactivitychange'));clearPrivateView();calendarEntryContext=entry;await loadConsent();
 }
 let catalogLoading=null;
 async function loadCatalog(){
  if(catalogLoading)return catalogLoading;
- catalogLoading=(async()=>{try{const result=await api('/catalog');if(!Array.isArray(result))throw Error('Risposta catalogo non valida.');catalog=result;catalogReady=true;fillLines();if(!$('editor').hidden){updateOfferFields();if(!$('code-options').hidden)showCodeOptions();}}catch(e){catalogReady=false;status('Catalogo non disponibile: seleziona Riprova aggiornamento.');if(!$('editor').hidden)updateOfferFields();}})();
+ catalogLoading=(async()=>{try{const result=await api('/catalog');if(!Array.isArray(result))throw Error('Risposta catalogo non valida.');catalog=result;catalogReady=true;fillLines();if(!$('editor').hidden){formVisibility();if(!$('code-options').hidden)showCodeOptions();}}catch(e){catalogReady=false;status('Catalogo non disponibile: seleziona Riprova aggiornamento.');if(!$('editor').hidden)updateOfferFields();}})();
  try{await catalogLoading;}finally{catalogLoading=null;}
 }
 function fillLines(){
@@ -158,7 +158,7 @@ function fillLines(){
 }
 async function fetchLinked(){if(!linkedId)return null;try{return await api('/requests/'+linkedId);}catch(e){if(e.status!==404)throw e;return null;}}
 async function refresh(){
- data=await api();boardRetryAt=0;linkedItem=await fetchLinked();linkedChecked=!!linkedId; $('matching').checked=!!data.preferences.matching;$('calendar-check').checked=!!data.preferences.calendar_check;
+ data=await api();document.dispatchEvent(new Event('swapactivitychange'));boardRetryAt=0;linkedItem=await fetchLinked();linkedChecked=!!linkedId; $('matching').checked=!!data.preferences.matching;$('calendar-check').checked=!!data.preferences.calendar_check;
  $('calendar-check').disabled=!data.calendar||!$('matching').checked;$('load-calendar').disabled=!data.calendar;$('use-calendar').disabled=!data.calendar;
  $('calendar-hint').textContent=data.calendar?'':'Calendario personale non attivo. Puoi usare il catalogo.';
  $('calendar-link-wrap').hidden=!data.calendar;
@@ -285,7 +285,7 @@ function proposalCard(p){
   a.append(btn('Copia riepilogo',async()=>{try{if(!navigator.clipboard)throw Error('Clipboard non disponibile');await navigator.clipboard.writeText(s);showNotice('Riepilogo copiato.');}catch{let area=c.querySelector('textarea');if(!area){area=node('textarea',null,'swap-copy-text');area.setAttribute('aria-label','Riepilogo dello scambio da copiare');area.readOnly=true;area.value=s;c.append(area);}area.focus();area.select();status('Seleziona e copia il riepilogo.');}},false,'copy'));
  }
  if(p.status==='agreed'&&!p.expired&&!p.legacyVacation){const mail=p.mail||{};c.append(node('p',mail.sent_declared?'Invio della richiesta email dichiarato dal collega incaricato.':p.isOwner?'Invio email a cura del collega che ha presentato la proposta.':'Sei incaricato di inviare la richiesta email all’ufficio.','muted'));if(p.isOwner&&!mail.sent_declared)a.append(btn(mail.cc_allowed?'Revoca consenso Cc':'Autorizza email in Cc',async()=>{const allow=!mail.cc_allowed;if(allow&&!await askConfirm('Autorizzi l’uso del tuo indirizzo di registrazione, visibile al collega incaricato, in Cc nella richiesta a cambioturno@alilaguna.it soltanto per questo cambio?','Autorizza'))return;await api('/proposals/'+p.id+'/mail-cc','PUT',{allow});await refresh();},false,'mail'));if(!p.isOwner&&!mail.sent_declared){if(mail.cc_allowed){a.append(btn('Prepara email all’ufficio',()=>prepareSwapMail(p),true,'mail'));a.append(btn('Ho inviato l’email',async()=>{if(await askConfirm('Confermi di aver effettivamente inviato la richiesta dalla tua app di posta?','Registra invio')){await api('/proposals/'+p.id+'/mail-sent','POST',{});await refresh();}},false,'check'));}else c.append(node('p','In attesa del consenso del collega per inserirlo in Cc. Puoi usare Copia riepilogo.','muted'));}}
- if(p.status==='agreed'){c.append(node('p','Esito personale: '+outcome(p.own_outcome)+' · collega: '+outcome(p.other_outcome)));if(!p.own_outcome&&!p.other_outcome)a.append(btn('Ritira accordo',async()=>{if(await askConfirm('Ritira l’accordo soltanto se non è stato autorizzato dall’azienda. L’altra parte vedrà l’annullamento.','Ritira accordo'))await act('cancel_agreement');},false,'close'));if(p.legacyVacation)c.append(node('p','Accordo ferie della versione precedente: verifica con l’ufficio. Non è possibile registrare un nuovo esito positivo.','muted'));if(!p.own_outcome&&!p.legacyVacation)a.append(btn('Autorizzazione ricevuta',async()=>{if(await askConfirm('Dichiari di aver ricevuto la conferma aziendale effettiva?','Registra esito'))await act('company_yes');},true));if(!p.own_outcome)a.append(btn('Esito negativo',async()=>{if(await askConfirm('Registrare esito negativo?','Registra esito'))await act('company_no');}));}
+ if(p.status==='agreed'){c.append(node('p','Esito personale: '+outcome(p.own_outcome)+' · collega: '+outcome(p.other_outcome)));if(!p.own_outcome&&!p.other_outcome)a.append(btn('Ritira accordo',async()=>{if(await askConfirm('Ritira l’accordo soltanto se non è stato autorizzato dall’azienda. L’altra parte vedrà l’annullamento.','Ritira accordo'))await act('cancel_agreement');},false,'close'));if(p.legacyVacation)c.append(node('p','Accordo ferie della versione precedente: verifica con l’ufficio. Non è possibile registrare un nuovo esito positivo.','muted'));if(!p.own_outcome&&!p.legacyVacation)a.append(btn('Autorizzazione ricevuta',async()=>{if(await askConfirm('Dichiari di aver ricevuto la conferma aziendale effettiva?','Registra esito')){const updated=await act('company_yes');if(updated?.status==='approved'&&!updated.applied&&!updated.expired&&data?.calendar)await reviewCalendarUpdate(updated);}},true));if(!p.own_outcome)a.append(btn('Esito negativo',async()=>{if(await askConfirm('Registrare esito negativo?','Registra esito'))await act('company_no');}));}
  if(p.status==='approved'){
   c.append(node('p','Calendario del collega: '+(p.other_applied?'aggiornato':'aggiornamento non ancora registrato'),'muted'));
   if(p.applied)c.append(node('p','Calendario personale aggiornato.'));
@@ -297,7 +297,7 @@ function proposalCard(p){
 function render(){
  if(!data)return;
  renderDraft();
- const received=data.proposals.filter(p=>p.isOwner&&p.status==='pending'&&!p.expired&&!p.stale).length;const badge=$('received-count');badge.hidden=!received;badge.textContent=String(received);$('tab-mine').setAttribute('aria-label','I miei cambi'+(received?', '+received+' proposte ricevute':''));
+ const received=data.proposals.filter(p=>p.isOwner&&p.status==='pending'&&!p.expired&&!p.stale||p.status==='agreed'&&(!p.own_outcome||!p.isOwner&&!p.expired&&p.mail?.cc_allowed&&!p.mail.sent_declared)||p.status==='approved'&&!p.applied&&!p.expired&&data.calendar).length;const badge=$('received-count');badge.hidden=!received;badge.textContent=String(received);$('tab-mine').setAttribute('aria-label','I miei cambi'+(received?', '+received+' cambi da gestire':''));
  $('history-controls').hidden=tab!=='mine';if(tab!=='mine')resetHistory();
  const archiveOpen=tab==='mine'&&!$('history').hidden;$('filter-toggle').hidden=archiveOpen;if(archiveOpen){$('filters').hidden=true;$('filter-toggle').setAttribute('aria-expanded','false');}
  const roster=tab==='roster';$('roster-view').hidden=!roster;$('list').hidden=roster;$('new').parentElement.hidden=roster;if(roster){$('filters').hidden=true;$('filter-toggle').setAttribute('aria-expanded','false');return;}
@@ -546,6 +546,7 @@ async function selectRosterDay(entry,owner){
 function renderRoster(){
  const host=$('roster-results');host.replaceChildren();
  if(!rosterResult)return;
+ if(!validBounds(readBounds('roster-'))){host.append(node('p','Controlla i limiti orari inseriti.','muted'));return;}
  if(rosterResult.from){renderRosterPeriod(host);return;}
  const q=$('roster-code').value.trim().toUpperCase(),bounds=readBounds('roster-');
  const items=rosterResult.items.filter(r=>{
@@ -572,9 +573,9 @@ function rosterFilter(offer){
  return (!q||offer.code===q)&&matchesTime(offer,bounds);
 }
 function renderRosterPeriod(host){
- const result=rosterResult,dates=[];
+ const result=rosterResult,dates=[],hasFilters=Boolean($('roster-code').value.trim()||Object.values(readBounds('roster-')).some(Boolean));
  for(let d=result.from;d<=result.to;d=dayAdd(d,1))dates.push(d);
- const filtered=result.items.filter(r=>r.entries.some(s=>rosterFilter(s.offer)));
+ const filtered=result.items.filter(r=>r.entries.some(s=>rosterFilter(s.offer)));if(hasFilters)host.append(node('p','✓ Turni corrispondenti ai criteri selezionati. La compatibilità completa viene verificata prima della proposta.','swap-roster-legend'));
  host.append(node('p',fmt(result.from)+' – '+fmt(result.to)+' · '+filtered.length+' colleghi in questa pagina. RC = riposo compensativo (spostabile con cambio riposo). Il trattino indica un dato non condiviso, non un riposo.','muted'));
  const scroll=node('div',null,'swap-roster-scroll');scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label','Prospetto turni scorrevole orizzontalmente');
  const table=node('table',null,'swap-roster-table'),caption=node('caption','Turni e riposi condivisi','swap-visually-hidden'),thead=node('thead'),header=node('tr');
@@ -588,7 +589,7 @@ function renderRosterPeriod(host){
    if(!entry)td.append(node('span','—','muted'));
    else if(['rest','comp_rest'].includes(entry.offer.kind)){const mark=node('button',entry.offer.kind==='rest'?'Riposo':'RC',entry.offer.kind==='rest'?'swap-roster-rest swap-roster-rest-action':'swap-roster-comp swap-roster-rest-action');mark.type='button';mark.setAttribute('aria-label','Sposta '+restLabel(entry.offer.kind).toLowerCase()+' con '+r.owner.name+' il '+fmt(d));mark.addEventListener('click',()=>run(()=>selectRosterDay(entry,r.owner)));td.append(mark);}
    else if(entry.offer.kind==='work'){
-    const b=node('button',null,'swap-roster-cell');b.type='button';b.disabled=!rosterFilter(entry.offer);b.append(node('strong',entry.offer.code),node('span',entry.offer.start_time+'–'+entry.offer.end_time));if(b.disabled)b.title='Fuori dai filtri selezionati';
+    const b=node('button',null,'swap-roster-cell');b.type='button';b.disabled=!rosterFilter(entry.offer);b.append(node('strong',entry.offer.code),node('span',entry.offer.start_time+'–'+entry.offer.end_time));if(b.disabled)b.title='Fuori dai filtri selezionati';else if(hasFilters){b.classList.add('swap-roster-match');b.append(node('small','✓ Corrisponde'));}
     b.setAttribute('aria-label','Proponi cambio con '+r.owner.name+' il '+fmt(d)+', '+entry.offer.code+', '+entry.offer.start_time+' – '+entry.offer.end_time);
     b.addEventListener('click',()=>run(()=>selectRosterDay(entry,r.owner)));td.append(b);
    }

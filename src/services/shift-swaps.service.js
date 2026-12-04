@@ -246,7 +246,7 @@ function livePending(p){
  const r=req(p.request_id),d=r&&directMarker(r.id);
  if(d&&(!sharedCurrent(shared(d.target_share))||d.target_rest_share&&!sharedCurrent(shared(d.target_rest_share))))return false;
  if(r){try{checkRestTerms(r,p);}catch(e){if(e.swapStatus)return false;throw e;}}
- return !!r&&r.status==='open'&&!expiredRequest(r)&&compatibleProfiles(enabled(r.owner_id),enabled(p.proposer_id))&&wantedMatches(parse(r.offer_json),activeWanted(r,parse(r.offer_json)),parse(p.offer_json))&&current(r.owner_id,parse(r.offer_json),parse(r.source_json))&&current(p.proposer_id,parse(p.offer_json),parse(p.source_json));
+ return !!r&&r.status==='open'&&!expiredRequest(r)&&compatibleProfiles(enabled(r.owner_id),enabled(p.proposer_id))&&!locked(r.owner_id,parse(r.offer_json),parse(p.offer_json),p.id)&&!locked(p.proposer_id,parse(p.offer_json),parse(r.offer_json),p.id)&&wantedMatches(parse(r.offer_json),activeWanted(r,parse(r.offer_json)),parse(p.offer_json))&&current(r.owner_id,parse(r.offer_json),parse(r.source_json))&&current(p.proposer_id,parse(p.offer_json),parse(p.source_json));
 }
 function validKey(id){if(typeof id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))fail('Identificativo operazione non valido.',400);return id;}
 export function setPrefs(id,body){
@@ -931,6 +931,23 @@ export function history(id,query={}){
  const args=[today,today,today,today,today,id];
  const all=prepare(sql).all(id,id,id,swapPolicy.version,swapPolicyHash,kind,kind,state,...args,...args,size+1,offset);
  return {type,kind,state,page,hasNext:all.length>size,items:all.slice(0,size).flatMap(p=>publicProposal(id,me,p).map(v=>({...v,created_at:p.created_at})))};
+}
+// Account-scoped summary, without colleague identity, email or turn data.
+export function swapActivity(id){
+ const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
+ const today=todayRome(),calendar=canCalendar(id),visible=new Map();
+ const peers=prepare("SELECT p.*,r.owner_id,r.offer_json AS original,r.wanted_json FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id WHERE (r.owner_id=? OR p.proposer_id=?) AND json_extract(r.offer_json,'$.kind')='work' AND json_extract(p.offer_json,'$.kind')='work' AND p.status IN ('pending','agreed','approved')").all(id,id);
+ const peerAllowed=p=>{const uid=p.owner_id===id?p.proposer_id:p.owner_id;if(!visible.has(uid))visible.set(uid,compatibleProfiles(me,enabled(uid)));return visible.get(uid);};
+ const actionable=peers.filter(p=>{
+  if(!peerAllowed(p))return false;
+  const owner=p.owner_id===id,original=parse(p.original),incoming=parse(p.offer_json),wanted=parse(p.wanted_json),future=original.from>today&&incoming.from>today&&(!wanted.to||wanted.to>today);
+  if(p.status==='pending')return owner&&future&&livePending(p);
+  if(p.status==='approved')return future&&calendar&&!(owner?p.owner_applied:p.proposer_applied);
+  const mail=mailState({owner_id:p.owner_id},p);
+  return !(owner?p.owner_outcome:p.proposer_outcome)||!owner&&future&&!mail.sent_declared&&mail.cc_allowed;
+ });
+ const events=prepare("SELECT e.id,e.event_type,p.status,r.owner_id,p.proposer_id FROM shift_swap_events e JOIN shift_swap_proposals p ON p.id=e.proposal_id JOIN shift_swap_requests r ON r.id=p.request_id WHERE (r.owner_id=? OR p.proposer_id=?) AND e.actor_id<>? AND json_extract(r.offer_json,'$.kind')='work' AND json_extract(p.offer_json,'$.kind')='work' AND e.event_type IN ('proposed','direct_proposed','accept','reject','withdraw','company_yes','company_no','cancel_agreement','calendar_applied','mail_cc_allow','mail_sent_declared') ORDER BY e.id DESC LIMIT 100").all(id,id,id).filter(peerAllowed);
+ return {account_id:id,actions:actionable.length,events:events.slice(0,20).map(e=>({id:e.id,type:e.event_type==='company_yes'&&e.status==='approved'?'approved':e.event_type}))};
 }
 export function board(id){
  const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
