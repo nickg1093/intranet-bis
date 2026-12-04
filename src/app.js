@@ -149,8 +149,25 @@ app.use('/api/chat', chatRoutes);
 app.use('/api/gtfs', requirePrivacy('operational'), gtfsRoutes);
 app.use('/api/tide', requirePrivacy('operational'), tideRoutes);
 app.use('/api/mose', requirePrivacy('operational'), moseRoutes);
-app.get('/api/ordinances', requirePrivacy('operational'), async (_req,res)=>{
-  try { const {ordinancesCollector}=await import('./services/ordinances.service.js'); const {combineOrdinances}=await import('./services/ordinances-snapshot.js'); const remoteModule=await import('./services/ordinances-remote.js'); const remote=remoteModule.configuredRemoteArchive(); const remoteFlight=!process.env.ORDINANCES_ARCHIVE_PATH&&remote?remote.refresh():null; const snapshot=await ordinancesCollector.refresh(); res.json(await combineOrdinances(snapshot,undefined,remoteFlight?{refresh:()=>remoteFlight}:remote)); }
+app.get('/api/ordinances', requirePrivacy('operational'), async (req,res)=>{
+  res.set('Cache-Control','private, no-store');
+  let fallback=false;
+  if(req.query.view==='search'){
+    const {parseConsultationQuery,consultPartitioned}=await import('./services/ordinances-consultation-api.js');
+    let options;
+    try{options=parseConsultationQuery(req.query)}catch{return res.status(400).json({error:'Filtri ordinanze non validi.'})}
+    try{
+      const paged=await consultPartitioned(options);
+      if(paged?.conflict)return res.status(409).json({error:'Archivio aggiornato; ripetere la ricerca.'});
+      if(paged)return res.json(paged);
+    }catch{
+      // The legacy reserve is safe only while both formats are dual-published.
+      // Never mix pages from different snapshots or modes.
+      if(options.offset||process.env.ORDINANCES_PARTITIONS_LEGACY_FALLBACK==='0')return res.status(503).json({error:'Ricerca archivio temporaneamente non disponibile.'});
+      fallback=true;
+    }
+  }
+  try { const {ordinancesCollector}=await import('./services/ordinances.service.js'); const {combineOrdinances}=await import('./services/ordinances-snapshot.js'); const remoteModule=await import('./services/ordinances-remote.js'); const remote=remoteModule.configuredRemoteArchive(); const remoteFlight=!process.env.ORDINANCES_ARCHIVE_PATH&&remote?remote.refresh():null; const snapshot=await ordinancesCollector.refresh(); const result=await combineOrdinances(snapshot,undefined,remoteFlight?{refresh:()=>remoteFlight}:remote); res.json(fallback?{...result,mode:'legacy-fallback',archiveStatus:'Modalità di riserva: '+(result.archiveStatus||'archivio precedente')}:result); }
   catch { res.status(503).json({error:'Ordinanze temporaneamente non disponibili.'}); }
 });
 app.use('/api/visibility', requirePrivacy('operational'), visibilityRoutes);

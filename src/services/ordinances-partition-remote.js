@@ -1,5 +1,6 @@
 // Read-only partition reader. Fixed repository and public-data branch; no user DB.
 // Immutable blocks are verified before caching. Never report incomplete searches as empty.
+import {createHash} from 'node:crypto';
 import {validateManifest,decodePartition,searchPartitions,SHARD_MAX,MANIFEST_MAX} from './ordinances-partitions.js';
 const BASE='https://api.github.com/repos/nickg1093/intranet-bis/contents/';
 const REF='ordinances-public-data';
@@ -59,8 +60,10 @@ export function createPartitionReader({fetchFn=globalThis.fetch,token='',clock=D
     decodePartition(body,d.shard,{metadataOnly:d.metadataOnly});
     cachePut(path,body);return body;
    };
+   const snapshotId=createHash('sha256').update(JSON.stringify(m)).digest('hex');
+   if(options.expectedSnapshot&&options.expectedSnapshot!==snapshotId)return {conflict:true};
    const result=await searchPartitions(m,read,{...options,readAhead:4});
-   return {...result,archiveStatus:snapshot.status,lastSuccess:snapshot.lastSuccess,revisionCount:m.revisionCount,currentCount:m.currentCount,checks:m.checks||{}};
+   return {...result,snapshotId,archiveStatus:snapshot.status,lastSuccess:snapshot.lastSuccess,revisionCount:m.revisionCount,currentCount:m.currentCount,checks:m.checks||{}};
   }finally{active=false}
  }
  return {refresh,search,cacheStats:()=>({entries:cache.size,bytes:used})};

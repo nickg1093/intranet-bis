@@ -14,6 +14,7 @@ test('beta ordinanze: direct authenticated route, no exposure in dashboard',asyn
    assert.equal(r.status,302);assert.equal(r.headers.get('location'),'/login.html');
   }
   assert.equal((await fetch(base+'/api/ordinances')).status,401);
+  assert.equal((await fetch(base+'/api/ordinances?view=search&query=ACTV')).status,401);
   assert.equal((await fetch(base+'/js/ordinances-page.js')).status,401);
   db.prepare("INSERT INTO users(matricola,nome,cognome,email,password_hash,professional_role,verified,approved_at) VALUES('ORDTEST','Prova','Ordinanze','ordtest@example.invalid',?,'captain',1,CURRENT_TIMESTAMP)").run(bcrypt.hashSync('RevisionTest!8',4));
   const login=await fetch(base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({matricola:'ORDTEST',password:'RevisionTest!8'})});
@@ -24,6 +25,7 @@ test('beta ordinanze: direct authenticated route, no exposure in dashboard',asyn
   assert.equal(r.headers.get('x-robots-tag'),'noindex, nofollow');
   const html=await r.text();assert.match(html,/id="ordinances-period"/);assert.match(html,/ordinances-page\.js/);
   assert.equal((await fetch(base+'/api/ordinances',{headers:{Cookie:cookie}})).status,403);
+  assert.equal((await fetch(base+'/api/ordinances?view=search&query=ACTV',{headers:{Cookie:cookie}})).status,403);
   const home=await (await fetch(base+'/',{headers:{Cookie:cookie,Accept:'text/html'}})).text();
   assert.doesNotMatch(home,/data-open-view="ordinanze"|href="\/ordinanze"|ordinances-page\.js/);
   const preferences=readFileSync('public/js/preferences-ui.js','utf8');
