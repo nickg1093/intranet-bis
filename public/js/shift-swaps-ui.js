@@ -131,7 +131,7 @@ function choice(){return consent.state.choice;}
 async function loadConsent(snapshot=null){
  const fresh=snapshot||await api('/consent');if(data&&(!fresh.eligible||fresh.state.choice!=='accept'||fresh.account_scope!==consent?.account_scope||fresh.access_revision!==consent?.access_revision))clearPrivateView();consent=fresh;accessRetryAt=0;applyAccountTheme(fresh.theme);
  if(calendarEntryContext){if(calendarEntryContext.scope&&calendarEntryContext.scope!==fresh.account_scope)calendarEntryContext=null;else calendarEntryContext.scope=fresh.account_scope;}
- $('policy').textContent=consent.policy.text;
+ $('policy').textContent=[consent.policy.text,consent.mail_notice?.text].filter(Boolean).join('\n\n');
  $('choice-state').textContent='Versione '+consent.policy.version+' · Stato: '+({accept:'Attivo',deny:'Rifiutato',revoke:'Revocato',unset:'Da esprimere'}[choice()]||'Da esprimere')+(consent.state.created_at?' · '+formatInstant(consent.state.created_at):'');
  $('consent').hidden=choice()==='accept'&&consent.eligible;
  $('accept').hidden=!consent.eligible||choice()==='accept';$('deny').hidden=choice()==='accept'||consent.state.previous==='accept';$('revoke').hidden=consent.state.previous!=='accept'&&choice()!=='accept';$('consent-close').hidden=choice()!=='accept'||!consent.eligible;
@@ -264,7 +264,7 @@ async function reviewCalendarUpdate(p){
  showReview({title:'Controlla il calendario',rows:initial.changes.map(x=>reviewRow(fmt(x.date),x.from+' → '+x.to+(x.start?' ('+x.start+'–'+x.end+' · '+min(x.paid_minutes)+' retribuite)':''))),comparison:content,label:'Aggiorna il mio calendario',note:initial.changes.some(x=>x.series_exception)?'Si modifica soltanto la giornata interessata (o le due giornate del cambio riposo), non la serie. I colori sono quelli delle tue preferenze personali.':'I colori sono quelli delle tue preferenze personali. Le note rimangono invariate.',action:async()=>{if(dirty)throw Error('Il riepilogo deve essere aggiornato prima della conferma.');await api(path+'/calendar','POST',{token:preview.token,...options});document.dispatchEvent(new Event('personalshiftschange'));hideModal('review-modal');await refresh();showNotice('Calendario personale aggiornato.');}});
 }
 function reviewAgreement(p,act){
- const comparison=compare(p.comparison),label=node('label',null,'shift-extra-flag'),check=node('input');check.type='checkbox';label.append(check,node('span','Autorizzo, soltanto per questo cambio, l’uso della mia email di registrazione in Cc nella richiesta a cambioturno@alilaguna.it, visibile al collega incaricato dell’invio. Scelta facoltativa e revocabile prima dell’invio.'));
+ const comparison=compare(p.comparison),label=node('label',null,'shift-extra-flag'),check=node('input');check.type='checkbox';label.append(check,node('span','Inserisci la mia email in Cc nella richiesta all’ufficio. Autorizzo il collega incaricato a usarla soltanto per questo cambio. Facoltativo e revocabile prima dell’invio.'));
  comparison.append(label);
  showReview({title:'Controlla il cambio',rows:[reviewRow('Offri',offerText(p.offered)),reviewRow('Ricevi',offerText(p.incoming)),...restRows(p.offered,p.incoming,p.comparison.rest)],comparison,label:'Conferma accordo',action:async()=>{await act('accept',{mail_cc:check.checked});hideModal('review-modal');showNotice('Accordo confermato.');}});
 }
@@ -273,7 +273,7 @@ async function prepareSwapMail(p){
  const query='cc='+encodeURIComponent(draft.cc)+'&subject='+encodeURIComponent(draft.subject)+'&body='+encodeURIComponent(draft.body);
  const content=node('div',null,'swap-form-section'),body=node('textarea',null,'swap-copy-text');body.value=draft.body;body.readOnly=true;body.rows=10;body.setAttribute('aria-label','Testo della richiesta email');
  content.append(body,node('p','Se non si apre l’app di posta, copia il testo e gli indirizzi qui riportati. Il messaggio non è ancora inviato.','muted'));
- showReview({title:'Richiesta via email',rows:[reviewRow('A',draft.to),reviewRow('Cc',draft.cc),reviewRow('Oggetto',draft.subject)],comparison:content,label:'Apri app di posta',note:'Controlla la bozza e premi Invia nella tua app di posta. L’apertura non dimostra l’invio.',action:async()=>{window.location.href='mailto:'+draft.to+'?'+query;}});
+ showReview({title:'Richiesta via email',rows:[reviewRow('A',draft.to),reviewRow('Cc',draft.cc),reviewRow('Oggetto',draft.subject)],comparison:content,label:'Apri app di posta',note:'Controlla la bozza e premi Invia nella tua app di posta. L’apertura non dimostra l’invio.',action:async()=>{const latest=await api('/proposals/'+p.id+'/mail-draft');if(latest.cc!==draft.cc||latest.subject!==draft.subject||latest.body!==draft.body)throw Error('La bozza è cambiata. Chiudi e prepara nuovamente l’email.');window.location.href='mailto:'+draft.to+'?'+query;hideModal('review-modal');}});
 }
 function proposalCard(p){
  const c=node('article',null,'surface swap-item');const title=node('h3');title.append(svg('exchange'),node('span',(p.direct?'Proposta diretta · ':'')+(states[p.status]||p.status)));c.append(title,node('p','Con '+(p.isOwner?p.proposer.name:p.owner.name),'swap-meta'),pairText(offerText(p.offered),offerText(p.incoming)));if(p.offered.kind==='work'&&p.offered.from!==p.incoming.from){const detail=node('div',null,'shift-review-data');detail.append(...restRows(p.offered,p.incoming,p.comparison.rest));c.append(detail);}const details=node('details'),summary=node('summary');summary.append(svg('chart'),node('span','Confronto ore e indennità'),svg('chevron-down'));details.append(summary,compare(p.comparison));c.append(details);
@@ -372,7 +372,7 @@ function formVisibility(){
  syncMenus();updateOfferFields();
 }
 function openModal(id){closeAllMenus();$(id).hidden=false;}
-function hideModal(id){$(id).hidden=true;if(id==='review-modal')reviewAction=null;}
+function hideModal(id){$(id).hidden=true;if(id==='review-modal'){reviewAction=null;$('review-data').replaceChildren();$('review-comparison').replaceChildren();}}
 let editorOrigin=null;
 function closeEditor(){
  hideModal('review-modal');hideModal('calendar-modal');closeAllMenus();$('editor').hidden=true;$('board-view').hidden=false;if(viewActive)$('view-title').textContent='Cambi turno e riposo';pending=null;chosenCalendar=null;proposal=null;editing=null;draftRevision=null;
