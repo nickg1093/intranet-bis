@@ -17,7 +17,7 @@ import { loadVisibility } from './visibility.js';
 import { moseEventTime } from './mose-event.js';
 import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded } from './schedule-ui.js';
 import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-ui.js';
-import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=55';
+import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=62';
 import { askConfirm, showNotice, beginAction } from './ui-feedback.js';
 import { initOnboarding } from './onboarding.js';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';

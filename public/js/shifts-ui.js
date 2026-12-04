@@ -23,7 +23,7 @@ const decimalHours = n => n == null ? 'Da completare' : `${new Intl.NumberFormat
 const paid = value => { const match = /^(\d{1,2}):([0-5]\d)$/.exec(value); return match ? Number(match[1]) * 60 + Number(match[2]) : NaN; };
 const span = () => { const start = paid(el('shift-start').value), end = paid(el('shift-end').value); return Number.isFinite(start) && Number.isFinite(end) && start !== end ? (end <= start ? end + 1440 : end) - start : NaN; };
 const summaryGroups = [
-  { title: 'Giornate', type: 'counts', fields: [['rests', 'Riposi'], ['comp_rests', 'Riposi compensativi'], ['holiday_not_enjoyed', 'Festività non goduta'], ['non_worked_days', 'Giorni non lavorati'], ['sunday_work_days', 'Lavoro domenicale']] },
+  { title: 'Giornate', type: 'counts', fields: [['rests', 'Riposi'], ['comp_rests', 'Riposi compensativi'], ['holiday_not_enjoyed', 'Festività non goduta'], ['non_worked_days', 'Giorni non lavorati'], ['vacation_days', 'Ferie'], ['sunday_work_days', 'Lavoro domenicale']] },
   { title: 'Ore particolari', fields: [['missed_rest', 'Mancato riposo', 'missed_rest_days'], ['festive_work', 'Lavoro festivo', 'festive_work_days'], ['overtime_ferial', 'Straordinario feriale'], ['overtime_festive', 'Straordinario festivo'], ['night_ferial', 'Notturno feriale'], ['festive_night', 'Notturno festivo']] },
   { title: 'Indennità e buoni pasto', type: 'counts', fields: [[MEAL_ALLOWANCE.id,MEAL_ALLOWANCE.label]] },
   { title: 'Dettaglio giorni non lavorati', type: 'counts', fields: [['vacation_days', 'Ferie'], ['absence_days', 'Assenze generiche'], ['leave_days', 'Congedi'], ['sickness_days', 'Malattia'], ['injury_days', 'Infortunio'], ['law104_days', 'Permessi L.104']] }
