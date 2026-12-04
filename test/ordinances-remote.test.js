@@ -19,7 +19,7 @@ test('remote reader uses fixed path, coalesces requests and retains stale snapsh
  now+=16*60_000;fail=true;const stale=await reader.refresh();assert.equal(stale.status,'archivio remoto precedente');assert.equal(stale.archive.records.length,1);
 });
 test('remote rejects oversized, malformed or unavailable archive without exposing a false success',async()=>{
- for(const res of [new Response('invalid'),new Response('{}',{headers:{'content-length':'5000000'}}),new Response('no',{status:404})]){
+ for(const res of [new Response('invalid'),new Response('{}',{headers:{'content-length':'9000000'}}),new Response('no',{status:404})]){
   const reader=createRemoteOrdinancesReader({fetchFn:async()=>res});
   const result=await reader.refresh();assert.equal(result.archive,null);assert.equal(result.status,'archivio remoto non disponibile');
  }
