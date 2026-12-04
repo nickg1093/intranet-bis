@@ -272,7 +272,7 @@ function formChange(id){
 }
 initDialogFocus();
 setupShiftPickers([['swap-filter-date','date'],['swap-from','date'],['swap-to','date'],['swap-wanted-from','date'],['swap-wanted-to','date'],['swap-start','time'],['swap-end','time']]);
-for(let i=0;i<13;i++){const m=monthMove(monthStart(tomorrow()),i),label=new Intl.DateTimeFormat('it-IT',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'T12:00:00Z'));$('filter-month').append(new Option(label,m.slice(5,7)+'/'+m.slice(0,4)));}
+for(let m=monthStart(tomorrow());m<=monthStart(dayAdd(today(),366));m=monthMove(m,1)){const label=new Intl.DateTimeFormat('it-IT',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'T12:00:00Z'));$('filter-month').append(new Option(label,m.slice(5,7)+'/'+m.slice(0,4)));}
 for(const id of ['filter-month','filter-kind','filter-line','filter-time','kind','mode','wanted-line'])setupMenu(id);
 document.addEventListener('click',e=>{if(!e.target.closest('.shift-code-search'))closeCodeOptions();for(const m of menus)if(!m.wrap.contains(e.target))m.close();});
 function repositionMenus(){for(const m of menus)if(!m.options.hidden)positionOptions(m.options,m.trigger);if(!$('code-options').hidden)positionOptions($('code-options'),$('code'));}
@@ -308,13 +308,16 @@ const tabs=[...document.querySelectorAll('[data-tab]')];for(const b of tabs)b.ad
 tabs[0].parentElement.addEventListener('keydown',e=>{const i=tabs.indexOf(document.activeElement);if(i<0||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const next=tabs[e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length];tab=next.dataset.tab;setTabs();next.focus();});
 $('matching').addEventListener('change',()=>{$('calendar-check').disabled=!data?.calendar||!$('matching').checked;if(!$('matching').checked)$('calendar-check').checked=false;});
 $('save-prefs').addEventListener('click',()=>run(async()=>{await api('/preferences','PUT',{matching:$('matching').checked,calendar_check:$('calendar-check').checked});hideModal('settings-modal');await refresh();showNotice('Preferenze salvate.');},$('save-prefs')));
-document.addEventListener('keydown',e=>{if(e.key!=='Escape'||e.defaultPrevented)return;for(const id of ['review-modal','calendar-modal','settings-modal'])if(!$(id).hidden){hideModal(id);return;}});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape'||e.defaultPrevented||busy)return;for(const id of ['review-modal','calendar-modal','settings-modal'])if(!$(id).hidden){hideModal(id);return;}});
 run(loadConsent);
+let passiveRefresh=false;
+const canAutoRefresh=()=>!document.hidden&&!busy&&data&&$('editor').hidden&&!$('main').hidden&&$('settings-modal').hidden&&$('review-modal').hidden&&$('consent').hidden&&!$('list').contains(document.activeElement);
 async function autoRefresh(){
- if(document.hidden||busy||!data||!$('editor').hidden||$('main').hidden||!$('settings-modal').hidden||!$('consent').hidden||$('list').contains(document.activeElement))return;
- busy=true;try{const next=await api();if(JSON.stringify(next)!==JSON.stringify(data)){data=next;render();}}
- catch(e){if(e.status===403){data=null;$('list').replaceChildren();closeEditor();await loadConsent();}}
- finally{busy=false;}
+ if(passiveRefresh||!canAutoRefresh())return;
+ passiveRefresh=true;const previous=data;
+ try{const next=await api();if(canAutoRefresh()&&data===previous&&JSON.stringify(next)!==JSON.stringify(data)){data=next;render();}}
+ catch(e){if(e.status===403&&canAutoRefresh()&&data===previous){data=null;$('list').replaceChildren();closeEditor();await run(loadConsent);}}
+ finally{passiveRefresh=false;}
 }
 setInterval(()=>void autoRefresh(),45000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void autoRefresh();});
