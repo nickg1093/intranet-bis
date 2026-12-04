@@ -434,7 +434,51 @@ export function cancelRequest(id,rid){
   event(rid,null,id,'cancelled');return {ok:true};
  })();
 }
-export function proposalAction(id,pid,action){
+// Separate, revocable per-agreement permission; never expose addresses in board/roster.
+function mailState(r,p){
+ const latest=prepare("SELECT event_type FROM shift_swap_events WHERE proposal_id=? AND actor_id=? AND event_type IN ('mail_cc_allow','mail_cc_revoke') ORDER BY id DESC LIMIT 1").get(p.id,r.owner_id);
+ const sent=!!prepare("SELECT 1 FROM shift_swap_events WHERE proposal_id=? AND actor_id=? AND event_type='mail_sent_declared' LIMIT 1").get(p.id,p.proposer_id);
+ return {cc_allowed:latest?.event_type==='mail_cc_allow',sent_declared:sent};
+}
+function mailAgreement(id,pid){
+ const p=prop(pid),r=p&&req(p.request_id);
+ if(!workRequest(r)||parse(p.offer_json).kind!=='work'||![r.owner_id,p.proposer_id].includes(id)||!compatibleProfiles(enabled(r.owner_id),enabled(p.proposer_id)))fail('Accordo non disponibile.',404);
+ if(p.status!=='agreed'||expiredRequest(r)||parse(p.offer_json).from<=todayRome())fail('La richiesta email è disponibile solo per accordi futuri in attesa di autorizzazione.');
+ return {p,r};
+}
+export function swapMailChoice(id,pid,body){
+ return db.transaction(()=>{
+  const {p,r}=mailAgreement(id,pid),state=mailState(r,p);
+  if(id!==r.owner_id)fail('Solo il destinatario della proposta può autorizzare il proprio indirizzo.',403);
+  if(typeof body.allow!=='boolean')fail('Scelta non valida.',400);
+  if(state.cc_allowed!==body.allow)event(r.id,p.id,id,body.allow?'mail_cc_allow':'mail_cc_revoke');
+  return mailState(r,p);
+ })();
+}
+export function swapMailSent(id,pid){
+ return db.transaction(()=>{
+  const {p,r}=mailAgreement(id,pid);
+  if(id!==p.proposer_id)fail('L’invio spetta al collega che ha presentato la proposta.',403);
+  const state=mailState(r,p);if(!state.cc_allowed)fail('Serve il consenso del collega per l’indirizzo in copia.');
+  if(!state.sent_declared)event(r.id,p.id,id,'mail_sent_declared');
+  return mailState(r,p);
+ })();
+}
+export function swapMailDraft(id,pid){
+ const {p,r}=mailAgreement(id,pid);
+ if(id!==p.proposer_id)fail('L’invio spetta al collega che ha presentato la proposta.',403);
+ const state=mailState(r,p);if(!state.cc_allowed)fail('Il collega non ha autorizzato l’indirizzo in copia.');
+ if(state.sent_declared)fail('L’invio risulta già dichiarato.');
+ const cc=prepare('SELECT email FROM users WHERE id=?').get(r.owner_id)?.email;
+ if(typeof cc!=='string'||cc.length>254||!/^[^\s@,;<>?&#%]+@[^\s@,;<>?&#%]+\.[^\s@,;<>?&#%]+$/.test(cc))fail('Indirizzo del collega non valido. Usa il riepilogo da copiare.');
+ const a=enabled(r.owner_id),b=enabled(p.proposer_id),off=parse(r.offer_json),inc=parse(p.offer_json),terms=proposalRestTerms(r,p);
+ const person=u=>u.nome+' '+u.cognome,date=d=>d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4);
+ const shift=o=>o.code+' ('+o.start_time+'–'+o.end_time+(o.end_time<=o.start_time?' del giorno successivo':'')+')';
+ const rest=k=>k==='comp_rest'?'Riposo compensativo':'Riposo ordinario';
+ const lines=terms?[date(off.from)+': '+person(a)+' da '+shift(off)+' a '+rest(terms.owner)+'; '+person(b)+' da '+rest(terms.proposer)+' a '+shift(off)+'.',date(inc.from)+': '+person(a)+' da '+rest(terms.owner)+' a '+shift(inc)+'; '+person(b)+' da '+shift(inc)+' a '+rest(terms.proposer)+'.']:[date(off.from)+': '+person(a)+' da '+shift(off)+' a '+shift(inc)+'.',date(off.from)+': '+person(b)+' da '+shift(inc)+' a '+shift(off)+'.'];
+ return {to:'cambioturno@alilaguna.it',cc,subject:'Richiesta '+(terms?'cambio riposo':'cambio turno')+' – '+[...new Set([off.from,inc.from])].sort().map(date).join(' e '),body:['Buongiorno,','','chiediamo l’autorizzazione al seguente cambio, concordato tra entrambi i colleghi:','',...lines,'','Restiamo in attesa di conferma.','Grazie e cordiali saluti.','',person(b)].join('\r\n')};
+}
+export function proposalAction(id,pid,action,options={}){
  return db.transaction(()=>{
   const p=prop(pid),r=p&&req(p.request_id);
   if(!workRequest(r)||parse(p.offer_json).kind!=='work'||![r.owner_id,p.proposer_id].includes(id))fail('Proposta non trovata.',404);
@@ -475,7 +519,7 @@ export function proposalAction(id,pid,action){
     prepare("UPDATE shift_swap_requests SET status='closed' WHERE id=?").run(r.id);
    }
   }else fail('Azione non valida.',400);
-  event(r.id,pid,id,action);return {ok:true};
+  event(r.id,pid,id,action);if(action==='accept'&&options.mail_cc===true)event(r.id,pid,id,'mail_cc_allow');return {ok:true};
  })();
 }
 function calendarPlan(id,pid,options={}){
@@ -867,7 +911,7 @@ function publicProposal(id,me,p){
   const a=enabled(r.owner_id),b=enabled(p.proposer_id);
   if(!a||!b)return [];
   const isOwner=r.owner_id===id,off=parse(isOwner?r.offer_json:p.offer_json),inc=parse(isOwner?p.offer_json:r.offer_json);
-  return [{id:p.id,request_id:r.id,direct:!!directMarker(r.id),isOwner,owner:name(a),proposer:name(b),offered:off,incoming:inc,status:p.status,own_outcome:isOwner?p.owner_outcome:p.proposer_outcome,other_outcome:isOwner?p.proposer_outcome:p.owner_outcome,applied:!!(isOwner?p.owner_applied:p.proposer_applied),other_applied:!!(isOwner?p.proposer_applied:p.owner_applied),comparison:exchangeComparison(off,inc,me.professional_role,ownTerms(proposalRestTerms(r,p),isOwner)),expired:expiredRequest(r)||inc.from<=todayRome()||off.from<=todayRome(),stale:p.status==='pending'&&!livePending(p),legacyVacation:off.kind==='vacation'&&!wantedMatches(parse(r.offer_json),parse(r.wanted_json),parse(p.offer_json))}];
+  return [{id:p.id,request_id:r.id,direct:!!directMarker(r.id),isOwner,owner:name(a),proposer:name(b),offered:off,incoming:inc,status:p.status,own_outcome:isOwner?p.owner_outcome:p.proposer_outcome,other_outcome:isOwner?p.proposer_outcome:p.owner_outcome,applied:!!(isOwner?p.owner_applied:p.proposer_applied),other_applied:!!(isOwner?p.proposer_applied:p.owner_applied),...(p.status==='agreed'?{mail:mailState(r,p)}:{}),comparison:exchangeComparison(off,inc,me.professional_role,ownTerms(proposalRestTerms(r,p),isOwner)),expired:expiredRequest(r)||inc.from<=todayRome()||off.from<=todayRome(),stale:p.status==='pending'&&!livePending(p),legacyVacation:off.kind==='vacation'&&!wantedMatches(parse(r.offer_json),parse(r.wanted_json),parse(p.offer_json))}];
 }
 export function history(id,query={}){
  const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
