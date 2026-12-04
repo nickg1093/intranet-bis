@@ -310,7 +310,7 @@ async function refreshSession() {
   await sessionRefreshPromise;
 }
 
-const views = new Set(['marea', 'flotta', 'orari', 'turni', 'visibilita']);
+const views = new Set(['marea', 'flotta', 'orari', 'turni', 'visibilita', 'ordinanze']);
 async function showView(name) {
   if(name==='turni' && !await ensurePrivacy('calendar')) { showView(null); return; }
   deactivateReportWatermarks();
@@ -329,6 +329,7 @@ async function showView(name) {
   if (active === 'marea' && tideData) requestAnimationFrame(renderTideSVG);
   if (active === 'flotta' && !document.getElementById('fleet-reports').hidden) loadAllReports();
   if (active === 'turni') activateShifts(currentUser);
+  if (active === 'ordinanze') import('./ordinances-ui.js').then(m=>m.activateOrdinances()).catch(()=>{ document.getElementById('ordinances-status').textContent='Modulo temporaneamente non disponibile. Consulta le fonti ufficiali.'; });
   window.scrollTo(0, 0);
   syncReportProtection();
 }
