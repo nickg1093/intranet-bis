@@ -37,6 +37,15 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await call('A',p+'/preferences','PUT',{matching:true},{Origin:'https://example.invalid','Sec-Fetch-Site':'cross-site'})).status,403);
   const today=todayRome(),offer={kind:'vacation',from:addDays(today,10),to:addDays(today,13),period_id:'P1',assigned:true},other={kind:'vacation',from:addDays(today,20),to:addDays(today,23),period_id:'P2',assigned:true};
   const rid=randomUUID(),pid=randomUUID(),body={id:rid,offer,wanted:{mode:'open'}};
+  // Register before sending; a separate authenticated session must recover the same account state.
+  assert.equal((await call('',p+'/operations/recovery')).status,401);
+  assert.equal((await call('A',p+'/operations/recovery','POST',{id:rid})).status,200);
+  assert.equal((await call('A',p+'/operations/recovery','POST',{id:rid})).status,200);
+  const secondLogin=await call('A2','/api/auth/login','POST',{matricola:'SWA',password:'Password!8'});assert.equal(secondLogin.status,200);cookies.A2=secondLogin.headers.get('set-cookie').split(';')[0];
+  assert.deepEqual((await (await call('A2',p+'/operations/recovery')).json()).items,[{id:rid,recorded:false}]);
+  assert.deepEqual((await (await call('B',p+'/operations/recovery')).json()).items,[]);
+  assert.equal((await call('B',p+'/operations/recovery/ack','POST',{ids:[rid]})).status,200);
+  assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_recovery').get().n,1);
   const periods=await (await call('A',p+'/vacation-periods')).json();assert.equal(periods.length,6);
   for(const bad of [{...offer,period_id:undefined},{...offer,assigned:false},{...offer,to:addDays(offer.to,-1)},{...offer,period_id:'FAKE'}]){
    assert.equal((await call('A',p+'/requests/preview','POST',{offer:bad,wanted:{mode:'open'}})).status,400);
@@ -48,6 +57,9 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await call('A',p+'/requests/preview','POST',{offer,wanted:{mode:'dates',period_id:'M1'}})).status,400);
   assert.equal((await call('A',p+'/requests','POST',body)).status,200);assert.equal((await call('A',p+'/requests','POST',body)).status,200);
   assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_requests').get().n,1);
+  assert.deepEqual((await (await call('A2',p+'/operations/recovery')).json()).items,[{id:rid,recorded:true,type:'request',status:'open'}]);
+  assert.equal((await call('A2',p+'/operations/recovery/ack','POST',{ids:[rid]})).status,200);
+  assert.deepEqual((await (await call('A',p+'/operations/recovery')).json()).items,[]);
   const missing=randomUUID();const op=await (await call('A',p+'/operations/status','POST',{ids:[rid,missing]})).json();assert.deepEqual(op.items,[{id:rid,recorded:true,type:'request',status:'open'},{id:missing,recorded:false}]);
   assert.deepEqual((await (await call('B',p+'/operations/status','POST',{ids:[rid,missing]})).json()).items,[{id:rid,recorded:false},{id:missing,recorded:false}]);
   assert.equal((await call('A',p+'/operations/status','POST',{ids:['invalid']})).status,400);
