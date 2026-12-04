@@ -83,3 +83,6 @@ Per i periodi ferie il controllo facoltativo del calendario considera anche il s
 
 ### Revisione visiva su screenshot effettivi
 Le etichette delle schede non devono spezzare le singole parole su 320–430 px; icone sopra le etichette. Avvisi limitati a uno per questa sezione e rimossi all’avvio della successiva operazione, con errori del modulo sempre disponibili inline. Filtri del riepilogo nascosti durante la consultazione dell’archivio. Il prospetto per periodo esclude i consensi non aggiornati prima della paginazione, oltre alle verifiche live di ogni condivisione.
+
+### Prestazioni: letture a blocchi
+Il prospetto per periodo legge calendario e ricorrenze una volta per collega invece che una volta per giornata. Il confronto richiede sempre un solo elemento, stesso hash privato e stessa rappresentazione del turno. Il consenso è verificato prima della lettura e non memorizzato in cache. Eccezioni delle ricorrenze lette per intervallo; riuso limitato (4096) delle sole conversioni deterministiche Europe/Rome. Test di carico invariato nelle 542 richieste con nuove metriche per endpoint. Il limite di richieste aperte esclude quelle con tutte le alternative di riposo divenute invalide.

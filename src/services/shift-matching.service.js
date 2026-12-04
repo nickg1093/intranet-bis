@@ -102,11 +102,17 @@ function offsetsFor(date){
  if(offsetCache.size>=400)offsetCache.delete(offsetCache.keys().next().value);
  offsetCache.set(date,offsets);return offsets;
 }
+// Cache only deterministic timezone conversions, never private calendar rows.
+const instantCache=new Map();
 export function romeInstants(date,time){
  const m=minutes(time);
  if(!validDate(date)||m==null)return [];
+ const key=date+'|'+m;
+ if(instantCache.has(key))return instantCache.get(key).slice();
  const local=minuteDate(date)+m;
- return offsetsFor(date).map(offset=>local-offset).filter(utc=>localMinute(utc)===local).sort((a,b)=>a-b);
+ const result=offsetsFor(date).map(offset=>local-offset).filter(utc=>localMinute(utc)===local).sort((a,b)=>a-b);
+ if(instantCache.size>=4096)instantCache.delete(instantCache.keys().next().value);
+ instantCache.set(key,result);return result.slice();
 }
 export function safetyInterval(row){
  const wall=interval(row);if(!wall)return null;

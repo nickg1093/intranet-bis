@@ -55,7 +55,7 @@ test('Europe/Rome: elapsed rest, spring gaps and repeated autumn hours',()=>{
  assert.equal(safetyInterval({...spring,start_time:'02:30'}),null);
  const autumn={...spring,shift_date:'2027-10-31'};
  assert.equal(safetyInterval(autumn)[1]-safetyInterval(autumn)[0],180);
- assert.equal(romeInstants('2027-10-31','02:30').length,2);
+ const repeated=romeInstants('2027-10-31','02:30');assert.equal(repeated.length,2);repeated.pop();assert.equal(romeInstants('2027-10-31','02:30').length,2,'caller cannot mutate cached instants');
  const offered={kind:'work',from:'2027-03-28',to:'2027-03-28',start_time:'08:00',end_time:'14:30'};
  const incoming={...offered,start_time:'07:00',end_time:'13:30'};
  assert.equal(calendarScreen([{kind:'work',shift_date:'2027-03-27',start_time:'14:00',end_time:'20:00'}],offered,incoming).status,'rest_warning');

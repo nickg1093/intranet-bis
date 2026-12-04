@@ -25,13 +25,13 @@ test('BETA load: 100 colleagues, selective roster, concurrent proposals and sing
  const insert=db.prepare("INSERT INTO users(matricola,nome,cognome,email,password_hash,verified,approved_at,professional_role,group_name) VALUES(?,?,?,?,?,1,CURRENT_TIMESTAMP,?,?)");
  const shift=db.prepare("INSERT INTO personal_shifts(user_id,shift_date,code,kind,start_time,end_time,paid_minutes,note) VALUES(?,?,?,?,?,?,?,?)");
  let peak=process.memoryUsage().rss;const sample=()=>{peak=Math.max(peak,process.memoryUsage().rss);};
- const timings=[];
+ const timings=[],byEndpoint=new Map();
  const server=createServer(app);await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const base='http://127.0.0.1:'+server.address().port+'/api/shift-swaps';
  const call=async(u,url='',method='GET',body)=>{
   const t0=performance.now();
   const response=await fetch(base+url,{method,headers:{Cookie:'auth_token='+u.token,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
-  const json=await response.json();timings.push(performance.now()-t0);sample();
+  const json=await response.json(),elapsed=performance.now()-t0;timings.push(elapsed);const key=method+' '+(url.split('?')[0]||'/').replace(/\/[0-9a-f-]{36}(?=\/|$)/ig,'/:id');if(!byEndpoint.has(key))byEndpoint.set(key,[]);byEndpoint.get(key).push(elapsed);sample();
   return {status:response.status,json};
  };
  try{
@@ -100,6 +100,7 @@ test('BETA load: 100 colleagues, selective roster, concurrent proposals and sing
   assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_proposals WHERE request_id=?').get(target).n,20);
   assert.ok(peak<400*1048576,'Synthetic load exceeded 400 MiB RSS');
   console.log('SWAP_REPEATED_LOAD '+JSON.stringify({baselineRss,samples,requests:timings.length,parallel:40,peakRssMiB:Math.round(peak/1048576)}));
+  console.log('SWAP_ENDPOINT_METRICS '+JSON.stringify(Object.fromEntries([...byEndpoint].map(([key,v])=>{v.sort((a,b)=>a-b);return [key,{count:v.length,p50ms:Math.round(v[Math.ceil(v.length*.5)-1]),p95ms:Math.round(v[Math.ceil(v.length*.95)-1]),maxMs:Math.round(v.at(-1))}];}))));
   const sorted=timings.sort((a,b)=>a-b),p95=sorted[Math.ceil(sorted.length*.95)-1];
   console.log('SWAP_LOAD_METRICS '+JSON.stringify({users:100,sharedDates:1400,requests:sorted.length,parallel:40,p95ms:Math.round(p95),maxMs:Math.round(sorted.at(-1)),peakRssMiB:Math.round(peak/1048576),agreements:1}));
  }finally{await new Promise(r=>server.close(r));db.close();await rm(dir,{recursive:true,force:true});}
