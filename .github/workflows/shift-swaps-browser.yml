@@ -11,6 +11,16 @@ on:
       - 'public/icons/sprite.svg'
       - 'scripts/shift-swaps-browser.mjs'
       - '.github/workflows/shift-swaps-browser.yml'
+  pull_request:
+    branches: ['main']
+    paths:
+      - 'src/views/cambi.html'
+      - 'src/services/shift-*.js'
+      - 'src/routes/shift-*.js'
+      - 'public/js/shift-*.js'
+      - 'public/css/**'
+      - 'scripts/shift-swaps-browser.mjs'
+      - '.github/workflows/shift-swaps-browser.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,7 +35,7 @@ jobs:
           node-version: '26'
           cache: npm
       - run: npm ci
-      - run: npm install --no-save --package-lock=false playwright
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.58.2
       - run: npx playwright install --with-deps chromium
       - run: node --import ./scripts/isolated-env.mjs scripts/shift-swaps-browser.mjs
       - uses: actions/upload-artifact@v4

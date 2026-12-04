@@ -24,7 +24,7 @@ const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Obje
 const reviewToken=value=>createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
 const checkReview=(body,expected)=>{if(body.review_token!=null&&body.review_token!==expected)fail('I dati del turno sono cambiati dopo il riepilogo. Controlla di nuovo prima di confermare.');};
 const inputHash=body=>createHash('sha256').update(JSON.stringify(canonical({offer:body.offer,wanted:body.wanted,calendar:body.calendar===true}))).digest('hex');
-const matchesRow=(row,offer)=>row&&row.kind===offer.kind&&row.shift_date>=offer.from&&row.shift_date<=offer.to&&(offer.kind==='vacation'||(row.code===offer.code&&row.start_time===offer.start_time&&row.end_time===offer.end_time&&row.paid_minutes===offer.paid_minutes));
+const matchesRow=(row,offer)=>row&&row.kind===offer.kind&&row.shift_date>=offer.from&&row.shift_date<=offer.to&&(offer.kind==='vacation'||(String(row.code).trim().toUpperCase()===offer.code&&row.start_time===offer.start_time&&row.end_time===offer.end_time&&row.paid_minutes===offer.paid_minutes));
 
 const publicReq=(r,u)=>({id:r.id,owner:name(u),offer:parse(r.offer_json),wanted:parse(r.wanted_json),status:r.status,expired:parse(r.offer_json).from<=todayRome()});
 // Calendar offers come exclusively from the authenticated user's rows. The
@@ -43,14 +43,15 @@ export function calendarChoices(id,from,to){
     !validateShift({kind:'vacation',shift_date:to,code:'Ferie',paid_minutes:0,note:''})||
     from>to||to>addDays(from,62)||to>addDays(today,366)||to<=today)fail('Intervallo del calendario non valido (massimo 63 giorni futuri).',400);
  const start=from<=today?addDays(today,1):from;
- const all=projectedRows(id,start,to,rows(id,start,to)).sort((a,b)=>a.shift_date.localeCompare(b.shift_date)||String(a.start_time).localeCompare(String(b.start_time)));
+ const stats={unavailable:0};
+ const all=projectedRows(id,start,to,rows(id,start,to),stats).sort((a,b)=>a.shift_date.localeCompare(b.shift_date)||String(a.start_time).localeCompare(String(b.start_time)));
  const byDate=new Map();for(const row of all){if(!byDate.has(row.shift_date))byDate.set(row.shift_date,[]);byDate.get(row.shift_date).push(row);}
  const items=[];
  for(const [date,entries] of byDate){
   const work=entries.filter(x=>x.kind==='work');
   for(const row of work){
    const offer=calendarOffer(row);
-   items.push({kind:'work',from:date,to:date,code:row.code,start_time:row.start_time,end_time:row.end_time,paid_minutes:row.paid_minutes,line:offer?.line||'',eligible:!!offer&&entries.length===1,reason:entries.length!==1?'Più voci nella giornata: verifica il calendario.':!offer?'Codice non presente nel prospetto valido per questa data.':'',actual:!!offer?.calendar_actual});
+   items.push({kind:'work',from:date,to:date,code:offer?.code||row.code,start_time:row.start_time,end_time:row.end_time,paid_minutes:row.paid_minutes,line:offer?.line||'',eligible:!!offer&&entries.length===1,reason:entries.length!==1?'Più voci nella giornata: verifica il calendario.':!offer?'Codice non presente nel prospetto valido per questa data.':'',actual:!!offer?.calendar_actual});
   }
   if(entries.length===1&&entries[0].kind==='vacation'){
    const prev=items.at(-1);
@@ -58,7 +59,7 @@ export function calendarChoices(id,from,to){
    else items.push({kind:'vacation',from:date,to:date,eligible:true});
   }
  }
- return {items,from:start,to};
+ return {items,from:start,to,unavailable_catalog_dates:stats.unavailable};
 }
 function resolveOffer(id,body){
  if(body.calendar!==true||body.offer?.kind!=='work')return normalizeOffer(body.offer);
@@ -67,7 +68,7 @@ function resolveOffer(id,body){
  if(!original)return null;
  const date=original.from;
  const list=projectedRows(id,date,date,rows(id,date,date));
- if(list.length!==1||list[0].kind!=='work'||list[0].code!==original.code)fail('Nel calendario non risulta un unico turno con questo codice.');
+ if(list.length!==1||list[0].kind!=='work'||String(list[0].code).trim().toUpperCase()!==original.code)fail('Nel calendario non risulta un unico turno con questo codice.');
  const offer=calendarOffer(list[0]);
  if(!offer)fail('Il turno non è presente nel prospetto valido.');
  return offer;
@@ -79,7 +80,7 @@ function sourceFor(id,offer,useCalendar) {
  const found=rows(id,offer.from,offer.to);
  if(offer.kind==='vacation'){
   if(found.length!==days(offer.from,offer.to).length||found.some((r,i)=>r.kind!=='vacation'||r.shift_date!==days(offer.from,offer.to)[i]))fail('Nel calendario non risultano tutte le ferie selezionate.');
- }else if(found.length!==1||found[0].kind!=='work'||found[0].code!==offer.code||found[0].start_time!==offer.start_time||found[0].end_time!==offer.end_time||found[0].paid_minutes!==offer.paid_minutes)fail('Il turno del calendario non coincide con il prospetto o non è univoco.');
+ }else if(found.length!==1||found[0].kind!=='work'||String(found[0].code).trim().toUpperCase()!==offer.code||found[0].start_time!==offer.start_time||found[0].end_time!==offer.end_time||found[0].paid_minutes!==offer.paid_minutes)fail('Il turno del calendario non coincide con il prospetto o non è univoco.');
  return found.map(r=>({id:r.id,hash:hash(r)}));
 }
 function current(id,offer,sources,allowPast=false){
@@ -112,7 +113,7 @@ const locked=(id,off,inc,except)=>activeLocks(id,except).some(l=>[parse(l.incomi
 function lockCheck(id,off,inc,except){
  if(locked(id,off,inc,except))fail('Una delle date è già coinvolta in un accordo.');
 }
-function projectedRows(id,from,to,stored){
+function projectedRows(id,from,to,stored,stats=null){
  const out=[...stored];
  const rules=db.prepare('SELECT * FROM shift_recurrence_rules WHERE user_id=? AND start_date<=? AND (until_date IS NULL OR until_date>=?)').all(id,to,from);
  const excepted=db.prepare('SELECT 1 FROM shift_recurrence_exceptions WHERE series_id=? AND shift_date=?');
@@ -124,7 +125,7 @@ function projectedRows(id,from,to,stored){
    if(delta%rule.interval_days||stored.some(r=>r.series_id===rule.series_id&&r.shift_date===date)||excepted.get(rule.series_id,date))continue;
    let row={...template,shift_date:date,id:'projected:'+rule.series_id+':'+date};
    if(rule.follow_catalog&&row.kind==='work'){
-    const t=shiftTemplate(row.code,date);if(!t)continue;
+    const t=shiftTemplate(row.code,date);if(!t){if(stats)stats.unavailable++;continue;}
     row={...row,start_time:t.inizio,end_time:t.fine,paid_minutes:minutes(t.ore_retribuite)};
    }
    if(validateShift(row))out.push(row);
@@ -165,15 +166,17 @@ export function createRequest(id,body){
   event(key,null,id,'published');return {id:key};
  })();
 }
+function validatePreviewSource(id,body,offer){
+ if(body.calendar!==true||offer.kind!=='vacation')return;
+ if(!canCalendar(id))fail('Attiva prima il calendario personale.',403);
+ const list=projectedRows(id,offer.from,offer.to,rows(id,offer.from,offer.to));
+ if(list.length!==days(offer.from,offer.to).length||list.some(r=>r.kind!=='vacation')||new Set(list.map(r=>r.shift_date)).size!==list.length)fail('Nel calendario non risultano tutte le ferie selezionate.');
+}
 export function previewRequest(id,body){
  const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
  const offer=resolveOffer(id,body),wanted=normalizeWanted(body.wanted,offer);
  if(!offer||!wanted)fail('Controlla date, turno e preferenze.',400);
- if(body.calendar===true&&offer.kind==='vacation'){
-  if(!canCalendar(id))fail('Attiva prima il calendario personale.',403);
-  const list=projectedRows(id,offer.from,offer.to,rows(id,offer.from,offer.to));
-  if(list.length!==days(offer.from,offer.to).length||list.some(r=>r.kind!=='vacation')||new Set(list.map(r=>r.shift_date)).size!==list.length)fail('Nel calendario non risultano tutte le ferie selezionate.');
- }
+ validatePreviewSource(id,body,offer);
  return {offer,wanted,offered:estimate(offer,me.professional_role),review_token:reviewToken({offer,wanted})};
 }
 export function previewProposal(id,rid,body){
@@ -181,6 +184,7 @@ export function previewProposal(id,rid,body){
  if(!r||r.owner_id===id||r.status!=='open'||!compatibleProfiles(me,enabled(r.owner_id)))fail('Richiesta non disponibile.',404);
  const offer=resolveOffer(id,body),original=parse(r.offer_json);
  if(!offer||!wantedMatches(original,parse(r.wanted_json),offer)||!current(r.owner_id,original,parse(r.source_json)))fail('Proposta non compatibile.',400);
+ validatePreviewSource(id,body,offer);
  return {offer,offered:estimate(offer,me.professional_role),incoming:estimate(original,me.professional_role),review_token:reviewToken({offer,original,rid})};
 }
 export function propose(id,rid,body){

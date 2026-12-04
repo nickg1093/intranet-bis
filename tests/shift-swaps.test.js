@@ -140,5 +140,10 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   const aid=randomUUID();assert.equal((await call('A',p+'/requests','POST',{id:aid,...actualDraft,review_token:actualReview.review_token})).status,200);
   const publicBoard=await (await call('B',p)).json();
   assert.ok(publicBoard.board.some(r=>r.id===aid&&r.offer.start_time==='06:15'));assert.doesNotMatch(JSON.stringify(publicBoard),/Nota privata A/);
+  const vacationStart=addDays(today,55);
+  for(const date of [vacationStart,addDays(vacationStart,1)])assert.equal((await call('B','/api/shifts','POST',{shift_date:date,kind:'vacation'})).status,201);
+  const vacationChoices=await (await call('B',p+'/calendar?from='+vacationStart+'&to='+addDays(vacationStart,3))).json();
+  assert.equal(vacationChoices.items.length,1);assert.equal(vacationChoices.items[0].to,addDays(vacationStart,1));
+  assert.equal((await call('B',p+'/requests/preview','POST',{offer:{kind:'vacation',from:vacationStart,to:addDays(vacationStart,2)},wanted:{mode:'open'},calendar:true})).status,409);
  }finally{await new Promise(r=>server.close(r));db.close();await rm(dir,{recursive:true,force:true});}
 });
