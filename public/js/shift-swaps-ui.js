@@ -375,10 +375,10 @@ function openModal(id){closeAllMenus();$(id).hidden=false;}
 function hideModal(id){$(id).hidden=true;if(id==='review-modal'){reviewAction=null;$('review-data').replaceChildren();$('review-comparison').replaceChildren();}}
 let editorOrigin=null;
 function closeEditor(){
- hideModal('review-modal');hideModal('calendar-modal');closeAllMenus();$('editor').hidden=true;$('board-view').hidden=false;if(viewActive)$('view-title').textContent='Cambi turno e riposo';pending=null;chosenCalendar=null;proposal=null;editing=null;draftRevision=null;
+ hideModal('review-modal');hideModal('calendar-modal');closeAllMenus();$('entry-summary').hidden=true;$('entry-summary').replaceChildren();$('editor').hidden=true;$('board-view').hidden=false;if(viewActive)$('view-title').textContent='Cambi turno e riposo';pending=null;chosenCalendar=null;proposal=null;editing=null;draftRevision=null;
 }
 function setEditorIntent(intent='offer'){
- $('editor').dataset.intent=intent;const search=intent==='search';$('search').classList.toggle('btn-primary',search);$('search').classList.toggle('btn-secondary',!search);$('submit').classList.toggle('btn-primary',!search);$('submit').classList.toggle('btn-secondary',search);$('entry-summary').hidden=true;$('entry-summary').replaceChildren();
+ $('editor').dataset.intent=intent;const search=intent==='search';const primary=search?$('search'):$('submit'),secondary=search?$('submit'):$('search');primary.parentNode.insertBefore(primary,secondary);$('search').classList.toggle('btn-primary',search);$('search').classList.toggle('btn-secondary',!search);$('submit').classList.toggle('btn-primary',!search);$('submit').classList.toggle('btn-secondary',search);$('entry-summary').hidden=true;$('entry-summary').replaceChildren();
 }
 function openEditor(r=null){
  setEditorIntent();
@@ -687,6 +687,7 @@ async function loadCalendarMonth(){
 }
 function chooseCalendar(item){
  if(!item.eligible||item.kind!=='work')return;
+ $('entry-summary').hidden=true;$('entry-summary').replaceChildren();
  $('manual').checked=false;$('manual-declare').checked=false;chosenCalendar=item;$('kind').value=item.kind;$('from').value=fmt(item.from);$('to').value=fmt(item.to);$('code').value=item.code||'';$('use-calendar').checked=true;
  formVisibility();hideModal('calendar-modal');$('load-calendar').focus();localError('form-error','');
 }
@@ -696,7 +697,7 @@ function openCalendar(){
 }
 function clearFilters(){for(const id of ['filter-date','filter-month','filter-kind','filter-line','filter-start','filter-start-before','filter-end'])$(id).value='';syncMenus();render();}
 function formChange(id){
- if(['kind','from','code','manual'].includes(id)){$('entry-summary').hidden=true;$('entry-summary').replaceChildren();}
+ if(['kind','from','code','manual','use-calendar'].includes(id)){$('entry-summary').hidden=true;$('entry-summary').replaceChildren();}
  $('search-results').hidden=true;$('search-results').replaceChildren();if(['kind','mode','from','wanted-from','rest-extra'].includes(id))$('rest-confirm').checked=false;
  if(id==='wanted-from')restAlternatives=restAlternatives.filter(d=>d!==toIsoDate($('wanted-from').value));
  if(id==='from'&&chosenCalendar?.from===toIsoDate($('from').value))return;

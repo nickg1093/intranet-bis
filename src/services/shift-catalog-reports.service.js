@@ -1,5 +1,5 @@
 import db from '../config/database.js';
-import {shiftCatalog,setCatalogAdditions,shiftTemplate} from './shift-catalog.service.js';
+import {shiftCatalog,setCatalogAdditions} from './shift-catalog.service.js';
 import {normalizeCatalogReport,catalogConflict,catalogCsv} from './shift-catalog-report-validation.js';
 import {todayRome} from './shift-matching.service.js';
 const fail=(message,status=409)=>{throw Object.assign(new Error(message),{status});};
@@ -21,9 +21,10 @@ export function submitCatalogReport(user,input){
  })();
 }
 export function listCatalogReports(){
- return db.prepare("SELECT id,payload_json,status,created_at,reviewed_at FROM shift_catalog_reports ORDER BY status='pending' DESC,id DESC LIMIT 200").all().map(({payload_json,...x})=>({...x,turn:JSON.parse(payload_json)}));
+ return db.prepare("SELECT id,payload_json,status,created_at,reviewed_at FROM shift_catalog_reports ORDER BY status='pending' DESC,id ASC LIMIT 200").all().map(({payload_json,...x})=>({...x,turn:JSON.parse(payload_json)}));
 }
 export function reviewCatalogReport(id,input){
+ if(!Number.isSafeInteger(id)||id<1||!input||typeof input!=='object')fail('Richiesta non valida.',400);
  const result=db.transaction(()=>{
   const report=db.prepare('SELECT * FROM shift_catalog_reports WHERE id=?').get(id);
   if(!report||report.status!=='pending')fail('Segnalazione già gestita o non disponibile.');
@@ -35,11 +36,11 @@ export function reviewCatalogReport(id,input){
   const active=db.prepare(`SELECT 1 FROM personal_shifts s JOIN shift_swap_proposals p
     JOIN shift_swap_requests r ON r.id=p.request_id
     WHERE upper(trim(s.code))=? AND s.shift_date BETWEEN ? AND ? AND s.shift_date>?
-    AND p.status IN ('agreed','approved') AND (
+    AND p.status IN ('pending','agreed','approved') AND (
       (s.user_id=r.owner_id AND json_extract(r.offer_json,'$.outside_catalog')=1 AND json_extract(r.offer_json,'$.from')=s.shift_date AND p.owner_applied=0)
       OR (s.user_id=p.proposer_id AND json_extract(p.offer_json,'$.outside_catalog')=1 AND json_extract(p.offer_json,'$.from')=s.shift_date AND p.proposer_applied=0)
     ) LIMIT 1`).get(row.codice,row.valido_dal,row.valido_al,todayRome());
-  if(active)fail('Un accordo futuro collegato a questo codice è ancora da applicare. Attendi la conclusione prima di approvare.');
+  if(active)fail('Una proposta o un accordo futuro collegato a questo codice è ancora attivo. Attendi la conclusione prima di approvare.');
   // Remove the contributor link on publication: only general shift data survive.
   db.prepare("UPDATE shift_catalog_reports SET payload_json=?,status='approved',user_id=NULL,reviewed_at=CURRENT_TIMESTAMP WHERE id=?").run(JSON.stringify(row),id);
   return {status:'approved'};

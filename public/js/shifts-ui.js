@@ -1,4 +1,4 @@
-import {openCatalogContribution} from './shift-catalog-reports-ui.js?v=54';
+import {openCatalogContribution} from './shift-catalog-reports-ui.js?v=55';
 import { getUiPreferences, refreshUiPreferences } from './preferences-ui.js';
 import { colorPreferenceKey } from './shift-colors.js';
 import { formatCivilDate } from './date-format.js';
@@ -410,7 +410,7 @@ function showPreviewItem(item) {
   for(const action of ['search','offer'])el('shift-preview-swap-'+action).onclick=()=>{closePreview(false);document.dispatchEvent(new CustomEvent('calendar-swap-start',{detail:{date:item.shift_date,kind:item.kind,action}}));};
   const code=String(item.code||'').trim().toUpperCase();
   const report=el('shift-report-missing');report.hidden=!(catalogLoaded&&['captain','sailor'].includes(professionalRole)&&item.kind==='work'&&/^[A-Z0-9]{1,32}$/.test(code)&&!catalog.some(t=>t.codice===code&&catalogValid(t,item.shift_date)));
-  report.onclick=()=>{closePreview(false);openCatalogContribution({codice:code,inizio:item.start_time,fine:item.end_time,ore_retribuite:fmt(item.paid_minutes)},item.shift_date);};
+  report.onclick=()=>{closePreview();openCatalogContribution({codice:code,inizio:item.start_time,fine:item.end_time,ore_retribuite:pad(Math.floor(item.paid_minutes/60))+':'+pad(item.paid_minutes%60)},item.shift_date);};
   void showShiftDetail(item);
 }
 function closePreview(restoreFocus=true) {
@@ -553,8 +553,8 @@ function refreshCatalog(initial=false){
  if(catalogFlight)return catalogFlight;
  catalogFlight=api('/catalog').then(data=>{
    if(!Array.isArray(data.items))throw Error('Catalogo non disponibile.');
-   catalog=data.items;catalogLoaded=true;
-   if(initial){allowanceRules=data.allowances||[];allowanceItems=data.allowanceItems||[MEAL_ALLOWANCE];summaryGroups[2].fields=allowanceItems.map(x=>[x.id,x.label]);createDynamicAllowanceFields();applyTemplateFromCatalog();load({silent:true});}
+   const first=!catalogLoaded;catalog=data.items;catalogLoaded=true;
+   if(first){allowanceRules=data.allowances||[];allowanceItems=data.allowanceItems||[MEAL_ALLOWANCE];summaryGroups[2].fields=allowanceItems.map(x=>[x.id,x.label]);createDynamicAllowanceFields();applyTemplateFromCatalog();load({silent:true});}
    if(document.activeElement===el('shift-code'))showCodeOptions();
  }).catch(()=>{if(initial)el('shift-status').textContent='Catalogo turni non disponibile; puoi comunque inserire un turno manualmente.';}).finally(()=>{catalogFlight=null;});
  return catalogFlight;

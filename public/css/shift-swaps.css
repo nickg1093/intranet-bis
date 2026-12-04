@@ -209,4 +209,4 @@
 
 .swap-home-actions{color:var(--accent);font-weight:650}.swap-roster-cell.swap-roster-match{border:2px solid var(--accent);background:var(--accent-soft)}.swap-roster-match small{font-size:.72rem;line-height:1.2;font-weight:650}.swap-roster-cell:disabled{opacity:.52}.swap-roster-legend{font-size:.85rem;color:var(--fg)}
 
-.swap-entry-summary{display:grid;gap:4px;padding:12px;border:1px solid var(--border);border-radius:var(--r-sm);margin-bottom:10px}.swap-entry-summary p{margin:0}.swap-entry-summary[hidden]{display:none!important}.swap-page #swap-editor[data-intent=search] #swap-search{order:-2}.swap-page #swap-editor[data-intent=search] #swap-submit{order:-1}
+.swap-entry-summary{display:grid;gap:4px;padding:12px;border:1px solid var(--line);border-radius:var(--r-sm);margin-bottom:10px}.swap-entry-summary p{margin:0}.swap-entry-summary[hidden]{display:none!important}

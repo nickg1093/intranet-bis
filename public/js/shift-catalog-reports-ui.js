@@ -3,7 +3,7 @@ import {beginAction,showNotice} from './ui-feedback.js';
 const $=id=>document.getElementById('catalog-report-'+id);
 const fields=['linea','codice','inizio','fine','ore_retribuite','turno_macchina','pontile_cambio','cavana','attivita','valido_dal','valido_al'];
 const dates=new Set(['valido_dal','valido_al']);
-let mode='member',selected=null,busy=false,epoch=0,closePickers=()=>{};
+let mode='member',selected=null,busy=false,epoch=0,loadSequence=0,returnFocus=null,closePickers=()=>{};
 const node=(tag,value,cls)=>{const n=document.createElement(tag);if(value!=null)n.textContent=value;if(cls)n.className=cls;return n;};
 async function api(url,body){
  const response=await fetch(url,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
@@ -19,8 +19,8 @@ function fill(turn={}){
 function read(){
  const turn={};for(const name of fields){const raw=$(name).value.trim();const value=dates.has(name)?toIsoDate(raw):raw;if(raw&&!value)throw Error('Controlla le date di validità.');turn[name]=value||'';}return turn;
 }
-function close(){if(busy)return;epoch++;closePickers();$('dialog').close();$('form').reset();$('form').hidden=true;$('list').replaceChildren();selected=null;error();}
-function start(next){mode=next;selected=null;epoch++;error();$('status').textContent='';$('form').hidden=true;$('admin').hidden=mode!=='admin';$('title').textContent=mode==='admin'?'Segnalazioni turni':'Segnala turno mancante';if(!$('dialog').open)$('dialog').showModal();}
+function close(){if(busy)return;epoch++;closePickers();$('dialog').close();$('form').reset();$('form').hidden=true;$('list').replaceChildren();selected=null;error();if(mode==='admin')document.getElementById('modal-admin').hidden=false;returnFocus?.focus();returnFocus=null;}
+function start(next){returnFocus=document.activeElement;mode=next;selected=null;epoch++;error();if(mode==='admin')document.getElementById('modal-admin').hidden=true;$('status').textContent='';$('form').hidden=true;$('admin').hidden=mode!=='admin';$('title').textContent=mode==='admin'?'Segnalazioni turni':'Segnala turno mancante';if(!$('dialog').open)$('dialog').showModal();}
 export function openCatalogContribution(turn,date){
  if(busy)return;start('member');fill(turn);$('help').textContent='Completa i dati del turno osservato il '+formatDate(date)+'. Le date di validità e i dettagli sconosciuti possono restare vuoti. Verranno verificati dall’amministratore. Non vengono inviati note, indennità o il tuo calendario.';
  $('linea').focus();
@@ -32,9 +32,9 @@ function renderReports(items){
  for(const item of pending){const button=node('button',null,'shift-control catalog-report-choice');button.type='button';button.append(node('strong',item.turn.codice+' · '+item.turn.linea),node('span',item.turn.inizio+'–'+item.turn.fine+' · '+item.turn.ore_retribuite+' retribuite'));button.onclick=()=>{if(busy)return;selected=item.id;fill(item.turn);$('help').textContent='Verifica i dati sul prospetto aziendale. L’approvazione aggiunge soltanto un intervallo non sovrapposto e non modifica i CSV originali. I campi facoltativi possono essere lasciati vuoti se non applicabili.';$('form').scrollIntoView({block:'start'});$('linea').focus();};host.append(button);}
 }
 async function loadReports(){
- const generation=epoch;$('status').textContent='Caricamento segnalazioni…';$('list').replaceChildren();$('form').hidden=true;selected=null;
- try{const items=await api('/api/admin/catalog/reports');if(epoch!==generation||!$('dialog').open)return;if(!Array.isArray(items))throw Error('Risposta non valida.');renderReports(items);}
- catch(e){if(epoch===generation)$('status').textContent=e.message;}
+ const generation=epoch,sequence=++loadSequence;$('status').textContent='Caricamento segnalazioni…';$('list').replaceChildren();$('form').hidden=true;selected=null;
+ try{const items=await api('/api/admin/catalog/reports');if(epoch!==generation||sequence!==loadSequence||!$('dialog').open)return;if(!Array.isArray(items))throw Error('Risposta non valida.');renderReports(items);}
+ catch(e){if(epoch===generation&&sequence===loadSequence)$('status').textContent=e.message;}
 }
 async function perform(action,button){
  if(busy)return;
@@ -43,7 +43,7 @@ async function perform(action,button){
  try{
   await api(currentMode==='admin'?'/api/admin/catalog/reports/'+id:'/api/shifts/catalog/reports',currentMode==='admin'?{action,turn}:turn);
   if(generation!==epoch)return;
-  if(currentMode==='admin'){await loadReports();showNotice(action==='approve'?'Turno approvato. Catalogo aggiornato.':'Segnalazione rifiutata.');}
+  if(currentMode==='admin'){await loadReports();$('status').textContent=(action==='approve'?'Turno approvato. Catalogo aggiornato. ':'Segnalazione rifiutata. ')+$('status').textContent;}
   else {busy=false;close();showNotice('Segnalazione inviata. Il catalogo non è stato modificato.');}
  }catch(e){if(generation===epoch)error(e.message);}
  finally{finish?.();busy=false;}
