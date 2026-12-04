@@ -658,9 +658,28 @@ async function autoRefresh(){
  catch(e){if(e.status===403&&!busy){if(data===previous)clearPrivateView();await run(loadConsent);}}
  finally{passiveRefresh=false;}
 }
-setInterval(()=>void autoRefresh(),45000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)void autoRefresh();});
-window.addEventListener('online',()=>{if(!busy&&$('main').hidden)void run(loadConsent);else void autoRefresh();});
+// Authorization checks must not depend on editor visibility, focused controls
+// or whether a passive board refresh is safe. They never publish data.
+let accessProbe=false;
+async function checkAccess(){
+ if(accessProbe||document.hidden||busy||!data||$('main').hidden||navigator.onLine===false)return;
+ accessProbe=true;const generation=accessGeneration;
+ try{
+  const fresh=await api('/consent');
+  if(generation!==accessGeneration||busy||!data)return;
+  if(!fresh.eligible||fresh.state.choice!=='accept'){
+   clearPrivateView();await run(loadConsent);
+  }
+ }catch(e){if(generation===accessGeneration&&!busy)status('Verifica del consenso non disponibile. Usa Aggiorna per riprovare.');}
+ finally{accessProbe=false;}
+}
+async function checkAndRefresh(){
+ await checkAccess();await autoRefresh();
+}
+setInterval(()=>void checkAndRefresh(),45000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkAndRefresh();});
+window.addEventListener('focus',()=>void checkAccess());
+window.addEventListener('online',()=>{if(!busy&&$('main').hidden)void run(loadConsent);else void checkAndRefresh();});
 window.addEventListener('offline',()=>{status('Connessione assente: i dati visualizzati potrebbero non essere aggiornati. Nessun invio automatico.');});
 // Back/forward cache may restore a previously authenticated DOM. Revalidate it.
 window.addEventListener('pageshow',e=>{if(e.persisted){clearPrivateView();void run(loadConsent);}});
