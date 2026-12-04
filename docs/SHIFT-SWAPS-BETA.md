@@ -22,3 +22,6 @@ Sono scambiabili soltanto i periodi standard interi stabiliti dall'azienda e gi�
 
 ### Controlli ulteriori
 Il catalogo ferie viene validato da `npm run shifts:check` anche prima di ogni deploy; sono respinti periodi inventati di test nel catalogo reale, ID duplicati, date non valide e periodi oltre l’orizzonte annuale. La modifica di un periodo desiderato nel catalogo rende non valida anche la richiesta che lo cerca. Le proposte non più attuali sono sostituibili conservando lo storico. Le assenze del giorno seguente sono considerate nei turni oltre mezzanotte; le sovrapposizioni fra turno notturno e periodo ferie bloccano accordi concorrenti. 
+
+### Ricerca operativa e cambio riposo
+I nuovi cambi lavoro sono `same` (stessa data) o `rest` (due date distinte, riposo ordinario esplicito da entrambi). I cambi precedenti con finestre generiche devono essere ripubblicati; gli accordi già conclusi non vengono modificati. Con calendario collegato, il riposo deve risultare univoco. Senza collegamento, il collega dichiara il riposo; il calendario privato non viene letto senza il collegamento o il consenso di verifica facoltativa. Le fasce sono convenzioni di ricerca basate sull’inizio, non classificazioni aziendali. Ricerca senza pubblicazione sulle richieste reciproche già presenti; copia testo e link autenticato per WhatsApp.

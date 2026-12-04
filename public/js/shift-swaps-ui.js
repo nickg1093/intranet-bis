@@ -107,7 +107,7 @@ async function refresh(){
  render();
 }
 function offerText(o){return o.kind==='vacation'?(o.label||'Ferie (richiesta precedente)')+' · '+fmt(o.from)+' – '+fmt(o.to):o.code+' · '+fmt(o.from)+' · '+o.start_time+'–'+o.end_time+(o.end_time<=o.start_time?' (+1 giorno)':'')+' · '+o.line;}
-function wantedText(w){return (w.mode==='same'?'Stessa giornata':w.mode==='open'?'Ricerca aperta':(w.label?w.label+' · ':'')+fmt(w.from)+' – '+fmt(w.to))+(w.start?' · dalle '+w.start:'')+(w.end?' · entro '+w.end:'')+(w.line?' · '+w.line:'');}
+function wantedText(w){return (w.mode==='same'?'Stessa giornata':w.mode==='rest'?'Cambio riposo · cedo il '+fmt(w.from):w.mode==='open'?'Ricerca aperta':(w.label?w.label+' · ':'')+fmt(w.from)+' – '+fmt(w.to))+(w.code?' · '+w.code:'')+(w.band?' · '+({morning:'Mattina',afternoon:'Pomeriggio',evening:'Sera'}[w.band]):'')+(w.start?' · dalle '+w.start:'')+(w.end?' · entro '+w.end:'')+(w.line?' · '+w.line:'');}
 function pairText(a,b){const wrap=node('div',null,'swap-pair');for(const [label,text] of [['Offre',a],['Cerca / riceve',b]]){const box=node('div');const heading=node('strong');heading.append(svg(label==='Offre'?'calendar':'repeat'),node('span',label));box.append(heading,node('p',text));wrap.append(box);}return wrap;}
 function compare(c){
  const wrap=node('div',null,'swap-comparison');wrap.append(node('h4','Confronto indicativo'));
@@ -133,7 +133,7 @@ function reqCard(r,mine){
  const head=node('header'),h=node('h3');h.append(svg(r.offer.kind==='vacation'?'calendar':'clock'),node('span',r.offer.kind==='vacation'?'Periodo ferie aziendale':r.offer.code+' · '+r.offer.line));head.append(h);card.append(head);const meta=node('p',null,'swap-meta');meta.append(svg('user'),node('span',r.owner.name+' · '+role(r.owner.qualification)));card.append(meta,pairText(offerText(r.offer),wantedText(r.wanted)));
  if(r.offer.kind==='work')card.append(node('p',[r.offer.pontile&&'Cambio: '+r.offer.pontile,r.offer.cavana&&'Cavana: '+r.offer.cavana].filter(Boolean).join(' · '),'muted'));
  const a=node('div',null,'swap-actions');
- if(mine){a.append(node('strong',r.status==='open'?(r.expired?'Scaduta':r.stale?'Da aggiornare':states[r.status]):states[r.status]));if(r.stale)card.append(node('p','Il turno originale è cambiato o non è più univoco. Annulla la richiesta e pubblicane una nuova.','muted'));if(r.status==='open')a.append(btn('Annulla',async()=>{if(await askConfirm('Annullare questa richiesta?','Annulla richiesta')){await api('/requests/'+r.id+'/cancel','POST',{});await refresh();}},false,'trash'));}
+ if(mine){a.append(node('strong',r.status==='open'?(r.expired?'Scaduta':r.stale?'Da aggiornare':states[r.status]):states[r.status]));if(r.stale)card.append(node('p','Il turno originale è cambiato o non è più univoco. Annulla la richiesta e pubblicane una nuova.','muted'));if(r.status==='open'&&!r.expired&&!r.stale)a.append(btn('Copia per WhatsApp',async()=>{const message='Cerco un cambio: offro '+offerText(r.offer)+'; cerco '+wantedText(r.wanted)+'. '+location.origin+'/cambi?richiesta='+encodeURIComponent(r.id);try{await navigator.clipboard.writeText(message);showNotice('Testo copiato per WhatsApp.');}catch{let area=node('textarea',message,'swap-copy-text');area.setAttribute('aria-label','Testo da copiare per WhatsApp');area.readOnly=true;area.value=message;card.append(area);area.focus();area.select();}},false,'copy'));if(r.status==='open')a.append(btn('Annulla',async()=>{if(await askConfirm('Annullare questa richiesta?','Annulla richiesta')){await api('/requests/'+r.id+'/cancel','POST',{});await refresh();}},false,'trash'));}
  else a.append(btn('Proponi cambio',()=>openEditor(r),true,'repeat'));
  card.append(a);return card;
 }
@@ -165,7 +165,7 @@ function render(){
  if(matching&&!data.preferences.matching){const empty=node('div',null,'swap-empty');empty.append(svg('repeat'),node('p','Attiva il matching automatico nelle preferenze per vedere le corrispondenze.'),btn('Apri preferenze',()=>openModal('settings-modal'),false,'settings'));list.append(empty);return;}
  const items=(tab==='mine'?data.mine:matching?data.compatible:data.board).filter(filtered);
  if(!items.length){const empty=node('div',null,'swap-empty');empty.append(svg(matching?'repeat':'list'),node('p',tab==='mine'?(data.mine.length?'Nessuna richiesta per i filtri selezionati.':'Non hai ancora pubblicato richieste.'):matching?'Nessuna corrispondenza per i filtri selezionati.':'Nessuna richiesta per i filtri selezionati.'));list.append(empty);}
- for(const r of items)list.append(reqCard(r,tab==='mine'));
+ for(const r of items){const card=reqCard(r,tab==='mine');if(tab==='board'&&new URLSearchParams(location.search).get('richiesta')===r.id){card.setAttribute('tabindex','-1');list.prepend(card);}else list.append(card);}
  if(tab==='mine'){list.append(node('h2','Proposte e accordi'));if(!data.proposals.length)list.append(node('p','Nessuna proposta.'));for(const p of data.proposals)list.append(proposalCard(p));}
 }
 
@@ -197,10 +197,18 @@ function showCodeOptions(all=false){
 function formVisibility(){
  const vacation=$('kind').value==='vacation';
  $('to-wrap').hidden=true;$('from-wrap').hidden=vacation;for(const id of ['code','offer-start','offer-end','offer-paid'])$(id+'-wrap').hidden=vacation;$('vacation-period-wrap').hidden=!vacation;$('load-calendar').parentElement.hidden=vacation;$('calendar-link-wrap').hidden=vacation||!data?.calendar;if(vacation){$('use-calendar').checked=false;chosenCalendar=null;vacationOptions();}$('submit').disabled=vacation&&!vacationPeriods.length;
- const same=$('mode').querySelector('[value=same]');same.disabled=vacation;if(vacation&&$('mode').value==='same')$('mode').value='dates';
- const dates=$('mode').value==='dates'&&!proposal;
- $('wanted-from-wrap').hidden=!dates||vacation;$('wanted-to-wrap').hidden=!dates||vacation;$('wanted-period-wrap').hidden=!dates||!vacation;
- for(const id of ['wanted-line-wrap','start-wrap','end-wrap'])$(id).hidden=vacation;
+ for(const opt of $('mode').options)opt.disabled=vacation?['same','rest'].includes(opt.value):['dates','open'].includes(opt.value);
+ if($('mode').selectedOptions[0]?.disabled)$('mode').value=vacation?'dates':'same';
+ const mode=proposal?.wanted.mode||$('mode').value,rest=!vacation&&mode==='rest';
+ $('wanted-from-wrap').hidden=!rest||!!proposal;$('wanted-to-wrap').hidden=true;$('wanted-period-wrap').hidden=vacation?mode!=='dates'||!!proposal:true;
+ $('rest-confirm-wrap').hidden=!rest;$('rest-detail').textContent=rest?'Riposo da cedere: '+(proposal?fmt(proposal.offer.from):$('wanted-from').value||'seleziona la data qui sotto')+'. Le giornate senza dati non sono riposi verificati.':'';
+ $('rest-confirm').disabled=$('use-calendar').checked;if($('use-calendar').checked)$('rest-confirm').checked=false;$('rest-confirm').parentElement.hidden=$('use-calendar').checked;
+ const type=$('wanted-type').value,previous=$('wanted-code').value,desiredDate=rest?toIsoDate($('wanted-from').value):toIsoDate($('from').value);
+ const codes=[...new Set(catalogFor(desiredDate).map(x=>x.code))].sort();
+ $('wanted-code').replaceChildren(new Option('Scegli codice',''),...codes.map(c=>new Option(c,c)));$('wanted-code').value=codes.includes(previous)?previous:'';
+ $('wanted-type-wrap').hidden=vacation;$('wanted-code-wrap').hidden=vacation||type!=='exact';$('wanted-line-wrap').hidden=vacation;
+ for(const id of ['start-wrap','end-wrap'])$(id).hidden=vacation||type!=='custom';
+ $('search').hidden=!!proposal;$('search').disabled=vacation&&!vacationPeriods.length;
  syncMenus();updateOfferFields();
 }
 function openModal(id){closeAllMenus();$(id).hidden=false;}
@@ -213,7 +221,7 @@ function openEditor(r=null){
  $('from').value=fmt(r?.wanted?.from&&r.wanted.from>=tomorrow()?r.wanted.from:tomorrow());
  $('to').value=$('from').value;
  if(r)$('kind').value=r.offer.kind;
- $('submit').querySelector('span').textContent='Controlla';
+ $('submit').querySelector('span').textContent=r?'Controlla proposta':'Controlla / pubblica';$('search-results').hidden=true;$('search-results').replaceChildren();
  $('proposal-context').hidden=!r;$('proposal-context').replaceChildren();
  if(r)$('proposal-context').append(node('h3','Richiesta del collega'),pairText(offerText(r.offer),wantedText(r.wanted)));
  $('board-view').hidden=true;$('editor').hidden=false;formVisibility();window.scrollTo(0,0);($('kind').value==='vacation'?$('vacation-period-trigger'):$('from')).focus({preventScroll:true});
@@ -233,7 +241,8 @@ function payload(){
  if(from<tomorrow()||to<from)throw Error('Scegli date future e un periodo valido.');
  if(kind==='work'&&!catalogFor(from).some(t=>t.code===code))throw Error('Scegli un codice turno valido per la data indicata.');
  const body={offer:{kind,from,to,code:kind==='work'?code:''},calendar:$('use-calendar').checked};
- if(!proposal){const mode=$('mode').value;body.wanted={mode,from:mode==='dates'?dateInput('wanted-from',true):'',to:mode==='dates'?dateInput('wanted-to'):'',line:kind==='work'?$('wanted-line').value:'',start:kind==='work'?$('start').value.trim():'',end:kind==='work'?$('end').value.trim():''};}
+ if(!proposal){const mode=$('mode').value,type=$('wanted-type').value;body.wanted={mode,from:mode==='rest'?dateInput('wanted-from',true):'',line:$('wanted-line').value,start:type==='custom'?$('start').value.trim():'',end:type==='custom'?$('end').value.trim():''};if(type==='exact'){if(!$('wanted-code').value)throw Error('Scegli il codice desiderato.');body.wanted.code=$('wanted-code').value;}if(['morning','afternoon','evening'].includes(type))body.wanted.band=type;}
+ if((proposal?.wanted.mode||$('mode').value)==='rest')body.rest_confirmed=$('rest-confirm').checked;
  return body;
 }
 function reviewRow(label,value){const r=node('div');r.append(node('span',label),node('strong',value));return r;}
@@ -247,6 +256,7 @@ async function submit(){
  const offered=preview.offer;
  const reviewRows=[reviewRow('Offri',offerText(offered)),reviewRow('Cerchi',proposal?offerText(proposal.offer):wantedText(preview.wanted)),reviewRow('Origine',offered.kind==='vacation'?'Prospetto aziendale · assegnazione dichiarata':body.calendar?'Calendario personale':'Catalogo turni / inserimento manuale')];
  if(offered.kind==='work')reviewRows.push(reviewRow('Ore retribuite',min(preview.offered.paid_minutes)));
+ if((proposal?.wanted.mode||preview.wanted?.mode)==='rest'){const other=proposal?proposal.offer.from:preview.wanted.from;reviewRows.push(reviewRow('Prima · '+fmt(offered.from),offered.code+' → Riposo'),reviewRow('Prima · '+fmt(other),'Riposo → '+(proposal?proposal.offer.code:'Turno del collega')));}
  if(!proposal&&offered.kind==='work')reviewRows.push(reviewRow('Indennità suggerite',preview.offered.allowances.join(', ')||'Nessuna'));
  if(!proposal&&offered.kind==='vacation')reviewRows.push(reviewRow('Giorni di calendario',String(preview.offered.calendar_days)));
  pending.body=body;pending.reviewed=true;pending.token=preview.review_token;
@@ -295,6 +305,7 @@ function openCalendar(){
 }
 function clearFilters(){for(const id of ['filter-date','filter-month','filter-kind','filter-line','filter-time'])$(id).value='';syncMenus();render();}
 function formChange(id){
+ $('search-results').hidden=true;$('search-results').replaceChildren();if(['kind','mode','from','wanted-from'].includes(id))$('rest-confirm').checked=false;
  if(id==='vacation-period'||id==='kind')$('vacation-assigned').checked=false;
  if(id==='from'&&chosenCalendar?.from===toIsoDate($('from').value))return;
  if(['kind','from','code'].includes(id)){chosenCalendar=null;$('use-calendar').checked=false;}
@@ -304,7 +315,7 @@ function formChange(id){
 initDialogFocus();
 setupShiftPickers([['swap-filter-date','date'],['swap-from','date'],['swap-to','date'],['swap-wanted-from','date'],['swap-wanted-to','date'],['swap-start','time'],['swap-end','time']]);
 for(let m=monthStart(tomorrow());m<=monthStart(dayAdd(today(),366));m=monthMove(m,1)){const label=new Intl.DateTimeFormat('it-IT',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'T12:00:00Z'));$('filter-month').append(new Option(label,m.slice(5,7)+'/'+m.slice(0,4)));}
-for(const id of ['filter-month','filter-kind','filter-line','filter-time','kind','mode','wanted-line','vacation-period','wanted-period'])setupMenu(id);
+for(const id of ['filter-month','filter-kind','filter-line','filter-time','kind','mode','wanted-line','vacation-period','wanted-period','wanted-type','wanted-code'])setupMenu(id);
 document.addEventListener('click',e=>{if(!e.target.closest('.shift-code-search'))closeCodeOptions();for(const m of menus)if(!m.wrap.contains(e.target))m.close();});
 function repositionMenus(){for(const m of menus)if(!m.options.hidden)positionOptions(m.options,m.trigger);if(!$('code-options').hidden)positionOptions($('code-options'),$('code'));}
 window.addEventListener('resize',repositionMenus);window.visualViewport?.addEventListener('resize',repositionMenus);
@@ -320,6 +331,7 @@ $('back').addEventListener('click',e=>{if(!$('editor').hidden){e.preventDefault(
 $('consent-close').addEventListener('click',()=>{$('consent').hidden=true;$('settings').focus();});
 $('filter-toggle').addEventListener('click',()=>{$('filters').hidden=!$('filters').hidden;$('filter-toggle').setAttribute('aria-expanded',String(!$('filters').hidden));});
 $('clear-filters').addEventListener('click',clearFilters);
+$('search').addEventListener('click',()=>run(async()=>{const draft=payload(),result=await api('/search','POST',draft);const host=$('search-results');host.replaceChildren(node('h3','Richieste compatibili'));host.hidden=false;if(!result.items.length)host.append(node('p','Nessuna richiesta reciproca pubblicata. Puoi comunque pubblicare la tua ricerca.','muted'));for(const r of result.items){const c=reqCard(r,false);const action=c.querySelector('.swap-actions button');if(action){action.replaceWith(btn('Proponi il mio turno',()=>{openEditor(r);$('from').value=fmt(draft.offer.from);$('code').value=draft.offer.code||'';$('use-calendar').checked=draft.calendar===true;$('rest-confirm').checked=draft.rest_confirmed===true;if(draft.offer.kind==='vacation'){$('vacation-period').value=draft.offer.period_id;$('vacation-assigned').checked=true;}formVisibility();},true,'repeat'));}host.append(c);}},$('search')));
 $('form').addEventListener('submit',e=>{e.preventDefault();run(submit,$('submit'));});
 $('review-confirm').addEventListener('click',()=>run(confirmReview));
 for(const id of ['review-close','review-cancel'])$(id).addEventListener('click',()=>hideModal('review-modal'));
@@ -333,7 +345,7 @@ $('code').addEventListener('input',()=>{formChange('code');showCodeOptions();});
 $('code-toggle').addEventListener('click',()=>{$('code-options').hidden?showCodeOptions(true):closeCodeOptions();});
 $('code').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeCodeOptions();}else if(e.key==='ArrowDown'){e.preventDefault();showCodeOptions();$('code-options').querySelector('button')?.focus();}});
 $('code-options').addEventListener('keydown',e=>{const a=[...$('code-options').querySelectorAll('button')],i=a.indexOf(document.activeElement);if(e.key==='Escape'){e.preventDefault();$('code').focus();closeCodeOptions();}else if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)&&a.length){e.preventDefault();a[e.key==='Home'?0:e.key==='End'?a.length-1:(i+(e.key==='ArrowDown'?1:-1)+a.length)%a.length].focus();}});
-for(const id of ['kind','mode','from','to','wanted-from','wanted-to','start','end','wanted-line','use-calendar','vacation-period','wanted-period','vacation-assigned'])$(id).addEventListener('change',()=>formChange(id));
+for(const id of ['kind','mode','from','to','wanted-from','wanted-to','start','end','wanted-line','use-calendar','vacation-period','wanted-period','vacation-assigned','wanted-type','wanted-code','rest-confirm'])$(id).addEventListener('change',()=>formChange(id));
 $('from').addEventListener('input',()=>formChange('from'));
 for(const id of ['filter-date','filter-month','filter-kind','filter-line','filter-time']){ $(id).addEventListener('input',render);$(id).addEventListener('change',render); }
 const tabs=[...document.querySelectorAll('[data-tab]')];for(const b of tabs)b.addEventListener('click',()=>{tab=b.dataset.tab;setTabs();});

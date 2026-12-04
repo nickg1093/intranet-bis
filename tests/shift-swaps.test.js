@@ -92,6 +92,7 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   const matches=await (await call('A',p)).json();
   assert.equal(matches.compatible.length,1);assert.doesNotMatch(JSON.stringify(matches),/Nota privata B/);
   const proposalBody={id:proposalId,offer:offerB,calendar:true};
+  const search=await (await call('B',p+'/search','POST',{offer:offerB,wanted:{mode:'same',code:'LAA1'},calendar:true})).json();assert.ok(search.items.some(r=>r.id===requestId));
   assert.equal((await call('B',p+'/requests/'+requestId+'/proposals','POST',proposalBody)).status,200);
   assert.equal((await call('B',p+'/requests/'+requestId+'/proposals','POST',{...proposalBody,calendar:false})).status,409);
   const swapAction=(who,action)=>call(who,p+'/proposals/'+proposalId+'/action','POST',{action});
@@ -127,7 +128,9 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
    assert.equal((await call(who,'/api/shifts','POST',{shift_date:restDate,kind:'rest'})).status,201);
   }
   const xrid=randomUUID(),xpid=randomUUID();
-  assert.equal((await call('A',p+'/requests','POST',{id:xrid,offer:{kind:'work',from:d1,code:'LAA1'},wanted:{mode:'dates',from:d2,to:d2},calendar:true})).status,200);
+  assert.equal((await call('A',p+'/requests/preview','POST',{offer:{kind:'work',from:d1,code:'LAA1'},wanted:{mode:'rest',from:addDays(d2,2)},calendar:true})).status,409);
+  assert.equal((await call('A',p+'/requests/preview','POST',{offer:{kind:'work',from:d1,code:'LAA1'},wanted:{mode:'dates',from:d2},calendar:true})).status,400);
+  assert.equal((await call('A',p+'/requests','POST',{id:xrid,offer:{kind:'work',from:d1,code:'LAA1'},wanted:{mode:'rest',from:d2},calendar:true})).status,200);
   assert.equal((await call('B',p+'/requests/'+xrid+'/proposals','POST',{id:xpid,offer:{kind:'work',from:d2,code:'LAA2'},calendar:true})).status,200);
   const xact=(who,action)=>call(who,p+'/proposals/'+xpid+'/action','POST',{action});
   assert.equal((await xact('A','accept')).status,200);

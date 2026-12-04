@@ -51,7 +51,7 @@ try{
   await page.locator('#swap-code').fill('LAA2');await page.locator('#swap-code-options [role=option]').filter({hasText:'LAA2'}).click();
   assert.equal(await page.locator('#swap-offer-start').inputValue(),'10:15');assert.equal(await page.locator('#swap-offer-paid').inputValue(),'07:25');
   await audit('manual');
-  await page.locator('#swap-start-wrap .shift-picker-trigger').click();await page.locator('#picker-swap-start').getByRole('button',{name:'06',exact:true}).first().click();await page.locator('#picker-swap-start').getByRole('button',{name:'Imposta 06:00'}).click();assert.equal(await page.locator('#swap-start').inputValue(),'06:00');
+  await page.locator('#swap-wanted-type-trigger').click();await page.locator('#swap-wanted-type-options [role=option]').filter({hasText:'Orario personalizzato'}).click();await page.locator('#swap-start-wrap .shift-picker-trigger').click();await page.locator('#picker-swap-start').getByRole('button',{name:'06',exact:true}).first().click();await page.locator('#picker-swap-start').getByRole('button',{name:'Imposta 06:00'}).click();assert.equal(await page.locator('#swap-start').inputValue(),'06:00');
   await page.locator('#swap-load-calendar').click();await page.locator('#swap-calendar-items button').first().waitFor();
   assert.ok((await page.locator('#swap-calendar-items').innerText()).includes('08/12/2026'));
   assert.ok(!(await page.locator('#swap-calendar-items').innerText()).includes('Ferie'));

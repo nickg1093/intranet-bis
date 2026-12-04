@@ -7,6 +7,7 @@ test('catalogo, stime e incrocio bidirezionale con prospetto valido',()=>{
  assert.ok(a&&b);assert.equal(estimate(b,'captain').paid_minutes,445);assert.equal(estimate(b,'captain').overtime,55);
  assert.equal(wantedMatches(a,{from:a.from,to:a.to,start:'10:00',end:'19:00',line:'Arancio'},b),true);
  assert.equal(wantedMatches(a,{from:a.from,to:a.to,end:'14:00'},b),false);
+ assert.equal(wantedMatches(a,{code:'LAA2'},b),true);assert.equal(wantedMatches(a,{code:'LAA3'},b),false);assert.equal(wantedMatches(a,{band:'morning'},b),true);assert.equal(wantedMatches(a,{band:'evening'},b),false);
  assert.equal(mutualMatch({offer:a,wanted:{mode:'open'}},{offer:b,wanted:{mode:'open'}}),true);
  assert.equal(compatibleProfiles({professional_role:'captain',group_name:'A'},{professional_role:'sailor',group_name:'A'}),false);
  assert.equal(compatibleProfiles({professional_role:'captain',group_name:'A'},{professional_role:'captain',group_name:'B'}),false);

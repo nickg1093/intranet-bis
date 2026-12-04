@@ -23,10 +23,10 @@ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
 const reviewToken=value=>createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
 const checkReview=(body,expected)=>{if(body.review_token!=null&&body.review_token!==expected)fail('I dati del turno sono cambiati dopo il riepilogo. Controlla di nuovo prima di confermare.');};
-const inputHash=body=>createHash('sha256').update(JSON.stringify(canonical({offer:body.offer,wanted:body.wanted,calendar:body.calendar===true}))).digest('hex');
+const inputHash=body=>createHash('sha256').update(JSON.stringify(canonical({offer:body.offer,wanted:body.wanted,calendar:body.calendar===true,...(body.rest_confirmed===true?{rest_confirmed:true}:{})}))).digest('hex');
 const matchesRow=(row,offer)=>row&&row.kind===offer.kind&&row.shift_date>=offer.from&&row.shift_date<=offer.to&&(offer.kind==='vacation'||(String(row.code).trim().toUpperCase()===offer.code&&row.start_time===offer.start_time&&row.end_time===offer.end_time&&row.paid_minutes===offer.paid_minutes));
 
-const wantedCurrent=(r,offer)=>{const wanted=parse(r.wanted_json);return same(normalizeWanted(wanted,offer),wanted);};
+const wantedCurrent=(r,offer)=>{const wanted=parse(r.wanted_json);if(offer.kind==='work'&&!['same','rest'].includes(wanted.mode))return false;return same(normalizeWanted(wanted,offer),wanted);};
 const expiredRequest=r=>{const offer=parse(r.offer_json),wanted=parse(r.wanted_json),today=todayRome();return offer.from<=today||!!wanted.to&&wanted.to<=today;};
 const publicReq=(r,u)=>({id:r.id,owner:name(u),offer:parse(r.offer_json),wanted:parse(r.wanted_json),status:r.status,expired:expiredRequest(r),stale:r.status==='open'&&!expiredRequest(r)&&(!current(r.owner_id,parse(r.offer_json),parse(r.source_json))||!wantedCurrent(r,parse(r.offer_json)))});
 // Calendar offers come exclusively from the authenticated user's rows. The
@@ -100,9 +100,31 @@ function current(id,offer,sources,allowPast=false){
  const actual=projectedRows(id,offer.from,offer.to,rows(id,offer.from,offer.to));
  return actual.length===sources.length&&sources.every(source=>actual.some(row=>row.id===source.id&&hash(row)===source.hash))&&actual.every(row=>matchesRow(row,offer));
 }
+function restCheck(id,date,linked,declared){
+ if(linked){
+  if(!canCalendar(id))fail('Consenso calendario non attivo.',403);
+  const list=projectedRows(id,date,date,rows(id,date,date));
+  if(list.length===1&&list[0].kind==='rest')return;
+  if(list.length||linked)fail('Nella data indicata deve risultare un unico riposo ordinario, non un turno o un’assenza.');
+ }
+ if(!declared)fail('Conferma esplicitamente il riposo ordinario nella seconda giornata.',400);
+}
+function validateNewWanted(id,offer,wanted,body){
+ if(offer.kind!=='work')return;
+ if(!['same','rest'].includes(wanted.mode))fail('Scegli cambio turno nella stessa giornata o cambio riposo.',400);
+ if(wanted.mode==='rest')restCheck(id,wanted.from,body.calendar===true,body.rest_confirmed===true);
+}
+function validateRestProposal(id,r,offer,original,body){
+ if(offer.kind!=='work'||offer.from===original.from)return;
+ const w=parse(r.wanted_json);
+ if(w.mode!=='rest')fail('Richiesta precedente: ripubblicala come cambio riposo.',409);
+ restCheck(r.owner_id,offer.from,parse(r.source_json).length>0,true);
+ restCheck(id,original.from,body.calendar===true,body.rest_confirmed===true);
+}
 function pair(r,p,allowPast=false){
  const a=enabled(r.owner_id),b=enabled(p.proposer_id),off= parse(r.offer_json),inc=parse(p.offer_json);
  if(!compatibleProfiles(a,b)||(!allowPast&&!wantedCurrent(r,off))||!current(a.id,off,parse(r.source_json),allowPast)||!current(b.id,inc,parse(p.source_json),allowPast)||!wantedMatches(off,parse(r.wanted_json),inc))fail('Richiesta non più compatibile, scaduta o modificata.');
+ if(!allowPast&&off.kind==='work'&&off.from!==inc.from){if(parse(r.wanted_json).mode!=='rest')fail('Accordo precedente: ripubblica come cambio riposo.');restCheck(a.id,inc.from,parse(r.source_json).length>0,true);restCheck(b.id,off.from,parse(p.source_json).length>0,true);}
  return {a,b,off,inc};
 }
 function activeLocks(id,except) {
@@ -167,6 +189,7 @@ export function createRequest(id,body){
   if(prior){if(prior.owner_id!==id||prior.input_hash!==fingerprint)fail('Identificativo già utilizzato per un’altra operazione.');return {id:key};}
   const offer=resolveOffer(id,body),wanted=normalizeWanted(body.wanted,offer);
   if(!offer||!wanted)fail('Controlla date, turno e preferenze.',400);
+ validateNewWanted(id,offer,wanted,body);
   checkReview(body,reviewToken({offer,wanted}));
   const source=sourceFor(id,offer,body.calendar===true);
   lockCheck(id,offer,offer);
@@ -182,10 +205,19 @@ function validatePreviewSource(id,body,offer){
  const list=projectedRows(id,offer.from,offer.to,rows(id,offer.from,offer.to));
  if(list.length!==days(offer.from,offer.to).length||list.some(r=>r.kind!=='vacation')||new Set(list.map(r=>r.shift_date)).size!==list.length)fail('Nel calendario non risultano tutte le ferie selezionate.');
 }
+export function searchRequests(id,body){
+ const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
+ const offer=resolveOffer(id,body),wanted=normalizeWanted(body.wanted,offer);
+ if(!offer||!wanted)fail('Controlla date, turno e preferenze.',400);
+ validateNewWanted(id,offer,wanted,body);
+ const list=board(id).board.filter(r=>mutualMatch({offer,wanted},r)&&!locked(id,offer,r.offer)&&screen(id,offer,r.offer,[]).status==='unknown');
+ return {items:list};
+}
 export function previewRequest(id,body){
  const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
  const offer=resolveOffer(id,body),wanted=normalizeWanted(body.wanted,offer);
  if(!offer||!wanted)fail('Controlla date, turno e preferenze.',400);
+ validateNewWanted(id,offer,wanted,body);
  validatePreviewSource(id,body,offer);
  lockCheck(id,offer,offer);
  return {offer,wanted,offered:estimate(offer,me.professional_role),review_token:reviewToken({offer,wanted})};
@@ -195,6 +227,7 @@ export function previewProposal(id,rid,body){
  if(!r||r.owner_id===id||r.status!=='open'||!compatibleProfiles(me,enabled(r.owner_id)))fail('Richiesta non disponibile.',404);
  const offer=resolveOffer(id,body),original=parse(r.offer_json);
  if(!offer||!wantedCurrent(r,original)||!wantedMatches(original,parse(r.wanted_json),offer)||!current(r.owner_id,original,parse(r.source_json)))fail('Proposta non compatibile.',400);
+ validateRestProposal(id,r,offer,original,body);
  validatePreviewSource(id,body,offer);
  lockCheck(id,offer,original);lockCheck(r.owner_id,original,offer);
  if(screen(id,offer,original,[]).status!=='unknown')fail('Possibile conflitto o riposo insufficiente nel tuo calendario.');
@@ -208,6 +241,7 @@ export function propose(id,rid,body){
   if(!r||r.owner_id===id||r.status!=='open'||!compatibleProfiles(enabled(id),enabled(r.owner_id)))fail('Richiesta non disponibile.',404);
   const offer=resolveOffer(id,body),original=parse(r.offer_json);
   if(!offer||!wantedCurrent(r,original)||!wantedMatches(original,parse(r.wanted_json),offer)||!current(r.owner_id,original,parse(r.source_json)))fail('Proposta non compatibile.',400);
+ validateRestProposal(id,r,offer,original,body);
   checkReview(body,reviewToken({offer,original,rid}));
   const source=sourceFor(id,offer,body.calendar===true);
   if(screen(id,offer,original,source).status!=='unknown')fail('Possibile conflitto o riposo insufficiente nel tuo calendario.');

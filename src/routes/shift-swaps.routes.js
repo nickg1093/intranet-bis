@@ -4,7 +4,7 @@ import { vacationCatalog } from '../services/vacation-periods.service.js';
 import { todayRome } from '../services/shift-matching.service.js';
 import { addDays } from '../services/shift-math.js';
 import { shiftCatalog } from '../services/shift-catalog.service.js';
-import { board,createRequest,previewRequest,calendarChoices,previewProposal,propose,cancelRequest,proposalAction,previewCalendar,applyCalendar,setPrefs } from '../services/shift-swaps.service.js';
+import { searchRequests,board,createRequest,previewRequest,calendarChoices,previewProposal,propose,cancelRequest,proposalAction,previewCalendar,applyCalendar,setPrefs } from '../services/shift-swaps.service.js';
 const router=Router();
 router.use((_req,res,next)=>{res.set('Cache-Control','no-store, private');next();});
 router.get('/consent',(req,res)=>res.json({policy:swapPolicy,hash:swapPolicyHash,state:swapConsent(req.user.id),eligible:['captain','sailor'].includes(req.user.professional_role)}));
@@ -23,6 +23,7 @@ router.get('/catalog',(_req,res)=>res.json(shiftCatalog.map(t=>({code:t.codice,l
 const call=fn=>(req,res,next)=>{try{res.json(fn(req));}catch(e){if(e.swapStatus)return res.status(e.swapStatus).json({error:e.message});next(e);}};
 router.get('/',call(req=>board(req.user.id)));
 router.get('/calendar',call(req=>calendarChoices(req.user.id,String(req.query.from||''),String(req.query.to||''))));
+router.post('/search',call(req=>searchRequests(req.user.id,req.body)));
 router.post('/requests/preview',call(req=>previewRequest(req.user.id,req.body)));
 router.put('/preferences',call(req=>setPrefs(req.user.id,req.body)));
 router.post('/requests',call(req=>createRequest(req.user.id,req.body)));
