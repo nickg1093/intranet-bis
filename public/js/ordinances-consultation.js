@@ -5,9 +5,13 @@ const unique=values=>[...new Set(values.filter(x=>typeof x==='string'&&x.trim())
 export const zonesOf=r=>unique([...(r.indexZones||[]),...(analysisOf(r).zones||[])]);
 const collator=new Intl.Collator('it',{numeric:true,sensitivity:'base'});
 export function availableZones(records){return unique(records.flatMap(zonesOf)).sort(collator.compare)}
+export function displayNumber(r){
+ const n=String(r.number??'');
+ return r.source==='comune'&&/^\d+$/.test(n)&&/^\d{2}\/\d{2}\/\d{4}$/.test(r.published||'')?n+'/'+r.published.slice(-4):n;
+}
 const searchText=r=>{
  const a=analysisOf(r);
- return normalize([r.number,r.description,r.relevance,r.source,r.published,r.declaredStart,r.declaredEnd,...zonesOf(r),...(a.evidence||[]).map(e=>e.text),...(a.references||[]).map(e=>e.number+' '+e.text),...(a.hours||[]).map(e=>e.start+' '+e.end+' '+e.text)].join(' '));
+ return normalize([displayNumber(r),r.number,r.description,r.relevance,r.source,r.luogo,r.ambito,r.published,r.declaredStart,r.declaredEnd,...zonesOf(r),...(a.evidence||[]).map(e=>e.text),...(a.references||[]).map(e=>e.number+' '+e.text),...(a.hours||[]).map(e=>e.start+' '+e.end+' '+e.text)].join(' '));
 };
 const order={today:0,future:1,unknown:2,past:3};
 const publishedKey=r=>/^\d{2}\/\d{2}\/\d{4}$/.test(r.published||'')?r.published.split('/').reverse().join('-'):'';
