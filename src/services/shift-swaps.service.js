@@ -719,7 +719,7 @@ export function createDirect(id,body){
   event(key,key,id,'direct_proposed');return {id:key};
  })();
 }
-const operationScope=id=>createHmac('sha256',getJwtSecret()).update('shift-swaps/operation-recovery/v1/'+id).digest('hex');
+export const operationScope=id=>createHmac('sha256',getJwtSecret()).update('shift-swaps/operation-recovery/v1/'+id).digest('hex');
 export function operationsStatus(id,body){
  if(!enabled(id))fail('Accesso non disponibile.',403);
  if(!Array.isArray(body.ids)||!body.ids.length||body.ids.length>20)fail('Elenco operazioni non valido.',400);
