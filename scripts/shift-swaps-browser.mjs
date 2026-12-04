@@ -177,7 +177,27 @@ try{
     assert.equal(await page.locator('#swap-matching').isChecked(),false);
     assert.equal(await page.locator('#swap-calendar-check').isChecked(),false);
     assert.equal((await device.request.put(base+'/api/shift-swaps/consent',{data:{choice:'accept',version:policy.policy.version,hash:policy.hash}})).status(),200);
-    await page.locator('#swap-refresh').click();await page.locator('#swap-main').waitFor({state:'visible'});
+    await page.locator('#swap-refresh').click();await page.locator('#swap-new').waitFor({state:'visible'});await page.locator('#swap-new').isEnabled();
+    // Independent Calendar and Roster consents belong to the same account.
+    const rosterPolicy=await (await device.request.get(base+'/api/shift-swaps/roster/state')).json();
+    assert.equal((await device.request.put(base+'/api/shift-swaps/roster/consent',{data:{choice:'accept',version:rosterPolicy.policy.version,hash:rosterPolicy.hash}})).status(),200);
+    await page.locator('#swap-refresh').click();await page.waitForFunction(()=>!document.getElementById('swap-new').disabled);
+    await page.locator('#swap-new').click();await page.locator('#swap-editor').waitFor({state:'visible'});
+    assert.equal((await device.request.put(base+'/api/shift-swaps/roster/consent',{data:{choice:'revoke',version:rosterPolicy.policy.version,hash:rosterPolicy.hash}})).status(),200);
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await page.locator('#swap-status').getByText(/Autorizzazioni dell’area personale aggiornate/).waitFor();
+    assert.equal(await page.locator('#swap-editor').isHidden(),true);
+    assert.equal(await page.locator('#swap-main').isVisible(),true);
+    const privacy=await (await device.request.get(base+'/api/privacy')).json();
+    const calendar=privacy.policies.calendar;
+    await page.locator('#swap-new').click();await page.locator('#swap-editor').waitFor({state:'visible'});
+    assert.equal((await device.request.post(base+'/api/privacy',{data:{purpose:'calendar',choice:'revoke',version:calendar.version,policy_hash:calendar.hash}})).status(),200);
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await page.locator('#swap-editor').waitFor({state:'hidden'});
+    await page.locator('#swap-status').getByText(/Autorizzazioni dell’area personale aggiornate/).waitFor();
+    assert.equal(await page.locator('#swap-main').isVisible(),true);
+    const account=await (await device.request.get(base+'/api/shift-swaps/consent')).json();
+    assert.equal(account.state.choice,'accept');assert.equal(account.calendar,false);assert.equal(account.roster,'revoke');
    }finally{await device.close();}
   }
   assert.deepEqual(errors,[],'uncaught browser errors');
