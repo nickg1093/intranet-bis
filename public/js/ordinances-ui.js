@@ -1,3 +1,4 @@
+import {declaredGroup,groupLabels,localDay} from './ordinances-periods.js';
 let initialized=false,flight=null,data=null;
 const el=id=>document.getElementById(id);
 function node(tag,text,className){
@@ -27,12 +28,14 @@ function renderEvidence(row,r){
 function render(){
   if(!data)return;
   const filter=el('ordinances-source').value,query=normalize(el('ordinances-query').value).trim();
-  const records=data.records.filter(r=>(filter==='all'||r.source===filter)&&normalize([r.number,r.description,r.relevance,...(r.analysis?.zones||r.previousAnalysis?.zones||[]),...(r.analysis?.evidence||r.previousAnalysis?.evidence||[]).map(e=>e.text),...(r.analysis?.references||r.previousAnalysis?.references||[]).map(e=>e.number+' '+e.text)].join(' ')).includes(query));
+  const day=localDay(),period=el('ordinances-period').value;
+  const records=data.records.filter(r=>(period==='all'||declaredGroup(r,day)===period)&&(filter==='all'||r.source===filter)&&normalize([r.number,r.description,r.relevance,...(r.analysis?.zones||r.previousAnalysis?.zones||[]),...(r.analysis?.evidence||r.previousAnalysis?.evidence||[]).map(e=>e.text),...(r.analysis?.references||r.previousAnalysis?.references||[]).map(e=>e.number+' '+e.text)].join(' ')).includes(query));
   const list=el('ordinances-list');list.replaceChildren();
   for(const r of records){
     const row=node('article',null,'meteo-source');
     const heading=node('h3','Ordinanza '+r.number);
     row.append(heading,node('p',(names[r.source]||r.source)+' · '+r.relevance,'measurement-meta'),node('p',r.description));
+    row.append(node('p',groupLabels[declaredGroup(r,day)],'measurement-meta'));
     if(r.published)row.append(node('p','Pubblicazione: '+r.published,'measurement-meta'));
     if(r.declaredStart||r.declaredEnd)row.append(node('p','Date dichiarate nella scheda: '+(r.declaredStart||'inizio non indicato')+' – '+(r.declaredEnd||'fine non indicata'),'measurement-meta'));
     if(r.attachmentStatus)row.append(node('p',r.attachmentStatus,'measurement-meta'));
@@ -73,6 +76,7 @@ export function activateOrdinances(){
     el('ordinances-refresh').addEventListener('click',load);
     el('ordinances-query').addEventListener('input',render);
     el('ordinances-source').addEventListener('change',render);
+    el('ordinances-period').addEventListener('change',render);
     initialized=true;
   }
   return load();
