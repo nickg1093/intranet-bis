@@ -6,6 +6,11 @@ const el=id=>document.getElementById(id);
 function node(tag,text,className){
   const n=document.createElement(tag);if(text)n.textContent=text;if(className)n.className=className;return n;
 }
+function svg(id){
+ const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('class','ic sm');s.setAttribute('aria-hidden','true');
+ const u=document.createElementNS('http://www.w3.org/2000/svg','use');u.setAttribute('href','/icons/sprite.svg#i-'+id);s.append(u);return s;
+}
+function meta(text,id='list'){const p=node('p',null,'ordinances-meta');p.append(svg(id),node('span',text));return p}
 function link(text,url){
   const a=node('a',text);try{const u=new URL(url);if(u.protocol!=='https:'||u.username||u.password||!['www.autoritalaguna.it','www.comune.venezia.it','www.guardiacostiera.gov.it','trasparenza.mit.gov.it'].includes(u.hostname))return node('span',text);a.href=u.href;}catch{return node('span',text)}
   a.target='_blank';a.rel='noopener noreferrer';return a;
@@ -18,7 +23,7 @@ function renderEvidence(row,r){
  if(!a)return;
  const d=node('details',null,'meteo-sources-details ordinances-evidence');
  d.open=expanded.has(r.id);d.addEventListener('toggle',()=>{if(d.open)expanded.add(r.id);else expanded.delete(r.id)});
- d.append(node('summary','Estratti e periodi rilevati'));
+ const summary=node('summary');summary.append(svg('list'),node('span','Estratti e periodi rilevati'),svg('chevron-down'));d.append(summary);
  if(!r.analysis&&r.previousAnalysis){const checked=Date.parse(r.previousCheckedAt);d.append(node('p','Analisi precedente'+(Number.isFinite(checked)?': '+fmt.format(new Date(checked)):'')+'. Il PDF pubblicato potrebbe essere cambiato.','measurement-meta'));}
  if(a.zones?.length)d.append(node('p','Zone citate: '+a.zones.join(', ')));
  for(const p of a.periods||[])d.append(node('p','Periodo dichiarato: '+date(p.start)+' – '+date(p.end)+' (validità da verificare)','measurement-meta'));
@@ -40,21 +45,24 @@ function render(){
   const records=selectRecords(data.records,{...options,period});
   const list=el('ordinances-list');list.replaceChildren();
   for(const r of records.slice(0,visibleLimit)){
-    const row=node('article',null,'meteo-source');
-    const heading=node('h3','Ordinanza '+r.number);
-    row.append(heading,node('p',(names[r.source]||r.source)+' · '+r.relevance,'measurement-meta'),node('p',r.description));
-    row.append(node('p',groupLabels[declaredGroup(r,day)],'measurement-meta'));
+    const row=node('article',null,'surface ordinances-item');
+    const heading=node('h3');heading.append(svg('list'),node('span','Ordinanza '+r.number));
+    row.append(heading,meta(names[r.source]||r.source,'shield'),node('p',r.description));
+    if(r.coverage==='da verificare')row.append(meta('Pertinenza geografica o tematica da verificare','alert'));
+    if(r.relevance==='riferimento alla linea')row.append(meta('Riferimento al servizio di linea rilevato','ship'));
+    if(r.luogo)row.append(meta(r.luogo,'map'));
+    row.append(meta(groupLabels[declaredGroup(r,day)],'calendar'));
     if(zonesOf(r).length){const z=node('div',null,'ordinances-zones');for(const zone of zonesOf(r))z.append(node('span',zone,'ordinances-zone'));row.append(z);}
     if(r.extraction||r.previousExtraction)row.append(node('p',(r.extraction||'Analisi precedente: '+r.previousExtraction),'measurement-meta'));
     if(r.published)row.append(node('p','Pubblicazione: '+r.published,'measurement-meta'));
     if(r.declaredStart||r.declaredEnd)row.append(node('p','Date dichiarate nella scheda: '+(r.declaredStart||'inizio non indicato')+' – '+(r.declaredEnd||'fine non indicata'),'measurement-meta'));
     if(r.attachmentStatus)row.append(node('p',r.attachmentStatus,'measurement-meta'));
     if(r.archived)row.append(node('p','Documento conservato nell’archivio. Presenza nell’indice attuale non confermata.','measurement-meta'));
-    const original=link(r.source==='laguna'?'Apri PDF ufficiale':'Apri scheda ufficiale',r.url);original.className='btn btn-secondary btn-sm ordinances-original';row.append(node('p','Validità e disposizioni da verificare nel documento originale.','muted'),original);
+    const original=link(r.source==='laguna'?'Apri PDF ufficiale':'Apri scheda ufficiale',r.url);original.className='btn btn-secondary btn-sm ordinances-original';original.prepend(svg('external'));const actions=node('div',null,'ordinances-actions');actions.append(original);row.append(actions);
     renderEvidence(row,r);
     list.append(row);
   }
-  if(!records.length)list.append(node('p','Nessun documento corrispondente nell’indice parziale. Non significa che non esistano ordinanze pertinenti.','muted'));
+  if(!records.length){const empty=node('div',null,'ordinances-empty');empty.append(svg('alert'),node('p','Nessun documento acquisito corrisponde ai filtri. La copertura delle fonti non è completa.'));list.append(empty);}
   el('ordinances-count').textContent=records.length+' risultati su '+data.records.length+' documenti acquisiti · '+Math.min(records.length,visibleLimit)+' mostrati';
   el('ordinances-more').hidden=records.length<=visibleLimit;
   const sources=el('ordinances-sources');sources.replaceChildren();
@@ -97,6 +105,7 @@ async function load(){
 export function activateOrdinances(){
   if(!initialized){
     el('ordinances-refresh').addEventListener('click',load);
+    const toggle=el('ordinances-filter-toggle'),filters=el('ordinances-filters');toggle.addEventListener('click',()=>{filters.hidden=!filters.hidden;toggle.setAttribute('aria-expanded',String(!filters.hidden))});
     const update=()=>{visibleLimit=20;render()};
     el('ordinances-query').addEventListener('input',update);
     for(const id of ['ordinances-source','ordinances-zone','ordinances-sort','ordinances-period'])el(id).addEventListener('change',update);
