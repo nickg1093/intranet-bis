@@ -1,0 +1,16 @@
+/* Scoped to the standalone beta page. Reuses global color and typography tokens. */
+[data-view="ordinanze"] .ordinances-tabs { display:flex; flex-wrap:wrap; gap:4px; }
+[data-view="ordinanze"] .ordinances-tabs .schedule-tab { flex:1 1 5.5rem; min-width:0; }
+[data-view="ordinanze"] .ordinances-filter-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+[data-view="ordinanze"] #ordinances-list { display:grid; gap:10px; min-width:0; }
+[data-view="ordinanze"] #ordinances-list article { min-width:0; overflow-wrap:anywhere; border:1px solid var(--line); padding:14px; border-radius:var(--ui-radius,12px); background:var(--surface); }
+[data-view="ordinanze"] #ordinances-list h3 { margin:0 0 6px; font-size:1rem; }
+[data-view="ordinanze"] #ordinances-list p { margin:6px 0; }
+[data-view="ordinanze"] .ordinances-zones { display:flex; flex-wrap:wrap; gap:5px; margin:8px 0; }
+[data-view="ordinanze"] .ordinances-zone { font-size:var(--fs-sm); border:1px solid var(--line); border-radius:8px; padding:3px 7px; color:var(--fg); }
+[data-view="ordinanze"] .ordinances-original { display:inline-flex; align-items:center; min-height:44px; margin:8px 0; white-space:normal; }
+[data-view="ordinanze"] #ordinances-more { margin:12px 0; width:100%; }
+[data-view="ordinanze"] .ordinances-evidence { margin-top:10px; }
+[data-view="ordinanze"] .ordinances-evidence summary { min-height:44px; display:flex; align-items:center; gap:6px; cursor:pointer; }
+[data-view="ordinanze"] [hidden] { display:none !important; }
+@media(max-width:480px){[data-view="ordinanze"] .ordinances-filter-grid{grid-template-columns:1fr}}

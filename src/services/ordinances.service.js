@@ -1,4 +1,5 @@
 // Read-only beta: official index metadata, not legal assessment of validity.
+import {analyzeOrdinance} from './ordinances-analysis.js';
 const INDEX='https://www.autoritalaguna.it/ordinanze/';
 const HOST='www.autoritalaguna.it';
 const LIMIT=1024*1024, TTL=15*60_000, RETRY=5*60_000;
@@ -34,7 +35,8 @@ export function parseLaguna(html,{includeCandidates=false}={}){
     if(!includeCandidates&&!area&&!line)continue;
     const id='laguna:'+m[1]+':'+url.pathname;
     if(seen.has(id))continue;seen.add(id);
-    records.push({id,source:'laguna',number:m[1],description,url:url.href, relevance:line?'riferimento alla linea':area?'area di possibile interesse':'testo integrale da analizzare',validity:'da verificare'});
+    const indexZones=analyzeOrdinance({source:'laguna',title:description}).zones;
+    records.push({id,source:'laguna',number:m[1],description,url:url.href,indexZones, relevance:line?'riferimento alla linea':area?'area di possibile interesse':'testo integrale da analizzare',validity:'da verificare'});
     if(records.length>=100)break;
   }
   if(!found)throw Error('Nessun allegato riconosciuto: struttura da verificare');

@@ -1,0 +1,35 @@
+name: Ordinanze browser
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/views/ordinanze.html'
+      - 'public/js/ordinances*.js'
+      - 'public/css/ordinances.css'
+      - 'scripts/ordinances-browser.mjs'
+      - '.github/workflows/ordinances-browser.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.58.2
+      - run: google-chrome --version
+      - run: node --import ./scripts/isolated-env.mjs scripts/ordinances-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ordinanze-browser-screenshots
+          path: work/ordinances-browser/
+          if-no-files-found: ignore

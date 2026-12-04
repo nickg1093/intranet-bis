@@ -1,5 +1,7 @@
 import {declaredGroup,groupLabels,localDay} from './ordinances-periods.js';
-let initialized=false,flight=null,data=null;
+import {selectRecords,availableZones,zonesOf,resultCounts,analysisOf} from './ordinances-consultation.js';
+let initialized=false,flight=null,data=null,visibleLimit=20,loadState='idle';
+const expanded=new Set();
 const el=id=>document.getElementById(id);
 function node(tag,text,className){
   const n=document.createElement(tag);if(text)n.textContent=text;if(className)n.className=className;return n;
@@ -10,14 +12,14 @@ function link(text,url){
 }
 const fmt=new Intl.DateTimeFormat('it-IT',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Europe/Rome'});
 const names={laguna:'Autorità per la Laguna',comune:'Comune di Venezia',capitaneria:'Capitaneria di Porto',provveditorato:'Provveditorato OO.PP.'};
-const normalize=s=>String(s??'').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('it');
 const date=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)?s.split('-').reverse().join('/'):s;
 function renderEvidence(row,r){
  const a=r.analysis||r.previousAnalysis;
  if(!a)return;
- const d=node('details',null,'meteo-sources-details');
+ const d=node('details',null,'meteo-sources-details ordinances-evidence');
+ d.open=expanded.has(r.id);d.addEventListener('toggle',()=>{if(d.open)expanded.add(r.id);else expanded.delete(r.id)});
  d.append(node('summary','Estratti e periodi rilevati'));
- if(r.previousAnalysis)d.append(node('p','Analisi precedente: '+fmt.format(new Date(r.previousCheckedAt))+'. Il PDF pubblicato potrebbe essere cambiato.','measurement-meta'));
+ if(!r.analysis&&r.previousAnalysis){const checked=Date.parse(r.previousCheckedAt);d.append(node('p','Analisi precedente'+(Number.isFinite(checked)?': '+fmt.format(new Date(checked)):'')+'. Il PDF pubblicato potrebbe essere cambiato.','measurement-meta'));}
  if(a.zones?.length)d.append(node('p','Zone citate: '+a.zones.join(', ')));
  for(const p of a.periods||[])d.append(node('p','Periodo dichiarato: '+date(p.start)+' – '+date(p.end)+' (validità da verificare)','measurement-meta'));
  for(const h of a.hours||[])d.append(node('p','Fascia oraria citata: '+h.start+' – '+h.end+(h.overnight?' (oltre mezzanotte)':'')+' · '+(h.page?'pag. '+h.page:'titolo')+' · '+h.text,'measurement-meta'));
@@ -27,24 +29,34 @@ function renderEvidence(row,r){
 }
 function render(){
   if(!data)return;
-  const filter=el('ordinances-source').value,query=normalize(el('ordinances-query').value).trim();
+  const source=el('ordinances-source').value,query=el('ordinances-query').value,zone=el('ordinances-zone').value,sort=el('ordinances-sort').value;
   const day=localDay(),period=el('ordinances-period').value;
-  const records=data.records.filter(r=>(period==='all'||declaredGroup(r,day)===period)&&(filter==='all'||r.source===filter)&&normalize([r.number,r.description,r.relevance,...(r.analysis?.zones||r.previousAnalysis?.zones||[]),...(r.analysis?.evidence||r.previousAnalysis?.evidence||[]).map(e=>e.text),...(r.analysis?.references||r.previousAnalysis?.references||[]).map(e=>e.number+' '+e.text)].join(' ')).includes(query));
+  const options={source,query,zone,sort,day};
+  const counts=resultCounts(selectRecords(data.records,options),day);
+  for(const tab of document.querySelectorAll('[data-period]')){
+   tab.setAttribute('aria-pressed',String(tab.dataset.period===period));
+   tab.querySelector('[data-count]').textContent='('+counts[tab.dataset.period]+')';
+  }
+  const records=selectRecords(data.records,{...options,period});
   const list=el('ordinances-list');list.replaceChildren();
-  for(const r of records){
+  for(const r of records.slice(0,visibleLimit)){
     const row=node('article',null,'meteo-source');
     const heading=node('h3','Ordinanza '+r.number);
     row.append(heading,node('p',(names[r.source]||r.source)+' · '+r.relevance,'measurement-meta'),node('p',r.description));
     row.append(node('p',groupLabels[declaredGroup(r,day)],'measurement-meta'));
+    if(zonesOf(r).length){const z=node('div',null,'ordinances-zones');for(const zone of zonesOf(r))z.append(node('span',zone,'ordinances-zone'));row.append(z);}
+    if(r.extraction||r.previousExtraction)row.append(node('p',(r.extraction||'Analisi precedente: '+r.previousExtraction),'measurement-meta'));
     if(r.published)row.append(node('p','Pubblicazione: '+r.published,'measurement-meta'));
     if(r.declaredStart||r.declaredEnd)row.append(node('p','Date dichiarate nella scheda: '+(r.declaredStart||'inizio non indicato')+' – '+(r.declaredEnd||'fine non indicata'),'measurement-meta'));
     if(r.attachmentStatus)row.append(node('p',r.attachmentStatus,'measurement-meta'));
     if(r.archived)row.append(node('p','Documento conservato nell’archivio. Presenza nell’indice attuale non confermata.','measurement-meta'));
-    row.append(node('p','Validità e disposizioni da verificare nel documento originale.','muted'),link(r.source==='laguna'?'Leggi PDF ufficiale (apre una nuova scheda)':'Consulta documento o scheda ufficiale',r.url));
+    const original=link(r.source==='laguna'?'Apri PDF ufficiale':'Apri scheda ufficiale',r.url);original.className='btn btn-secondary btn-sm ordinances-original';row.append(node('p','Validità e disposizioni da verificare nel documento originale.','muted'),original);
     renderEvidence(row,r);
     list.append(row);
   }
   if(!records.length)list.append(node('p','Nessun documento corrispondente nell’indice parziale. Non significa che non esistano ordinanze pertinenti.','muted'));
+  el('ordinances-count').textContent=records.length+' risultati su '+data.records.length+' documenti acquisiti · '+Math.min(records.length,visibleLimit)+' mostrati';
+  el('ordinances-more').hidden=records.length<=visibleLimit;
   const sources=el('ordinances-sources');sources.replaceChildren();
   for(const s of data.sources){
     const li=node('li');li.append(link(s.name,s.url),node('span',' · '+s.status+(data.pending?.[s.id]?' · '+data.pending[s.id]+' candidati da verificare':''),'measurement-meta'));
@@ -55,35 +67,42 @@ function render(){
     sources.append(li);
   }
   const last=data.lastSuccess===null?'Nessuna acquisizione riuscita.':'Ultima acquisizione indice Laguna: '+fmt.format(new Date(data.lastSuccess));
-  el('ordinances-status').textContent=last+' · Copertura parziale.'+(data.archiveStatus?' · '+data.archiveStatus+'.':'');
+  if(loadState==='ready')el('ordinances-status').textContent=last+' · Copertura parziale.'+(data.archiveStatus?' · '+data.archiveStatus+'.':'');
 
 }
 async function load(){
   if(flight)return flight;
-  const button=el('ordinances-refresh');button.disabled=true;
+  const button=el('ordinances-refresh');button.disabled=true;loadState='loading';el('ordinances-list').setAttribute('aria-busy','true');
   el('ordinances-status').textContent='Verifica indice in corso…';
   flight=(async()=>{
     try{
       const response=await fetch('/api/ordinances',{cache:'no-store',signal:AbortSignal.timeout(12000)});
       if(response.status===401){location.replace('/login.html');return;}
-      if(response.status===403){el('ordinances-status').textContent='Per consultare i dati operativi automatici, verifica la tua scelta nella sezione Privacy della home. Le fonti ufficiali restano consultabili.';return;}
+      if(response.status===403){loadState='denied';data=null;expanded.clear();el('ordinances-list').replaceChildren();el('ordinances-count').textContent='';el('ordinances-more').hidden=true;for(const e of document.querySelectorAll('[data-count]'))e.textContent='';el('ordinances-status').textContent='Per consultare i dati operativi automatici, verifica la tua scelta nella sezione Privacy della home. Le fonti ufficiali restano consultabili.';return;}
       if(!response.ok)throw Error('Fonte non disponibile');
       const result=await response.json();
       if(!Array.isArray(result.records)||!Array.isArray(result.sources))throw Error('Risposta non valida');
-      data=result;render();
+      data=result;loadState='ready';
+      const selector=el('ordinances-zone'),selected=selector.value;
+      selector.replaceChildren(new Option('Tutte le zone','all'),new Option('Non identificata','unknown'),...availableZones(data.records).map(z=>new Option(z,z)));
+      selector.value=[...selector.options].some(o=>o.value===selected)?selected:'all';
+      render();
     }catch{
-      el('ordinances-status').textContent='Consultazione automatica non disponibile. '+(data?'Risultati precedenti conservati. ':'')+'Usa i collegamenti alle fonti ufficiali.';
+      loadState='error';el('ordinances-status').textContent='Consultazione automatica non disponibile. '+(data?'Risultati precedenti conservati. ':'')+'Usa i collegamenti alle fonti ufficiali.';
 
-    }finally{button.disabled=false;flight=null;}
+    }finally{button.disabled=false;el('ordinances-list').removeAttribute('aria-busy');flight=null;}
   })();
   return flight;
 }
 export function activateOrdinances(){
   if(!initialized){
     el('ordinances-refresh').addEventListener('click',load);
-    el('ordinances-query').addEventListener('input',render);
-    el('ordinances-source').addEventListener('change',render);
-    el('ordinances-period').addEventListener('change',render);
+    const update=()=>{visibleLimit=20;render()};
+    el('ordinances-query').addEventListener('input',update);
+    for(const id of ['ordinances-source','ordinances-zone','ordinances-sort','ordinances-period'])el(id).addEventListener('change',update);
+    for(const tab of document.querySelectorAll('[data-period]'))tab.addEventListener('click',()=>{el('ordinances-period').value=tab.dataset.period;for(const t of document.querySelectorAll('[data-period]'))t.setAttribute('aria-pressed',String(t===tab));update()});
+    el('ordinances-reset').addEventListener('click',()=>{el('ordinances-query').value='';for(const id of ['ordinances-source','ordinances-zone','ordinances-period'])el(id).value='all';el('ordinances-sort').value='priority';for(const t of document.querySelectorAll('[data-period]'))t.setAttribute('aria-pressed',String(t.dataset.period==='all'));update()});
+    el('ordinances-more').addEventListener('click',()=>{visibleLimit+=20;render()});
     initialized=true;
   }
   return load();
