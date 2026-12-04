@@ -1,5 +1,5 @@
 import {declaredGroup,groupLabels,localDay} from './ordinances-periods.js?v=3';
-import {selectRecords,availableZones,zonesOf,resultCounts,analysisOf,displayNumber,searchCoverage,textMatches} from './ordinances-consultation.js?v=3';
+import {selectRecords,availableZones,zonesOf,resultCounts,analysisOf,displayNumber,searchCoverage,textMatches,relatedOrdinances} from './ordinances-consultation.js?v=3';
 let initialized=false,flight=null,data=null,visibleLimit=20,loadState='idle';
 const expanded=new Set();
 const el=id=>document.getElementById(id);
@@ -18,6 +18,20 @@ function link(text,url){
 const fmt=new Intl.DateTimeFormat('it-IT',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Europe/Rome'});
 const names={laguna:'Autorità per la Laguna',comune:'Comune di Venezia',capitaneria:'Capitaneria di Porto',provveditorato:'Provveditorato OO.PP.'};
 const date=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)?s.split('-').reverse().join('/'):s;
+function renderRelated(row,related){
+ if(!related?.incoming?.length&&!related?.outgoing?.length)return;
+ const d=node('details',null,'meteo-sources-details ordinances-evidence');
+ const summary=node('summary');summary.append(svg('list'),node('span','Ordinanze collegate · effetti da verificare'),svg('chevron-down'));d.append(summary);
+ for(const [label,items] of [['Provvedimenti successivi che citano questo atto',related.incoming],['Altri atti richiamati',related.outgoing]]){
+  if(!items.length)continue;
+  d.append(node('p',label,'measurement-meta'));
+  for(const item of items.slice(0,20)){
+   const p=node('p',null,'measurement-meta');
+   p.append(link('Ordinanza '+displayNumber(item.record),item.record.url),document.createTextNode(' · '+item.ref.action+(item.previous?' · analisi precedente':'')+' · '+(item.record.published||'data non disponibile')+' · '+item.record.description));d.append(p);
+  }
+ }
+ row.append(d);
+}
 function renderEvidence(row,r){
  const a=r.analysis||r.previousAnalysis;
  if(!a)return;
@@ -45,7 +59,7 @@ function render(){
    tab.querySelector('[data-count]').textContent='('+counts[tab.dataset.period]+')';
   }
   const records=selectRecords(data.records,{...options,period});
-  const list=el('ordinances-list');list.replaceChildren();
+  const list=el('ordinances-list');list.replaceChildren();const relations=relatedOrdinances(data.records);
   for(const r of records.slice(0,visibleLimit)){
     const row=node('article',null,'surface ordinances-item');
     const heading=node('h3');heading.append(svg('list'),node('span','Ordinanza '+displayNumber(r)));
@@ -69,6 +83,8 @@ function render(){
     if(r.attachmentStatus)row.append(node('p',r.attachmentStatus,'measurement-meta'));
     if(r.archived){const checked=Date.parse(r.lastSeen);row.append(meta('Ultimo riscontro nell’archivio'+(Number.isFinite(checked)?': '+fmt.format(new Date(checked)):'')+' · presenza attuale da verificare','clock'));}
     const original=link(r.source==='laguna'||r.attachmentStatus==='collegamento ufficiale al documento'?'Apri PDF ufficiale':r.source==='capitaneria'?'Apri elenco ufficiale':'Apri scheda ufficiale',r.url);original.className='btn btn-secondary btn-sm ordinances-original';original.prepend(svg('external'));const actions=node('div',null,'ordinances-actions');actions.append(original);row.append(actions);
+    if(relations.get(r.id)?.incoming.length)row.append(meta('Possibili modifiche, proroghe o revoche successive: consultare gli atti collegati','alert'));
+    renderRelated(row,relations.get(r.id));
     renderEvidence(row,r);
     list.append(row);
   }
