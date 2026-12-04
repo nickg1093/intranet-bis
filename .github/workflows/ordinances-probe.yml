@@ -40,7 +40,7 @@ jobs:
         env:
           SOURCE: ${{ matrix.source }}
           ORDINANCES_BROWSER_CHANNEL: chrome
-          ORDINANCES_INDEX_ONLY: '1'
+          ORDINANCES_INDEX_ONLY: '0'
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/ordinances-tools/node_modules/playwright/index.mjs
         run: |
           mkdir -p "$RUNNER_TEMP/ordinances-report"
