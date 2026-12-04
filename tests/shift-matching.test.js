@@ -1,14 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { vacationCatalog, validateVacationCatalog } from '../src/services/vacation-periods.service.js';
 import { normalizeOffer, normalizeWanted, compatibleProfiles, wantedMatches, mutualMatch, calendarScreen, estimate, exchangeComparison, workRow, interval, safetyInterval, romeInstants } from '../src/services/shift-matching.service.js';
 test('catalogo, stime e incrocio bidirezionale con prospetto valido',()=>{
  const a=normalizeOffer({kind:'work',from:'2026-12-12',code:'LAA1'},'2026-12-01'),b=normalizeOffer({kind:'work',from:'2026-12-12',code:'LAA2'},'2026-12-01');
  assert.ok(a&&b);assert.equal(estimate(b,'captain').paid_minutes,445);assert.equal(estimate(b,'captain').overtime,55);
- assert.equal(wantedMatches(a,{from:a.from,to:a.to,start:'10:00',end:'19:00',line:'Arancio'},b),true);
- assert.equal(wantedMatches(a,{from:a.from,to:a.to,end:'14:00'},b),false);
- assert.equal(wantedMatches(a,{code:'LAA2'},b),true);assert.equal(wantedMatches(a,{code:'LAA3'},b),false);assert.equal(wantedMatches(a,{band:'morning'},b),true);assert.equal(wantedMatches(a,{band:'evening'},b),false);
- assert.equal(mutualMatch({offer:a,wanted:{mode:'open'}},{offer:b,wanted:{mode:'open'}}),true);
+ assert.equal(wantedMatches(a,{mode:'same',from:a.from,to:a.to,start:'10:00',end:'19:00',line:'Arancio'},b),true);
+ assert.equal(wantedMatches(a,{mode:'same',from:a.from,to:a.to,end:'14:00'},b),false);
+ assert.equal(wantedMatches(a,{mode:'same',code:'LAA2'},b),true);assert.equal(wantedMatches(a,{mode:'same',code:'LAA3'},b),false);assert.equal(wantedMatches(a,{mode:'same',band:'morning'},b),true);assert.equal(wantedMatches(a,{mode:'same',band:'evening'},b),false);
+ assert.equal(mutualMatch({offer:a,wanted:{mode:'same'}},{offer:b,wanted:{mode:'same'}}),true);
  assert.equal(compatibleProfiles({professional_role:'captain',group_name:'A'},{professional_role:'sailor',group_name:'A'}),false);
  assert.equal(compatibleProfiles({professional_role:'captain',group_name:'A'},{professional_role:'captain',group_name:'B'}),true);
  assert.equal(compatibleProfiles({professional_role:'sailor'},{professional_role:'sailor'}),true);
@@ -25,26 +24,12 @@ test('catalogo, stime e incrocio bidirezionale con prospetto valido',()=>{
  assert.equal(calendarScreen([{kind:'absence',shift_date:'2026-12-13'}],a,overnight).status,'conflict');
  assert.equal(calendarScreen([{kind:'absence',shift_date:'2026-12-14'}],a,overnight).status,'unknown');
 });
-test('ferie: solo periodi aziendali interi e assegnati, distinti, niente misto, date future',()=>{
- process.env.NODE_ENV='test';process.env.SWAP_TEST_VACATION_PERIODS='1';
- const a=normalizeOffer({kind:'vacation',from:'2027-01-03',to:'2027-01-07',period_id:'M1',assigned:true},'2026-12-01'),b=normalizeOffer({kind:'vacation',from:'2027-02-01',to:'2027-02-05',period_id:'M2',assigned:true},'2026-12-01');
- assert.ok(a&&b);assert.equal(wantedMatches(a,{mode:'open'},b),true);
- assert.equal(normalizeOffer({...a,assigned:false},'2026-12-01'),null);assert.equal(normalizeOffer({...a,to:'2027-01-06'},'2026-12-01'),null);assert.equal(normalizeOffer({...a,period_id:undefined},'2026-12-01'),null);
- assert.equal(wantedMatches(a,{mode:'open'},{...b,to:'2027-02-06'}),false);
+test('ferie escluse da ogni scambio, anche con periodo assegnato',()=>{
+ const a={kind:'vacation',from:'2027-01-03',to:'2027-01-07',period_id:'M1',assigned:true};
+ assert.equal(normalizeOffer(a,'2026-12-01'),null);
+ assert.equal(normalizeWanted({mode:'open'},a),null);
  assert.equal(wantedMatches(a,{mode:'open'},a),false);
- assert.equal(wantedMatches(a,{mode:'open'},{...b,kind:'work'}),false);
- assert.equal(normalizeWanted({mode:'same'},a),null);
- assert.equal(calendarScreen([{kind:'work',shift_date:b.from}],a,b).status,'unknown');
- assert.equal(calendarScreen([{kind:'absence',shift_date:b.from}],a,b).status,'conflict');
- const previous={kind:'work',shift_date:'2027-01-31',start_time:'22:00',end_time:'04:30'};
- assert.equal(calendarScreen([previous],a,b).status,'conflict');
- assert.equal(calendarScreen([{...previous,kind:'missed_rest'}],a,b).status,'conflict');
- assert.equal(calendarScreen([{...previous,end_time:'00:00'}],a,b).status,'unknown');
- assert.equal(calendarScreen([{...previous,end_time:'23:59'}],a,b).status,'unknown');
- assert.equal(calendarScreen([{...previous,id:7}],a,b,[7]).status,'unknown');
- assert.equal(calendarScreen([{...previous,end_time:'invalid'}],a,b).status,'rest_warning');
- assert.equal(normalizeOffer({kind:'vacation',from:'2026-12-01',to:'2026-12-02'},'2026-12-01'),null);
- delete process.env.SWAP_TEST_VACATION_PERIODS;assert.deepEqual(validateVacationCatalog([]),[]);assert.throws(()=>validateVacationCatalog([{id:'P',label:'Periodo',campaign:'X',from:'2027-01-01',to:'2027-01-01',source:'Prospetto'}]));assert.throws(()=>validateVacationCatalog([{id:'P',label:'Periodo',campaign:'X',from:'2027-01-01',to:'2028-01-02',source:'Prospetto'}]));assert.ok(vacationCatalog().every(p=>p.source!=='SOLO TEST – NON AZIENDALE'),'test periods must never leak to the production catalog');
+ assert.equal(calendarScreen([],a,a).status,'conflict');
 });
 
 test('Europe/Rome: elapsed rest, spring gaps and repeated autumn hours',()=>{

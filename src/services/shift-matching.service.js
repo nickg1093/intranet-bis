@@ -1,20 +1,14 @@
 import { addDays, minutes, validDate, validateShift, shiftTotals, sumTotals } from './shift-math.js';
 import { shiftTemplate, shiftCatalog } from './shift-catalog.service.js';
 import { suggestedAllowances, allowanceItems } from './shift-allowances.service.js';
-import { vacationPeriod } from './vacation-periods.service.js';
 export const REST_MINUTES=11*60; // conservative screening only, not a legal or company rule.
 export const days=(from,to)=>{const a=[];for(let d=from;d<=to;d=addDays(d,1))a.push(d);return a;};
 const romeDate=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'});
 export const todayRome=()=>{const p=Object.fromEntries(romeDate.formatToParts(new Date()).map(x=>[x.type,x.value]));return [p.year,p.month,p.day].join('-');};
 export function normalizeOffer(input,today=todayRome()) {
- if(!input||!['work','vacation'].includes(input.kind)||!validDate(input.from)||input.from<=today||input.from>addDays(today,366))return null;
- const to=input.kind==='work'?input.from:input.to;
+ if(!input||input.kind!=='work'||!validDate(input.from)||input.from<=today||input.from>addDays(today,366))return null;
+ const to=input.from;
  if(!validDate(to)||to<input.from||to>addDays(today,366))return null;
- if(input.kind==='vacation'){
-  const p=vacationPeriod(input.period_id);
-  if(!p||input.assigned!==true||p.from!==input.from||p.to!==to)return null;
-  return {kind:'vacation',from:p.from,to:p.to,period_id:p.id,campaign:p.campaign,label:p.label,assigned:true};
- }
  const code=typeof input.code==='string'?input.code.trim().toUpperCase():'';
  if(input.outside_catalog===true){
   if(code!=='FUORI CATALOGO'||input.manual_declared!==true||input.calendar_actual===true)return null;
@@ -32,15 +26,7 @@ export const restDates=w=>w?.mode==='rest'?(w.rest_dates||[w.from]):[];
 export const isRestKind=kind=>kind==='rest'||kind==='comp_rest';
 export const restKindAt=(wanted,date)=>wanted?.comp_rest_dates?.includes(date)?'comp_rest':'rest';
 export function normalizeWanted(input,offer,today=todayRome()) {
- if(!input||!['same','dates','open','rest'].includes(input.mode)||!offer)return null;
- if(offer.kind==='vacation'){
-  if(input.mode==='open')return {mode:'open',from:null,to:null,start:null,end:null,line:''};
-  if(input.mode!=='dates')return null;
-  const p=vacationPeriod(input.period_id);
-  if(!p||p.id===offer.period_id||p.campaign!==offer.campaign||p.from<=todayRome()||p.to>addDays(todayRome(),366)||!(offer.to<p.from||p.to<offer.from)||days(p.from,p.to).length!==days(offer.from,offer.to).length)return null;
-  if((input.from&&input.from!==p.from)||(input.to&&input.to!==p.to))return null;
-  return {mode:'dates',from:p.from,to:p.to,period_id:p.id,label:p.label,start:null,end:null,line:''};
- }
+ if(!input||!['same','rest'].includes(input.mode)||offer?.kind!=='work')return null;
  let alternatives=[];
  if(input.mode==='rest'){
   if(input.rest_dates!==undefined&&(!Array.isArray(input.rest_dates)||!input.rest_dates.length||input.rest_dates.length>7))return null;
@@ -67,12 +53,9 @@ export function normalizeWanted(input,offer,today=todayRome()) {
 }
 export function compatibleProfiles(a,b) {return !!a&&!!b&&['captain','sailor'].includes(a.professional_role)&&a.professional_role===b.professional_role;}
 export function wantedMatches(offer,wanted,other) {
- if(!offer||!wanted||!other||offer.kind!==other.kind)return false;
+ if(offer?.kind!=='work'||other?.kind!=='work'||!wanted||!['same','rest'].includes(wanted.mode))return false;
+ if(wanted.mode==='same'&&offer.from!==other.from)return false;
  if(wanted.from&&(other.from<wanted.from||other.to>wanted.to))return false;
- if(offer.kind==='vacation'){
-  const a=vacationPeriod(offer.period_id),b=vacationPeriod(other.period_id);
-  return !!a&&!!b&&offer.assigned===true&&other.assigned===true&&a.id!==b.id&&a.campaign===b.campaign&&a.from===offer.from&&a.to===offer.to&&b.from===other.from&&b.to===other.to&&(!wanted.period_id||wanted.period_id===b.id)&&(offer.to<other.from||other.to<offer.from)&&days(offer.from,offer.to).length===days(other.from,other.to).length;
- }
  if(offer.from===other.from&&offer.code===other.code&&offer.start_time===other.start_time&&offer.end_time===other.end_time)return false;
  if(wanted.mode==='rest'&&(offer.from===other.from||!restDates(wanted).includes(other.from)))return false;
  if(wanted.code&&wanted.code!==other.code)return false;
@@ -131,21 +114,7 @@ export function workRow(offer){return {kind:'work',shift_date:offer.from,code:of
 export function calendarScreen(rows,offered,incoming,sourceIds=[]) {
  const others=rows.filter(r=>!sourceIds.includes(r.id));
  // Unknown days are never evidence of availability.
- // A requested vacation replaces planned ordinary work/rest, subject to the
- // employer's approval; existing other leave or absence is a real conflict.
- if(incoming.kind==='vacation'){
-  if(others.some(r=>r.shift_date>=incoming.from&&r.shift_date<=incoming.to&&!['work','rest'].includes(r.kind)))return {status:'conflict'};
-  const start=romeInstants(incoming.from,'00:00')[0];
-  // Work scheduled within the vacation is intended to be replaced. A shift
-  // starting before it, however, may extend into the first day.
-  for(const row of others){
-   if(row.shift_date>=incoming.from||row.shift_date<addDays(incoming.from,-1)||!['work','missed_rest'].includes(row.kind))continue;
-   const actual=safetyInterval(row);
-   if(!actual)return {status:'rest_warning'};
-   if(actual[1]>start)return {status:'conflict'};
-  }
-  return {status:'unknown'};
- }
+ if(offered?.kind!=='work'||incoming?.kind!=='work')return {status:'conflict'};
  const next=safetyInterval(workRow(incoming));
  if(!next)return {status:'rest_warning'};
  for(const row of others){

@@ -40,8 +40,8 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   for(const who of ['A','B','C','D'])assert.equal((await consent(who,'accept')).status,200);
   for(const url of [p,p+'/history',p+'/roster/state',p+'/export']){const res=await call('A',url);assert.equal(res.status,200);assert.match(res.headers.get('cache-control'),/no-store/);}
   assert.equal((await call('A',p+'/preferences','PUT',{matching:true},{Origin:'https://example.invalid','Sec-Fetch-Site':'cross-site'})).status,403);
-  const today=todayRome(),offer={kind:'vacation',from:addDays(today,10),to:addDays(today,13),period_id:'P1',assigned:true},other={kind:'vacation',from:addDays(today,20),to:addDays(today,23),period_id:'P2',assigned:true};
-  const rid=randomUUID(),pid=randomUUID(),body={id:rid,offer,wanted:{mode:'open'}};
+  const today=todayRome(),offer={kind:'work',from:addDays(today,10),code:'LAA1'},other={kind:'work',from:addDays(today,10),code:'LAA2'};
+  const rid=randomUUID(),pid=randomUUID(),body={id:rid,offer,wanted:{mode:'same'}};
   // Register before sending; a separate authenticated session must recover the same account state.
   assert.equal((await call('',p+'/operations/recovery')).status,401);
   assert.equal((await call('A',p+'/operations/recovery','POST',{id:rid})).status,200);
@@ -57,15 +57,22 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.deepEqual((await (await call('B',p+'/operations/recovery')).json()).items,[]);
   assert.equal((await call('B',p+'/operations/recovery/ack','POST',{ids:[rid]})).status,200);
   assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_recovery').get().n,1);
-  const periods=await (await call('A',p+'/vacation-periods')).json();assert.equal(periods.length,6);
-  for(const bad of [{...offer,period_id:undefined},{...offer,assigned:false},{...offer,to:addDays(offer.to,-1)},{...offer,period_id:'FAKE'}]){
-   assert.equal((await call('A',p+'/requests/preview','POST',{offer:bad,wanted:{mode:'open'}})).status,400);
-   assert.equal((await call('A',p+'/requests','POST',{id:randomUUID(),offer:bad,wanted:{mode:'open'}})).status,400);
+  assert.equal((await call('A',p+'/vacation-periods')).status,410);
+  const oldVacation={kind:'vacation',from:addDays(today,10),to:addDays(today,13),period_id:'P1',assigned:true};
+  for(const endpoint of ['/requests/preview','/requests','/search','/draft']){
+   const payload={id:randomUUID(),offer:oldVacation,wanted:{mode:'open'}};
+   assert.equal((await call('A',p+endpoint,endpoint==='/draft'?'PUT':'POST',endpoint==='/draft'?{revision:null,payload}:payload)).status,400);
   }
-  assert.equal((await call('A',p+'/requests/preview','POST',{offer,wanted:{mode:'open'},calendar:true})).status,400);
-  assert.equal((await call('A',p+'/requests/preview','POST',{offer,wanted:{mode:'dates',from:other.from,to:other.to}})).status,400);
-  const desired=await (await call('A',p+'/requests/preview','POST',{offer,wanted:{mode:'dates',period_id:'P2'}})).json();assert.equal(desired.wanted.period_id,'P2');
-  assert.equal((await call('A',p+'/requests/preview','POST',{offer,wanted:{mode:'dates',period_id:'M1'}})).status,400);
+  const oldId=randomUUID(),oldPid=randomUUID(),ownerIdLegacy=db.prepare("SELECT id FROM users WHERE matricola='SWA'").get().id,peerIdLegacy=db.prepare("SELECT id FROM users WHERE matricola='SWB'").get().id;
+  db.prepare("INSERT INTO shift_swap_requests(id,owner_id,offer_json,wanted_json,source_json,input_hash,status) VALUES(?,?,?,?,'[]','legacy','open')").run(oldId,ownerIdLegacy,JSON.stringify(oldVacation),JSON.stringify({mode:'open'}));
+  db.prepare("INSERT INTO shift_swap_proposals(id,request_id,proposer_id,offer_json,source_json,input_hash,status) VALUES(?,?,?,?,'[]','legacy','pending')").run(oldPid,oldId,peerIdLegacy,JSON.stringify(oldVacation));
+  assert.equal((await (await call('A',p)).json()).mine.length,0);
+  assert.equal((await (await call('B',p)).json()).board.length,0);
+  assert.equal((await (await call('B',p)).json()).proposals.length,0);
+  assert.equal((await call('B',p+'/requests/'+oldId)).status,404);
+  assert.equal((await call('A',p+'/proposals/'+oldPid+'/action','POST',{action:'accept'})).status,404);
+  assert.ok((await (await call('A',p+'/export')).json()).requests.some(x=>x.id===oldId));
+  db.prepare('DELETE FROM shift_swap_requests WHERE id=?').run(oldId);
   assert.equal((await call('A',p+'/requests','POST',body)).status,200);assert.equal((await call('A',p+'/requests','POST',body)).status,200);
   assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_requests').get().n,1);
   assert.deepEqual((await (await call('A2',p+'/operations/recovery')).json()).items,[{id:rid,recorded:true,type:'request',status:'open'}]);
@@ -84,13 +91,13 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await call('',p+'/history')).status,401);
   assert.equal((await call('A',p+'/history?page=-1')).status,400);
   assert.equal((await call('A',p+'/history?state=bad')).status,400);
-  const hist=await (await call('A',p+'/history?type=requests&kind=vacation&state=active')).json();assert.equal(hist.items.length,1);assert.equal(hist.items[0].id,rid);assert.equal(hist.hasNext,false);assert.doesNotMatch(JSON.stringify(hist),/source_json|input_hash|email/);
+  const hist=await (await call('A',p+'/history?type=requests&kind=work&state=active')).json();assert.equal(hist.items.length,1);assert.equal(hist.items[0].id,rid);assert.equal(hist.hasNext,false);assert.doesNotMatch(JSON.stringify(hist),/source_json|input_hash|email/);
   assert.equal((await (await call('B',p+'/history?type=requests')).json()).items.length,0);
   assert.equal((await (await call('A',p+'/history?type=requests&state=archive')).json()).items.length,0);
   const beforeEdit=await (await call('A',p+'/requests/'+rid+'/edit')).json();
   assert.equal((await call('B',p+'/requests/'+rid+'/edit')).status,404);
   const oldProposal=await (await call('B',p+'/requests/'+rid+'/preview','POST',{offer:other})).json();
-  const editDraft={offer,wanted:{mode:'dates',period_id:'P2'},revision:beforeEdit.revision};
+  const editDraft={offer,wanted:{mode:'same',code:'LAA2'},revision:beforeEdit.revision};
   const ep=await (await call('A',p+'/requests/'+rid+'/edit-preview','POST',editDraft)).json();assert.ok(ep.review_token);
   const ek=randomUUID(),editBody={...editDraft,id:ek,review_token:ep.review_token};
   assert.equal((await call('A',p+'/requests/'+rid+'/edit','PUT',editBody)).status,200);
@@ -109,14 +116,14 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await (await call('A',p)).json()).proposals[0].status,'agreed');
   assert.equal((await action('B','company_yes')).status,200);
   assert.equal((await (await call('B',p)).json()).proposals[0].status,'approved');
-  const hp=await (await call('B',p+'/history?type=proposals&state=all&kind=vacation')).json();assert.equal(hp.items.length,1);assert.equal(hp.items[0].id,pid);assert.equal(hp.items[0].status,'approved');assert.doesNotMatch(JSON.stringify(hp),/source_json|input_hash|email/);
+  const hp=await (await call('B',p+'/history?type=proposals&state=all&kind=work')).json();assert.equal(hp.items.length,1);assert.equal(hp.items[0].id,pid);assert.equal(hp.items[0].status,'approved');assert.doesNotMatch(JSON.stringify(hp),/source_json|input_hash|email/);
   assert.equal((await (await call('C',p+'/history?type=proposals')).json()).items.length,0);
   assert.equal((await (await call('A',p+'/history?type=proposals&state=active')).json()).items.length,1);
   // Old requests beyond the recent-view cap remain reachable; use disposable historical records.
   const ownerId=db.prepare("SELECT id FROM users WHERE matricola='SWA'").get().id;
   const seed=db.prepare("INSERT INTO shift_swap_requests(id,owner_id,offer_json,wanted_json,source_json,input_hash,status,created_at) VALUES(?,?,?,?,'[]','synthetic','cancelled',?)");
   const oldKeys=[];
-  for(let i=0;i<105;i++){const key=randomUUID();oldKeys.push(key);seed.run(key,ownerId,JSON.stringify(offer),JSON.stringify({mode:'open'}),'2026-01-01 00:00:00');}
+  for(let i=0;i<105;i++){const key=randomUUID();oldKeys.push(key);seed.run(key,ownerId,JSON.stringify(offer),JSON.stringify({mode:'same'}),'2026-01-01 00:00:00');}
   const keys=[];for(let page=1;page<=6;page++){const res=await (await call('A',p+'/history?type=requests&state=archive&page='+page)).json();keys.push(...res.items.map(x=>x.id));assert.equal(res.hasNext,page<6);}
   assert.equal(new Set(keys).size,106);assert.ok(oldKeys.every(x=>keys.includes(x)));
   for(const key of oldKeys)db.prepare('DELETE FROM shift_swap_requests WHERE id=?').run(key);
@@ -250,15 +257,15 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await call('A',p+'/requests/'+aid+'/cancel','POST',{})).status,200);
   // Before any company outcome either party may withdraw an agreed exchange.
   const rd=randomUUID(),pd=randomUUID(),f1=addDays(today,70),f2=addDays(today,77);
-  assert.equal((await call('A',p+'/requests','POST',{id:rd,offer:{kind:'vacation',from:f1,to:addDays(f1,3),period_id:'P3',assigned:true},wanted:{mode:'open'}})).status,200);
-  assert.equal((await call('B',p+'/requests/'+rd+'/proposals','POST',{id:pd,offer:{kind:'vacation',from:f2,to:addDays(f2,3),period_id:'P4',assigned:true}})).status,200);
+  assert.equal((await call('A',p+'/requests','POST',{id:rd,offer:{kind:'work',from:f1,code:'LAA1'},wanted:{mode:'same'}})).status,200);
+  assert.equal((await call('B',p+'/requests/'+rd+'/proposals','POST',{id:pd,offer:{kind:'work',from:f1,code:'LAA2'}})).status,200);
   const cd=(who,action)=>call(who,p+'/proposals/'+pd+'/action','POST',{action});
   assert.equal((await cd('A','accept')).status,200);
   assert.equal((await cd('D','cancel_agreement')).status,404);
   assert.equal((await cd('B','cancel_agreement')).status,200);
   assert.equal((await cd('B','cancel_agreement')).status,200);
   assert.equal((await cd('A','company_yes')).status,409);
-  assert.equal((await call('A',p+'/requests','POST',{id:randomUUID(),offer:{kind:'vacation',from:f1,to:addDays(f1,3),period_id:'P3',assigned:true},wanted:{mode:'open'}})).status,200);
+  assert.equal((await call('A',p+'/requests','POST',{id:randomUUID(),offer:{kind:'work',from:f1,code:'LAA1'},wanted:{mode:'same'}})).status,200);
 
 
   // Unknown calendar code must never be published.

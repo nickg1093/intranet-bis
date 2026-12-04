@@ -220,16 +220,13 @@ try{
    await p2.locator('#swap-tab-roster').click();await p2.locator('#swap-roster-revoke').click();await p2.getByRole('alertdialog').getByRole('button',{name:'Disattiva',exact:true}).click();await p2.locator('#swap-roster-state').getByText('Non attiva',{exact:true}).waitFor();assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_roster_auto').get().n,0);assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_roster WHERE user_id=?').get(other).n,0);await p2.locator('#swap-tab-mine').click();await p2.locator('#swap-refresh').click();await p2.getByText('Proposta diretta · Accordo tra colleghi',{exact:true}).waitFor();await peer.close();
    await page.locator('#swap-tab-board').click();
   } else {await page.locator('#swap-cancel-bottom').click();}
-  await page.locator('#swap-filter-toggle').click();await page.locator('#swap-filter-month-trigger').click();await page.locator('#swap-filter-month-options [role=option]').filter({hasText:'gennaio 2027'}).click();assert.equal(await page.locator('#swap-filter-month').inputValue(),'01/2027');await page.locator('#swap-filter-kind-trigger').click();await page.locator('#swap-filter-kind-options [role=option]').filter({hasText:'Ferie'}).click();await audit('filters');await page.locator('#swap-clear-filters').click();
+  await page.locator('#swap-filter-toggle').click();await page.locator('#swap-filter-month-trigger').click();await page.locator('#swap-filter-month-options [role=option]').filter({hasText:'gennaio 2027'}).click();assert.equal(await page.locator('#swap-filter-month').inputValue(),'01/2027');await page.locator('#swap-filter-kind-trigger').click();await page.locator('#swap-filter-kind-options [role=option]').filter({hasText:'Cambio riposo'}).click();await audit('filters');await page.locator('#swap-clear-filters').click();
   await page.locator('#swap-settings').click();await page.locator('#swap-settings-modal').waitFor({state:'visible'});await page.locator('#swap-matching').check();await page.locator('#swap-calendar-check').check();await audit('settings');await page.locator('#swap-save-prefs').click();await page.locator('#swap-settings-modal').waitFor({state:'hidden'});
-  await page.locator('#swap-new').click();await page.locator('#swap-kind-trigger').click();await page.locator('#swap-kind-options [role=option]').filter({hasText:'Periodo ferie aziendale'}).click();
-  assert.ok(await page.locator('#swap-load-calendar').isHidden());assert.ok(await page.locator('#swap-from').isHidden());assert.ok(await page.locator('#swap-to').isHidden());
-  await page.locator('#swap-vacation-period-trigger').click();await page.locator('#swap-vacation-period-options [role=option]').filter({hasText:'Periodo test P1'}).click();
-  await page.locator('#swap-submit').click();await page.locator('#swap-form-error').waitFor({state:'visible'});
-  await page.locator('#swap-vacation-assigned').check();await page.locator('#swap-wanted-period-trigger').click();await page.locator('#swap-wanted-period-options [role=option]').filter({hasText:'Periodo test P2'}).click();
-  await page.locator('#swap-submit').click();await page.locator('#swap-review-modal').waitFor({state:'visible'});assert.match(await page.locator('#swap-review-data').innerText(),/Periodo test P1/);assert.match(await page.locator('#swap-review-data').innerText(),/Periodo test P2/);await audit('vacation');
+  await page.locator('#swap-new').click();assert.equal(await page.locator('#swap-kind option[value=vacation],#swap-mode option[value=open],#swap-mode option[value=dates],#swap-vacation-period').count(),0);
+  assert.equal(await page.locator('#swap-tab-compatible').count(),0);
+  await audit('work-only');
   if(width===390&&theme==='dark'){
-   await page.locator('#swap-review-cancel').click();await page.locator('#swap-cancel-bottom').click();
+   await page.locator('#swap-cancel-bottom').click();
    await page.locator('#swap-tab-mine').click();
    await context.setOffline(true);
    await page.locator('#swap-status').getByText(/Connessione assente/).waitFor();
@@ -288,5 +285,5 @@ try{
   // Remove only test-generated requests between viewport runs.
   db.prepare('DELETE FROM shift_swap_requests').run();db.prepare('DELETE FROM shift_swap_preferences').run();
  }
- console.log('SWAP_BROWSER_OK: 8 viewport/theme combinations, calendar, catalog, dates/times, filters, matching, publication, two-user proposal/acceptance, copy, company outcome, calendar update, vacation; screenshots saved.');
+ console.log('SWAP_BROWSER_OK: 8 viewport/theme combinations, calendar, catalog, dates/times, filters, matching, publication, two-user proposal/acceptance, copy, company outcome, calendar update, work-only; screenshots saved.');
 }finally{await browser.close();await new Promise(r=>server.close(r));db.close();await rm(dir,{recursive:true,force:true});}

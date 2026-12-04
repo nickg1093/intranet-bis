@@ -19,6 +19,7 @@ const canCalendar=id=>hasPrivacyConsent(id,'calendar');
 const prefs=id=>prepare('SELECT matching,calendar_check FROM shift_swap_preferences WHERE user_id=?').get(id)||{matching:0,calendar_check:0};
 const name=u=>({name:u.nome+' '+u.cognome,qualification:u.professional_role});
 const req=id=>prepare('SELECT * FROM shift_swap_requests WHERE id=?').get(id);
+const workRequest=r=>!!r&&parse(r.offer_json).kind==='work';
 const directMarker=id=>prepare('SELECT * FROM shift_swap_direct WHERE request_id=?').get(id);
 const editOperation=id=>prepare('SELECT * FROM shift_swap_edits WHERE id=?').get(id);
 const prop=id=>prepare('SELECT * FROM shift_swap_proposals WHERE id=?').get(id);
@@ -89,12 +90,7 @@ export function calendarChoices(id,from,to){
  return {items,from:start,to,unavailable_catalog_dates:stats.unavailable};
 }
 function resolveOffer(id,body){
- if(body.offer?.kind==='vacation'){
-  if(body.calendar===true)fail('Le ferie ordinarie del calendario non sono scambiabili. Scegli un periodo aziendale assegnato.',400);
-  const offer=normalizeOffer(body.offer);
-  if(!offer)fail('Scegli un intero periodo aziendale disponibile e dichiara che ti è stato assegnato.',400);
-  return offer;
- }
+ if(body.offer?.kind!=='work')fail('Sono ammessi soltanto cambi turno e riposo.',400);
  if(body.calendar!==true||body.offer?.kind!=='work')return normalizeOffer(body.offer);
  if(!canCalendar(id))fail('Attiva prima il calendario personale.',403);
  if(body.offer.manual_declared===true)fail('Il turno dichiarato manualmente non può essere collegato al calendario. Selezionalo dal calendario.',400);
@@ -120,6 +116,7 @@ function sourceFor(id,offer,useCalendar) {
  return found.map(r=>({id:r.id,hash:hash(r)}));
 }
 function current(id,offer,sources,allowPast=false){
+ if(offer?.kind!=='work')return false;
  const dateBasis=allowPast?addDays(offer.from,-1):todayRome();
  if(offer.calendar_actual){
   if(!sources.length||!canCalendar(id))return false;
@@ -190,7 +187,7 @@ function pair(r,p,allowPast=false){
  return {a,b,off,inc};
 }
 function activeLocks(id,except) {
- return prepare("SELECT p.id,p.offer_json AS incoming,r.offer_json AS outgoing,r.owner_id FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id WHERE p.status IN ('agreed','approved') AND (r.owner_id=? OR p.proposer_id=?) AND p.id<>?").all(id,id,except||'');
+ return prepare("SELECT p.id,p.offer_json AS incoming,r.offer_json AS outgoing,r.owner_id FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id WHERE p.status IN ('agreed','approved') AND json_extract(r.offer_json,'$.kind')='work' AND json_extract(p.offer_json,'$.kind')='work' AND (r.owner_id=? OR p.proposer_id=?) AND p.id<>?").all(id,id,except||'');
 }
 const intersects=(a,b)=>{
  if(a.from<=b.to&&b.from<=a.to)return true;
@@ -258,7 +255,7 @@ export function setPrefs(id,body){
 }
 const draftRow=id=>prepare('SELECT revision,payload_json,calendar_linked,updated_at FROM shift_swap_drafts WHERE user_id=?').get(id);
 const draftSummary=r=>r?{revision:r.revision,updated_at:r.updated_at}:null;
-const accountDraftSummary=(id,r=draftRow(id))=>r?{...draftSummary(r),...(r.calendar_linked&&!canCalendar(id)?{unavailable:true}:{})}:null;
+const accountDraftSummary=(id,r=draftRow(id))=>r?{...draftSummary(r),...(parse(r.payload_json).offer?.kind!=='work'||r.calendar_linked&&!canCalendar(id)?{unavailable:true}:{})}:null;
 function checkDraftRevision(id,revision){
  if(revision!==null)validKey(revision);
  const current=draftRow(id);
@@ -301,7 +298,7 @@ export function createRequest(id,body){
  return db.transaction(()=>{
   const key=validKey(body.id),prior=req(key),fingerprint=inputHash(body);
   if(editOperation(key)||prop(key))fail('Identificativo già utilizzato.');
-  if(prior){if(directMarker(key)||prior.owner_id!==id||prior.input_hash!==fingerprint)fail('Identificativo già utilizzato per un’altra operazione.');return {id:key};}
+  if(prior){if(!workRequest(prior)||directMarker(key)||prior.owner_id!==id||prior.input_hash!==fingerprint)fail('Identificativo già utilizzato per un’altra operazione.');return {id:key};}
   if(body.draft_revision!==undefined){if(body.draft_revision===null)fail('Riferimento bozza non valido.',400);checkDraftRevision(id,body.draft_revision);}
   const offer=resolveOffer(id,body),wanted=normalizeWanted(body.wanted,offer);
   if(!offer||!wanted)fail('Controlla date, turno e preferenze.',400);
@@ -346,7 +343,7 @@ export function searchRequests(id,body){
 }
 function editableRequest(id,rid){
  const r=req(rid);
- if(!r||r.owner_id!==id||directMarker(rid)||!enabled(id))fail('Richiesta non trovata.',404);
+ if(!workRequest(r)||r.owner_id!==id||directMarker(rid)||!enabled(id))fail('Richiesta non trovata.',404);
  if(r.status!=='open'||expiredRequest(r))fail('La richiesta non è più modificabile.');
  if(hasProposals(rid))fail('La richiesta ha già ricevuto proposte. Per preservare lo storico, annullala e pubblicane una nuova.');
  return r;
@@ -407,7 +404,7 @@ export function propose(id,rid,body){
  return db.transaction(()=>{
   const key=validKey(body.id),prior=prop(key),fingerprint=inputHash(body);
   if(editOperation(key)||req(key))fail('Identificativo già utilizzato.');
-  if(prior){if(prior.proposer_id!==id||prior.request_id!==rid||prior.input_hash!==fingerprint)fail('Identificativo già utilizzato per un’altra operazione.');return {id:key};}
+  if(prior){if(parse(prior.offer_json).kind!=='work'||!workRequest(req(rid))||prior.proposer_id!==id||prior.request_id!==rid||prior.input_hash!==fingerprint)fail('Identificativo già utilizzato per un’altra operazione.');return {id:key};}
   const r=req(rid);
   if(!r||directMarker(r.id)||r.owner_id===id||r.status!=='open'||!compatibleProfiles(enabled(id),enabled(r.owner_id)))fail('Richiesta non disponibile.',404);
   const offer=resolveOffer(id,body),original=parse(r.offer_json);
@@ -428,7 +425,7 @@ export function propose(id,rid,body){
 }
 export function cancelRequest(id,rid){
  return db.transaction(()=>{
-  const r=req(rid);if(!r||r.owner_id!==id)fail('Richiesta non trovata.',404);
+  const r=req(rid);if(!workRequest(r)||r.owner_id!==id)fail('Richiesta non trovata.',404);
   if(r.status==='cancelled')return {ok:true};
   if(r.status!=='open')fail('Non puoi annullare una richiesta già concordata.');
   prepare("UPDATE shift_swap_requests SET status='cancelled' WHERE id=?").run(rid);
@@ -439,7 +436,7 @@ export function cancelRequest(id,rid){
 export function proposalAction(id,pid,action){
  return db.transaction(()=>{
   const p=prop(pid),r=p&&req(p.request_id);
-  if(!r||![r.owner_id,p.proposer_id].includes(id))fail('Proposta non trovata.',404);
+  if(!workRequest(r)||parse(p.offer_json).kind!=='work'||![r.owner_id,p.proposer_id].includes(id))fail('Proposta non trovata.',404);
   const owner=r.owner_id===id;
   if(action==='accept'){
    if(!owner)fail('Solo il destinatario può accettare.',403);
@@ -482,7 +479,7 @@ export function proposalAction(id,pid,action){
 }
 function calendarPlan(id,pid,options={}){
  const p=prop(pid),r=p&&req(p.request_id);
- if(!r||![r.owner_id,p.proposer_id].includes(id))fail('Proposta non trovata.',404);
+ if(!workRequest(r)||parse(p.offer_json).kind!=='work'||![r.owner_id,p.proposer_id].includes(id))fail('Proposta non trovata.',404);
  const own=r.owner_id===id,field=own?'owner_applied':'proposer_applied';
  if(p[field])return {already:true,p,r,field};
  if(p.status!=='approved'||!canCalendar(id))fail('Servono esito aziendale positivo di entrambi e consenso calendario.');
@@ -824,11 +821,12 @@ export function acknowledgeRecovery(id,body){
 }
 export function linkedRequest(id,rid){
  const me=enabled(id),r=req(rid);
- if(!me||!r||directMarker(r.id)||!compatibleProfiles(me,enabled(r.owner_id))||r.status!=='open'||expiredRequest(r)||!wantedCurrent(r,parse(r.offer_json))||!current(r.owner_id,parse(r.offer_json),parse(r.source_json))||locked(r.owner_id,parse(r.offer_json),parse(r.offer_json)))fail('Richiesta non disponibile o non compatibile.',404);
+ if(!me||!workRequest(r)||directMarker(r.id)||!compatibleProfiles(me,enabled(r.owner_id))||r.status!=='open'||expiredRequest(r)||!wantedCurrent(r,parse(r.offer_json))||!current(r.owner_id,parse(r.offer_json),parse(r.source_json))||locked(r.owner_id,parse(r.offer_json),parse(r.offer_json)))fail('Richiesta non disponibile o non compatibile.',404);
  return {...publicReq(r,enabled(r.owner_id)),own:r.owner_id===id,...(r.owner_id===id?{editable:!hasProposals(r.id)}:{})};
 }
 function publicProposal(id,me,p){
-  const r=req(p.request_id),a=enabled(r.owner_id),b=enabled(p.proposer_id);
+  const r=req(p.request_id);if(!workRequest(r)||parse(p.offer_json).kind!=='work')return [];
+  const a=enabled(r.owner_id),b=enabled(p.proposer_id);
   if(!a||!b)return [];
   const isOwner=r.owner_id===id,off=parse(isOwner?r.offer_json:p.offer_json),inc=parse(isOwner?p.offer_json:r.offer_json);
   return [{id:p.id,request_id:r.id,direct:!!directMarker(r.id),isOwner,owner:name(a),proposer:name(b),offered:off,incoming:inc,status:p.status,own_outcome:isOwner?p.owner_outcome:p.proposer_outcome,other_outcome:isOwner?p.proposer_outcome:p.owner_outcome,applied:!!(isOwner?p.owner_applied:p.proposer_applied),comparison:exchangeComparison(off,inc,me.professional_role,ownTerms(proposalRestTerms(r,p),isOwner)),expired:expiredRequest(r)||inc.from<=todayRome()||off.from<=todayRome(),stale:p.status==='pending'&&!livePending(p),legacyVacation:off.kind==='vacation'&&!wantedMatches(parse(r.offer_json),parse(r.wanted_json),parse(p.offer_json))}];
@@ -836,18 +834,18 @@ function publicProposal(id,me,p){
 export function history(id,query={}){
  const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
  const type=query.type||'requests',kind=query.kind||'all',state=query.state||'all',page=Number(query.page||1);
- if(!['requests','proposals'].includes(type)||!['all','work','vacation'].includes(kind)||!Number.isSafeInteger(page)||page<1||page>100000||!(['all','active','archive'].includes(state)))fail('Filtri dello storico non validi.',400);
+ if(!['requests','proposals'].includes(type)||!['all','work','same','rest'].includes(kind)||!Number.isSafeInteger(page)||page<1||page>100000||!(['all','active','archive'].includes(state)))fail('Filtri dello storico non validi.',400);
  const size=20,today=todayRome(),offset=(page-1)*size;
  const reqActive="(r.status IN ('open','agreed') AND (r.status='agreed' OR (json_extract(r.offer_json,'$.from')>? AND (json_extract(r.wanted_json,'$.to') IS NULL OR json_extract(r.wanted_json,'$.to')>?))))";
  if(type==='requests'){
-  const sql="SELECT r.* FROM shift_swap_requests r WHERE r.owner_id=? AND NOT EXISTS(SELECT 1 FROM shift_swap_direct d WHERE d.request_id=r.id) AND (?='all' OR json_extract(r.offer_json,'$.kind')=?) AND (CASE ? WHEN 'all' THEN 1 WHEN 'active' THEN "+reqActive+" ELSE NOT "+reqActive+" END) ORDER BY r.created_at DESC,r.id DESC LIMIT ? OFFSET ?";
+  const sql="SELECT r.* FROM shift_swap_requests r WHERE r.owner_id=? AND json_extract(r.offer_json,'$.kind')='work' AND NOT EXISTS(SELECT 1 FROM shift_swap_direct d WHERE d.request_id=r.id) AND (? IN ('all','work') OR json_extract(r.wanted_json,'$.mode')=?) AND (CASE ? WHEN 'all' THEN 1 WHEN 'active' THEN "+reqActive+" ELSE NOT "+reqActive+" END) ORDER BY r.created_at DESC,r.id DESC LIMIT ? OFFSET ?";
   const all=prepare(sql).all(id,kind,kind,state,today,today,today,today,size+1,offset);
   return {type,kind,state,page,hasNext:all.length>size,items:all.slice(0,size).map(r=>({...publicReq(r,me),created_at:r.created_at,editable:r.status==='open'&&!expiredRequest(r)&&!hasProposals(r.id)}))};
  }
  // History preserves the existing visibility rules. An inactive or revoked
  // peer must not appear through an older page or through pagination counts.
  const propActive="(p.status='agreed' OR (p.status='pending' AND json_extract(r.offer_json,'$.from')>? AND json_extract(p.offer_json,'$.from')>? AND (json_extract(r.wanted_json,'$.to') IS NULL OR json_extract(r.wanted_json,'$.to')>?)) OR (p.status='approved' AND json_extract(r.offer_json,'$.from')>? AND json_extract(p.offer_json,'$.from')>? AND CASE WHEN r.owner_id=? THEN p.owner_applied=0 ELSE p.proposer_applied=0 END))";
- const sql="SELECT p.* FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id JOIN users u ON u.id=CASE WHEN r.owner_id=? THEN p.proposer_id ELSE r.owner_id END JOIN shift_swap_consents c ON c.id=(SELECT max(c2.id) FROM shift_swap_consents c2 WHERE c2.user_id=u.id) WHERE (r.owner_id=? OR p.proposer_id=?) AND u.active=1 AND u.verified=1 AND u.approved_at IS NOT NULL AND u.professional_role IN ('captain','sailor') AND c.choice='accept' AND c.version=? AND c.policy_hash=? AND (?='all' OR json_extract(p.offer_json,'$.kind')=?) AND (CASE ? WHEN 'all' THEN 1 WHEN 'active' THEN "+propActive+" ELSE NOT "+propActive+" END) ORDER BY p.created_at DESC,p.id DESC LIMIT ? OFFSET ?";
+ const sql="SELECT p.* FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id JOIN users u ON u.id=CASE WHEN r.owner_id=? THEN p.proposer_id ELSE r.owner_id END JOIN shift_swap_consents c ON c.id=(SELECT max(c2.id) FROM shift_swap_consents c2 WHERE c2.user_id=u.id) WHERE (r.owner_id=? OR p.proposer_id=?) AND u.active=1 AND u.verified=1 AND u.approved_at IS NOT NULL AND u.professional_role IN ('captain','sailor') AND c.choice='accept' AND c.version=? AND c.policy_hash=? AND json_extract(r.offer_json,'$.kind')='work' AND json_extract(p.offer_json,'$.kind')='work' AND (? IN ('all','work') OR json_extract(r.wanted_json,'$.mode')=?) AND (CASE ? WHEN 'all' THEN 1 WHEN 'active' THEN "+propActive+" ELSE NOT "+propActive+" END) ORDER BY p.created_at DESC,p.id DESC LIMIT ? OFFSET ?";
  const args=[today,today,today,today,today,id];
  const all=prepare(sql).all(id,id,id,swapPolicy.version,swapPolicyHash,kind,kind,state,...args,...args,size+1,offset);
  return {type,kind,state,page,hasNext:all.length>size,items:all.slice(0,size).flatMap(p=>publicProposal(id,me,p).map(v=>({...v,created_at:p.created_at})))};
@@ -855,8 +853,8 @@ export function history(id,query={}){
 export function board(id){
  const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
  const today=todayRome(),preferences=prefs(id);
- const own=prepare("SELECT * FROM shift_swap_requests WHERE owner_id=? AND id NOT IN (SELECT request_id FROM shift_swap_direct) ORDER BY CASE WHEN status IN ('open','agreed') AND json_extract(offer_json,'$.from')>? THEN 0 ELSE 1 END,created_at DESC,id LIMIT 100").all(id,today);
- const requests=prepare("SELECT r.* FROM shift_swap_requests r JOIN users u ON u.id=r.owner_id JOIN shift_swap_consents c ON c.id=(SELECT max(c2.id) FROM shift_swap_consents c2 WHERE c2.user_id=u.id) WHERE r.status='open' AND r.id NOT IN (SELECT request_id FROM shift_swap_direct) AND r.owner_id<>? AND u.active=1 AND u.verified=1 AND u.approved_at IS NOT NULL AND u.professional_role=? AND c.choice='accept' AND c.version=? AND c.policy_hash=? AND json_extract(r.offer_json,'$.from')>? AND (json_extract(r.wanted_json,'$.to') IS NULL OR json_extract(r.wanted_json,'$.to')>?) ORDER BY r.created_at DESC,r.id LIMIT 500").all(id,me.professional_role,swapPolicy.version,swapPolicyHash,today,today);
+ const own=prepare("SELECT * FROM shift_swap_requests WHERE owner_id=? AND json_extract(offer_json,'$.kind')='work' AND id NOT IN (SELECT request_id FROM shift_swap_direct) ORDER BY CASE WHEN status IN ('open','agreed') AND json_extract(offer_json,'$.from')>? THEN 0 ELSE 1 END,created_at DESC,id LIMIT 100").all(id,today);
+ const requests=prepare("SELECT r.* FROM shift_swap_requests r JOIN users u ON u.id=r.owner_id JOIN shift_swap_consents c ON c.id=(SELECT max(c2.id) FROM shift_swap_consents c2 WHERE c2.user_id=u.id) WHERE r.status='open' AND json_extract(r.offer_json,'$.kind')='work' AND r.id NOT IN (SELECT request_id FROM shift_swap_direct) AND r.owner_id<>? AND u.active=1 AND u.verified=1 AND u.approved_at IS NOT NULL AND u.professional_role=? AND c.choice='accept' AND c.version=? AND c.policy_hash=? AND json_extract(r.offer_json,'$.from')>? AND (json_extract(r.wanted_json,'$.to') IS NULL OR json_extract(r.wanted_json,'$.to')>?) ORDER BY r.created_at DESC,r.id LIMIT 500").all(id,me.professional_role,swapPolicy.version,swapPolicyHash,today,today);
  // All memoization is local to this synchronous read. No user/consent/shift
  // object survives the response, and no mutation uses these snapshots.
  const users=new Map([[id,me]]),locks=new Map();
@@ -874,6 +872,6 @@ export function board(id){
  for(const r of requests){const u=colleague(r.owner_id);if(!compatibleProfiles(me,u))continue;const item=evaluate(r,u);if(item.available)available.push(item);}
  const myItems=own.map(r=>evaluate(r,me)),myOpen=myItems.filter(m=>m.available);
  const matches=preferences.matching?available.filter(a=>myOpen.some(m=>mutualMatch(m,a)&&!isLocked(id,m.offer,a.offer)&&!isLocked(a.r.owner_id,a.offer,m.offer)&&screen(id,m.offer,a.offer,m.sources).status==='unknown'&&screen(a.r.owner_id,a.offer,m.offer,a.sources).status==='unknown')):[];
- const proposals=prepare("SELECT p.* FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id WHERE r.owner_id=? OR p.proposer_id=? ORDER BY CASE WHEN p.status IN ('pending','agreed') THEN 0 ELSE 1 END,p.created_at DESC,p.id LIMIT 200").all(id,id).flatMap(p=>publicProposal(id,me,p));
+ const proposals=prepare("SELECT p.* FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id WHERE (r.owner_id=? OR p.proposer_id=?) AND json_extract(r.offer_json,'$.kind')='work' AND json_extract(p.offer_json,'$.kind')='work' ORDER BY CASE WHEN p.status IN ('pending','agreed') THEN 0 ELSE 1 END,p.created_at DESC,p.id LIMIT 200").all(id,id).flatMap(p=>publicProposal(id,me,p));
  return {operation_scope:operationScope(id),draft:accountDraftSummary(id),board:available.map(a=>a.view),compatible:matches.map(a=>a.view),mine:myItems.map(m=>({...m.view,editable:m.r.status==='open'&&!m.view.expired&&!hasProposals(m.r.id)})),proposals,preferences,calendar:canCalendar(id)};
 }

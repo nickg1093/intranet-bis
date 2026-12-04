@@ -1,5 +1,5 @@
 import { formatInstant } from './date-format.js';
-import { activateSwapView, deactivateSwapView, handleSwapBack, applyAccountTheme } from './shift-swaps-ui.js?v=43';
+import { activateSwapView, deactivateSwapView, handleSwapBack, applyAccountTheme } from './shift-swaps-ui.js?v=44';
 import { tideCategory } from './tide-category.js';
 import { initUiPreferences } from './preferences-ui.js';
 import { initDashboardLayout } from './dashboard-layout.js';
@@ -196,6 +196,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if(button.dataset.openView==='orari')document.getElementById('schedule-tab-transit').click();
     if(button.hasAttribute('data-focus-mose')) requestAnimationFrame(()=>{const panel=document.getElementById('mose-panel');panel.scrollIntoView({block:'center'});panel.focus({preventScroll:true});});
   }));
+  document.addEventListener('calendar-swap-start',e=>{if(['captain','sailor'].includes(currentUser?.professional_role)&&!document.querySelector('[data-view="turni"]').hidden)openView('cambi',e.detail);});
   document.getElementById('btn-back').addEventListener('click', () => {
     if(handleSwapBack())return;
     if (history.state?.view) return history.back();
@@ -321,7 +322,7 @@ async function refreshSession() {
 
 const views = new Set(['marea', 'flotta', 'orari', 'turni', 'visibilita','cambi']);
 let viewRevision=0;
-async function showView(name) {
+async function showView(name,swapContext=null) {
   const revision=++viewRevision;
   if(name==='turni' && !await ensurePrivacy('calendar')) { if(revision===viewRevision)showView(null); return; }
   if(revision!==viewRevision)return;
@@ -330,7 +331,7 @@ async function showView(name) {
   if(active!=='cambi')deactivateSwapView();
   document.getElementById('dashboard').hidden = Boolean(active);
   document.getElementById('view-toolbar').hidden = !active;
-  document.getElementById('view-title').textContent = active === 'visibilita' ? 'Meteo lagunare' : active==='cambi'?'Cambi turno e ferie':active ? active[0].toLocaleUpperCase('it') + active.slice(1) : '';
+  document.getElementById('view-title').textContent = active === 'visibilita' ? 'Meteo lagunare' : active==='cambi'?'Cambi turno e riposo':active ? active[0].toLocaleUpperCase('it') + active.slice(1) : '';
   document.querySelectorAll('.app-view').forEach(panel => { panel.hidden = panel.dataset.view !== active; });
   if ((!active || active === 'marea' || active === 'flotta') && Date.now() - tideCheckedAt > 60_000) checkTide();
   if ((!active || active === 'marea') && Date.now() - moseLoadedAt > 4 * 60_000) loadMose();
@@ -342,16 +343,16 @@ async function showView(name) {
   if (active === 'marea' && tideData) requestAnimationFrame(renderTideSVG);
   if (active === 'flotta' && !document.getElementById('fleet-reports').hidden) loadAllReports();
   if (active === 'turni') activateShifts(currentUser);
-  if(active==='cambi')void activateSwapView(new URL(location.href).searchParams.get('richiesta'));
+  if(active==='cambi')void activateSwapView(new URL(location.href).searchParams.get('richiesta'),swapContext);
   window.scrollTo(0, 0);
   syncReportProtection();
 }
-function openView(name) {
+function openView(name,swapContext=null) {
   if (!views.has(name)) return;
   const url = new URL(location.href);
   url.searchParams.set('view', name);url.searchParams.delete('richiesta');
   history.pushState({ view: name }, '', url);
-  showView(name);
+  showView(name,swapContext);
 }
 
 async function showFleetTab(name, focusSearch = false) {
