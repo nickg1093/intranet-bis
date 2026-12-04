@@ -74,7 +74,7 @@ export function mergeArchive(previous,batch){
    records.set(k,{...old,lastSeen:next.lastSeen,textAttemptAt:next.textAttemptAt||old.textAttemptAt});
   }else if(sameTitle&&old.detailCheckedAt&&!next.detailCheckedAt){
    records.set(k,{...next,declaredStart:old.declaredStart,declaredEnd:old.declaredEnd,detailCheckedAt:old.detailCheckedAt,attachmentStatus:old.attachmentStatus,attachmentNames:old.attachmentNames,extraction:old.extraction,textAttemptAt:next.textAttemptAt||old.textAttemptAt,textCheckedAt:old.textCheckedAt,textPages:old.textPages,textStatus:old.textStatus,pageCount:old.pageCount,analysis:old.analysis||next.analysis});
-  }else records.set(k,old?.analysis&&!next.analysis?{...old,lastSeen:next.lastSeen}:next);
+  }else records.set(k,old?.analysis&&!next.analysis?{...old,lastSeen:next.lastSeen,textAttemptAt:next.textAttemptAt||old.textAttemptAt}:next);
  }
  if(records.size>MAX_RECORDS)throw Error('Archivio pieno: necessario un archivio storico separato');
  const checks=sourceChecks(previous.checks);
