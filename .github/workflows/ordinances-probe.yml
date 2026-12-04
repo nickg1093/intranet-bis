@@ -45,7 +45,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/ordinances-report"
           timeout 420s node "scripts/probe-ordinances-${SOURCE}.mjs" > "$RUNNER_TEMP/ordinances-report/result.json"
-          node --input-type=module -e 'import {readFileSync} from "node:fs";const r=JSON.parse(readFileSync(process.argv[1],"utf8"));console.log(JSON.stringify({source:r.source,partial:r.partial,processed:r.processed,candidates:r.candidates,paginationStatus:r.paginationStatus,failures:r.failed?.length??0},null,2));if(!r.partial||(!r.processed&&!(r.diagnosticOnly&&r.office==="49535"&&r.officeText&&r.links?.length)))process.exitCode=1' "$RUNNER_TEMP/ordinances-report/result.json"
+          node --input-type=module -e 'import {readFileSync} from "node:fs";const r=JSON.parse(readFileSync(process.argv[1],"utf8"));console.log(JSON.stringify({source:r.source,partial:r.partial,processed:r.processed,candidates:r.candidates,paginationStatus:r.paginationStatus,failures:r.failed?.length??0},null,2));if(r.diagnosticOnly)console.log("COAST_DIAGNOSTIC="+JSON.stringify(r));if(!r.partial||!r.processed)process.exitCode=1' "$RUNNER_TEMP/ordinances-report/result.json"
       - name: Record verified public index metadata
         if: success() && matrix.source == 'comune'
         run: |
