@@ -29,7 +29,7 @@ try{
    await context.addInitScript(({day,theme})=>{const Native=Date;globalThis.Date=class extends Native{constructor(...a){super(...(a.length?a:[day]))}static now(){return day}};localStorage.setItem('intranet.theme',theme)},{day,theme});
    const response=await context.request.post(base+'/api/auth/login',{data:{matricola:'ORDBROWSER',password:'Password!8'}});assert.equal(response.status(),200);
    let status=200;
-   await context.route('**/api/ordinances',route=>route.fulfill({status,json:status===200?fixture:{error:'fixture'}}));
+   await context.route(url=>url.pathname==='/api/ordinances',route=>route.fulfill({status,json:status===200?fixture:{error:'fixture'}}));
    const page=await context.newPage(),errors=[];page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(e.message));
    await page.goto(base+'/ordinanze');await page.locator('#ordinances-list article').first().waitFor();
    const shield=page.locator('.ordinances-beta svg');assert.equal(await shield.locator('use').getAttribute('href'),'/icons/sprite.svg#i-shield');assert.ok(await shield.isVisible());const shieldRect=await shield.boundingBox();assert.ok(shieldRect.width>=15&&shieldRect.height>=15);
