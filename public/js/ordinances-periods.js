@@ -19,7 +19,8 @@ export function declaredGroup(record,day=localDay()){
  const start=fromItalian(record.declaredStart),end=fromItalian(record.declaredEnd);
  if(record.declaredStart||record.declaredEnd){
   if(!start||!end||start>end)return 'unknown';
-  if(periods.some(p=>p.start!==start||p.end!==end))return 'unknown';
+  if(record.analysis?.operativePeriods!==undefined){if(periods.some(p=>p.start<start||p.end>end))return 'unknown';}
+  else if(periods.some(p=>p.start!==start||p.end!==end))return 'unknown';
   periods.push({start,end});
  }
  if(!periods.length)return 'unknown';
