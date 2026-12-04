@@ -1,4 +1,4 @@
-import { addDays, minutes, validDate, validateShift, shiftTotals } from './shift-math.js';
+import { addDays, minutes, validDate, validateShift, shiftTotals, sumTotals } from './shift-math.js';
 import { shiftTemplate, shiftCatalog } from './shift-catalog.service.js';
 import { suggestedAllowances, allowanceItems } from './shift-allowances.service.js';
 import { vacationPeriod } from './vacation-periods.service.js';
@@ -29,6 +29,8 @@ export function normalizeOffer(input,today=todayRome()) {
  return {kind:'work',from:input.from,to,code,start_time:row.start_time,end_time:row.end_time,paid_minutes:row.paid_minutes,line:t.linea,pontile:t.pontile_cambio,cavana:t.cavana};
 }
 export const restDates=w=>w?.mode==='rest'?(w.rest_dates||[w.from]):[];
+export const isRestKind=kind=>kind==='rest'||kind==='comp_rest';
+export const restKindAt=(wanted,date)=>wanted?.comp_rest_dates?.includes(date)?'comp_rest':'rest';
 export function normalizeWanted(input,offer,today=todayRome()) {
  if(!input||!['same','dates','open','rest'].includes(input.mode)||!offer)return null;
  if(offer.kind==='vacation'){
@@ -47,6 +49,8 @@ export function normalizeWanted(input,offer,today=todayRome()) {
   alternatives.sort();
   if(input.from&&input.from!==alternatives[0]||input.to&&input.to!==alternatives.at(-1))return null;
  }else if(input.rest_dates!==undefined)return null;
+ const compensatory=input.comp_rest_dates===undefined?[]:input.comp_rest_dates;
+ if(!Array.isArray(compensatory)||new Set(compensatory).size!==compensatory.length||compensatory.some(d=>!alternatives.includes(d)))return null;
  const from=input.mode==='same'?offer.from:input.mode==='open'?null:input.mode==='rest'?alternatives[0]:input.from;
  const to=input.mode==='same'?offer.from:input.mode==='open'?null:input.mode==='rest'?alternatives.at(-1):input.to||from;
  if(from&&(!validDate(from)||!validDate(to)||to<from||to>addDays(from,366)||to<=today||to>addDays(today,366)))return null;
@@ -59,7 +63,7 @@ export function normalizeWanted(input,offer,today=todayRome()) {
  const code=typeof input.code==='string'?input.code.trim().toUpperCase():'',band=input.band||'';
  if(code&&(!shiftCatalog.some(t=>t.codice===code)||from&&from===to&&!shiftTemplate(code,from)||alternatives.length>1&&!alternatives.some(d=>shiftTemplate(code,d))))return null;
  if(!['','morning','afternoon','evening'].includes(band))return null;
- return {mode:input.mode,from,to,start,end,line,...(code?{code}:{}),...(band?{band}:{}),...(alternatives.length>1?{rest_dates:alternatives}:{})};
+ return {mode:input.mode,from,to,start,end,line,...(code?{code}:{}),...(band?{band}:{}),...(alternatives.length>1?{rest_dates:alternatives}:{}),...(compensatory.length?{comp_rest_dates:[...compensatory].sort()}:{})};
 }
 export function compatibleProfiles(a,b) {return !!a&&!!b&&['captain','sailor'].includes(a.professional_role)&&a.professional_role===b.professional_role;}
 export function wantedMatches(offer,wanted,other) {
@@ -147,7 +151,7 @@ export function calendarScreen(rows,offered,incoming,sourceIds=[]) {
  for(const row of others){
   if(!['work','missed_rest'].includes(row.kind)){
    const day=romeInstants(row.shift_date,'00:00')[0],endDay=romeInstants(addDays(row.shift_date,1),'00:00')[0];
-   if(day<next[1]&&endDay>next[0]&&!(row.kind==='rest'&&offered.from!==incoming.from&&row.shift_date===incoming.from))return {status:'conflict'};
+   if(day<next[1]&&endDay>next[0]&&!(isRestKind(row.kind)&&offered.from!==incoming.from&&row.shift_date===incoming.from))return {status:'conflict'};
    continue;
   }
   const i=safetyInterval(row);if(!i){if(row.shift_date>=addDays(incoming.from,-1)&&row.shift_date<=addDays(incoming.from,1))return {status:'rest_warning'};continue;}
@@ -162,4 +166,24 @@ export function estimate(offer,qualification){
  const row=workRow(offer), totals=shiftTotals(row);
  const flags=offer.outside_catalog?{}:suggestedAllowances({code:offer.code,date:offer.from,qualification,paidMinutes:offer.paid_minutes,template:shiftTemplate(offer.code,offer.from)});
  return {kind:'work',paid_minutes:offer.paid_minutes,presence_minutes:interval(row)[1]-interval(row)[0],overtime:totals.overtime_gross,shortfall:totals.shortfall,night:totals.night,...(offer.outside_catalog?{allowances_known:false}:{}),allowances:allowanceItems.filter(x=>flags[x.id]).map(x=>x.label||x.etichetta||x.id)};
+}
+
+// Same rules as the personal calendar, calculated only for the affected
+// service dates. Do not infer the rest of the month or euro amounts.
+const restRow=(date,kind)=>({kind,shift_date:date,code:kind==='comp_rest'?'Riposo compensativo':'Riposo',start_time:'00:00',end_time:'00:00',paid_minutes:0,note:''});
+export function exchangeComparison(offered,incoming,qualification,rest=null){
+ const result={offered:estimate(offered,qualification),incoming:estimate(incoming,qualification)};
+ if(offered.kind!=='work'||incoming.kind!=='work')return result;
+ const before=[workRow(offered)],after=[workRow(incoming)];
+ if(offered.from!==incoming.from){
+  if(!rest||!isRestKind(rest.own)||!isRestKind(rest.other))return result;
+  before.push(restRow(incoming.from,rest.own));after.push(restRow(offered.from,rest.own));
+  result.rest=rest;
+ }
+ const keys=['worked_actual','paid_total','overtime_gross','shortfall','compensatory','overtime_ferial','overtime_festive','overtime','night','night_ferial','festive_night','festive_work','festive_work_days','holiday_not_enjoyed','sunday_work_days','rests','comp_rests'];
+ const totals=list=>{const t=sumTotals(list);return Object.fromEntries(keys.map(k=>[k,t[k]]));};
+ const compare=(a,b)=>{const current=totals(a),proposed=totals(b);return {current,proposed,delta:Object.fromEntries(keys.map(k=>[k,proposed[k]-current[k]]))};};
+ result.impact=compare(before,after);
+ result.months=[...new Set([...before,...after].map(r=>r.shift_date.slice(0,7)))].sort().map(month=>({month,...compare(before.filter(r=>r.shift_date.startsWith(month)),after.filter(r=>r.shift_date.startsWith(month)))}));
+ return result;
 }

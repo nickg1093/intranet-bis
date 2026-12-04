@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { vacationCatalog, validateVacationCatalog } from '../src/services/vacation-periods.service.js';
-import { normalizeOffer, normalizeWanted, compatibleProfiles, wantedMatches, mutualMatch, calendarScreen, estimate, workRow, interval, safetyInterval, romeInstants } from '../src/services/shift-matching.service.js';
+import { normalizeOffer, normalizeWanted, compatibleProfiles, wantedMatches, mutualMatch, calendarScreen, estimate, exchangeComparison, workRow, interval, safetyInterval, romeInstants } from '../src/services/shift-matching.service.js';
 test('catalogo, stime e incrocio bidirezionale con prospetto valido',()=>{
  const a=normalizeOffer({kind:'work',from:'2026-12-12',code:'LAA1'},'2026-12-01'),b=normalizeOffer({kind:'work',from:'2026-12-12',code:'LAA2'},'2026-12-01');
  assert.ok(a&&b);assert.equal(estimate(b,'captain').paid_minutes,445);assert.equal(estimate(b,'captain').overtime,55);
@@ -63,4 +63,27 @@ test('Europe/Rome: elapsed rest, spring gaps and repeated autumn hours',()=>{
  assert.equal(calendarScreen([{kind:'work',shift_date:'2027-10-30',start_time:'14:00',end_time:'21:00'}],{...offered,from:fall.from},fall).status,'unknown');
  assert.equal(calendarScreen([{kind:'work',shift_date:'2027-10-31',start_time:'00:30',end_time:'02:30'}],{...offered,from:fall.from},{...fall,start_time:'13:15',end_time:'19:45'}).status,'rest_warning');
  assert.equal(calendarScreen([],offered,{...incoming,start_time:'02:30'}).status,'rest_warning');
+});
+
+test('cambio RC: conserva il diritto individuale, calcola saldo e spostamento fra mesi',()=>{
+ const a={kind:'work',from:'2026-12-31',to:'2026-12-31',code:'TEST',start_time:'22:00',end_time:'06:00',paid_minutes:450,outside_catalog:true};
+ const b={kind:'work',from:'2027-01-01',to:'2027-01-01',code:'TEST',start_time:'04:00',end_time:'10:00',paid_minutes:360,outside_catalog:true};
+ const wanted=normalizeWanted({mode:'rest',from:b.from,comp_rest_dates:[b.from]},a,'2026-12-01');
+ assert.deepEqual(wanted.comp_rest_dates,[b.from]);
+ assert.equal(normalizeWanted({mode:'rest',from:b.from,comp_rest_dates:[a.from]},a,'2026-12-01'),null);
+ const c=exchangeComparison(a,b,'captain',{own:'comp_rest',other:'rest'});
+ assert.equal(c.impact.current.compensatory,390);assert.equal(c.impact.proposed.compensatory,390);
+ assert.equal(c.impact.current.overtime_gross,60);assert.equal(c.impact.proposed.shortfall,30);
+ assert.equal(c.impact.current.overtime_ferial,-330);assert.equal(c.impact.proposed.overtime_ferial,-420);
+ assert.equal(c.impact.delta.overtime,-90);assert.equal(c.impact.delta.paid_total,-90);
+ assert.equal(c.impact.current.night,420);assert.equal(c.impact.proposed.night,60);
+ assert.equal(c.impact.proposed.festive_night,60);assert.equal(c.impact.proposed.festive_work,360);
+ assert.equal(c.impact.current.holiday_not_enjoyed,1);
+ assert.equal(c.months[0].delta.compensatory,390);assert.equal(c.months[1].delta.compensatory,-390);
+ const d=exchangeComparison(b,a,'captain',{own:'rest',other:'comp_rest'});
+ assert.equal(d.impact.current.compensatory,0);assert.equal(d.impact.proposed.compensatory,0);assert.equal(d.impact.delta.overtime,90);
+ const c2=exchangeComparison(a,{...b,from:a.from,to:a.to},'captain');
+ assert.equal(c2.impact.current.compensatory,0);assert.equal(c2.rest,undefined);
+ assert.equal(calendarScreen([{kind:'comp_rest',shift_date:b.from}],a,b).status,'unknown');
+ assert.equal(calendarScreen([{kind:'vacation',shift_date:b.from}],a,b).status,'conflict');
 });

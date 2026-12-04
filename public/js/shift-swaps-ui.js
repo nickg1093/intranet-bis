@@ -176,22 +176,40 @@ async function refresh(){
  render();if(tab==='mine'&&!$('history').hidden)await loadHistory(historyPage);
 }
 function offerText(o){return o.kind==='vacation'?(o.label||'Ferie (richiesta precedente)')+' · '+fmt(o.from)+' – '+fmt(o.to):o.code+' · '+fmt(o.from)+' · '+o.start_time+'–'+o.end_time+(o.end_time<=o.start_time?' (+1 giorno)':'')+(o.line?' · '+o.line:'');}
-function wantedText(w){return (w.mode==='same'?'Stessa giornata':w.mode==='rest'?'Cambio riposo · cedo uno dei riposi: '+(w.rest_dates||[w.from]).map(fmt).join(', '):w.mode==='open'?'Ricerca aperta':(w.label?w.label+' · ':'')+fmt(w.from)+' – '+fmt(w.to))+(w.code?' · '+w.code:'')+(w.band?' · '+({morning:'Mattina',afternoon:'Pomeriggio',evening:'Sera'}[w.band]):'')+(w.start?' · dalle '+w.start:'')+(w.end?' · entro '+w.end:'')+(w.line?' · '+w.line:'');}
+function wantedText(w){return (w.mode==='same'?'Stessa giornata':w.mode==='rest'?'Cambio riposo · sposto uno dei riposi: '+(w.rest_dates||[w.from]).map(d=>fmt(d)+(w.comp_rest_dates?.includes(d)?' (RC)':'')).join(', '):w.mode==='open'?'Ricerca aperta':(w.label?w.label+' · ':'')+fmt(w.from)+' – '+fmt(w.to))+(w.code?' · '+w.code:'')+(w.band?' · '+({morning:'Mattina',afternoon:'Pomeriggio',evening:'Sera'}[w.band]):'')+(w.start?' · dalle '+w.start:'')+(w.end?' · entro '+w.end:'')+(w.line?' · '+w.line:'');}
 function pairText(a,b){const wrap=node('div',null,'swap-pair');for(const [label,text] of [['Offre',a],['Cerca / riceve',b]]){const box=node('div');const heading=node('strong');heading.append(svg(label==='Offre'?'calendar':'repeat'),node('span',label));box.append(heading,node('p',text));wrap.append(box);}return wrap;}
-function restRows(off,inc){
+const restLabel=kind=>kind==='comp_rest'?'Riposo compensativo':'Riposo ordinario';
+function restRows(off,inc,terms){
  if(off.kind!=='work'||inc.kind!=='work'||off.from===inc.from)return [];
- return [reviewRow('Tu · '+fmt(off.from),off.code+' → Riposo'),reviewRow('Tu · '+fmt(inc.from),'Riposo → '+inc.code),reviewRow('Collega · '+fmt(off.from),'Riposo → '+off.code),reviewRow('Collega · '+fmt(inc.from),inc.code+' → Riposo')];
+ if(!terms)return [reviewRow('Cambio riposo','Tipo di riposo da verificare')];
+ const own=restLabel(terms.own),other=restLabel(terms.other);
+ return [reviewRow('Tu · '+fmt(off.from),off.code+' → '+own),reviewRow('Tu · '+fmt(inc.from),own+' → '+inc.code),reviewRow('Collega · '+fmt(off.from),other+' → '+off.code),reviewRow('Collega · '+fmt(inc.from),inc.code+' → '+other)];
 }
 const allowanceText=e=>e.allowances_known===false?'Non determinabili':e.allowances.join(', ')||'Nessuna';
+const impactLabels=[['worked_actual','Presenza'],['paid_total','Ore retribuite'],['overtime_gross','Straordinario lordo'],['shortfall','Carenza'],['compensatory','Recupero compensativo'],['overtime_ferial','Saldo straordinario feriale'],['overtime_festive','Straordinario festivo'],['overtime','Saldo straordinario complessivo'],['night','Notturno'],['night_ferial','Notturno feriale'],['festive_night','Notturno festivo'],['festive_work','Lavoro festivo ordinario'],['festive_work_days','Giornate festive lavorate',true],['holiday_not_enjoyed','Festività non godute',true],['sunday_work_days','Domeniche lavorate',true],['rests','Riposi ordinari',true],['comp_rests','Riposi compensativi',true]];
+const signed=(v,count=false,delta=false)=>(v<0?'−':delta&&v>0?'+':'')+(count?String(Math.abs(v)):min(Math.abs(v)));
+function comparisonTable(rows,headers=['Voce','Attuale','Proposto','Δ']){
+ const t=node('table',null,'swap-preview-table'),h=node('tr');
+ for(const v of headers){const th=node('th',v);th.scope='col';h.append(th);}
+ const thead=node('thead');thead.append(h);t.append(thead);const tbody=node('tbody');t.append(tbody);
+ for(const r of rows){const row=node('tr');for(const [i,v] of r.entries()){const cell=node(i===0?'th':'td',v);if(i===0)cell.scope='row';row.append(cell);}tbody.append(row);}
+ return t;
+}
+function impactRows(impact,includeAll=false){
+ return impactLabels.filter(([k])=>includeAll||impact.current[k]||impact.proposed[k]).map(([k,label,count])=>[label,signed(impact.current[k],count),signed(impact.proposed[k],count),signed(impact.delta[k],count,true)]);
+}
 function compare(c){
- const wrap=node('div',null,'swap-comparison');wrap.append(node('h4','Confronto indicativo'));
- const t=node('table',null,'swap-preview-table'),h=node('tr');for(const v of ['Voce','Attuale','Proposto']){const th=node('th',v);th.scope='col';h.append(th);}const thead=node('thead');thead.append(h);t.append(thead);const tbody=node('tbody');t.append(tbody);
+ const wrap=node('div',null,'swap-comparison');wrap.append(node('h4','Confronto indicativo · prima e dopo'));
  const a=c.offered,b=c.incoming;
- const rs=a.kind==='vacation'? [['Giorni di calendario',a.calendar_days,b.calendar_days]]:[['Presenza',min(a.presence_minutes),min(b.presence_minutes)],['Ore retribuite',min(a.paid_minutes),min(b.paid_minutes)],['Eccedenza',min(a.overtime),min(b.overtime)],['Carenza',min(a.shortfall),min(b.shortfall)],['Notturno',min(a.night),min(b.night)],['Indennità suggerite',allowanceText(a),allowanceText(b)]];
- for(const r of rs){const row=node('tr');for(const [i,v] of r.entries()){const cell=node(i===0?'th':'td',v);if(i===0)cell.scope='row';row.append(cell);}tbody.append(row);}
- wrap.append(t);
- if(a.kind==='work'){const diff=b.paid_minutes-a.paid_minutes;wrap.append(node('p','Differenza ore retribuite: '+(diff>=0?'+':'−')+min(Math.abs(diff))));}
- wrap.append(node('p',a.kind==='vacation'?'Non sono calcolate le ferie contrattuali effettivamente scalate.':'Stime del singolo turno, non importi economici o conteggio mensile definitivo.','muted'));
+ if(a.kind==='vacation'){wrap.append(comparisonTable([['Giorni di calendario',a.calendar_days,b.calendar_days]],['Voce','Attuale','Proposto']),node('p','Non sono calcolate le ferie contrattuali effettivamente scalate.','muted'));return wrap;}
+ if(c.impact){
+  wrap.append(comparisonTable(impactRows(c.impact,true)));
+  if(c.months?.length>1)for(const m of c.months){const details=node('details'),summary=node('summary','Effetto sul mese '+m.month.slice(5)+'/'+m.month.slice(0,4));details.append(summary,comparisonTable(impactRows(m)));wrap.append(details);}
+ }else wrap.append(comparisonTable([['Presenza',min(a.presence_minutes),min(b.presence_minutes)],['Ore retribuite',min(a.paid_minutes),min(b.paid_minutes)],['Eccedenza',min(a.overtime),min(b.overtime)],['Carenza',min(a.shortfall),min(b.shortfall)],['Notturno',min(a.night),min(b.night)]],['Voce','Attuale','Proposto']));
+ wrap.append(comparisonTable([['Indennità suggerite',allowanceText(a),allowanceText(b)]],['Voce','Attuale','Proposto']));
+ wrap.append(node('p','Differenza ore retribuite: '+signed(b.paid_minutes-a.paid_minutes,false,true)));
+ if(c.rest)wrap.append(node('p','Il tipo di riposo personale viene conservato. Il compensativo vale −6h30 nel saldo straordinario feriale secondo il motore del calendario.'));
+ wrap.append(node('p','Confronto delle sole giornate interessate, non liquidazione mensile né importo economico. Indennità suggerite da catalogo, da verificare con l’ufficio.','muted'));
  return wrap;
 }
 function filtered(r){
@@ -212,12 +230,12 @@ function reqCard(r,mine){
  card.append(a);return card;
 }
 function proposalCard(p){
- const c=node('article',null,'surface swap-item');const title=node('h3');title.append(svg('repeat'),node('span',(p.direct?'Proposta diretta · ':'')+(states[p.status]||p.status)));c.append(title,node('p','Con '+(p.isOwner?p.proposer.name:p.owner.name),'swap-meta'),pairText(offerText(p.offered),offerText(p.incoming)));if(p.offered.kind==='work'&&p.offered.from!==p.incoming.from){const detail=node('div',null,'shift-review-data');detail.append(...restRows(p.offered,p.incoming));c.append(detail);}const details=node('details'),summary=node('summary');summary.append(svg('chart'),node('span','Confronto ore e indennità'),svg('chevron-down'));details.append(summary,compare(p.comparison));c.append(details);
+ const c=node('article',null,'surface swap-item');const title=node('h3');title.append(svg('repeat'),node('span',(p.direct?'Proposta diretta · ':'')+(states[p.status]||p.status)));c.append(title,node('p','Con '+(p.isOwner?p.proposer.name:p.owner.name),'swap-meta'),pairText(offerText(p.offered),offerText(p.incoming)));if(p.offered.kind==='work'&&p.offered.from!==p.incoming.from){const detail=node('div',null,'shift-review-data');detail.append(...restRows(p.offered,p.incoming,p.comparison.rest));c.append(detail);}const details=node('details'),summary=node('summary');summary.append(svg('chart'),node('span','Confronto ore e indennità'),svg('chevron-down'));details.append(summary,compare(p.comparison));c.append(details);
  const a=node('div',null,'swap-actions');
  const act=async action=>{await api('/proposals/'+p.id+'/action','POST',{action});await refresh();};
- if(p.status==='pending'){if(p.expired||p.stale)c.append(node('p',p.expired?'Date trascorse: non è più possibile confermare lo scambio.':'Turno o richiesta modificati: occorre una nuova proposta.','muted'));if(p.isOwner){if(!p.expired&&!p.stale)a.append(btn('Controlla proposta',()=>showReview({title:'Controlla il cambio',rows:[reviewRow('Offri',offerText(p.offered)),reviewRow('Ricevi',offerText(p.incoming)),...restRows(p.offered,p.incoming)],comparison:compare(p.comparison),label:'Conferma accordo',action:async()=>{await act('accept');hideModal('review-modal');showNotice('Accordo confermato.');}}),true));a.append(btn('Rifiuta',async()=>{if(await askConfirm('Rifiutare la proposta?','Rifiuta'))await act('reject');},false,'close'));}else a.append(btn('Ritira',async()=>{if(await askConfirm('Ritirare la proposta?','Ritira'))await act('withdraw');},false,'close'));}
+ if(p.status==='pending'){if(p.expired||p.stale)c.append(node('p',p.expired?'Date trascorse: non è più possibile confermare lo scambio.':'Turno o richiesta modificati: occorre una nuova proposta.','muted'));if(p.isOwner){if(!p.expired&&!p.stale)a.append(btn('Controlla proposta',()=>showReview({title:'Controlla il cambio',rows:[reviewRow('Offri',offerText(p.offered)),reviewRow('Ricevi',offerText(p.incoming)),...restRows(p.offered,p.incoming,p.comparison.rest)],comparison:compare(p.comparison),label:'Conferma accordo',action:async()=>{await act('accept');hideModal('review-modal');showNotice('Accordo confermato.');}}),true));a.append(btn('Rifiuta',async()=>{if(await askConfirm('Rifiutare la proposta?','Rifiuta'))await act('reject');},false,'close'));}else a.append(btn('Ritira',async()=>{if(await askConfirm('Ritirare la proposta?','Ritira'))await act('withdraw');},false,'close'));}
  if(['agreed','approved','refused'].includes(p.status)){
-  const s='Richiesta di cambio '+(p.offered.kind==='vacation'?'ferie programmate':'turno')+'\n'+p.owner.name+' e '+p.proposer.name+'\n'+(p.isOwner?p.owner.name:p.proposer.name)+' offre: '+offerText(p.offered)+'\n'+(p.isOwner?p.proposer.name:p.owner.name)+' offre: '+offerText(p.incoming)+(p.offered.kind==='work'&&p.offered.from!==p.incoming.from?'\nCambio riposo: '+fmt(p.offered.from)+' '+(p.isOwner?p.owner.name:p.proposer.name)+' da '+p.offered.code+' a riposo; '+(p.isOwner?p.proposer.name:p.owner.name)+' da riposo a '+p.offered.code+'.\n'+fmt(p.incoming.from)+' '+(p.isOwner?p.owner.name:p.proposer.name)+' da riposo a '+p.incoming.code+'; '+(p.isOwner?p.proposer.name:p.owner.name)+' da '+p.incoming.code+' a riposo.':'')+'\nAccordo tra colleghi; si chiede verifica e autorizzazione dell’ufficio competente.';
+  const s='Richiesta di cambio '+(p.offered.kind==='vacation'?'ferie programmate':'turno')+'\n'+p.owner.name+' e '+p.proposer.name+'\n'+(p.isOwner?p.owner.name:p.proposer.name)+' offre: '+offerText(p.offered)+'\n'+(p.isOwner?p.proposer.name:p.owner.name)+' offre: '+offerText(p.incoming)+(p.offered.kind==='work'&&p.offered.from!==p.incoming.from?'\nCambio riposo: '+fmt(p.offered.from)+' '+(p.isOwner?p.owner.name:p.proposer.name)+' da '+p.offered.code+' a '+restLabel(p.comparison.rest?.own)+'; '+(p.isOwner?p.proposer.name:p.owner.name)+' da '+restLabel(p.comparison.rest?.other)+' a '+p.offered.code+'.\n'+fmt(p.incoming.from)+' '+(p.isOwner?p.owner.name:p.proposer.name)+' da '+restLabel(p.comparison.rest?.own)+' a '+p.incoming.code+'; '+(p.isOwner?p.proposer.name:p.owner.name)+' da '+p.incoming.code+' a '+restLabel(p.comparison.rest?.other)+'.':'')+'\nAccordo tra colleghi; si chiede verifica e autorizzazione dell’ufficio competente.';
   a.append(btn('Copia riepilogo',async()=>{try{if(!navigator.clipboard)throw Error('Clipboard non disponibile');await navigator.clipboard.writeText(s);showNotice('Riepilogo copiato.');}catch{let area=c.querySelector('textarea');if(!area){area=node('textarea',null,'swap-copy-text');area.setAttribute('aria-label','Riepilogo dello scambio da copiare');area.readOnly=true;area.value=s;c.append(area);}area.focus();area.select();status('Seleziona e copia il riepilogo.');}},false,'copy'));
  }
  if(p.status==='agreed'){c.append(node('p','Esito personale: '+outcome(p.own_outcome)+' · collega: '+outcome(p.other_outcome)));if(!p.own_outcome&&!p.other_outcome)a.append(btn('Ritira accordo',async()=>{if(await askConfirm('Ritira l’accordo soltanto se non è stato autorizzato dall’azienda. L’altra parte vedrà l’annullamento.','Ritira accordo'))await act('cancel_agreement');},false,'close'));if(p.legacyVacation)c.append(node('p','Accordo ferie della versione precedente: verifica con l’ufficio. Non è possibile registrare un nuovo esito positivo.','muted'));if(!p.own_outcome&&!p.legacyVacation)a.append(btn('Autorizzazione ricevuta',async()=>{if(await askConfirm('Dichiari di aver ricevuto la conferma aziendale effettiva?','Registra esito'))await act('company_yes');},true));if(!p.own_outcome)a.append(btn('Esito negativo',async()=>{if(await askConfirm('Registrare esito negativo?','Registra esito'))await act('company_no');}));}
@@ -227,7 +245,7 @@ function proposalCard(p){
   else if(data.calendar&&p.offered.kind==='work'&&!p.expired)a.append(btn('Verifica aggiornamento calendario',async()=>{
    const preview=await api('/proposals/'+p.id+'/calendar-preview','POST',{});
    if(preview.already){await refresh();return;}
-   showReview({title:'Controlla il calendario',rows:preview.changes.map(x=>reviewRow(fmt(x.date),x.from+' → '+x.to+(x.start?' ('+x.start+'–'+x.end+')':''))),label:'Aggiorna',note:'Le modifiche devono corrispondere al prospetto autorizzato. Le serie future e le note delle date non cambiano.',action:async()=>{await api('/proposals/'+p.id+'/calendar','POST',{token:preview.token});hideModal('review-modal');await refresh();showNotice('Calendario personale aggiornato.');}});
+   showReview({title:'Controlla il calendario',rows:preview.changes.map(x=>reviewRow(fmt(x.date),x.from+' → '+x.to+(x.start?' ('+x.start+'–'+x.end+')':''))),comparison:preview.comparison?compare(preview.comparison):null,label:'Aggiorna',note:'Le modifiche devono corrispondere al prospetto autorizzato. Le serie future e le note delle date non cambiano.',action:async()=>{await api('/proposals/'+p.id+'/calendar','POST',{token:preview.token});hideModal('review-modal');await refresh();showNotice('Calendario personale aggiornato.');}});
   },true));
   else c.append(node('p','Per periodi di ferie o date trascorse verifica il nuovo prospetto e aggiorna manualmente il tuo calendario personale.','muted'));
  }
@@ -289,7 +307,7 @@ function formVisibility(){
  if($('mode').selectedOptions[0]?.disabled)$('mode').value=vacation?'dates':'same';
  const mode=proposal?.wanted.mode||$('mode').value,rest=!vacation&&mode==='rest';
  $('wanted-from-wrap').hidden=!rest||!!proposal;$('rest-alternatives-wrap').hidden=!rest||!!proposal;renderRestAlternatives();$('wanted-to-wrap').hidden=true;$('wanted-period-wrap').hidden=vacation?mode!=='dates'||!!proposal:true;
- $('rest-confirm-wrap').hidden=!rest;$('rest-detail').textContent=rest?'Riposo da cedere: '+(proposal?fmt(proposal.offer.from):[$('wanted-from').value,...restAlternatives.map(fmt)].filter(Boolean).join(', ')||'seleziona la data qui sotto')+'. Le giornate senza dati non sono riposi verificati.':'';
+ $('rest-confirm-wrap').hidden=!rest;$('rest-detail').textContent=rest?'Riposo da cedere: '+(proposal?fmt(proposal.offer.from):[$('wanted-from').value,...restAlternatives.map(fmt)].filter(Boolean).join(', ')||'seleziona la data qui sotto')+'. Con il calendario collegato sono ammessi riposi ordinari e compensativi; senza collegamento soltanto riposi ordinari dichiarati. Le giornate senza dati non sono riposi verificati.':'';
  $('rest-confirm').disabled=$('use-calendar').checked;if($('use-calendar').checked)$('rest-confirm').checked=false;$('rest-confirm').parentElement.hidden=$('use-calendar').checked;
  const type=$('wanted-type').value,previous=$('wanted-code').value,desiredDate=rest?toIsoDate($('wanted-from').value):toIsoDate($('from').value);
  const codes=[...new Set((rest?[desiredDate,...restAlternatives]:[desiredDate]).flatMap(d=>catalogFor(d).map(x=>x.code)))].sort();
@@ -417,7 +435,7 @@ async function submit(){
  const offered=preview.offer;
  const reviewRows=[reviewRow('Offri',offerText(offered)),reviewRow('Cerchi',proposal?offerText(proposal.offer):wantedText(preview.wanted)),reviewRow('Origine',offered.kind==='vacation'?'Prospetto aziendale · assegnazione dichiarata':body.calendar?'Calendario personale':offered.manual_declared?'Turno fuori catalogo · assegnazione dichiarata':'Catalogo turni')];
  if(offered.kind==='work')reviewRows.push(reviewRow('Ore retribuite',min(preview.offered.paid_minutes)));
- if((proposal?.wanted.mode||preview.wanted?.mode)==='rest'){if(proposal)reviewRows.push(...restRows(offered,proposal.offer));else reviewRows.push(reviewRow('Tu · '+fmt(offered.from),offered.code+' → Riposo'),reviewRow('Tu · una data tra '+(preview.wanted.rest_dates||[preview.wanted.from]).map(fmt).join(', '),'Riposo → Turno del collega'));}
+ if((proposal?.wanted.mode||preview.wanted?.mode)==='rest'){if(proposal)reviewRows.push(...restRows(offered,proposal.offer,preview.rest));else for(const d of preview.wanted.rest_dates||[preview.wanted.from]){const kind=preview.wanted.comp_rest_dates?.includes(d)?'comp_rest':'rest';reviewRows.push(reviewRow('Alternativa · '+fmt(d),restLabel(kind)+' → turno del collega; '+fmt(offered.from)+' → '+restLabel(kind)));}}
  if(!proposal&&offered.kind==='work')reviewRows.push(reviewRow('Indennità suggerite',allowanceText(preview.offered)));
  if(!proposal&&offered.kind==='vacation')reviewRows.push(reviewRow('Giorni di calendario',String(preview.offered.calendar_days)));
  pending.body=body;pending.reviewed=true;pending.token=preview.review_token;
@@ -448,7 +466,7 @@ function renderRoster(){
  const q=$('roster-code').value.trim().toUpperCase(),band=$('roster-band').value;
  const items=rosterResult.items.filter(r=>{
   const selected=rosterResult.second?r.second:r.first;
-  if(rosterResult.second&&(r.first.offer.kind!=='rest'||selected.offer.kind!=='work'))return false;
+  if(rosterResult.second&&(!['rest','comp_rest'].includes(r.first.offer.kind)||selected.offer.kind!=='work'))return false;
   const o=selected.offer;if(q&&o.code!==q)return false;
   if(band&&(o.kind!=='work'||(o.start_time<'12:00'?'morning':o.start_time<'18:00'?'afternoon':'evening')!==band))return false;
   return true;
@@ -473,7 +491,7 @@ function renderRosterPeriod(host){
  const result=rosterResult,dates=[];
  for(let d=result.from;d<=result.to;d=dayAdd(d,1))dates.push(d);
  const filtered=result.items.filter(r=>r.entries.some(s=>rosterFilter(s.offer)));
- host.append(node('p',fmt(result.from)+' – '+fmt(result.to)+' · '+filtered.length+' colleghi in questa pagina. RC = riposo compensativo (solo consultazione). Il trattino indica un dato non condiviso, non un riposo.','muted'));
+ host.append(node('p',fmt(result.from)+' – '+fmt(result.to)+' · '+filtered.length+' colleghi in questa pagina. RC = riposo compensativo (spostabile con cambio riposo). Il trattino indica un dato non condiviso, non un riposo.','muted'));
  const scroll=node('div',null,'swap-roster-scroll');scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label','Prospetto turni scorrevole orizzontalmente');
  const table=node('table',null,'swap-roster-table'),caption=node('caption','Turni e riposi condivisi','swap-visually-hidden'),thead=node('thead'),header=node('tr');
  const col=node('th','Collega');col.scope='col';header.append(col);

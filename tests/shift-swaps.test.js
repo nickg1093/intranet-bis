@@ -280,7 +280,7 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   const service=await import('../src/services/shift-swaps.service.js');
   const rConsent=(who,choice)=>call(who,p+'/roster/consent','PUT',{choice,version:roster.rosterPolicy.version,hash:roster.rosterPolicyHash});
   const first=addDays(today,89),second=addDays(today,91),compDate=addDays(second,1),privateDate=addDays(second,2);
-  for(const [who,date,body] of [['A',first,workA],['B',second,workB],['A',second,{kind:'rest'}],['B',first,{kind:'rest'}],['B',compDate,{kind:'comp_rest'}],['A',compDate,workA]]){
+  for(const [who,date,body] of [['A',first,workA],['B',second,workB],['A',second,{kind:'comp_rest'}],['B',first,{kind:'rest'}],['B',compDate,{kind:'comp_rest'}],['A',compDate,workA]]){
    assert.equal((await call(who,'/api/shifts','POST',{...body,shift_date:date,repeat_forever:false,interval_days:0})).status,201);
   }
   const bUserId=db.prepare("SELECT id FROM users WHERE matricola='SWB'").get().id;
@@ -315,8 +315,8 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   const match=await (await call('A',p+'/search','POST',{offer:{kind:'work',from:first,code:'LAA1'},wanted:{mode:'rest',from:second,code:'LAA2'},calendar:true})).json();assert.ok(match.roster.some(x=>x.second.id===workShare.id));
   const compPeriod=await (await call('A',p+'/roster/period?from='+compDate+'&to='+privateDate)).json();assert.equal(compPeriod.items[0].entries.length,1);assert.equal(compPeriod.items[0].entries[0].offer.kind,'comp_rest');assert.doesNotMatch(JSON.stringify(compPeriod),/sickness|Malattia|note|source_json/);
   assert.equal((await call('A',p+'/direct/preview','POST',{offer:{kind:'work',from:compDate,code:'LAA1'},calendar:true,target_share:compShare.id})).status,400);
-  assert.equal((await call('A',p+'/direct/preview','POST',{offer:{kind:'work',from:compDate,code:'LAA1'},calendar:true,target_share:workShare.id,target_rest_share:compShare.id})).status,409);
-  assert.equal((await call('B',p+'/requests/preview','POST',{offer:{kind:'work',from:second,code:'LAA2'},wanted:{mode:'rest',from:compDate},calendar:true})).status,409);
+  const rcPeer=await call('A',p+'/direct/preview','POST',{offer:{kind:'work',from:compDate,code:'LAA1'},calendar:true,target_share:workShare.id,target_rest_share:compShare.id});assert.equal(rcPeer.status,200);assert.deepEqual((await rcPeer.json()).rest,{own:'comp_rest',other:'comp_rest'});
+  const rcRequest=await call('B',p+'/requests/preview','POST',{offer:{kind:'work',from:second,code:'LAA2'},wanted:{mode:'rest',from:compDate},calendar:true});assert.equal(rcRequest.status,200);assert.deepEqual((await rcRequest.json()).wanted.comp_rest_dates,[compDate]);
   // Automatic publication of additions and changes, no manual interval.
   const autoFrom=addDays(second,10),autoTo=addDays(autoFrom,3),autoNext=addDays(autoFrom,1),autoPrivate=addDays(autoFrom,2);
   assert.equal((await call('B','/api/shifts','POST',{...workB,shift_date:autoFrom})).status,201);
@@ -360,13 +360,13 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   const directBody={offer:{kind:'work',from:first,code:'LAA1'},calendar:true,target_share:workShare.id,target_rest_share:restShare.id};
   assert.equal((await call('A',p+'/direct/preview','POST',{...directBody,target_rest_share:undefined})).status,409);
   assert.equal((await call('C',p+'/direct/preview','POST',directBody)).status,404);
-  const directReview=await (await call('A',p+'/direct/preview','POST',directBody)).json();assert.ok(directReview.review_token);
+  const directReview=await (await call('A',p+'/direct/preview','POST',directBody)).json();assert.ok(directReview.review_token);assert.deepEqual(directReview.rest,{own:'comp_rest',other:'rest'});assert.equal(directReview.impact.current.compensatory,390);assert.equal(directReview.impact.proposed.compensatory,390);
   const dk=randomUUID();
   assert.equal((await call('A',p+'/direct','POST',{...directBody,id:dk,review_token:directReview.review_token})).status,200);
   assert.equal((await call('A',p+'/direct','POST',{...directBody,id:dk,review_token:directReview.review_token})).status,200);
   assert.deepEqual((await (await call('A',p+'/operations/status','POST',{ids:[dk]})).json()).items,[{id:dk,recorded:true,type:'proposal',status:'pending'}]);
   assert.deepEqual((await (await call('B',p+'/operations/status','POST',{ids:[dk]})).json()).items,[{id:dk,recorded:false}]);
-  const bDirect=await (await call('B',p)).json();assert.ok(bDirect.proposals.some(x=>x.id===dk&&x.direct&&x.isOwner));assert.ok(!bDirect.mine.some(x=>x.id===dk));
+  const bDirect=await (await call('B',p)).json();assert.ok(bDirect.proposals.some(x=>x.id===dk&&x.direct&&x.isOwner));assert.deepEqual(bDirect.proposals.find(x=>x.id===dk).comparison.rest,{own:'rest',other:'comp_rest'});assert.ok(!bDirect.mine.some(x=>x.id===dk));
   assert.equal((await call('D',p+'/requests/'+dk)).status,404);assert.equal((await call('A',p+'/requests/'+dk)).status,404);
   const dDirect=await (await call('D',p)).json();assert.ok(!dDirect.board.some(x=>x.id===dk));assert.ok(!dDirect.proposals.some(x=>x.id===dk));
   assert.equal((await call('D',p+'/requests/'+dk+'/preview','POST',{offer:{kind:'work',from:first,code:'LAA1'}})).status,404);
@@ -396,7 +396,7 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await rConsent('B','accept')).status,200);
   assert.equal((await (await call('A',p+'/roster?date='+first+'&second='+second)).json()).items.length,1);
   const direct2={...directBody,target_share:w2.id,target_rest_share:r2.id};
-  const prev2=await (await call('A',p+'/direct/preview','POST',direct2)).json(),dk2=randomUUID();
+  const prev2=await (await call('A',p+'/direct/preview','POST',direct2)).json(),dk2=randomUUID();assert.deepEqual(prev2.rest,{own:'comp_rest',other:'rest'});
   assert.equal((await call('A',p+'/direct','POST',{...direct2,id:dk2,review_token:prev2.review_token})).status,200);
   assert.equal((await call('B',p+'/proposals/'+dk2+'/action','POST',{action:'accept'})).status,200);
   assert.equal((await rConsent('B','revoke')).status,200);
@@ -406,9 +406,10 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   db.prepare("UPDATE users SET professional_role='captain' WHERE matricola='SWB'").run();
   assert.equal((await call('B',p+'/proposals/'+dk2+'/action','POST',{action:'company_yes'})).status,200);
   assert.equal((await call('A',p+'/proposals/'+dk2+'/action','POST',{action:'company_yes'})).status,200);
-  const dp=await (await call('A',p+'/proposals/'+dk2+'/calendar-preview','POST',{})).json();assert.equal(dp.changes.length,2);
+  const dp=await (await call('A',p+'/proposals/'+dk2+'/calendar-preview','POST',{})).json();assert.equal(dp.changes.length,2);assert.equal(dp.changes.find(x=>x.date===first).to,'Riposo compensativo');assert.equal(dp.comparison.impact.delta.compensatory,0);
   assert.equal((await call('A',p+'/proposals/'+dk2+'/calendar','POST',{token:dp.token})).status,200);
-  assert.equal(db.prepare('SELECT kind FROM personal_shifts WHERE user_id=? AND shift_date=?').get(aUser,first).kind,'rest');
+  assert.equal(db.prepare('SELECT kind FROM personal_shifts WHERE user_id=? AND shift_date=?').get(aUser,first).kind,'comp_rest');
   assert.equal(db.prepare('SELECT code FROM personal_shifts WHERE user_id=? AND shift_date=?').get(aUser,second).code,'LAA2');
+  const bCal=await (await call('B',p+'/proposals/'+dk2+'/calendar-preview','POST',{})).json();assert.equal(bCal.changes.find(x=>x.date===second).to,'Riposo');assert.equal((await call('B',p+'/proposals/'+dk2+'/calendar','POST',{token:bCal.token})).status,200);assert.equal(db.prepare('SELECT kind FROM personal_shifts WHERE user_id=? AND shift_date=?').get(bUser,second).kind,'rest');
  }finally{await new Promise(r=>server.close(r));db.close();await rm(dir,{recursive:true,force:true});}
 });
