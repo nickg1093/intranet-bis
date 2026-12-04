@@ -28,7 +28,7 @@ function sanitize(record){
  return {id,source,url,number,description:bounded(record.description||record.title,1500),relevance:bounded(analysis?.relevance||record.relevance,100)||'da verificare',validity:'da verificare',
  sha256:/^[a-f0-9]{64}$/.test(record.sha256??'')?record.sha256:null,
  extraction:bounded(record.extraction,100)||'testo non acquisito',lastSeen:iso(record.lastSeen),
- published:source==='comune'?municipalDate(record.published):null,declaredStart:source==='comune'?municipalDate(record.declaredStart):null,declaredEnd:source==='comune'?municipalDate(record.declaredEnd):null,
+ ambito:bounded(record.ambito,160),luogo:bounded(record.luogo,160),published:source==='comune'?municipalDate(record.published):null,declaredStart:source==='comune'?municipalDate(record.declaredStart):null,declaredEnd:source==='comune'?municipalDate(record.declaredEnd):null,
  attachmentStatus:bounded(record.attachmentStatus,100),attachmentNames:Array.isArray(record.attachmentNames)?record.attachmentNames.filter(s=>typeof s==='string').slice(0,30).map(s=>bounded(s,250)):[],
  analysis:analysis?{evidence,periods,hours,references,zones:Array.isArray(analysis.zones)?analysis.zones.filter(z=>typeof z==='string').slice(0,30).map(z=>bounded(z,80)):[]}:null};
 }
