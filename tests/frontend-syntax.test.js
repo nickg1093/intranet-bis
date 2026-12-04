@@ -104,7 +104,11 @@ test('design system condiviso senza cambiare le viste e con SVG navigazione', ()
   assert.match(css, /min-height:\s*44px/);
   assert.match(css, /focus-visible/);
   assert.match(sw, /unified-ui\.css/);
-  assert.equal((html.match(/class="meteo-sources-details"/g) || []).length, 3);
+  const meteo=html.slice(html.indexOf('data-view="visibilita"'),html.indexOf('data-view="marea"'));
+  assert.equal((meteo.match(/class="meteo-sources-details"/g) || []).length, 3);
+  assert.match(html,/data-open-view="ordinanze"/);
+  assert.match(html,/data-view="ordinanze"/);
+  assert.match(html,/id="ordinances-sources"/);
   // I controlli esistenti devono conservare tutti i loro identificativi.
   for (const id of ['meteo-tab-visibilita','meteo-tab-vento','meteo-tab-altri',
     'schedule-tab-map','fleet-tab-reports','machine-copy-previous','btn-back']) {
