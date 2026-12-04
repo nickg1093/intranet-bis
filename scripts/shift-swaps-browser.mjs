@@ -147,6 +147,11 @@ try{
    assert.equal(await page.locator('#swap-recent-list').innerText(),'');
    assert.equal(await page.locator('#swap-review-data').innerText(),'');
    assert.equal(await page.locator('#swap-calendar-items').innerText(),'');
+   // Hidden DOM must not retain private values after loss of access.
+   for(const id of ['auto-state','auto-info','roster-range-info','recovery-message','calendar-status','calendar-period','rest-alternatives','rest-detail','source-info','review-note','review-error','form-error'])assert.equal(await page.locator('#swap-'+id).textContent(),'');
+   for(const id of ['offer-start','offer-end','offer-paid','rest-extra-date','roster-range-from','roster-range-to','roster-date','roster-second'])assert.equal(await page.locator('#swap-'+id).inputValue(),'');
+   assert.equal(await page.locator('#swap-matching').isChecked(),false);
+   assert.equal(await page.locator('#swap-calendar-check').isChecked(),false);
    await page.locator('#swap-refresh').click();await page.locator('#swap-main').waitFor({state:'visible'});
   }
   assert.deepEqual(errors,[],'uncaught browser errors');
