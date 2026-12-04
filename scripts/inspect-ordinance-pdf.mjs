@@ -32,7 +32,15 @@ export async function inspectPdf(file,metadata={}){
   // Extraction can succeed while a scan or an embedded image contains unread text.
   // Never infer absence of relevance from this alone; complete only when operator validates.
   const complete=metadata.verifiedText===true&&pages.length===count&&!stderr.trim();
-  return {sha256,pageCount:count,extraction:pages.length===count?'testo estratto, verifica necessaria':'estrazione parziale',
+  // Store every extractable page, not just selected paragraphs. Explicitly flag bounded/blank pages.
+  let remaining=160000;
+  const textPages=pages.slice(0,MAX_PAGES).map((text,index)=>{
+   const clean=text.replace(/\u0000/g,'').replace(/([\p{L}])-\s*\r?\n\s*([\p{L}])/gu,'$1$2').replace(/\s+/g,' ').trim();
+   const part=clean.slice(0,remaining);remaining-=part.length;
+   return {page:index+1,text:part,truncated:part.length<clean.length};
+  });
+  const textStatus=pages.length===count&&textPages.every(p=>p.text.length>=40&&!p.truncated)&&!stderr.trim()?'testo indicizzato':'testo parziale o scansione';
+  return {sha256,pageCount:count,textPages,textStatus,textCheckedAt:new Date().toISOString(),extraction:pages.length===count?'testo estratto, verifica necessaria':'estrazione parziale',
     analysis:analyzeOrdinance({...metadata,pages,complete})};
  }finally{await rm(dir,{recursive:true,force:true})}
 }
