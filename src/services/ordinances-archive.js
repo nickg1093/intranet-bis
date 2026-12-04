@@ -22,7 +22,7 @@ function sanitize(record){
  if(!url||!id.startsWith(source+':')||!number)throw Error('Identità documento non valida');
  const analysis=record.analysis&&typeof record.analysis==='object'?record.analysis:null;
  let remaining=160000;
- const textPages=Array.isArray(record.textPages)?record.textPages.filter(p=>p&&Number.isInteger(p.page)&&p.page>=1&&p.page<=100&&typeof p.text==='string').slice(0,100).map(p=>{const text=p.text.slice(0,remaining);remaining-=text.length;return {page:p.page,text,truncated:!!p.truncated||text.length<p.text.length,attachment:bounded(p.attachment,250),method:p.method==='ocr'?'ocr':'pdf'}}):[];
+ const textPages=Array.isArray(record.textPages)?record.textPages.filter(p=>p&&Number.isInteger(p.page)&&p.page>=1&&p.page<=100&&typeof p.text==='string').slice(0,100).map(p=>{const text=p.text.slice(0,remaining);remaining-=text.length;return {page:p.page,text,truncated:!!p.truncated||text.length<p.text.length,attachment:bounded(p.attachment,250),method:p.method==='ocr'?'ocr':'pdf',ocrTried:!!p.ocrTried,pdfSha256:/^[a-f0-9]{64}$/.test(p.pdfSha256||'')?p.pdfSha256:null}}):[];
  const textStatus=record.textStatus==='testo indicizzato'&&textPages.length&&textPages.every(p=>p.text.replace(/\s/g,'').length>=35&&/\p{L}{3}/u.test(p.text)&&!p.truncated)?'testo indicizzato':textPages.length?'testo parziale o scansione':'testo non acquisito';
  const evidence=Array.isArray(analysis?.evidence)?analysis.evidence.filter(e=>e&&Number.isInteger(e.page)&&e.page>=1&&e.page<=100&&typeof e.text==='string').slice(0,12).map(e=>({page:e.page,attachment:bounded(e.attachment,250),text:bounded(e.text,1500),truncated:!!e.truncated||e.text.length>1500})):[];
  const periods=Array.isArray(analysis?.periods)?analysis.periods.filter(p=>p&&/^\d{4}-\d{2}-\d{2}$/.test(p.start)&&/^\d{4}-\d{2}-\d{2}$/.test(p.end)&&p.start<=p.end).slice(0,20).map(p=>({start:p.start,end:p.end})):[];
@@ -48,11 +48,11 @@ function sourceChecks(value){
 }
 export function mergeArchive(previous,batch){
  if(!previous||previous.version!==1||!Array.isArray(previous.records)||previous.records.length>MAX_RECORDS)throw Error('Archivio non valido');
- if(!batch||!Object.hasOwn(origins,batch.source)||!iso(batch.checkedAt)||!Array.isArray(batch.records)||batch.records.length>100)throw Error('Lotto non valido');
+ if(!batch||!Object.hasOwn(origins,batch.source)||!iso(batch.checkedAt)||!Array.isArray(batch.records)||batch.records.length>140)throw Error('Lotto non valido');
  const records=new Map(previous.records.map(r=>{const s=sanitize(r);return [s.id+'|'+(s.sha256||''),s]}));
  for(const item of batch.records){
   if(item.source!==batch.source)throw Error('Ente non coerente');
-  const enrichment=batch.mode==='enrichment';
+  const enrichment=batch.mode==='enrichment'||item.archiveOnly===true;
   const variants=[...records.values()].filter(r=>r.id===item.id);
   if(enrichment&&(!variants.length||!variants.some(r=>r.source===item.source&&r.url===item.url)))throw Error('Arricchimento senza osservazione ufficiale precedente');
   const observed=enrichment?variants.map(r=>r.lastSeen).filter(Boolean).sort().at(-1):batch.checkedAt;
@@ -61,7 +61,13 @@ export function mergeArchive(previous,batch){
   if(!next.sha256&&variants.some(r=>r.sha256)){
    // A failed download must never replace a previously extracted revision.
    // Preserve the attempt date independently, so retries do not monopolize the queue.
-   for(const v of variants)if(next.textAttemptAt&&(!v.textAttemptAt||v.textAttemptAt<next.textAttemptAt))records.set(v.id+'|'+(v.sha256||''),{...v,textAttemptAt:next.textAttemptAt});
+   for(const v of variants){
+    if(v.url!==next.url||v.description!==next.description)continue;
+    const updatedAttempt=next.textAttemptAt&&(!v.textAttemptAt||v.textAttemptAt<next.textAttemptAt)?next.textAttemptAt:v.textAttemptAt;
+    const observedAt=!enrichment&&next.lastSeen>v.lastSeen?next.lastSeen:v.lastSeen;
+    records.set(v.id+'|'+(v.sha256||''),{...v,textAttemptAt:updatedAttempt,lastSeen:observedAt});
+   }
+   if(!variants.some(v=>v.url===next.url&&v.description===next.description)&&!enrichment)records.set(next.id+'|',next);
    continue;
   }
   if(next.sha256)records.delete(next.id+'|');
@@ -79,7 +85,7 @@ export function mergeArchive(previous,batch){
  if(records.size>MAX_RECORDS)throw Error('Archivio pieno: necessario un archivio storico separato');
  const checks=sourceChecks(previous.checks);
  if(batch.mode!=='enrichment'&&(!checks[batch.source]||checks[batch.source].checkedAt<=batch.checkedAt)){
-  checks[batch.source]={checkedAt:batch.checkedAt,processed:batch.records.length,candidates:Number.isSafeInteger(batch.candidates)&&batch.candidates>=0?batch.candidates:null,failed:Array.isArray(batch.failed)?batch.failed.length:batch.records.filter(r=>r.extraction==='non disponibile'||r.extraction==='allegato non disponibile').length,partial:true};
+  checks[batch.source]={checkedAt:batch.checkedAt,processed:batch.records.filter(r=>!r.archiveOnly).length,candidates:Number.isSafeInteger(batch.candidates)&&batch.candidates>=0?batch.candidates:null,failed:Array.isArray(batch.failed)?batch.failed.length:batch.records.filter(r=>r.extraction==='non disponibile'||r.extraction==='allegato non disponibile').length,partial:true};
  }
  const out={version:1,records:[...records.values()],checks:sourceChecks(checks)};
  if(Buffer.byteLength(JSON.stringify(out))>MAX)throw Error('Archivio troppo grande');
