@@ -119,6 +119,8 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await call('B',p+'/activity/read','POST',{account_id:unreadActivity.account_id,ids:[acceptanceEvent.id]})).status,200);
   assert.equal((await call('B',p+'/activity/read','POST',{account_id:unreadActivity.account_id,ids:[acceptanceEvent.id]})).status,200);
   const readActivity=await (await call('B',p+'/activity')).json();assert.equal(readActivity.events.find(e=>e.id===acceptanceEvent.id).read,true);assert.equal(readActivity.unread,unreadActivity.unread-1);assert.equal(readActivity.actions,unreadActivity.actions);
+  const ownPractices=await (await call('A',p+'/practices?focus='+pid)).json();assert.equal(ownPractices.items.filter(x=>x.id===rid).length,1);assert.equal(ownPractices.items.find(x=>x.id===rid).proposals.filter(x=>x.id===pid).length,1);assert.equal(ownPractices.bucket,'todo');
+  const outsiderPractices=await (await call('D',p+'/practices?focus='+pid)).json();assert.ok(!outsiderPractices.items.some(x=>x.id===rid||x.id===pid));
   const center=await (await call('B','/api/notifications')).json();const notice=center.items.find(x=>x.key==='swap:'+acceptanceEvent.id);assert.ok(notice&&notice.read);assert.deepEqual(notice.target,{kind:'swap',id:pid});
   const ownerCenter=await (await call('A','/api/notifications')).json();const ownerNotice=ownerCenter.items.find(x=>x.target.kind==='swap'&&x.target.id===pid&&x.title==='Proposta di cambio ricevuta');assert.ok(ownerNotice&&!ownerNotice.read);
   assert.equal((await call('A','/api/notifications/read','POST',{account_id:ownerCenter.account_id,keys:[ownerNotice.key]})).status,200);

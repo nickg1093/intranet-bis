@@ -4,7 +4,7 @@ import { hasPrivacyConsent } from '../services/privacy.js';
 import { todayRome } from '../services/shift-matching.service.js';
 import { addDays } from '../services/shift-math.js';
 import { shiftCatalog } from '../services/shift-catalog.service.js';
-import { syncAutoRoster,editRequestState,previewEdit,editRequest,operationScope,accessRevision,accountTheme,setAccountTheme,getDraft,saveDraft,discardDraft,operationsStatus,accountRecovery,registerRecovery,acknowledgeRecovery,recordRosterOperation,linkedRequest,rosterState,rosterChoice,listRoster,rosterPeriod,rosterOptions,previewDirect,createDirect,searchRequests,history,board,notificationProposal,swapActivity,acknowledgeSwapActivity,createRequest,previewRequest,calendarChoices,previewProposal,propose,cancelRequest,proposalAction,swapMailChoice,swapMailDraft,swapMailSent,previewCalendar,applyCalendar,setPrefs } from '../services/shift-swaps.service.js';
+import { syncAutoRoster,editRequestState,previewEdit,editRequest,operationScope,accessRevision,accountTheme,setAccountTheme,getDraft,saveDraft,discardDraft,operationsStatus,accountRecovery,registerRecovery,acknowledgeRecovery,recordRosterOperation,linkedRequest,rosterState,rosterChoice,listRoster,rosterPeriod,rosterOptions,previewDirect,createDirect,searchRequests,history,board,personalPractices,notificationProposal,swapActivity,acknowledgeSwapActivity,createRequest,previewRequest,calendarChoices,previewProposal,propose,cancelRequest,proposalAction,swapMailChoice,swapMailDraft,swapMailSent,previewCalendar,applyCalendar,setPrefs } from '../services/shift-swaps.service.js';
 const router=Router();
 router.use((req,res,next)=>{
  res.set('Cache-Control','no-store, private');
@@ -38,6 +38,7 @@ router.get('/draft',call(req=>getDraft(req.user.id)));
 router.put('/draft',call(req=>saveDraft(req.user.id,req.body)));
 router.post('/draft/discard',call(req=>discardDraft(req.user.id,req.body)));
 router.get('/history',call(req=>history(req.user.id,req.query)));
+router.get('/practices',call(req=>personalPractices(req.user.id,req.query)));
 router.get('/calendar',call(req=>calendarChoices(req.user.id,String(req.query.from||''),String(req.query.to||''))));
 // Older clients cannot change individual days or reactivate fixed intervals.
 router.post(['/roster/share','/roster/range-preview','/roster/range-share','/roster/auto/preview','/roster/auto/activate','/roster/auto/stop','/roster/:id/refresh-preview','/roster/:id/refresh','/roster/:id/unshare'],(_req,res)=>res.status(410).json({error:'Il Prospetto ora usa una sola condivisione completa. Aggiorna ALI Utility.'}));

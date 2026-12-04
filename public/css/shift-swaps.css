@@ -213,3 +213,5 @@
 
 #swap-review-modal #swap-review-mail-link{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;text-decoration:none}#swap-review-modal #swap-review-mail-link[hidden],#swap-review-modal #swap-review-confirm[hidden]{display:none!important}
 #swap-review-modal .swap-form-section>.btn{min-height:44px;margin-block:8px;max-width:100%;white-space:normal}
+
+.swap-page .swap-practice-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:8px}.swap-page .swap-practice-tabs button{min-width:0;min-height:44px;display:flex;align-items:center;justify-content:center;gap:5px;padding:6px;white-space:normal}.swap-page .swap-practice-tabs button[aria-pressed=true]{color:var(--accent);border-color:var(--accent);background:var(--accent-soft)}.swap-page .swap-practice-tabs .swap-count{flex-shrink:0}.swap-page #swap-practice-status:empty{display:none}.swap-page #swap-practice-pages{margin-top:10px}

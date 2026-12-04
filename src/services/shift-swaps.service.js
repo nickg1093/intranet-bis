@@ -1,3 +1,4 @@
+import { matchesTime } from '../../public/js/shift-swap-time.js';
 import { preferredShiftColor } from './user-preferences.js';
 import db from '../config/database.js';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
@@ -984,6 +985,48 @@ export function notificationProposal(id,pid){
  if(!me||!r||![r.owner_id,p.proposer_id].includes(id)||!compatibleProfiles(me,enabled(r.owner_id===id?p.proposer_id:r.owner_id)))fail('Pratica non disponibile.',404);
  const proposal=publicProposal(id,me,p)[0];if(!proposal)fail('Pratica non disponibile.',404);
  return {proposal,request:proposal.isOwner&&!proposal.direct?{...publicReq(r,me),editable:r.status==='open'&&!hasProposals(r.id)}:null};
+}
+export function personalPractices(id,query={}){
+ const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
+ const buckets=['todo','active','closed'],selected=query.bucket||'auto',page=Number(query.page||1);
+ if(!['auto',...buckets].includes(selected)||!Number.isSafeInteger(page)||page<1||page>100000)fail('Pagina non valida.',400);
+ const calendar=canCalendar(id),today=todayRome(),groups=new Map(),peers=new Map();
+ const own=prepare("SELECT * FROM shift_swap_requests WHERE owner_id=? AND json_extract(offer_json,'$.kind')='work' AND NOT EXISTS(SELECT 1 FROM shift_swap_direct d WHERE d.request_id=shift_swap_requests.id) ORDER BY created_at DESC,id").all(id);
+ for(const row of own)groups.set(row.id,{id:row.id,row,own:true,proposals:[],created_at:row.created_at});
+ const proposals=prepare("SELECT p.* FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id WHERE (r.owner_id=? OR p.proposer_id=?) AND json_extract(r.offer_json,'$.kind')='work' AND json_extract(p.offer_json,'$.kind')='work' ORDER BY p.created_at DESC,p.id").all(id,id);
+ for(const p of proposals){
+  const row=groups.get(p.request_id)?.row||req(p.request_id),owner=row.owner_id===id,peer=owner?p.proposer_id:row.owner_id;
+  if(!peers.has(peer))peers.set(peer,enabled(peer));
+  if(!compatibleProfiles(me,peers.get(peer)))continue;
+  const key=owner&&!directMarker(row.id)?row.id:p.id;
+  if(!groups.has(key))groups.set(key,{id:key,row,own:false,proposals:[],created_at:p.created_at});
+  const group=groups.get(key),offered=parse(owner?row.offer_json:p.offer_json),incoming=parse(owner?p.offer_json:row.offer_json);
+  const expired=expiredRequest(row)||offered.from<=today||incoming.from<=today;
+  const stale=p.status==='pending'&&!expired&&!livePending(p);
+  const done=!!(p.owner_applied&&p.proposer_applied),applied=!!(owner?p.owner_applied:p.proposer_applied);
+  const mail=p.status==='agreed'?mailState(row,p):null;
+  const todo=!expired&&!stale&&(p.status==='pending'&&owner||p.status==='agreed'&&!done&&(mail.sent_declared?calendar&&!applied:owner===mail.sender_is_owner||!mail.cc_allowed)||p.status==='approved'&&calendar&&!applied);
+  const active=!expired&&!stale&&(p.status==='pending'||['agreed','approved'].includes(p.status)&&!done);
+  group.proposals.push({p,todo,active});if(p.created_at>group.created_at)group.created_at=p.created_at;
+ }
+ const lists={todo:[],active:[],closed:[]};
+ const date=String(query.date||''),month=String(query.month||''),kind=String(query.kind||''),line=String(query.line||'');
+ for(const g of groups.values()){
+  const offer=g.own?parse(g.row.offer_json):parse(g.row.owner_id===id?g.row.offer_json:g.proposals[0].p.offer_json),wanted=parse(g.row.wanted_json);
+  if(date&&(date<offer.from||date>offer.to)||month&&(offer.from.slice(0,7)>month||offer.to.slice(0,7)<month)||kind&&wanted.mode!==kind||line&&offer.line!==line||!matchesTime(offer,query))continue;
+  const request=g.own?publicReq(g.row,me):null;
+  g.request=request;const open=request?.status==='open'&&!request.expired;
+  const bucket=g.proposals.some(x=>x.todo)||open&&request.stale?'todo':g.proposals.some(x=>x.active)||open?'active':'closed';
+  lists[bucket].push(g);
+ }
+ for(const values of Object.values(lists))values.sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.id.localeCompare(a.id));
+ const counts=Object.fromEntries(buckets.map(k=>[k,lists[k].length]));
+ const focus=typeof query.focus==='string'?query.focus:'';
+ const found=focus?buckets.flatMap(k=>lists[k].map((g,i)=>({k,g,i}))).find(x=>x.g.id===focus||x.g.proposals.some(v=>v.p.id===focus)):null;
+ const bucket=found?.k||(selected==='auto'?(buckets.find(k=>counts[k])||'todo'):selected);
+ const size=20,actualPage=found?Math.floor(found.i/size)+1:Math.min(page,Math.max(1,Math.ceil(counts[bucket]/size)));
+ const items=lists[bucket].slice((actualPage-1)*size,actualPage*size).map(g=>({id:g.id,request:g.request?{...g.request,editable:g.row.status==='open'&&!g.request.expired&&!hasProposals(g.row.id)}:null,proposals:g.proposals.flatMap(({p})=>publicProposal(id,me,p))}));
+ return {bucket,page:actualPage,counts,hasNext:actualPage*size<counts[bucket],items};
 }
 export function board(id){
  const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
