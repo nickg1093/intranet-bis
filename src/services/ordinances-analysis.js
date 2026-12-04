@@ -1,4 +1,5 @@
 // Conservative text classification: evidence, not a decision on legal applicability.
+import {temporalEvidence} from './ordinances-temporal.js';
 const normalize=s=>String(s??'').normalize('NFD').replace(/\p{M}/gu,'').replace(/[’‘]/g,"'").toLowerCase().replace(/\bs\.\s*/g,'san ').replace(/\s+/g,' ').trim();
 const LINE=/\b(?:servizi[oi]\s+(?:pubblic[oi]\s+)?(?:di\s+)?linea|trasporto\s+pubblico\s+(?:locale|di\s+linea)|unita\s+(?:di|in\s+servizio\s+di)\s+linea|alilaguna|actv)\b/;
 const ZONES=[
@@ -54,5 +55,5 @@ export function analyzeOrdinance({source,title='',pages=[],ambito='',luogo='',co
    evidence.push({page:index+1,text:clean.slice(0,1500),truncated:clean.length>1500});
   }
  }
- return {relevance,zones,explicit,readable,evidence,periods:declaredPeriods(full),validity:'da verificare'};
+ return {relevance,zones,explicit,readable,evidence,periods:declaredPeriods(full),...temporalEvidence({title,pages:safePages}),validity:'da verificare'};
 }
