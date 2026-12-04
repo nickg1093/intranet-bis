@@ -1,4 +1,4 @@
-export const swapSchemaObjects = ['shift_swap_requests','shift_swap_proposals','shift_swap_events','shift_swap_preferences','shift_swap_consents','idx_swap_consents_user','idx_swap_requests_owner','idx_swap_proposals_request','idx_swap_proposals_user','shift_swap_roster_consents','shift_swap_roster','shift_swap_direct','idx_swap_roster_date','shift_swap_edits','shift_swap_roster_auto','shift_swap_roster_exclusions','shift_swap_recovery','idx_swap_recovery_user','shift_swap_roster_receipts','idx_swap_roster_receipts_time'];
+export const swapSchemaObjects = ['shift_swap_requests','shift_swap_proposals','shift_swap_events','shift_swap_preferences','shift_swap_consents','idx_swap_consents_user','idx_swap_requests_owner','idx_swap_proposals_request','idx_swap_proposals_user','shift_swap_roster_consents','shift_swap_roster','shift_swap_direct','idx_swap_roster_date','shift_swap_edits','shift_swap_roster_auto','shift_swap_roster_exclusions','shift_swap_recovery','idx_swap_recovery_user','shift_swap_roster_receipts','idx_swap_roster_receipts_time','shift_swap_drafts','shift_swap_appearance'];
 export const swapSchema = `
 CREATE TABLE IF NOT EXISTS shift_swap_consents (
  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -57,6 +57,18 @@ CREATE TABLE IF NOT EXISTS shift_swap_edits (
 CREATE TABLE IF NOT EXISTS shift_swap_direct (
  request_id TEXT PRIMARY KEY REFERENCES shift_swap_requests(id) ON DELETE CASCADE,
  target_share TEXT NOT NULL, target_rest_share TEXT
+);
+-- One explicitly saved, private draft per account; not a published request.
+CREATE TABLE IF NOT EXISTS shift_swap_drafts (
+ user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ revision TEXT NOT NULL, payload_json TEXT NOT NULL,
+ calendar_linked INTEGER NOT NULL CHECK(calendar_linked IN (0,1)),
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+-- A display preference is independent of the voluntary Bacheca consent.
+CREATE TABLE IF NOT EXISTS shift_swap_appearance (
+ user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ theme TEXT NOT NULL CHECK(theme IN ('light','dark'))
 );
 -- Account-scoped technical recovery markers; no shift payload is retained.
 CREATE TABLE IF NOT EXISTS shift_swap_recovery (
