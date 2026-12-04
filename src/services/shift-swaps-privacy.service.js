@@ -43,6 +43,7 @@ export function purgeSwaps(id) {
  // If a proposer was erased after agreement, close the orphaned request.
  db.prepare("UPDATE shift_swap_requests SET status='cancelled' WHERE status IN ('agreed','closed') AND NOT EXISTS (SELECT 1 FROM shift_swap_proposals p WHERE p.request_id=shift_swap_requests.id AND p.status IN ('agreed','approved','refused'))").run();
  db.prepare('DELETE FROM shift_swap_preferences WHERE user_id=?').run(id);
+ db.prepare('DELETE FROM shift_swap_recovery WHERE user_id=?').run(id);
  db.prepare('DELETE FROM shift_swap_events WHERE actor_id=?').run(id);
 }
 export function recordSwapConsent(id,choice,version,hash) {
@@ -60,7 +61,7 @@ export function recordSwapConsent(id,choice,version,hash) {
 export function exportSwaps(id) {
  const consents=db.prepare('SELECT choice,version,policy_hash,policy_text,created_at FROM shift_swap_consents WHERE user_id=? ORDER BY id').all(id);
  if(!consents.length)return null;
- return {consents,roster_auto:db.prepare('SELECT date_from,date_to,policy_version,policy_hash,created_at FROM shift_swap_roster_auto WHERE user_id=?').get(id)||null,roster_exclusions:db.prepare('SELECT shift_date FROM shift_swap_roster_exclusions WHERE user_id=? ORDER BY shift_date').all(id),roster_consents:db.prepare('SELECT choice,version,policy_hash,policy_text,created_at FROM shift_swap_roster_consents WHERE user_id=? ORDER BY id').all(id),roster:db.prepare('SELECT id,shift_date,offer_json,source_json,created_at FROM shift_swap_roster WHERE user_id=?').all(id),preferences:db.prepare('SELECT matching,calendar_check FROM shift_swap_preferences WHERE user_id=?').get(id)||null,
+ return {consents,recovery:db.prepare('SELECT operation_id,created_at FROM shift_swap_recovery WHERE user_id=? ORDER BY created_at,operation_id').all(id),roster_auto:db.prepare('SELECT date_from,date_to,policy_version,policy_hash,created_at FROM shift_swap_roster_auto WHERE user_id=?').get(id)||null,roster_exclusions:db.prepare('SELECT shift_date FROM shift_swap_roster_exclusions WHERE user_id=? ORDER BY shift_date').all(id),roster_consents:db.prepare('SELECT choice,version,policy_hash,policy_text,created_at FROM shift_swap_roster_consents WHERE user_id=? ORDER BY id').all(id),roster:db.prepare('SELECT id,shift_date,offer_json,source_json,created_at FROM shift_swap_roster WHERE user_id=?').all(id),preferences:db.prepare('SELECT matching,calendar_check FROM shift_swap_preferences WHERE user_id=?').get(id)||null,
  edits:db.prepare('SELECT e.id,e.request_id,e.created_at FROM shift_swap_edits e JOIN shift_swap_requests r ON r.id=e.request_id WHERE r.owner_id=?').all(id),
  requests:db.prepare('SELECT id,offer_json,wanted_json,source_json,status,created_at FROM shift_swap_requests WHERE owner_id=?').all(id),
  proposals:db.prepare('SELECT id,request_id,offer_json,source_json,status,proposer_outcome,proposer_applied,created_at FROM shift_swap_proposals WHERE proposer_id=?').all(id),
