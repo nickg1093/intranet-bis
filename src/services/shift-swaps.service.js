@@ -946,8 +946,17 @@ export function swapActivity(id){
   const mail=mailState({owner_id:p.owner_id},p);
   return !(owner?p.owner_outcome:p.proposer_outcome)||!owner&&future&&!mail.sent_declared&&mail.cc_allowed;
  });
- const events=prepare("SELECT e.id,e.event_type,p.status,r.owner_id,p.proposer_id FROM shift_swap_events e JOIN shift_swap_proposals p ON p.id=e.proposal_id JOIN shift_swap_requests r ON r.id=p.request_id WHERE (r.owner_id=? OR p.proposer_id=?) AND e.actor_id<>? AND json_extract(r.offer_json,'$.kind')='work' AND json_extract(p.offer_json,'$.kind')='work' AND e.event_type IN ('proposed','direct_proposed','accept','reject','withdraw','company_yes','company_no','cancel_agreement','calendar_applied','mail_cc_allow','mail_sent_declared') ORDER BY e.id DESC LIMIT 100").all(id,id,id).filter(peerAllowed);
- return {account_id:id,actions:actionable.length,events:events.slice(0,20).map(e=>({id:e.id,type:e.event_type==='company_yes'&&e.status==='approved'?'approved':e.event_type}))};
+ const events=prepare("SELECT e.id,e.event_type,p.status,r.owner_id,p.proposer_id,EXISTS(SELECT 1 FROM shift_swap_activity_reads ar WHERE ar.user_id=? AND ar.event_id=e.id) AS is_read FROM shift_swap_events e JOIN shift_swap_proposals p ON p.id=e.proposal_id JOIN shift_swap_requests r ON r.id=p.request_id WHERE (r.owner_id=? OR p.proposer_id=?) AND e.actor_id<>? AND json_extract(r.offer_json,'$.kind')='work' AND json_extract(p.offer_json,'$.kind')='work' AND e.event_type IN ('proposed','direct_proposed','accept','reject','withdraw','company_yes','company_no','cancel_agreement','calendar_applied','mail_cc_allow','mail_sent_declared') ORDER BY e.id DESC LIMIT 100").all(id,id,id,id).filter(peerAllowed);
+ return {account_id:id,actions:actionable.length,unread:events.filter(e=>!e.is_read).length,events:events.map(e=>({id:e.id,type:e.event_type==='company_yes'&&e.status==='approved'?'approved':e.event_type,read:!!e.is_read}))};
+}
+export function acknowledgeSwapActivity(id,body){
+ if(body?.account_id!==id||!Array.isArray(body.ids)||body.ids.length>100||body.ids.some(x=>!Number.isSafeInteger(x)||x<=0))fail('Richiesta non valida per questo account.',400);
+ return db.transaction(()=>{
+  const allowed=new Set(swapActivity(id).events.map(e=>e.id));
+  const insert=prepare('INSERT OR IGNORE INTO shift_swap_activity_reads(user_id,event_id) VALUES(?,?)');
+  for(const eventId of new Set(body.ids))if(allowed.has(eventId))insert.run(id,eventId);
+  return swapActivity(id);
+ })();
 }
 export function board(id){
  const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);

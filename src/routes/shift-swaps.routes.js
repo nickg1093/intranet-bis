@@ -4,7 +4,7 @@ import { hasPrivacyConsent } from '../services/privacy.js';
 import { todayRome } from '../services/shift-matching.service.js';
 import { addDays } from '../services/shift-math.js';
 import { shiftCatalog } from '../services/shift-catalog.service.js';
-import { syncAutoRoster,editRequestState,previewEdit,editRequest,operationScope,accessRevision,accountTheme,setAccountTheme,getDraft,saveDraft,discardDraft,operationsStatus,accountRecovery,registerRecovery,acknowledgeRecovery,recordRosterOperation,linkedRequest,rosterState,rosterChoice,listRoster,rosterPeriod,rosterOptions,previewDirect,createDirect,searchRequests,history,board,swapActivity,createRequest,previewRequest,calendarChoices,previewProposal,propose,cancelRequest,proposalAction,swapMailChoice,swapMailDraft,swapMailSent,previewCalendar,applyCalendar,setPrefs } from '../services/shift-swaps.service.js';
+import { syncAutoRoster,editRequestState,previewEdit,editRequest,operationScope,accessRevision,accountTheme,setAccountTheme,getDraft,saveDraft,discardDraft,operationsStatus,accountRecovery,registerRecovery,acknowledgeRecovery,recordRosterOperation,linkedRequest,rosterState,rosterChoice,listRoster,rosterPeriod,rosterOptions,previewDirect,createDirect,searchRequests,history,board,swapActivity,acknowledgeSwapActivity,createRequest,previewRequest,calendarChoices,previewProposal,propose,cancelRequest,proposalAction,swapMailChoice,swapMailDraft,swapMailSent,previewCalendar,applyCalendar,setPrefs } from '../services/shift-swaps.service.js';
 const router=Router();
 router.use((req,res,next)=>{
  res.set('Cache-Control','no-store, private');
@@ -32,6 +32,7 @@ router.get('/catalog',(_req,res)=>res.json(shiftCatalog.map(t=>({code:t.codice,l
 const call=fn=>(req,res,next)=>{try{res.json(fn(req));}catch(e){if(e.swapStatus)return res.status(e.swapStatus).json({error:e.message});next(e);}};
 router.get('/',call(req=>board(req.user.id)));
 router.get('/activity',call(req=>swapActivity(req.user.id)));
+router.post('/activity/read',call(req=>acknowledgeSwapActivity(req.user.id,req.body)));
 router.get('/draft',call(req=>getDraft(req.user.id)));
 router.put('/draft',call(req=>saveDraft(req.user.id,req.body)));
 router.post('/draft/discard',call(req=>discardDraft(req.user.id,req.body)));

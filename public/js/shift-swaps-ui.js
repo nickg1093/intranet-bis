@@ -122,7 +122,7 @@ async function dismissRecovery(){
 async function acknowledgeOperation(id){
  try{await api('/operations/recovery/ack','POST',{ids:[id]});}catch{/* The confirmed business write remains confirmed; its marker can be checked later. */}
 }
-function status(s,retry=false){if(!viewActive)return;$('status').textContent=s;$('refresh').hidden=!(retry||s.includes('Riprova aggiornamento'));}
+function status(s,retry=false){if(!viewActive)return;if(navigator.onLine===false&&!s.startsWith('Connessione assente'))s='Connessione assente: i dati potrebbero non essere aggiornati.'+(s?' '+s:'');$('status').textContent=s;$('refresh').hidden=!(retry||s.includes('Riprova aggiornamento'));}
 function localError(id,message){const el=$(id);el.textContent=message||'';el.hidden=!message;}
 async function run(fn,button=null){if(!viewActive||busy)return;busy=true;const epoch=viewEpoch;clearNotice();status('');let release=null;
  if(button)release=beginAction(button,'Attendi…');

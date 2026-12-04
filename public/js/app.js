@@ -1,7 +1,7 @@
 import {initCatalogReports} from './shift-catalog-reports-ui.js?v=55';
-import {initSwapActivity,setSwapActivityUser,clearSwapActivityNotice} from './shift-swap-activity.js?v=57';
+import {initSwapActivity,setSwapActivityUser,clearSwapActivityNotice} from './shift-swap-activity.js?v=59';
 import { formatInstant } from './date-format.js';
-import { activateSwapView, deactivateSwapView, handleSwapBack, applyAccountTheme } from './shift-swaps-ui.js?v=58';
+import { activateSwapView, deactivateSwapView, handleSwapBack, applyAccountTheme } from './shift-swaps-ui.js?v=59';
 import { tideCategory } from './tide-category.js';
 import { initUiPreferences } from './preferences-ui.js';
 import { initDashboardLayout } from './dashboard-layout.js';

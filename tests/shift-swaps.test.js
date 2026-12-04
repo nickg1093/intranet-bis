@@ -112,7 +112,13 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await (await call('D',p)).json()).proposals.length,0);
   const action=(who,a)=>call(who,p+'/proposals/'+pid+'/action','POST',{action:a});
   assert.equal((await action('D','accept')).status,404);assert.equal((await action('B','accept')).status,403);
-  assert.equal((await (await call('A',p+'/activity')).json()).actions,1);assert.equal((await (await call('D',p+'/activity')).json()).actions,0);assert.equal((await action('A','accept')).status,200);assert.equal((await action('A','accept')).status,200);assert.ok((await (await call('B',p+'/activity')).json()).events.some(e=>e.type==='accept'));
+  assert.equal((await (await call('A',p+'/activity')).json()).actions,1);assert.equal((await (await call('D',p+'/activity')).json()).actions,0);assert.equal((await action('A','accept')).status,200);assert.equal((await action('A','accept')).status,200);const unreadActivity=await (await call('B',p+'/activity')).json();const acceptanceEvent=unreadActivity.events.find(e=>e.type==='accept');assert.ok(acceptanceEvent);assert.equal(acceptanceEvent.read,false);assert.ok(unreadActivity.unread>0);
+  assert.equal((await call('A',p+'/activity/read','POST',{account_id:unreadActivity.account_id,ids:[acceptanceEvent.id]})).status,400);
+  const aActivity=await (await call('A',p+'/activity')).json();assert.equal((await call('A',p+'/activity/read','POST',{account_id:aActivity.account_id,ids:[acceptanceEvent.id]})).status,200);
+  assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_activity_reads WHERE user_id=? AND event_id=?').get(aActivity.account_id,acceptanceEvent.id).n,0);
+  assert.equal((await call('B',p+'/activity/read','POST',{account_id:unreadActivity.account_id,ids:[acceptanceEvent.id]})).status,200);
+  assert.equal((await call('B',p+'/activity/read','POST',{account_id:unreadActivity.account_id,ids:[acceptanceEvent.id]})).status,200);
+  const readActivity=await (await call('B',p+'/activity')).json();assert.equal(readActivity.events.find(e=>e.id===acceptanceEvent.id).read,true);assert.equal(readActivity.unread,unreadActivity.unread-1);assert.equal(readActivity.actions,unreadActivity.actions);
   const mailPath=p+'/proposals/'+pid;
   assert.equal((await call('B',mailPath+'/mail-draft')).status,409);
   assert.equal((await call('B',mailPath+'/mail-cc','PUT',{allow:true})).status,403);

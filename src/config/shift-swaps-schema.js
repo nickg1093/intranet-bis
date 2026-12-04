@@ -1,4 +1,4 @@
-export const swapSchemaObjects = ['shift_swap_requests','shift_swap_proposals','shift_swap_events','shift_swap_preferences','shift_swap_consents','idx_swap_consents_user','idx_swap_requests_owner','idx_swap_proposals_request','idx_swap_proposals_user','shift_swap_roster_consents','shift_swap_roster','shift_swap_direct','idx_swap_roster_date','shift_swap_edits','shift_swap_roster_auto','shift_swap_roster_exclusions','shift_swap_recovery','idx_swap_recovery_user','shift_swap_roster_receipts','idx_swap_roster_receipts_time','shift_swap_drafts','shift_swap_appearance','idx_swap_roster_consents_user','shift_swap_rest_terms'];
+export const swapSchemaObjects = ['shift_swap_requests','shift_swap_proposals','shift_swap_events','shift_swap_preferences','shift_swap_consents','idx_swap_consents_user','idx_swap_requests_owner','idx_swap_proposals_request','idx_swap_proposals_user','shift_swap_roster_consents','shift_swap_roster','shift_swap_direct','idx_swap_roster_date','shift_swap_edits','shift_swap_roster_auto','shift_swap_roster_exclusions','shift_swap_recovery','idx_swap_recovery_user','shift_swap_roster_receipts','idx_swap_roster_receipts_time','shift_swap_drafts','shift_swap_appearance','idx_swap_roster_consents_user','shift_swap_rest_terms','shift_swap_activity_reads'];
 export const swapSchema = `
 CREATE TABLE IF NOT EXISTS shift_swap_consents (
  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -37,6 +37,12 @@ CREATE TABLE IF NOT EXISTS shift_swap_events (
  proposal_id TEXT REFERENCES shift_swap_proposals(id) ON DELETE CASCADE,
  actor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  event_type TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS shift_swap_activity_reads (
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ event_id INTEGER NOT NULL REFERENCES shift_swap_events(id) ON DELETE CASCADE,
+ read_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(user_id,event_id)
 );
 CREATE TABLE IF NOT EXISTS shift_swap_roster_consents (
  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
