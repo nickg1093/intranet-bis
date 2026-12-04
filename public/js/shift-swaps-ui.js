@@ -319,15 +319,38 @@ function render(){
  const list=$('recent-list');list.hidden=tab==='mine'&&!$('history').hidden;list.replaceChildren();if(tab==='board'&&linkedId&&linkedChecked){const entry=node('div',null,'swap-section');entry.append(node('h3','Richiesta condivisa'));if(linkedItem)entry.append(reqCard(linkedItem,linkedItem.own));else entry.append(node('p','La richiesta condivisa non è più disponibile, è scaduta oppure non appartiene alla tua qualifica.','muted'));list.append(entry);}
  const matching=false;
  const items=(tab==='mine'?data.mine:[...data.board].sort((a,b)=>Number(data.compatible.some(x=>x.id===b.id))-Number(data.compatible.some(x=>x.id===a.id)))).filter(r=>filtered(r)&&!(tab==='board'&&linkedItem?.id===r.id));
- if(!items.length&&!(tab==='board'&&linkedItem)){const empty=node('div',null,'swap-empty');empty.append(svg(matching?'user-check':'inbox'),node('p',tab==='mine'?(data.mine.length?'Nessuna richiesta per i filtri selezionati.':'Non hai ancora pubblicato richieste.'):matching?'Nessuna corrispondenza per i filtri selezionati.':'Nessuna richiesta per i filtri selezionati.'));list.append(empty);}
- const attached=new Set(tab==='mine'?data.proposals.filter(p=>p.isOwner&&!p.direct&&data.mine.some(r=>r.id===p.request_id)).map(p=>p.id):[]);
- for(const r of items){const card=reqCard(r,tab==='mine');if(tab==='mine'){const related=data.proposals.filter(p=>p.isOwner&&!p.direct&&p.request_id===r.id);if(related.length){const section=node('details',null,'swap-section'),heading=node('summary');const pendingCount=related.filter(p=>p.status==='pending'&&!p.stale&&!p.expired).length;heading.append(node('span',pendingCount?pendingCount+' '+(pendingCount===1?'proposta ricevuta':'proposte ricevute'):'Risposte e accordo ('+related.length+')'));section.open=pendingCount>0||related.some(p=>p.status==='agreed'&&!(p.applied&&p.other_applied)||p.status==='approved'&&!p.applied);section.append(heading);for(const p of related)section.append(proposalCard(p));card.append(section);}}if(tab==='board'&&data.compatible.some(x=>x.id===r.id))card.prepend(node('p','Compatibile con una tua richiesta','swap-meta'));if(tab==='board'&&new URLSearchParams(location.search).get('richiesta')===r.id){card.setAttribute('tabindex','-1');list.prepend(card);}else list.append(card);}
+ if(!items.length&&!(tab==='board'&&linkedItem)&&!(tab==='mine'&&data.proposals.length)){const empty=node('div',null,'swap-empty');empty.append(svg(matching?'user-check':'inbox'),node('p',tab==='mine'?(data.mine.length?'Nessuna richiesta per i filtri selezionati.':'Non hai ancora pubblicato richieste.'):matching?'Nessuna corrispondenza per i filtri selezionati.':'Nessuna richiesta per i filtri selezionati.'));list.append(empty);}
  if(tab==='mine'){
+  const grouped=new Map();
+  for(const p of data.proposals){if(p.isOwner&&!p.direct){const related=grouped.get(p.request_id)||[];related.push(p);grouped.set(p.request_id,related);}}
+  const needsAction=p=>p.status==='pending'&&p.isOwner&&!p.expired&&!p.stale||p.status==='agreed'&&!p.expired&&(p.mail?.sent_declared?data.calendar&&!p.applied:p.isOwner===p.mail?.sender_is_owner||!p.mail?.cc_allowed)||p.status==='approved'&&!p.expired&&!p.applied&&data.calendar;
+  const active=p=>!p.expired&&(p.status==='pending'&&!p.stale||p.status==='agreed'&&!(p.applied&&p.other_applied)||p.status==='approved'&&!(p.applied&&p.other_applied));
+  const practices=[[],[],[]],category=ps=>ps.some(needsAction)?0:ps.some(active)?1:2;
+  for(const r of items){
+   const related=grouped.get(r.id)||[],card=reqCard(r,true);
+   const bucket=related.some(needsAction)?0:related.some(active)||r.status==='open'&&!r.expired&&!r.stale?1:2;
+   if(related.length){
+    const section=node('details',null,'swap-section'),heading=node('summary');
+    const pendingCount=related.filter(p=>p.status==='pending'&&!p.stale&&!p.expired).length;
+    heading.append(node('span',pendingCount?pendingCount+' '+(pendingCount===1?'proposta ricevuta':'proposte ricevute'):'Risposte e accordo ('+related.length+')'));
+    section.open=bucket!==2;section.append(heading);
+    for(const p of related) section.append(proposalCard(p));
+    card.append(section);
+   }
+   practices[bucket].push(card);
+  }
+  for(const p of data.proposals){
+   if(p.isOwner&&!p.direct&&data.mine.some(r=>r.id===p.request_id))continue;
+   practices[category([p])].push(proposalCard(p));
+  }
   list.prepend(node('p','Riepilogo recente. Per consultare tutti i cambi usa Archivio completo.','muted'));
-  const groups=[['Proposte ricevute',p=>p.status==='pending'&&p.isOwner],['Proposte inviate',p=>p.status==='pending'&&!p.isOwner],['Accordi da gestire',p=>p.status==='agreed'||p.status==='approved'&&!p.applied],['Esiti e cambi conclusi',p=>p.status!=='pending'&&p.status!=='agreed'&&(p.status!=='approved'||p.applied)]];
-  for(const [label,predicate] of groups){const group=data.proposals.filter(p=>!attached.has(p.id)&&predicate(p));if(group.length){list.append(node('h2',label+' ('+group.length+')'));for(const p of group)list.append(proposalCard(p));}}
-  if(!data.proposals.length&&!data.mine.length)list.append(node('p','Nessuna proposta.'));
+  for(const [index,label] of ['Da gestire','In corso','Conclusi'].entries()){
+   if(practices[index].length)list.append(node('h2',label+' ('+practices[index].length+')'),...practices[index]);
+  }
+  return;
  }
+ for(const r of items){const card=reqCard(r,false);if(data.compatible.some(x=>x.id===r.id))card.prepend(node('p','Compatibile con una tua richiesta','swap-meta'));if(new URLSearchParams(location.search).get('richiesta')===r.id){card.setAttribute('tabindex','-1');list.prepend(card);}else list.append(card);}
+
 }
 
 const catalogFor=date=>catalog.filter(t=>date&&(!t.from||t.from<=date)&&(!t.to||t.to>=date));
@@ -519,6 +542,7 @@ async function submit(){
  if(pending?.uncertain){if(pending.signature!==signature)throw Error('L’ultimo invio non è confermato. Ripristina i dati originali e riprova, oppure controlla I miei cambi prima di pubblicare altro.');reviewAction=commitReviewed;openModal('review-modal');localError('review-error','Esito non confermato: ripeti lo stesso invio.');return;}
  if(!pending||pending.signature!==signature)pending={signature,id:crypto.randomUUID()};
  const preview=await api(editing?'/requests/'+editing.id+'/edit-preview':proposal?.direct?'/direct/preview':proposal?'/requests/'+proposal.id+'/preview':'/requests/preview','POST',body);
+ if(proposal?.direct&&preview.linked_request){const selected=chosenCalendar;await reviewSearchMatch(preview.linked_request,body,selected);return;}
  const offered=preview.offer;
  const reviewRows=[reviewRow('Offri',offerText(offered)),reviewRow('Cerchi',proposal?offerText(proposal.offer):wantedText(preview.wanted)),reviewRow('Origine',offered.kind==='vacation'?'Prospetto aziendale · assegnazione dichiarata':body.calendar?'Calendario personale':offered.manual_declared?'Turno fuori catalogo · assegnazione dichiarata':'Catalogo turni')];
  if(offered.kind==='work')reviewRows.push(reviewRow('Ore retribuite',min(preview.offered.paid_minutes)));

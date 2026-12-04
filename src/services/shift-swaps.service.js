@@ -802,11 +802,20 @@ function directPlan(id,body){
  if(!wanted||!wantedMatches(incoming,wanted,offer))fail('Turni non compatibili.',400);
  lockCheck(id,offer,incoming);lockCheck(target.user_id,incoming,offer);
  if(screen(id,offer,incoming,[]).status!=='unknown'||screen(target.user_id,incoming,offer,parse(target.source_json)).status!=='unknown')fail('Possibile conflitto: verifica i turni prima di proporre il cambio.');
- const token=reviewToken({offer,incoming,wanted,target:target.id,rest:rest?.id||null,terms});
- return {me,target,rest,incoming,offer,wanted,token,terms};
+ // A compatible public announcement takes precedence over an independent
+ // direct proposal. Compare the real shift facts, not private calendar notes.
+ const matching=prepare("SELECT * FROM shift_swap_requests WHERE owner_id=? AND status='open' AND json_extract(offer_json,'$.kind')='work' AND json_extract(offer_json,'$.from')=? AND id NOT IN (SELECT request_id FROM shift_swap_direct) ORDER BY created_at,id").all(target.user_id,incoming.from).filter(r=>{
+  const original=parse(r.offer_json);
+  if(!['kind','from','to','code','start_time','end_time','paid_minutes'].every(k=>original[k]===incoming[k]))return false;
+  try{const review=previewProposal(id,r.id,body);return same(review.rest||null,ownTerms(terms,false)||null);}catch(e){if(!e.status||e.status>=500)throw e;return false;}
+ });
+ if(matching.length>1)fail('Il collega ha più annunci compatibili: scegli quello desiderato nella Bacheca.');
+ const linked=matching[0]?linkedRequest(id,matching[0].id):null;
+ const token=reviewToken({offer,incoming,wanted,target:target.id,rest:rest?.id||null,terms,...(linked?{linked:linked.id}:{})});
+ return {me,target,rest,incoming,offer,wanted,token,terms,linked};
 }
 export function previewDirect(id,body){
- const p=directPlan(id,body);return {offer:p.offer,incoming_offer:p.incoming,...exchangeComparison(p.offer,p.incoming,p.me.professional_role,ownTerms(p.terms,false)),review_token:p.token};
+ const p=directPlan(id,body);return {offer:p.offer,incoming_offer:p.incoming,...exchangeComparison(p.offer,p.incoming,p.me.professional_role,ownTerms(p.terms,false)),review_token:p.token,...(p.linked?{linked_request:p.linked}:{})};
 }
 export function createDirect(id,body){
  return db.transaction(()=>{
@@ -815,6 +824,7 @@ export function createDirect(id,body){
   if(existing){if(existing.proposer_id!==id||existing.input_hash!==fingerprint||!directMarker(existing.request_id))fail('Identificativo già utilizzato.');return {id:key};}
   if(req(key)||editOperation(key))fail('Identificativo già utilizzato.');
   const p=directPlan(id,body);
+  if(p.linked)fail('Esiste già un annuncio compatibile: rispondi a quello dalla Bacheca.');
   if(body.review_token!==p.token)fail('Riapri il riepilogo: i dati sono cambiati.');
   if(prepare("SELECT * FROM shift_swap_proposals WHERE proposer_id=? AND status='pending'").all(id).filter(livePending).length>=30)fail('Limite proposte raggiunto.');
   if(prepare("SELECT p.* FROM shift_swap_direct d JOIN shift_swap_proposals p ON p.request_id=d.request_id WHERE p.proposer_id=? AND p.status='pending' AND d.target_share=?").all(id,p.target.id).some(livePending))fail('Hai già inviato una proposta per questo turno.');

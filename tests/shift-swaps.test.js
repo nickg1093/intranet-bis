@@ -144,7 +144,7 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   const oldKeys=[];
   for(let i=0;i<105;i++){const key=randomUUID();oldKeys.push(key);seed.run(key,ownerId,JSON.stringify(offer),JSON.stringify({mode:'same'}),'2026-01-01 00:00:00');}
   const keys=[];for(let page=1;page<=6;page++){const res=await (await call('A',p+'/history?type=requests&state=archive&page='+page)).json();keys.push(...res.items.map(x=>x.id));assert.equal(res.hasNext,page<6);}
-  assert.equal(new Set(keys).size,106);assert.ok(oldKeys.every(x=>keys.includes(x)));
+  assert.equal(new Set(keys).size,105);assert.ok(oldKeys.every(x=>keys.includes(x)));assert.ok((await (await call('A',p+'/history?type=requests&state=active')).json()).items.some(x=>x.id===rid));
   for(const key of oldKeys)db.prepare('DELETE FROM shift_swap_requests WHERE id=?').run(key);
   assert.equal((await call('A',p+'/proposals/'+pid+'/calendar','POST',{})).status,409);
   assert.equal((await consent('B','revoke')).status,200);assert.equal((await call('B',p)).status,403);
@@ -416,6 +416,18 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await call('A',p+'/direct/preview','POST',{...directBody,target_rest_share:undefined})).status,409);
   assert.equal((await call('C',p+'/direct/preview','POST',directBody)).status,404);
   const directReview=await (await call('A',p+'/direct/preview','POST',directBody)).json();assert.ok(directReview.review_token);assert.deepEqual(directReview.rest,{own:'comp_rest',other:'rest'});assert.equal(directReview.impact.current.compensatory,390);assert.equal(directReview.impact.proposed.compensatory,390);
+  {
+   const announcement=randomUUID();const publicBody={id:announcement,offer:{kind:'work',from:second,code:'LAA2'},wanted:{mode:'rest',from:first},calendar:true};
+   assert.equal((await call('B',p+'/requests','POST',publicBody)).status,200);
+   const routed=await (await call('A',p+'/direct/preview','POST',directBody)).json();assert.equal(routed.linked_request.id,announcement);
+   assert.equal((await call('A',p+'/direct','POST',{...directBody,id:randomUUID(),review_token:routed.review_token})).status,409);
+   const reply=randomUUID();const replyBody={id:reply,offer:directBody.offer,calendar:true,mail_cc:true};
+   assert.equal((await call('A',p+'/requests/'+announcement+'/proposals','POST',replyBody)).status,200);
+   assert.equal(db.prepare('SELECT request_id FROM shift_swap_proposals WHERE id=?').get(reply).request_id,announcement);
+   assert.equal((await call('A',p+'/proposals/'+reply+'/action','POST',{action:'withdraw'})).status,200);
+   assert.equal((await call('B',p+'/requests/'+announcement+'/cancel','POST',{})).status,200);
+   db.prepare('DELETE FROM shift_swap_requests WHERE id=?').run(announcement);
+  }
   const dk=randomUUID();
   assert.equal((await call('A',p+'/direct','POST',{...directBody,id:dk,review_token:directReview.review_token})).status,200);
   assert.equal((await call('A',p+'/direct','POST',{...directBody,id:dk,review_token:directReview.review_token})).status,200);
