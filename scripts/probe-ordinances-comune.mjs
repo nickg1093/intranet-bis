@@ -2,6 +2,30 @@
 // Only the first rendered public result page is examined; coverage is always partial.
 import {parseComuneIndex,parseComuneDetail} from '../src/services/ordinances-comune.js';
 import {analyzeOrdinance} from '../src/services/ordinances-analysis.js';
+import {fetchOrdinancePdf} from '../src/services/ordinances-pdf-transport.js';
+import {inspectPdf} from './inspect-ordinance-pdf.mjs';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createHash} from 'node:crypto';
+export async function inspectComuneAttachments(record,{fetchFn=globalThis.fetch,inspect=inspectPdf}={}){
+ const base={...record,analysis:analyzeOrdinance({...record,pages:[],complete:false}),extraction:'PDF non ancora acquisito'};
+ if(!record.attachments?.length)return [base];
+ const dir=await mkdtemp(join(tmpdir(),'ali-comune-pdf-'));
+ try{
+  const results=[];
+  for(const attachment of record.attachments.slice(0,5)){
+   const id=record.id+':'+createHash('sha256').update(attachment.url).digest('hex').slice(0,24);
+   const item={...base,id,description:record.title+' · '+attachment.label};
+   try{
+    const path=join(dir,'attachment.pdf');await writeFile(path,await fetchOrdinancePdf('comune',attachment.url,{fetchFn}),{mode:0o600});
+    results.push({...item,...await inspect(path,{source:'comune',title:record.title,ambito:record.ambito,luogo:record.luogo})});
+   }catch{results.push({...item,extraction:'allegato non disponibile'})}
+  }
+  if(record.attachments.length>5)results.push({...base,extraction:'altri allegati non acquisiti'});
+  return results;
+ }finally{await rm(dir,{recursive:true,force:true})}
+}
 const INDEX='https://www.comune.venezia.it/it/ordinanze?field_ambito_value%5B%5D=Traffico+acqueo&field_titolo_ordinanza_value=&title_field_value=';
 const ORIGIN=new URL(INDEX).origin;
 export async function collectComuneOffline({browser,limit=10}={}){
@@ -30,7 +54,7 @@ export async function collectComuneOffline({browser,limit=10}={}){
     if(!response?.ok()||new URL(page.url()).origin!==ORIGIN)throw Error('Scheda non disponibile');
     await page.waitForFunction(()=>document.body.innerText.includes('Numero Repertorio')&&document.body.innerText.includes('Data Repertorio'),null,{timeout:8000});
     const record=parseComuneDetail(await page.content(),candidate.practiceId);
-    records.push({...record,analysis:analyzeOrdinance({...record,pages:[],complete:false}),extraction:'PDF non ancora acquisito'});
+    records.push(...await inspectComuneAttachments(record));
    }catch{failed.push({practiceId:candidate.practiceId,status:'scheda non acquisita'})}
   }
   return {source:'comune',checkedAt:new Date().toISOString(),partial:true,rowsFound:candidates.rowsFound,candidates:candidates.records.length,processed:records.length,failed,records};
