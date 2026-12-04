@@ -7,6 +7,14 @@ const iso=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$
 function urlFor(source,value){
  try{const u=new URL(value);return Object.hasOwn(origins,source)&&u.origin===origins[source]&&!u.username&&!u.password?u.href:null}catch{return null}
 }
+function municipalDate(value){
+ if(typeof value!=='string')return null;
+ const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim());if(!m)return null;
+ const [day,month,year]=m.slice(1).map(Number);
+ if(year<1900||year>2100||month<1||month>12||day<1||day>31)return null;
+ const d=new Date(Date.UTC(year,month-1,day));
+ return d.getUTCDate()===day&&d.getUTCMonth()===month-1?m[0]:null;
+}
 function sanitize(record){
  if(!record||typeof record!=='object')throw Error('Record non valido');
  const source=record.source,url=urlFor(source,record.url);
@@ -20,6 +28,8 @@ function sanitize(record){
  return {id,source,url,number,description:bounded(record.description||record.title,1500),relevance:bounded(analysis?.relevance||record.relevance,100)||'da verificare',validity:'da verificare',
  sha256:/^[a-f0-9]{64}$/.test(record.sha256??'')?record.sha256:null,
  extraction:bounded(record.extraction,100)||'testo non acquisito',lastSeen:iso(record.lastSeen),
+ published:source==='comune'?municipalDate(record.published):null,declaredStart:source==='comune'?municipalDate(record.declaredStart):null,declaredEnd:source==='comune'?municipalDate(record.declaredEnd):null,
+ attachmentStatus:bounded(record.attachmentStatus,100),attachmentNames:Array.isArray(record.attachmentNames)?record.attachmentNames.filter(s=>typeof s==='string').slice(0,30).map(s=>bounded(s,250)):[],
  analysis:analysis?{evidence,periods,hours,references,zones:Array.isArray(analysis.zones)?analysis.zones.filter(z=>typeof z==='string').slice(0,30).map(z=>bounded(z,80)):[]}:null};
 }
 export function mergeArchive(previous,batch){
