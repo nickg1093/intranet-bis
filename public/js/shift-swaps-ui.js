@@ -43,7 +43,7 @@ async function api(path='',method='GET',body){
  let r,j;
  try{r=await fetch('/api/shift-swaps'+path,{method,cache:'no-store',signal:AbortSignal.timeout(25000),headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});}
  catch(e){throw Object.assign(Error(mutation?'Connessione interrotta: esito non confermato. Riprova la stessa operazione senza modificare i dati, oppure controlla I miei cambi.':'Connessione non disponibile. Riprova.'),{uncertain:mutation});}
- if(r.status===401){data=null;rosterResult=null;rosterState=null;$('roster-results').replaceChildren();$('roster-mine').replaceChildren();$('list').replaceChildren();closeEditor();$('main').hidden=true;location.replace('/login.html');throw Error('Sessione scaduta.');}
+ if(r.status===401){data=null;rosterResult=null;rosterState=null;clearRosterRange();$('roster-results').replaceChildren();$('roster-mine').replaceChildren();$('list').replaceChildren();closeEditor();$('main').hidden=true;location.replace('/login.html');throw Error('Sessione scaduta.');}
  try{j=await r.json();}catch{j={};}
  if(!r.ok){const uncertain=mutation&&r.status>=500;const e=Error(uncertain?'Salvataggio non confermato. Riprova la stessa operazione senza modificare i dati, oppure controlla I miei cambi.':j.error||(r.status===429?'Troppe richieste: riprova tra poco.':'Operazione non riuscita.'));e.status=r.status;e.uncertain=uncertain;throw e;}
  if(!j||typeof j!=='object'||!r.headers.get('content-type')?.includes('json'))throw Object.assign(Error(mutation?'Risposta non valida: esito non confermato. Riprova lo stesso invio.':'Risposta del server non valida.'),{uncertain:mutation});
@@ -69,7 +69,7 @@ async function loadConsent(){
 }
 async function setConsent(c){
  if(c==='revoke'&&!await askConfirm('Revocare il consenso? Richieste, proposte e storico collegati verranno rimossi anche dalla vista degli altri partecipanti. Il calendario personale non sarà modificato.'))return;
- await api('/consent','PUT',{choice:c,version:consent.policy.version,hash:consent.hash});rosterResult=null;rosterState=null;$('roster-results').replaceChildren();$('roster-mine').replaceChildren();$('roster-sharing').hidden=true;data=null;$('list').replaceChildren();closeEditor();hideModal('settings-modal');await loadConsent();
+ await api('/consent','PUT',{choice:c,version:consent.policy.version,hash:consent.hash});rosterResult=null;rosterState=null;clearRosterRange();$('roster-results').replaceChildren();$('roster-mine').replaceChildren();$('roster-sharing').hidden=true;data=null;$('list').replaceChildren();closeEditor();hideModal('settings-modal');await loadConsent();
 }
 let catalogLoading=null;
 async function loadCatalog(){
@@ -279,7 +279,7 @@ async function confirmReview(){
  const release=beginAction($('review-confirm'),'Salvataggio…',[$('review-cancel'),$('review-close')]);if(!release)return;
  try{await reviewAction();}finally{release();}
 }
-let rosterState=null,rosterResult=null;
+let rosterState=null,rosterResult=null,rosterRange=null;
 const sharedText=s=>s.offer.kind==='rest'?'Riposo ordinario':offerText(s.offer);
 function directDraft(r){const selected=r.second||r.first;return {direct:true,target_share:selected.id,target_rest_share:r.second?r.first.id:null,offer:selected.offer,wanted:{mode:r.second?'rest':'same',from:r.first.date,to:r.first.date},owner:r.owner};}
 function renderRoster(){
@@ -309,9 +309,40 @@ async function searchRoster(){
  const date=dateInput('roster-date',true),second=dateInput('roster-second');
  rosterResult=null;renderRoster();rosterResult=await api('/roster?date='+encodeURIComponent(date)+'&second='+encodeURIComponent(second||''));renderRoster();
 }
+function clearRosterRange(){
+ rosterRange=null;$('roster-range-result').hidden=true;$('roster-range-items').replaceChildren();$('roster-range-confirm').disabled=true;
+}
+function selectedRosterDates(){return [...$('roster-range-items').querySelectorAll('input:checked:not(:disabled)')].map(e=>e.value);}
+function updateRosterRangeSelection(){
+ const n=selectedRosterDates().length;
+ $('roster-range-confirm').disabled=!n;
+ $('roster-range-confirm').querySelector('span').textContent='Condividi '+n+' giornate';
+}
+async function previewRosterRange(){
+ clearRosterRange();
+ const from=dateInput('roster-range-from',true),to=dateInput('roster-range-to',true);
+ const preview=await api('/roster/range-preview','POST',{from,to});
+ rosterRange={from,to,token:preview.token};
+ $('roster-range-result').hidden=false;
+ $('roster-range-info').textContent=preview.items.length+' giornate condivisibili · '+preview.skipped+' non condivisibili (escluse).';
+ for(const item of preview.items){
+  const label=node('label',null,'shift-catalog-choice swap-range-choice'),check=node('input');check.type='checkbox';check.value=item.date;check.checked=true;check.disabled=item.already;
+  check.addEventListener('change',updateRosterRangeSelection);
+  label.append(check,node('span',fmt(item.date)+' · '+sharedText(item)+(item.already?' · Già condivisa':'')));
+  $('roster-range-items').append(label);
+ }
+ updateRosterRangeSelection();
+}
+async function confirmRosterRange(){
+ if(!rosterRange)return;
+ const dates=selectedRosterDates();if(!dates.length)return;
+ if(!await askConfirm('Condividere '+dates.length+' giornate selezionate con i colleghi della stessa qualifica e gruppo?','Condividi'))return;
+ const result=await api('/roster/range-share','POST',{...rosterRange,dates});
+ clearRosterRange();await loadRosterState();showNotice(result.shared+' giornate condivise.');
+}
 async function loadRosterState(){
  rosterState=await api('/roster/state');$('roster-policy').textContent=rosterState.policy.text;
- const active=rosterState.state.choice==='accept';
+ const active=rosterState.state.choice==='accept';if(!active)clearRosterRange();
  $('roster-accept').hidden=active;$('roster-accept').disabled=!rosterState.calendar;$('roster-revoke').hidden=!active;$('roster-own').hidden=!active;
  if(!rosterState.calendar)$('roster-policy').textContent+=' Attiva prima il consenso Calendario per condividere giornate.';
  const host=$('roster-mine');host.replaceChildren();
@@ -360,7 +391,7 @@ function formChange(id){
  if(!pending?.uncertain)pending=null;localError('form-error','');formVisibility();
 }
 initDialogFocus();
-setupShiftPickers([['swap-filter-date','date'],['swap-from','date'],['swap-to','date'],['swap-wanted-from','date'],['swap-wanted-to','date'],['swap-start','time'],['swap-end','time'],['swap-roster-date','date'],['swap-roster-second','date'],['swap-roster-share-date','date']]);
+setupShiftPickers([['swap-filter-date','date'],['swap-from','date'],['swap-to','date'],['swap-wanted-from','date'],['swap-wanted-to','date'],['swap-start','time'],['swap-end','time'],['swap-roster-date','date'],['swap-roster-second','date'],['swap-roster-share-date','date'],['swap-roster-range-from','date'],['swap-roster-range-to','date']]);
 for(let m=monthStart(tomorrow());m<=monthStart(dayAdd(today(),366));m=monthMove(m,1)){const label=new Intl.DateTimeFormat('it-IT',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'T12:00:00Z'));$('filter-month').append(new Option(label,m.slice(5,7)+'/'+m.slice(0,4)));}
 for(const id of ['filter-month','filter-kind','filter-line','filter-time','kind','mode','wanted-line','vacation-period','wanted-period','wanted-type','wanted-code','roster-band'])setupMenu(id);
 document.addEventListener('click',e=>{if(!e.target.closest('.shift-code-search'))closeCodeOptions();for(const m of menus)if(!m.wrap.contains(e.target))m.close();});
@@ -379,7 +410,11 @@ $('consent-close').addEventListener('click',()=>{$('consent').hidden=true;$('set
 $('filter-toggle').addEventListener('click',()=>{$('filters').hidden=!$('filters').hidden;$('filter-toggle').setAttribute('aria-expanded',String(!$('filters').hidden));});
 $('clear-filters').addEventListener('click',clearFilters);
 $('roster-search').addEventListener('click',()=>run(searchRoster,$('roster-search')));$('roster-band').addEventListener('change',renderRoster);for(const field of ['roster-date','roster-second'])$(field).addEventListener('change',()=>{rosterResult=null;renderRoster();});$('roster-code').addEventListener('input',renderRoster);
-$('roster-manage').addEventListener('click',()=>run(async()=>{$('roster-sharing').hidden=!$('roster-sharing').hidden;if(!$('roster-sharing').hidden){$('roster-share-date').value=$('roster-date').value||fmt(tomorrow());await loadRosterState();}}));
+$('roster-manage').addEventListener('click',()=>run(async()=>{$('roster-sharing').hidden=!$('roster-sharing').hidden;if(!$('roster-sharing').hidden){$('roster-share-date').value=$('roster-date').value||fmt(tomorrow());$('roster-range-from').value=$('roster-share-date').value;$('roster-range-to').value=fmt(dayAdd(toIsoDate($('roster-range-from').value),29));clearRosterRange();await loadRosterState();}}));
+for(const field of ['roster-range-from','roster-range-to'])$(field).addEventListener('change',clearRosterRange);
+$('roster-range-preview').addEventListener('click',()=>run(previewRosterRange,$('roster-range-preview')));
+$('roster-range-confirm').addEventListener('click',()=>run(confirmRosterRange,$('roster-range-confirm')));
+for(const [id,checked] of [['roster-range-all',true],['roster-range-none',false]])$(id).addEventListener('click',()=>{for(const e of $('roster-range-items').querySelectorAll('input:not(:disabled)'))e.checked=checked;updateRosterRangeSelection();});
 $('roster-accept').addEventListener('click',()=>run(()=>chooseRosterConsent('accept'),$('roster-accept')));$('roster-revoke').addEventListener('click',()=>run(()=>chooseRosterConsent('revoke'),$('roster-revoke')));$('roster-share').addEventListener('click',()=>run(async()=>{const date=dateInput('roster-share-date',true);if(!await askConfirm('Condividere con i colleghi aderenti il turno o riposo ordinario del '+fmt(date)+'?','Condividi'))return;await api('/roster/share','POST',{date});await loadRosterState();showNotice('Giornata condivisa.');},$('roster-share')));
 $('search').addEventListener('click',()=>run(async()=>{const draft=payload(),result=await api('/search','POST',draft);const host=$('search-results');host.replaceChildren(node('h3','Richieste compatibili'));host.hidden=false;if(!result.items.length&&!result.roster?.length)host.append(node('p','Nessun cambio trovato nelle richieste o giornate condivise. Puoi comunque pubblicare la tua ricerca.','muted'));for(const r of result.items){const c=reqCard(r,false);const action=c.querySelector('.swap-actions button');if(action){action.replaceWith(btn('Proponi il mio turno',()=>{openEditor(r);$('from').value=fmt(draft.offer.from);$('code').value=draft.offer.code||'';$('use-calendar').checked=draft.calendar===true;$('rest-confirm').checked=draft.rest_confirmed===true;if(draft.offer.kind==='vacation'){$('vacation-period').value=draft.offer.period_id;$('vacation-assigned').checked=true;}formVisibility();},true,'repeat'));}host.append(c);}if(result.roster?.length){host.append(node('h3','Colleghi dal prospetto condiviso'));for(const r of result.roster){const c=node('article',null,'surface swap-item');c.append(node('h3',r.owner.name),reviewRow(fmt(r.first.date),sharedText(r.first)));if(r.second)c.append(reviewRow(fmt(r.second.date),sharedText(r.second)));c.append(btn('Proponi cambio privato',()=>{openEditor(directDraft(r));$('from').value=fmt(draft.offer.from);$('code').value=draft.offer.code||'';$('use-calendar').checked=draft.calendar===true;$('rest-confirm').checked=draft.rest_confirmed===true;formVisibility();},true,'repeat'));host.append(c);}}},$('search')));
 $('form').addEventListener('submit',e=>{e.preventDefault();run(submit,$('submit'));});
@@ -411,7 +446,7 @@ async function autoRefresh(){
  if(passiveRefresh||!canAutoRefresh())return;
  passiveRefresh=true;const previous=data;
  try{const next=await api();if(canAutoRefresh()&&data===previous&&JSON.stringify(next)!==JSON.stringify(data)){data=next;render();$('load-calendar').disabled=!data.calendar;$('use-calendar').disabled=!data.calendar;$('calendar-link-wrap').hidden=!data.calendar;$('calendar-hint').textContent=data.calendar?'':'Calendario personale non attivo. Puoi usare il catalogo.';}}
- catch(e){if(e.status===403&&canAutoRefresh()&&data===previous){data=null;rosterResult=null;rosterState=null;$('roster-results').replaceChildren();$('roster-mine').replaceChildren();$('roster-sharing').hidden=true;$('list').replaceChildren();closeEditor();$('main').hidden=true;await run(loadConsent);}}
+ catch(e){if(e.status===403&&canAutoRefresh()&&data===previous){data=null;rosterResult=null;rosterState=null;clearRosterRange();$('roster-results').replaceChildren();$('roster-mine').replaceChildren();$('roster-sharing').hidden=true;$('list').replaceChildren();closeEditor();$('main').hidden=true;await run(loadConsent);}}
  finally{passiveRefresh=false;}
 }
 setInterval(()=>void autoRefresh(),45000);

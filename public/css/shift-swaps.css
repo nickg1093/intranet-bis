@@ -110,3 +110,5 @@
 
 .swap-page #swap-roster-view .swap-list{margin-top:12px}.swap-page #swap-roster-view .swap-form-section+.swap-form-section{margin-top:12px}.swap-page #swap-roster-view .swap-item>div:not(.swap-actions){overflow-wrap:anywhere}.swap-page #swap-roster-view .shift-form-help{margin:4px 0}
 @media(max-width:380px){.swap-page .swap-tabs button{font-size:.72rem;padding-inline:3px;gap:3px}.swap-page .swap-tabs button svg{width:15px;height:15px}}
+
+.swap-page .swap-range-choice{padding:10px 8px;align-items:flex-start;border-bottom:1px solid var(--border);overflow-wrap:anywhere}.swap-page #swap-roster-range-items{max-height: min(52dvh,460px);overflow-y:auto}.swap-page #swap-roster-range-confirm{margin-top:8px}

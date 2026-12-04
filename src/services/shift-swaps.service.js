@@ -316,7 +316,7 @@ export function proposalAction(id,pid,action){
    if(p.status!=='agreed'||p[field])fail('Esito già registrato o accordo non disponibile.');
    // Record the declared real-world outcome even if the personal calendar
    // has meanwhile been edited. Calendar application remains independently checked.
-   if(value==='yes'&&(!enabled(r.owner_id)||!enabled(p.proposer_id)))fail('Partecipante non più abilitato.');
+   if(value==='yes'&&!compatibleProfiles(enabled(r.owner_id),enabled(p.proposer_id)))fail('I partecipanti devono essere ancora abilitati e appartenere alla stessa qualifica e gruppo.');
    if(value==='yes'&&parse(r.offer_json).kind==='vacation'&&!wantedMatches(parse(r.offer_json),parse(r.wanted_json),parse(p.offer_json)))fail('Accordo ferie precedente o periodo non più valido: verifica con l’ufficio, non registrare un nuovo esito nella BETA.');
    db.prepare('UPDATE shift_swap_proposals SET '+field+'=? WHERE id=?').run(value,pid);
    const latest=prop(pid);
@@ -424,6 +424,46 @@ export function shareRoster(id,body){
   const key=randomUUID();
   db.prepare('INSERT INTO shift_swap_roster(id,user_id,shift_date,offer_json,source_json) VALUES(?,?,?,?,?)').run(key,id,date,JSON.stringify(offer),JSON.stringify([{id:row.id,hash:hash(row)}]));
   return publicShare(shared(key));
+ })();
+}
+// Preview does not materialize recurrences or expose excluded categories.
+function rangeCandidates(id,from,to){
+ if(!rosterEnabled(id))fail('Attiva il consenso separato Prospetto.',403);
+ if(!validRosterDate(from)||!validRosterDate(to)||from>to||to>addDays(from,62))fail('Seleziona un intervallo futuro di massimo 63 giorni.',400);
+ const byDate=new Map();
+ for(const row of projectedRows(id,from,to,rows(id,from,to))){
+  if(!byDate.has(row.shift_date))byDate.set(row.shift_date,[]);
+  byDate.get(row.shift_date).push(row);
+ }
+ const result=[];
+ for(const date of days(from,to)){
+  const list=byDate.get(date)||[];
+  if(list.length!==1)continue;
+  const row=list[0],offer=row.kind==='rest'?{kind:'rest',from:date,to:date,code:'Riposo'}:row.kind==='work'?calendarOffer(row):null;
+  if(!offer)continue;
+  const previous=db.prepare('SELECT * FROM shift_swap_roster WHERE user_id=? AND shift_date=?').get(id,date);
+  result.push({date,offer,already:!!previous&&sharedCurrent(previous),fingerprint:hash(row)});
+ }
+ return result;
+}
+export function previewRosterRange(id,body){
+ const candidates=rangeCandidates(id,body.from,body.to);
+ return {items:candidates.map(({fingerprint,...publicItem})=>publicItem),skipped:days(body.from,body.to).length-candidates.length,token:reviewToken({id,from:body.from,to:body.to,candidates})};
+}
+export function shareRosterRange(id,body){
+ return db.transaction(()=>{
+  const candidates=rangeCandidates(id,body.from,body.to);
+  if(!Array.isArray(body.dates)||!body.dates.length||body.dates.length>63||new Set(body.dates).size!==body.dates.length||body.dates.some(d=>!candidates.some(c=>c.date===d)))fail('Seleziona soltanto le giornate valide dell’anteprima.',400);
+  const selected=candidates.filter(c=>body.dates.includes(c.date));
+  // Retrying an already completed publication makes no changes.
+  if(selected.every(c=>c.already))return {shared:0,already:selected.length};
+  if(body.token!==reviewToken({id,from:body.from,to:body.to,candidates}))fail('Il calendario o le condivisioni sono cambiati. Riapri l’anteprima.');
+  let count=0;
+  for(const c of selected){
+   if(c.already)continue;
+   shareRoster(id,{date:c.date});count++;
+  }
+  return {shared:count,already:selected.length-count};
  })();
 }
 export function unshareRoster(id,key){

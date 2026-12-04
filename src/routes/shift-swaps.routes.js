@@ -4,7 +4,7 @@ import { vacationCatalog } from '../services/vacation-periods.service.js';
 import { todayRome } from '../services/shift-matching.service.js';
 import { addDays } from '../services/shift-math.js';
 import { shiftCatalog } from '../services/shift-catalog.service.js';
-import { rosterState,rosterChoice,shareRoster,unshareRoster,listRoster,previewDirect,createDirect,searchRequests,board,createRequest,previewRequest,calendarChoices,previewProposal,propose,cancelRequest,proposalAction,previewCalendar,applyCalendar,setPrefs } from '../services/shift-swaps.service.js';
+import { rosterState,rosterChoice,previewRosterRange,shareRosterRange,shareRoster,unshareRoster,listRoster,previewDirect,createDirect,searchRequests,board,createRequest,previewRequest,calendarChoices,previewProposal,propose,cancelRequest,proposalAction,previewCalendar,applyCalendar,setPrefs } from '../services/shift-swaps.service.js';
 const router=Router();
 router.use((_req,res,next)=>{res.set('Cache-Control','no-store, private');next();});
 router.get('/consent',(req,res)=>res.json({policy:swapPolicy,hash:swapPolicyHash,state:swapConsent(req.user.id),eligible:['captain','sailor'].includes(req.user.professional_role)}));
@@ -26,6 +26,8 @@ router.get('/calendar',call(req=>calendarChoices(req.user.id,String(req.query.fr
 router.get('/roster/state',call(req=>rosterState(req.user.id)));
 router.put('/roster/consent',call(req=>rosterChoice(req.user.id,req.body)));
 router.get('/roster',call(req=>listRoster(req.user.id,String(req.query.date||''),String(req.query.second||''))));
+router.post('/roster/range-preview',call(req=>previewRosterRange(req.user.id,req.body)));
+router.post('/roster/range-share',call(req=>shareRosterRange(req.user.id,req.body)));
 router.post('/roster/share',call(req=>shareRoster(req.user.id,req.body)));
 router.post('/roster/:id/unshare',call(req=>unshareRoster(req.user.id,req.params.id)));
 router.post('/direct/preview',call(req=>previewDirect(req.user.id,req.body)));
