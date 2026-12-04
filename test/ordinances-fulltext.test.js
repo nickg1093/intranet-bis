@@ -57,3 +57,18 @@ test('timed and shared-year ranges are recognized without guessing an absent yea
  const r=extractValidity({pages:['ORDINA\nArt. 1 - Dal 4/12 al 11/12/2026 è vietato il transito.\n\nArt. 2 - Dalle ore 07:00 del 14 dicembre 2026 alle ore 18:00 del 15 dicembre 2026 è sospesa la navigazione.']});
  assert.deepEqual(r.operativePeriods,[{start:'2026-12-04',end:'2026-12-11'},{start:'2026-12-14',end:'2026-12-15'}]);
 });
+
+import {recoverScannedPages} from '../scripts/inspect-ordinance-pdf.mjs';
+test('OCR only recovers unreadable pages, with per-document and process budgets',async()=>{
+ const text='Art. 1. Disposizioni per le unità in navigazione ACTV e Alilaguna.';
+ let budget=2;const calls=[];
+ const r=await recoverScannedPages([text,'','', ''],{enabled:true,maxPages:3,remaining:()=>budget,consume:()=>budget--,recognize:async page=>{calls.push(page);if(page===2)return text;throw Error('timeout')}});
+ assert.deepEqual(calls,[2,3]);assert.equal(r.pages[0],text);assert.equal(r.pages[1],text);assert.equal(r.pages[2],'');assert.deepEqual(r.methods,['pdf','ocr','pdf','pdf']);
+ const off=await recoverScannedPages([''],{recognize:()=>{throw Error('must not run')}});
+ assert.deepEqual(off.attempted,[]);
+});
+test('OCR provenance survives archive and search',()=>{
+ const record={id:'laguna:77',source:'laguna',number:'77/2026',url:'https://www.autoritalaguna.it/wp-content/uploads/a.pdf',description:'Interdizione',sha256:'a'.repeat(64),textPages:[{page:1,text:'Art. 1 - Dal 4 al 11 dicembre 2026 è vietato il transito, eccetto Alilaguna.',method:'ocr'}],textStatus:'testo indicizzato',pageCount:1};
+ const a=mergeArchive(emptyArchive(),{source:'laguna',checkedAt:'2026-12-04T10:00:00.000Z',records:[record]});
+ assert.equal(textMatches(a.records[0],'alilaguna')[0].method,'ocr');
+});
