@@ -1,5 +1,7 @@
 // A single authenticated projection of existing event and read engines.
 import db from '../config/database.js';
+import {discussionNotificationSummary} from './discussion-notification-summary.js';
+import {publishedNotices} from './notification-notices.js';
 import {hasPrivacyConsent} from './privacy.js';
 import {swapConsent} from './shift-swaps-privacy.service.js';
 import {swapActivity} from './shift-swaps.service.js';
@@ -16,13 +18,7 @@ export function notificationSnapshot(user){
  }
  if(canDiscuss(user)){
   categories.push('discussion');
-  discussions=db.prepare(`SELECT b.id,b.nome,MAX(m.id) AS latest_id,
-    MAX(CASE WHEN m.user_id<>? THEN m.id END) AS latest_other_id,
-    MAX(CASE WHEN m.user_id<>? THEN m.created_at END) AS latest_other_at,
-    MAX(m.created_at) AS latest_at,COUNT(m.id) AS message_count,COALESCE(r.last_read_id,0) AS last_read_id
-    FROM boats b LEFT JOIN boat_chat_messages m ON m.boat_id=b.id AND m.deleted_at IS NULL
-    LEFT JOIN user_discussion_reads r ON r.boat_id=b.id AND r.user_id=?
-    GROUP BY b.id ORDER BY COUNT(m.id) DESC,b.nome COLLATE NOCASE,b.id`).all(id,id,id);
+  discussions=discussionNotificationSummary(id);
   for(const boat of discussions){if(!boat.latest_other_id)continue;const read=boat.latest_other_id<=boat.last_read_id;if(!read)tasks.discussion++;
    items.push({key:'discussion:'+boat.id+':'+boat.latest_other_id,category:'discussion',title:'Messaggi nella discussione',detail:boat.nome,created_at:boat.latest_other_at,read,target:{kind:'discussion',id:boat.id}});
   }
@@ -35,6 +31,12 @@ export function notificationSnapshot(user){
   for(const row of pending){const key='registration:'+row.id+':'+row.stamp;items.push({key,category:'admin',title:'Registrazione da approvare',detail:row.nome+' '+row.cognome,created_at:row.stamp,read:receipts.has(key),target:{kind:'registration',id:row.id}});}
   for(const row of reports){const key='catalog:'+row.id+':'+row.created_at;items.push({key,category:'admin',title:'Turno mancante segnalato',detail:row.code||'Turno da verificare',created_at:row.created_at,read:receipts.has(key),target:{kind:'catalog',id:row.id}});}
  }
+ const noticeReads=new Set(db.prepare('SELECT notice_id FROM notification_notice_reads WHERE user_id=?').all(id).map(x=>x.notice_id));
+ for(const notice of publishedNotices()){
+  if(notice.category==='operational'&&!hasPrivacyConsent(id,'operational'))continue;
+  if(!categories.includes(notice.category))categories.push(notice.category);
+  items.push({key:'notice:'+notice.id,category:notice.category,title:notice.title,detail:notice.detail,created_at:notice.created_at,read:noticeReads.has(notice.id),target:{kind:'notice'}});
+ }
  items.sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))||b.key.localeCompare(a.key));
  return {account_id:id,categories,items,unread:items.filter(i=>!i.read).length,tasks,discussions,swaps};
 }
@@ -45,11 +47,13 @@ export function readNotifications(user,body){
   const swapRead=db.prepare('INSERT OR IGNORE INTO shift_swap_activity_reads(user_id,event_id) VALUES(?,?)');
   const discussionRead=db.prepare('INSERT INTO user_discussion_reads(user_id,boat_id,last_read_id) VALUES(?,?,?) ON CONFLICT(user_id,boat_id) DO UPDATE SET last_read_id=excluded.last_read_id WHERE excluded.last_read_id>user_discussion_reads.last_read_id');
   const adminRead=db.prepare('INSERT OR IGNORE INTO notification_admin_reads(user_id,item_key) VALUES(?,?)');
+  const noticeRead=db.prepare('INSERT OR IGNORE INTO notification_notice_reads(user_id,notice_id) VALUES(?,?)');
   for(const key of new Set(body.keys)){
    const item=allowed.get(key);
    if(item?.read)continue;
    if(item?.category==='swaps')swapRead.run(user.id,Number(key.split(':')[1]));
    if(item?.category==='admin')adminRead.run(user.id,key);
+   if(item?.target.kind==='notice')noticeRead.run(user.id,key.slice(7));
    // A newer message arriving between refresh and click must remain unread.
    // An older snapshot is accepted only for an existing non-deleted colleague
    // message in a discussion the authenticated user may access.

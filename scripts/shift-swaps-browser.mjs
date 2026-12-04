@@ -37,7 +37,7 @@ const server=createServer(app);await new Promise(r=>server.listen(0,'127.0.0.1',
 const base='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({headless:true,...(process.env.SWAP_BROWSER_CHANNEL?{channel:process.env.SWAP_BROWSER_CHANNEL}:{})});
 const output=path.resolve('work/shift-swaps-browser');await mkdir(output,{recursive:true});
-async function mockShell(context){await context.route('**/api/**',async route=>{const pathname=new URL(route.request().url()).pathname;if(pathname==='/api/auth/reminders')return route.fulfill({json:{access:{hidden:true},discussion:{hidden:true}}});if(pathname.startsWith('/api/auth/')||pathname.startsWith('/api/privacy')||pathname.startsWith('/api/preferences')||pathname.startsWith('/api/shift-swaps')||pathname.startsWith('/api/shifts'))return route.continue();return route.fulfill({status:503,json:{error:'Synthetic operational feed disabled'}});});}
+async function mockShell(context){await context.route('**/api/**',async route=>{const pathname=new URL(route.request().url()).pathname;if(pathname==='/api/auth/reminders')return route.fulfill({json:{access:{hidden:true},discussion:{hidden:true}}});if(pathname.startsWith('/api/auth/')||pathname.startsWith('/api/privacy')||pathname.startsWith('/api/preferences')||pathname.startsWith('/api/shift-swaps')||pathname.startsWith('/api/shifts')||pathname.startsWith('/api/notifications'))return route.continue();return route.fulfill({status:503,json:{error:'Synthetic operational feed disabled'}});});}
 async function refreshFromFocus(page){
  await page.bringToFront();
  await page.evaluate(()=>{const active=document.activeElement;if(active instanceof HTMLElement)active.blur();window.dispatchEvent(new Event('focus'));});
@@ -57,7 +57,7 @@ try{
    await p.route('**/api/**',async route=>{
     const url=new URL(route.request().url()),pathname=url.pathname;
     if(pathname==='/api/auth/reminders')return route.fulfill({json:{access:{hidden:true},discussion:{hidden:true}}});
-    if(pathname.startsWith('/api/auth/')||pathname.startsWith('/api/privacy')||pathname.startsWith('/api/preferences')||pathname.startsWith('/api/shift-swaps')||pathname.startsWith('/api/shifts'))return route.continue();
+    if(pathname.startsWith('/api/auth/')||pathname.startsWith('/api/privacy')||pathname.startsWith('/api/preferences')||pathname.startsWith('/api/shift-swaps')||pathname.startsWith('/api/shifts')||pathname.startsWith('/api/notifications'))return route.continue();
     return route.fulfill({status:503,json:{error:'Synthetic operational feed disabled'}});
    });
    await p.goto(base+'/');await p.locator('#prof-mat').getByText(matricola,{exact:true}).waitFor({state:'attached'});
@@ -188,7 +188,16 @@ try{
    assert.ok(flag.height>=44&&Math.abs(flag.width-18)<1&&Math.abs(flag.inputHeight-18)<1&&flag.delta<=3&&flag.gap>=8,JSON.stringify(flag));
    await p2.screenshot({path:path.join(output,'390-dark-peer-proposal.png')});await p2.locator('#swap-review-confirm').click();
    await p2.locator('#swap-list').getByText('Proposta in attesa',{exact:true}).waitFor();
-   await refreshFromFocus(page);await page.getByRole('button',{name:'Controlla proposta',exact:true}).click();
+   await refreshFromFocus(page);
+   await page.locator('#notification-count').waitFor({state:'visible'});
+   await page.locator('#btn-notifications').click();
+   await page.locator('#modal-notifications').waitFor({state:'visible'});
+   await page.locator('[data-notification-filter=swaps]').click();
+   const notice=page.locator('#notification-items .notification-item').filter({hasText:'Proposta di cambio ricevuta'});await notice.waitFor();
+   assert.equal(await notice.getAttribute('data-unread'),'true');assert.ok((await notice.boundingBox()).height>=44);
+   await page.screenshot({path:path.join(output,'390-dark-notifications.png')});
+   await notice.click();await page.locator('#modal-notifications').waitFor({state:'hidden'});
+   await page.getByRole('button',{name:'Controlla proposta',exact:true}).click();
    await page.locator('#swap-review-modal').waitFor({state:'visible'});assert.match(await page.locator('#swap-review-comparison').innerText(),/Ore retribuite/);await audit('acceptance');
    await page.locator('#swap-review-confirm').click();await page.locator('#swap-list').getByText('Accordo tra colleghi',{exact:true}).first().waitFor();
    await page.getByRole('button',{name:'Prepara email all’ufficio',exact:true}).click();

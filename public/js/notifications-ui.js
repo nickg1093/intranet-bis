@@ -1,8 +1,8 @@
 import {formatInstant,formatCivilDate} from './date-format.js';
 import {showNotice} from './ui-feedback.js';
 const $=id=>document.getElementById(id);
-const categoryNames={swaps:'Cambi turno',discussion:'Discussioni',admin:'Amministrazione'};
-const iconNames={swaps:'repeat',discussion:'chat',admin:'clipboard'};
+const categoryNames={swaps:'Cambi turno',discussion:'Discussioni',admin:'Amministrazione',system:'Sistema',operational:'Avvisi operativi'};
+const iconNames={swaps:'repeat',discussion:'chat',admin:'clipboard',system:'bell',operational:'bell'};
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 function svg(name){const n=document.createElementNS('http://www.w3.org/2000/svg','svg'),u=document.createElementNS(n.namespaceURI,'use');n.setAttribute('class','ic');n.setAttribute('aria-hidden','true');u.setAttribute('href','/icons/sprite.svg#i-'+name);n.append(u);return n;}
 let user=null,epoch=0,flight=null,queued=false,reading=false,snapshot=null,filter='all',started=false,signature='',known=null,dismiss=null,openTarget=null,last=0;
@@ -13,7 +13,7 @@ function paint(){
  const count=snapshot?.unread||0,badge=$('notification-count'),button=$('btn-notifications');
  badge.hidden=!count;badge.textContent=count>99?'99+':String(count);
  button.setAttribute('aria-label',count?'Notifiche: '+count+' non lette':'Notifiche');
- $('notification-summary').textContent=count?count+' '+(count===1?'notifica non letta':'notifiche non lette'):'Nessuna notifica non letta';
+ $('notification-summary').textContent=!snapshot?'Notifiche non ancora caricate':count?count+' '+(count===1?'notifica non letta':'notifiche non lette'):'Nessuna notifica non letta';
  const categories=snapshot?.categories||[];
  if(filter!=='all'&&!categories.includes(filter))filter='all';
  for(const b of $('notification-filters').querySelectorAll('button')){
@@ -82,7 +82,7 @@ async function selectItem(item){
  if(reading)return;
  // Reading and navigation are separate; marking a notice never performs a task.
  if(!item.read&&!await mark([item.key]))return;
- if($('modal-notifications').hidden)return;
+ if($('modal-notifications').hidden||item.target.kind==='notice')return;
  close();try{await openTarget?.(item.target);}catch(e){showNotice(e.message||'Elemento non più disponibile.','warning');}
 }
 export function initNotifications(navigate){
