@@ -64,12 +64,18 @@ async function api(path='',method='GET',body){
  const generation=accessGeneration;
  const mutation=method!=='GET'&&!['/search','/roster/range-preview','/operations/status'].includes(path)&&!path.endsWith('/preview')&&!path.endsWith('/edit-preview')&&!path.endsWith('/calendar-preview');
  let r,j;
- try{r=await fetch('/api/shift-swaps'+path,{method,cache:'no-store',signal:AbortSignal.timeout(25000),headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});}
+ const headers=body?{'Content-Type':'application/json'}:{};
+ if(!(path==='/consent'&&method==='GET')){
+  if(!consent?.account_scope)throw Error('Verifica prima l’account autenticato.');
+  headers['X-Shift-Swap-Account']=consent.account_scope;
+ }
+ try{r=await fetch('/api/shift-swaps'+path,{method,cache:'no-store',signal:AbortSignal.timeout(25000),headers,body:body?JSON.stringify(body):undefined});}
  catch(e){throw Object.assign(Error(mutation?'Connessione interrotta: esito non confermato. Riprova la stessa operazione senza modificare i dati, oppure controlla I miei cambi.':'Connessione non disponibile. Riprova.'),{uncertain:mutation});}
  try{j=await r.json();}catch{j=null;}
  // A response from a previous access generation must not change the current view, even on denial.
  if(generation!==accessGeneration)throw Object.assign(Error('Accesso cambiato. Aggiorna la pagina prima di continuare.'),{uncertain:mutation});
  if(r.status===401){clearPrivateView();location.replace('/login.html?returnTo='+encodeURIComponent('/cambi'+(linkedId?'?richiesta='+linkedId:'')));throw Error('Sessione scaduta.');}
+ if(r.status===409&&j?.code==='SWAP_ACCOUNT_CHANGED'){clearPrivateView();consent=null;status('Account cambiato. Usa Aggiorna per ricaricare l’area personale.');}
  if(r.status===403&&(j?.code==='SWAP_CONSENT_REQUIRED'||path==='')){clearPrivateView();status('Accesso non disponibile. Usa Aggiorna per verificare il consenso.');}
  if(!r.ok){const uncertain=mutation&&r.status>=500;const e=Error(uncertain?'Salvataggio non confermato. Riprova la stessa operazione senza modificare i dati, oppure controlla I miei cambi.':j?.error||(r.status===429?'Troppe richieste: riprova tra poco.':'Operazione non riuscita.'));e.status=r.status;e.uncertain=uncertain;throw e;}
  if(!j||typeof j!=='object'||!r.headers.get('content-type')?.includes('json'))throw Object.assign(Error(mutation?'Risposta non valida: esito non confermato. Riprova lo stesso invio.':'Risposta del server non valida.'),{uncertain:mutation});
@@ -106,7 +112,7 @@ async function run(fn,button=null){if(busy)return;busy=true;clearNotice();status
  finally{release?.();busy=false;}}
 function choice(){return consent.state.choice;}
 async function loadConsent(){
- const fresh=await api('/consent');if(data&&(!fresh.eligible||fresh.state.choice!=='accept'))clearPrivateView();consent=fresh;
+ const fresh=await api('/consent');if(data&&(!fresh.eligible||fresh.state.choice!=='accept'||fresh.account_scope!==consent?.account_scope))clearPrivateView();consent=fresh;
  $('policy').textContent=consent.policy.text;
  $('choice-state').textContent='Versione '+consent.policy.version+' · Stato: '+({accept:'Attivo',deny:'Rifiutato',revoke:'Revocato',unset:'Da esprimere'}[choice()]||'Da esprimere')+(consent.state.created_at?' · '+formatInstant(consent.state.created_at):'');
  $('consent').hidden=choice()==='accept'&&consent.eligible;
@@ -663,7 +669,7 @@ async function checkAccess(){
  try{
   const fresh=await api('/consent');
   if(generation!==accessGeneration||busy||!data)return;
-  const permissionsChanged=consent&&(fresh.qualification!==consent.qualification||fresh.calendar!==consent.calendar||fresh.roster!==consent.roster||fresh.state.created_at!==consent.state.created_at);
+  const permissionsChanged=consent&&(fresh.account_scope!==consent.account_scope||fresh.qualification!==consent.qualification||fresh.calendar!==consent.calendar||fresh.roster!==consent.roster||fresh.state.created_at!==consent.state.created_at);
   if(!fresh.eligible||fresh.state.choice!=='accept'||permissionsChanged){
    clearPrivateView();await run(loadConsent);
    if(!$('main').hidden&&permissionsChanged)status('Autorizzazioni dell’area personale aggiornate. Controlla i dati prima di proseguire.');
