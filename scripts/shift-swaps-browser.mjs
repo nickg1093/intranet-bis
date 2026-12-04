@@ -209,7 +209,7 @@ try{
    await page.route('**/api/shift-swaps/proposals/*',async route=>{if(route.request().method()==='GET'){await new Promise(r=>setTimeout(r,500));await route.continue();}else await route.continue();},{times:1});await notice.click();await page.locator('#ui-loading').waitFor({state:'visible'});await page.locator('#modal-notifications').waitFor({state:'hidden'});await page.locator('#ui-loading').waitFor({state:'hidden'});
    await page.getByRole('button',{name:'Controlla proposta',exact:true}).click();
    await page.locator('#swap-review-modal').waitFor({state:'visible'});assert.match(await page.locator('#swap-review-comparison').innerText(),/Ore retribuite/);await audit('acceptance');
-   await page.locator('#swap-review-confirm').click();await page.locator('#swap-list').getByText('Accordo tra colleghi',{exact:true}).first().waitFor();
+   await page.locator('#swap-review-confirm').click();await page.locator('#swap-review-modal').waitFor({state:'hidden'});await page.locator('#swap-recent-list [data-proposal-id]').filter({has:page.getByRole('heading',{name:/^(Annuncio · )?Accordo tra colleghi$/})}).first().waitFor({state:'visible'});await page.locator('#ui-loading').waitFor({state:'hidden'});
    await page.getByRole('button',{name:'Prepara email all’ufficio',exact:true}).click();
    await page.locator('#swap-review-mail-link').waitFor({state:'visible'});
    const href=await page.locator('#swap-review-mail-link').getAttribute('href'),mail=new URL(href);
