@@ -377,7 +377,11 @@ let editorOrigin=null;
 function closeEditor(){
  hideModal('review-modal');hideModal('calendar-modal');closeAllMenus();$('editor').hidden=true;$('board-view').hidden=false;if(viewActive)$('view-title').textContent='Cambi turno e riposo';pending=null;chosenCalendar=null;proposal=null;editing=null;draftRevision=null;
 }
+function setEditorIntent(intent='offer'){
+ $('editor').dataset.intent=intent;const search=intent==='search';$('search').classList.toggle('btn-primary',search);$('search').classList.toggle('btn-secondary',!search);$('submit').classList.toggle('btn-primary',!search);$('submit').classList.toggle('btn-secondary',search);$('entry-summary').hidden=true;$('entry-summary').replaceChildren();
+}
 function openEditor(r=null){
+ setEditorIntent();
  if($('editor').hidden)editorOrigin=document.activeElement;
  proposal=r;editing=null;pending=null;chosenCalendar=null;restAlternatives=[];draftRevision=null;$('form').reset();localError('form-error','');$('editor-title').textContent=r?'Proponi un cambio':'Pubblica richiesta';$('view-title').textContent=$('editor-title').textContent;$('wanted').hidden=!!r;$('kind').disabled=!!r;
  $('from').value=fmt((r?.wanted?.rest_dates||[r?.wanted?.from]).find(d=>d&&d>=tomorrow())||tomorrow());
@@ -399,7 +403,8 @@ async function prefillCalendar(date){
  chooseCalendar(item);return true;
 }
 async function startFromCalendar(context){
- openEditor();
+ openEditor();setEditorIntent(context.action);
+ const title=context.kind==='work'?(context.action==='search'?'Trova un cambio':'Offri il mio turno'):'Sposta il mio riposo';$('editor-title').textContent=title;$('view-title').textContent=title;
  if(['rest','comp_rest'].includes(context.kind)){
   $('mode').value='rest';$('wanted-from').value=fmt(context.date);$('from').value=fmt(context.date);$('to').value=$('from').value;formVisibility();
   status('Scegli il turno di lavoro da offrire per spostare il riposo del '+fmt(context.date)+'.');
@@ -407,7 +412,7 @@ async function startFromCalendar(context){
  }
  $('from').value=fmt(context.date);$('to').value=$('from').value;formVisibility();
  if(!await prefillCalendar(context.date)){status('Turno non univoco o non disponibile: scegli manualmente.');return;}
- if(context.action==='search')$('search').focus();else $('mode-trigger').focus();
+ const item=chosenCalendar,summary=$('entry-summary');summary.hidden=false;summary.append(node('strong','Dal tuo calendario · '+fmt(context.date)),node('span',item.code+' · '+item.start_time+'–'+item.end_time+' · '+min(item.paid_minutes)+' retribuite'),node('p',context.action==='search'?'Indica solo gli orari o il codice desiderato, oppure cerca senza filtri.':'Indica il cambio desiderato, poi controlla e pubblica.','muted'));if(context.action==='search')$('search').focus({preventScroll:true});else $('mode-trigger').focus({preventScroll:true});
 }
 async function openProposal(r){
  openEditor(r);
@@ -691,6 +696,7 @@ function openCalendar(){
 }
 function clearFilters(){for(const id of ['filter-date','filter-month','filter-kind','filter-line','filter-start','filter-start-before','filter-end'])$(id).value='';syncMenus();render();}
 function formChange(id){
+ if(['kind','from','code','manual'].includes(id)){$('entry-summary').hidden=true;$('entry-summary').replaceChildren();}
  $('search-results').hidden=true;$('search-results').replaceChildren();if(['kind','mode','from','wanted-from','rest-extra'].includes(id))$('rest-confirm').checked=false;
  if(id==='wanted-from')restAlternatives=restAlternatives.filter(d=>d!==toIsoDate($('wanted-from').value));
  if(id==='from'&&chosenCalendar?.from===toIsoDate($('from').value))return;

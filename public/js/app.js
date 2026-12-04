@@ -1,6 +1,6 @@
 import {initSwapActivity,setSwapActivityUser} from './shift-swap-activity.js?v=52';
 import { formatInstant } from './date-format.js';
-import { activateSwapView, deactivateSwapView, handleSwapBack, applyAccountTheme } from './shift-swaps-ui.js?v=52';
+import { activateSwapView, deactivateSwapView, handleSwapBack, applyAccountTheme } from './shift-swaps-ui.js?v=53';
 import { tideCategory } from './tide-category.js';
 import { initUiPreferences } from './preferences-ui.js';
 import { initDashboardLayout } from './dashboard-layout.js';
@@ -15,7 +15,7 @@ import { loadVisibility } from './visibility.js';
 import { moseEventTime } from './mose-event.js';
 import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded } from './schedule-ui.js';
 import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-ui.js';
-import { activateShifts, refreshActiveShifts } from './shifts-ui.js';
+import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=53';
 import { askConfirm, showNotice, beginAction } from './ui-feedback.js';
 import { initOnboarding } from './onboarding.js';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';
