@@ -1,3 +1,4 @@
+import { beginAction } from './ui-feedback.js';
 // Gestisce accesso, registrazione via OTP e messaggi senza dipendenze esterne.
 const formLogin = document.getElementById('form-login');
 const formRegister = document.getElementById('form-register');
@@ -6,21 +7,13 @@ const errorBox = document.getElementById('auth-error');
 const successBox = document.getElementById('auth-success');
 let pendingEmail = '';
 
-// La schermata pubblica non importa moduli riservati dell'applicazione.
-// Il blocco del modulo evita doppi invii di credenziali o codici OTP.
+// Shared public UI feedback; keep form-level duplicate submission protection.
 function beginAuthAction(form, label) {
   if (form.getAttribute('aria-busy') === 'true') return null;
-  const button = form.querySelector('[type="submit"]'), content = [...button.childNodes];
-  const states = [...form.querySelectorAll('input,button')].map(control => [control, control.disabled]);
-  const spinner = document.createElement('span'); spinner.className = 'ui-spinner'; spinner.setAttribute('aria-hidden', 'true');
-  form.setAttribute('aria-busy', 'true'); button.replaceChildren(spinner, document.createTextNode(label));
-  states.forEach(([control]) => { control.disabled = true; });
-  let released = false;
-  return () => {
-    if (released) return; released = true;
-    form.removeAttribute('aria-busy'); button.replaceChildren(...content);
-    states.forEach(([control, disabled]) => { control.disabled = disabled; });
-  };
+  const finish = beginAction(form.querySelector('[type="submit"]'), label, form.querySelectorAll('input,button'));
+  if (!finish) return null;
+  form.setAttribute('aria-busy', 'true');
+  return () => { form.removeAttribute('aria-busy'); finish(); };
 }
 
 function showMessage(message, success = false) {
