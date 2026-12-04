@@ -127,11 +127,11 @@ test('BETA load: 100 colleagues, selective roster, concurrent proposals and sing
   assert.ok(readPeak<400*1048576,'Extended synthetic reads exceeded 400 MiB RSS');
   console.log('SWAP_EXTENDED_READS '+JSON.stringify({reads:readCount,rounds:20,users:100,monthlyDays:31,durationMs:Math.round(performance.now()-readStart),peakRssMiB:Math.round(readPeak/1048576),samples:readSamples,writes:0}));
   // Consent revoked between requests is immediately effective in all views.
-  const revoked=users[2];recordRosterConsent(revoked.id,'revoke',rosterPolicy.version,rosterPolicyHash);
-  const remaining=rosterPeriod(users[0].id,start,monthlyEnd,1);
-  assert.ok(remaining.items.every(x=>x.owner.name!=='Synthetic User2'));
+  const revoked=users[30];recordRosterConsent(revoked.id,'revoke',rosterPolicy.version,rosterPolicyHash);
+  const remaining=[1,2,3].flatMap(page=>rosterPeriod(users[0].id,start,monthlyEnd,page).items);
+  assert.equal(remaining.length,58);assert.ok(remaining.every(x=>x.owner.name!=='Synthetic User30'));
   assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_roster WHERE user_id=?').get(revoked.id).n,0);
   assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_roster').get().n,1386);
-  assert.ok(board(users[0].id).board.some(x=>x.owner.name==='Synthetic User2'),'Roster revocation alone must not revoke the board consent');
+  assert.ok(board(users[0].id).board.some(x=>x.owner.name==='Synthetic User30'),'Roster revocation alone must not revoke the board consent');
  }finally{await new Promise(r=>server.close(r));db.close();await rm(dir,{recursive:true,force:true});}
 });

@@ -631,7 +631,7 @@ export function unshareRoster(id,key){
 export function listRoster(id,date,second){
  const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
  if(!validRosterDate(date)||second&&(!validRosterDate(second)||date===second))fail('Date del prospetto non valide.',400);
- const all=prepare("SELECT s.* FROM shift_swap_roster s JOIN users u ON u.id=s.user_id WHERE s.shift_date=? AND s.user_id<>? AND u.active=1 AND u.verified=1 AND u.professional_role=? ORDER BY u.cognome,u.nome LIMIT 500").all(date,id,me.professional_role);
+ const all=prepare("SELECT s.* FROM shift_swap_roster s JOIN users u ON u.id=s.user_id JOIN shift_swap_consents c ON c.id=(SELECT max(c2.id) FROM shift_swap_consents c2 WHERE c2.user_id=u.id) JOIN shift_swap_roster_consents rc ON rc.id=(SELECT max(rc2.id) FROM shift_swap_roster_consents rc2 WHERE rc2.user_id=u.id) WHERE s.shift_date=? AND s.user_id<>? AND u.active=1 AND u.verified=1 AND u.approved_at IS NOT NULL AND u.professional_role=? AND c.choice='accept' AND c.version=? AND c.policy_hash=? AND rc.choice='accept' AND rc.version=? AND rc.policy_hash=? ORDER BY u.cognome,u.nome,u.id LIMIT 500").all(date,id,me.professional_role,swapPolicy.version,swapPolicyHash,rosterPolicy.version,rosterPolicyHash);
  const items=[];
  for(const a of all){
   const colleague=enabled(a.user_id);if(!compatibleProfiles(me,colleague)||!sharedCurrent(a))continue;
