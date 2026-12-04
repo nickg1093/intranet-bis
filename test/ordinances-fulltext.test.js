@@ -31,3 +31,29 @@ test('archive preserves text and operative intervals with page references',()=>{
  assert.equal(a.records[0].analysis.operativePeriods[0].end,'2026-12-11');
  assert.equal(selectRecords(a.records,{query:'alilaguna'}).length,1);
 });
+
+import {combineComuneText} from '../scripts/probe-ordinances-comune.mjs';
+test('several municipal PDF attachments retain their page references and incomplete coverage is explicit',()=>{
+ const record={source:'comune',id:'comune:1',number:'1',title:'Interdizione',url:'https://www.comune.venezia.it/it/content/ordinanza?idPratica=1',ambito:'Traffico acqueo',luogo:'Murano'};
+ const mk=(name,body,sha)=>({attachment:name,sha256:sha.repeat(64),pageCount:1,textPages:[{page:1,text:body}],textStatus:'testo indicizzato',analysis:analyzeOrdinance({...record,pages:[body]})});
+ const a=mk('ordinanza.pdf','Art. 1 - Dal 4 al 11 dicembre 2026 è sospeso il transito. ACTV.', 'a');
+ const b=mk('allegato.pdf','Le unità Alilaguna devono osservare le norme di sicurezza.', 'b');
+ const joined=combineComuneText(record,[a,b]);
+ assert.equal(joined.textStatus,'testo indicizzato');
+ assert.equal(textMatches(joined,'alilaguna')[0].attachment,'allegato.pdf');
+ const stored=mergeArchive(emptyArchive(),{source:'comune',checkedAt:'2026-12-04T10:00:00.000Z',records:[joined]});
+ assert.equal(stored.records[0].textPages[1].attachment,'allegato.pdf');
+ assert.equal(combineComuneText(record,[a],{expected:2,failed:['allegato.pdf']}).textStatus,'testo parziale o scansione');
+});
+test('PDF-only enrichment does not replace the earlier index observation timestamp',()=>{
+ const at='2026-12-03T10:00:00.000Z',later='2026-12-04T10:00:00.000Z';
+ const base={source:'capitaneria',id:'capitaneria:88/2026',number:'88/2026',url:'https://www.guardiacostiera.gov.it/portale/documents/49535/1/a.pdf/5cfca1b2-de89-68ab-996d-a69f5e4f679f',description:'Lavori'};
+ const initial=mergeArchive(emptyArchive(),{source:'capitaneria',checkedAt:at,records:[base]});
+ const enriched=mergeArchive(initial,{source:'capitaneria',mode:'enrichment',checkedAt:later,records:[{...base,sha256:'b'.repeat(64),textCheckedAt:later,textPages:[{page:1,text:'Disposizioni relative alle imbarcazioni Alilaguna.'}],textStatus:'testo indicizzato'}]});
+ assert.equal(enriched.checks.capitaneria.checkedAt,at);assert.equal(enriched.records[0].lastSeen,at);assert.equal(enriched.records[0].textCheckedAt,later);
+ assert.throws(()=>mergeArchive(initial,{source:'capitaneria',mode:'enrichment',checkedAt:later,records:[{...base,id:'capitaneria:999/2026'}]}));
+});
+test('timed and shared-year ranges are recognized without guessing an absent year',()=>{
+ const r=extractValidity({pages:['ORDINA\nArt. 1 - Dal 4/12 al 11/12/2026 è vietato il transito.\n\nArt. 2 - Dalle ore 07:00 del 14 dicembre 2026 alle ore 18:00 del 15 dicembre 2026 è sospesa la navigazione.']});
+ assert.deepEqual(r.operativePeriods,[{start:'2026-12-04',end:'2026-12-11'},{start:'2026-12-14',end:'2026-12-15'}]);
+});
