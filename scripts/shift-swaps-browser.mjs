@@ -141,18 +141,8 @@ try{
    await context.setOffline(true);
    await page.locator('#swap-status').getByText(/Connessione assente/).waitFor();
    await context.setOffline(false);
-   await page.route('**/api/shift-swaps',route=>route.fulfill({status:403,contentType:'application/json',body:JSON.stringify({error:'Attiva il consenso dedicato.',code:'SWAP_CONSENT_REQUIRED'})}),{times:1});
-   await page.locator('#swap-refresh').click();
-   await page.locator('#swap-main').waitFor({state:'hidden'});
-   assert.equal(await page.locator('#swap-recent-list').innerText(),'');
-   assert.equal(await page.locator('#swap-review-data').innerText(),'');
-   assert.equal(await page.locator('#swap-calendar-items').innerText(),'');
-   // Hidden DOM must not retain private values after loss of access.
-   for(const id of ['auto-state','auto-info','roster-range-info','recovery-message','calendar-status','calendar-period','rest-alternatives','rest-detail','source-info','review-note','review-error','form-error'])assert.equal(await page.locator('#swap-'+id).textContent(),'');
-   for(const id of ['offer-start','offer-end','offer-paid','rest-extra-date','roster-range-from','roster-range-to','roster-date','roster-second'])assert.equal(await page.locator('#swap-'+id).inputValue(),'');
-   assert.equal(await page.locator('#swap-matching').isChecked(),false);
-   assert.equal(await page.locator('#swap-calendar-check').isChecked(),false);
-   await page.locator('#swap-refresh').click();await page.locator('#swap-main').waitFor({state:'visible'});
+   // Wait for the online authorization check to complete before opening the editor.
+   await page.locator('#swap-new').waitFor({state:'visible'});
    // A second authenticated device revokes access while this editor is open.
    const device=await browser.newContext();
    try{
@@ -170,6 +160,12 @@ try{
     assert.equal(await page.locator('#swap-editor').isHidden(),true);
     assert.equal(await page.locator('#swap-code').inputValue(),'');
     assert.equal(await page.locator('#swap-recent-list').textContent(),'');
+    assert.equal(await page.locator('#swap-review-data').innerText(),'');
+    assert.equal(await page.locator('#swap-calendar-items').innerText(),'');
+    for(const id of ['auto-state','auto-info','roster-range-info','recovery-message','calendar-status','calendar-period','rest-alternatives','rest-detail','source-info','review-note','review-error','form-error'])assert.equal(await page.locator('#swap-'+id).textContent(),'');
+    for(const id of ['offer-start','offer-end','offer-paid','rest-extra-date','roster-range-from','roster-range-to','roster-date','roster-second'])assert.equal(await page.locator('#swap-'+id).inputValue(),'');
+    assert.equal(await page.locator('#swap-matching').isChecked(),false);
+    assert.equal(await page.locator('#swap-calendar-check').isChecked(),false);
     assert.equal((await device.request.put(base+'/api/shift-swaps/consent',{data:{choice:'accept',version:policy.policy.version,hash:policy.hash}})).status(),200);
     await page.locator('#swap-refresh').click();await page.locator('#swap-main').waitFor({state:'visible'});
    }finally{await device.close();}
