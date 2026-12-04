@@ -55,7 +55,7 @@ export async function inspectPdf(file,metadata={}, {previousPages=[],previousSha
   const rawPages=stdout.split('\f');if(rawPages.at(-1)==='')rawPages.pop();
   // Preserve page numbering, including blank/scanned pages at the end.
   const sourcePages=Array.from({length:count},(_,i)=>rawPages[i]||'');
-  const recovered=await recoverScannedPages(sourcePages,{enabled:process.env.ORDINANCES_OCR==='1',previous:previousSha256===sha256?previousPages:[],recognize:async page=>{
+  const recovered=await recoverScannedPages(sourcePages,{enabled:process.env.ORDINANCES_OCR==='1',previous:previousSha256===sha256?previousPages.filter(p=>!p.pdfSha256||p.pdfSha256===sha256):[],recognize:async page=>{
    const raster=join(dir,'scan-'+page);
    try{
     await execute('pdftoppm',['-f',String(page),'-l',String(page),'-r','170','-scale-to','1800','-gray','-png','-singlefile',path,raster],{...options,timeout:6000});
