@@ -70,7 +70,12 @@ test('Private account drafts and appearance: independent sessions, optimistic re
   assert.equal((await read('B',p)).board.length,1);
   assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_requests').get().n,1);
   // Calendar-linked drafts disappear on Calendar revocation; non-calendar drafts remain private.
+  const beforeCalendar=(await read('A',p+'/consent')).access_revision;
   assert.equal((await calendar('A','accept')).status,200);
+  const afterCalendar=(await read('A2',p+'/consent')).access_revision;
+  assert.notEqual(beforeCalendar,afterCalendar);
+  const staleCalendar=await call('A2',p+'/draft','GET',undefined,{'X-Shift-Swap-Account':scope,'X-Shift-Swap-Access':beforeCalendar});
+  assert.equal(staleCalendar.status,409);assert.equal((await staleCalendar.json()).code,'SWAP_ACCESS_CHANGED');
   db.prepare("INSERT INTO personal_shifts(user_id,shift_date,code,kind,start_time,end_time,paid_minutes,note) VALUES(?,?,'LAA1','work','06:15','12:45',390,'private calendar note')").run(users.A,'2026-12-10');
   const linked={offer:{kind:'work',from:'2026-12-10',code:'LAA1'},wanted:{mode:'same'},calendar:true};
   assert.equal((await put('A',null,linked)).status,200);
@@ -80,11 +85,35 @@ test('Private account drafts and appearance: independent sessions, optimistic re
   assert.equal((await put('A',null,linked)).status,403);
   assert.equal((await put('A',null,{...request,offer:{kind:'work',from:'2026-12-11',code:'LAA1'}})).status,200);
   const exported=await read('A',p+'/export');assert.ok(exported.draft);assert.deepEqual(exported.appearance,{theme:'dark'});
+  const stalePermissions=(await read('A',p+'/consent')).access_revision;
   assert.equal((await consent('A2','revoke')).status,200);
   assert.equal((await call('A',p+'/draft')).status,403);
   assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_drafts').get().n,0);
   assert.equal((await read('A',p+'/consent')).theme,'dark');
   assert.equal((await read('A',p+'/export')).draft,null);
+  assert.equal((await consent('A2','accept')).status,200);
+  // A fast revoke/reaccept must never reuse the previous authorization snapshot.
+  db.prepare("UPDATE shift_swap_consents SET created_at='2026-12-04 10:00:00' WHERE user_id=?").run(users.A);
+  const fresh=(await read('A2',p+'/consent')).access_revision;
+  assert.notEqual(stalePermissions,fresh);
+  const denied=await call('A',p+'/requests','POST',{...request,id:randomUUID()},{'X-Shift-Swap-Account':scope,'X-Shift-Swap-Access':stalePermissions});
+  assert.equal(denied.status,409);assert.equal((await denied.json()).code,'SWAP_ACCESS_CHANGED');
+  assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_requests').get().n,0);
+  assert.equal((await call('A2',p+'/draft','GET',undefined,{'X-Shift-Swap-Account':scope,'X-Shift-Swap-Access':fresh})).status,200);
+  // Polling budget is shared between devices of one account and independent of normal API capacity.
+  let allowed=0;
+  while(allowed<241){
+   const probe=await call(allowed%2?'A':'A2',p+'/consent');
+   if(probe.status===429)break;
+   assert.equal(probe.status,200);allowed++;
+  }
+  assert.ok(allowed>200&&allowed<240,'expected remaining consent-probe account budget');
+  assert.equal((await call('A2',p+'/consent')).status,429);
+  assert.equal((await call('A',p+'/consent')).status,429);
+  assert.equal((await call('B',p+'/consent')).status,200);
+  assert.equal((await call('A',p)).status,200);
+  assert.equal((await call('A2',p+'/appearance','PUT',{theme:'light'})).status,200);
+
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
  }finally{await new Promise(r=>server.close(r));db.close();await rm(dir,{recursive:true,force:true});}
 });
