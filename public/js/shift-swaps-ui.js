@@ -55,6 +55,7 @@ export function applyAccountTheme(theme){const root=document.documentElement;roo
 function clearPrivateView(){
  accessGeneration++;lastCalendarRequest++;rosterSearchVersion++;
  data=null;linkedItem=null;linkedChecked=false;rosterResult=null;rosterState=null;recoveryItems=[];
+ $('received-count').hidden=true;$('received-count').textContent='';$('tab-mine').setAttribute('aria-label','I miei cambi');
  $('main').hidden=true;$('settings').disabled=true;$('refresh').disabled=false;
  $('recovery').hidden=true;$('draft-panel').hidden=true;$('draft-info').replaceChildren();draftRevision=null;resetHistory();closeEditor();hideModal('settings-modal');
  $('roster-sharing').hidden=true;
