@@ -292,6 +292,7 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await call('B','/api/shifts/'+autoRow,'DELETE')).status,200);
   assert.equal((await (await call('A',p+'/roster?date='+autoFrom)).json()).items.length,0);
   assert.equal((await call('B',p+'/roster/auto/stop','POST',{})).status,200);
+  assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_roster_exclusions WHERE user_id=?').get(bAutoId).n,0);
   assert.equal((await (await call('B',p+'/roster/state')).json()).auto.rule,null);
   assert.equal((await (await call('A',p+'/roster?date='+second)).json()).items.length,1);
   const directBody={offer:{kind:'work',from:first,code:'LAA1'},calendar:true,target_share:workShare.id,target_rest_share:restShare.id};

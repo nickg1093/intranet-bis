@@ -539,7 +539,7 @@ export function shareRosterRange(id,body){
  })();
 }
 const autoPolicy=Object.freeze({version:'2026-12-04.auto.1',text:'Attivazione facoltativa per un intervallo fisso di massimo 63 giorni. Tutti i turni riconosciuti, riposi ordinari e compensativi univoci presenti o aggiunti successivamente in queste date saranno condivisi automaticamente dopo ogni modifica al calendario. Le altre assenze e le note non saranno mai pubblicate. Rimuovere una giornata la esclude dalla sincronizzazione. Le proposte private in attesa riferite a una giornata cambiata vengono ritirate; gli accordi accettati restano invariati. Disattivare la funzione rimuove tutte le condivisioni nell’intervallo, anche quelle già inserite manualmente; quelle esterne restano. Nessun rinnovo automatico.'});
-const autoHash=reviewToken(autoPolicy);
+const autoHash=reviewToken({autoPolicy,rosterPolicyHash});
 const autoRule=id=>prepare('SELECT * FROM shift_swap_roster_auto WHERE user_id=?').get(id);
 function autoState(id){
  const r=autoRule(id);
@@ -552,6 +552,7 @@ export function previewAutoRoster(id,body){
 }
 export function activateAutoRoster(id,body){
  return db.transaction(()=>{
+  if(!rosterEnabled(id))fail('Attiva prima il consenso Prospetto.',403);
   if(body.version!==autoPolicy.version||body.hash!==autoHash||body.confirm!==true)fail('Conferma l’informativa della condivisione automatica.',400);
   const old=autoRule(id);
   if(old){if(old.date_from===body.from&&old.date_to===body.to&&old.policy_hash===autoHash)return autoState(id);fail('Disattiva prima l’intervallo già configurato.');}
