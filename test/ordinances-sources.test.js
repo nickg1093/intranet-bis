@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseComuneDetail} from '../src/services/ordinances-comune.js';
+import {parseComuneDetail,parseComuneIndex} from '../src/services/ordinances-comune.js';
 import {analyzeOrdinance} from '../src/services/ordinances-analysis.js';
 import {parseLaguna} from '../src/services/ordinances.service.js';
 import {collectLagunaOffline} from '../scripts/probe-ordinances-laguna.mjs';
@@ -26,4 +26,17 @@ test('offline acquisition does not prefilter unknown title',async()=>{
 test('individual PDF failure remains visible',async()=>{
  const result=await collectLagunaOffline({fetchFn:async url=>url.endsWith('.pdf')?new Response('error',{status:503}):new Response(index,{headers:{'content-type':'text/html'}})});
  assert.equal(result.records[0].extraction,'non disponibile');assert.equal(result.partial,true);
+});
+
+const municipalTable=(rows)=>'<table><thead><tr>'+['ID Pratica','Data Repertorio','Numero Repertorio','Titolo','Ambito','Luogo'].map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+test('rendered municipal listing discovers IDs, including title-only unknown candidates',()=>{
+ const rows=[['3585251','12/06/2026','452','Lavori','Traffico acqueo','Venezia Città Storica'],['3585252','12/06/2026','453','Lavori','Traffico pedonale','Venezia Città Storica'],['3585253','12/06/2026','454','Lavori','Traffico acqueo','Mestre'],['3585254','12/06/2026','455','Lavori','','']];
+ const r=parseComuneIndex(municipalTable(rows));
+ assert.equal(r.rowsFound,4);assert.equal(r.records.length,2);
+ assert.equal(r.records[0].url,'https://www.comune.venezia.it/it/content/ordinanza?idPratica=3585251');
+ assert.equal(r.records[1].practiceId,'3585254');assert.equal(r.partial,true);
+});
+test('unpopulated municipal table never implies zero ordinances',()=>{
+ assert.throws(()=>parseComuneIndex(municipalTable([])),/senza pratiche/);
+ assert.throws(()=>parseComuneIndex('<h1>403</h1>'));
 });
