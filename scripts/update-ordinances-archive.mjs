@@ -5,15 +5,22 @@ import {writeFile,rename,rm,open} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {collectLagunaOffline} from './probe-ordinances-laguna.mjs';
-const arg=process.argv[2];
-if(!arg){console.error('Uso: node scripts/update-ordinances-archive.mjs /percorso/ordinances.json');process.exitCode=2}
+const arg=process.argv[2],source=process.argv[3]||'laguna';
+if(!arg||!['laguna','comune'].includes(source)){console.error('Uso: node scripts/update-ordinances-archive.mjs /percorso/ordinances.json [laguna|comune]');process.exitCode=2}
 else{
  const file=resolve(arg),temp=file+'.'+randomUUID()+'.tmp',lock=file+'.lock';
  let lease;
  try{
   lease=await open(lock,'wx',0o600);
   let previous;try{previous=await readArchive(file)}catch(e){if(e.code!=='ENOENT')throw e;previous=emptyArchive()}
-  const batch=await collectLagunaOffline();
+  let batch;
+  if(source==='laguna')batch=await collectLagunaOffline();
+  else{
+   const {collectComuneOffline}=await import('./probe-ordinances-comune.mjs');
+   const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
+   const browser=await chromium.launch({headless:true});
+   try{batch=await collectComuneOffline({browser})}finally{await browser.close()}
+  }
   const next=mergeArchive(previous,batch);
   await writeFile(temp,JSON.stringify(next),{flag:'wx',mode:0o600});
   await rename(temp,file);
