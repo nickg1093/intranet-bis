@@ -2,7 +2,7 @@ import {declaredGroup,localDay} from './ordinances-periods.js';
 export const normalize=s=>String(s??'').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('it').replace(/[’‘]/g,"'").trim();
 export const analysisOf=r=>r.analysis||r.previousAnalysis||{};
 const unique=values=>[...new Set(values.filter(x=>typeof x==='string'&&x.trim()))];
-export const zonesOf=r=>unique(analysisOf(r).zones||[]);
+export const zonesOf=r=>unique([...(r.indexZones||[]),...(analysisOf(r).zones||[])]);
 const collator=new Intl.Collator('it',{numeric:true,sensitivity:'base'});
 export function availableZones(records){return unique(records.flatMap(zonesOf)).sort(collator.compare)}
 const searchText=r=>{
