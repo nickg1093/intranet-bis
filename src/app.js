@@ -58,6 +58,17 @@ const apiLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Troppe richieste inviate. Riprova più tardi.' }
 });
+// The lightweight, read-only consent probe has its own bounded account
+// budget. Multiple signed-in devices cannot consume the operational quota
+// merely by leaving Cambio open. Mutations never enter this bucket.
+const swapAccessLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 240,
+  keyGenerator: req => `user:${req.user.id}`,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Verifiche di accesso troppo frequenti. Riprova più tardi.' }
+});
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 60,
@@ -120,7 +131,11 @@ app.use('/api/auth', authRoutes);
 app.use(requireAuth);
 app.get('/cambi', (_req,res) => res.set('Cache-Control','no-store, private').set('X-Robots-Tag','noindex, nofollow').sendFile(path.join(__dirname,'views/cambi.html')));
 app.get('/ordinanze', (_req,res) => res.set('Cache-Control','no-store, private').set('X-Robots-Tag','noindex, nofollow').sendFile(path.join(__dirname,'views/ordinanze.html')));
-app.use('/api', (req, res, next) => req.user ? apiLimiter(req, res, next) : next());
+app.use('/api', (req, res, next) => {
+  if(!req.user)return next();
+  if(req.method==='GET'&&/^\/shift-swaps\/consent\/?$/i.test(req.path))return swapAccessLimiter(req,res,next);
+  return apiLimiter(req,res,next);
+});
 
 // Le anteprime hanno nomi versionati e sono identiche per tutti: il browser le
 // conserva sul dispositivo, evitando nuovi trasferimenti a ogni accesso.
