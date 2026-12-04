@@ -6,8 +6,8 @@ const AREAS=/\b(?:canal(?:e|i) (?:grande|della giudecca|(?:di |del |delle )?(?:s
 const LINE=/\b(?:servizi[oi] (?:pubblic[oi] )?(?:di )?linea|trasporto pubblico (?:locale|di linea)|unit[aà] (?:di|in servizio di) linea|alilaguna|actv)\b/i;
 export const sources=Object.freeze([
   {id:'laguna',name:'Autorità per la Laguna',url:INDEX,mode:'index'},
-  {id:'comune',name:'Comune di Venezia',url:'https://www.comune.venezia.it/it/ordinanze?field_ambito_value%5B%5D=Traffico+acqueo&field_titolo_ordinanza_value=&title_field_value=',mode:'manual'},
-  {id:'capitaneria',name:'Capitaneria di Porto di Venezia',url:'https://www.guardiacostiera.gov.it/',mode:'manual'},
+  {id:'comune',name:'Comune di Venezia',url:'https://www.comune.venezia.it/ordinanze',mode:'manual'},
+  {id:'capitaneria',name:'Capitaneria di Porto di Venezia',url:'https://www.guardiacostiera.gov.it/portale/ordinanze/elenco?ufficio=49535',mode:'manual'},
   {id:'provveditorato',name:'Provveditorato OO.PP.',url:'https://trasparenza.mit.gov.it/',mode:'manual'}
 ]);
 function plain(html){
