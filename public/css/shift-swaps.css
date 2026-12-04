@@ -154,3 +154,5 @@
 .swap-page .swap-section-actions .ic,.swap-page .swap-toolbar .ic{width:18px;height:18px;flex:none}
 @media(max-width:600px){.swap-page .shift-panes.swap-tabs [role=tab]{flex-direction:column;gap:4px;padding:6px 2px;min-height:54px;font-size:.79rem}.swap-page .shift-panes.swap-tabs [role=tab] span{white-space:nowrap;line-height:1.2}.swap-page .shift-panes.swap-tabs [role=tab] .ic{width:17px;height:17px}.swap-page .swap-intro{gap:4px}.swap-page .swap-intro p{flex-basis:100%}}
 @media(max-width:360px){.swap-page .shift-panes.swap-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.swap-page .shift-panes.swap-tabs [role=tab]{flex-direction:row;min-height:44px;font-size:var(--fs-sm)}}
+
+.swap-page .swap-manual-option{width:100%;margin-top:5px;text-align:left;justify-content:flex-start}.swap-private-allowances{margin-block:12px;padding:12px;border:1px solid var(--line);border-radius:var(--r-sm)}.swap-allowance-fields{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.swap-private-allowances .shift-extra-flag{min-height:44px;display:inline-flex;align-items:center;gap:6px}.swap-private-calendar-comparison{min-width:0}

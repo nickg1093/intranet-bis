@@ -206,10 +206,11 @@ function compare(c){
   wrap.append(comparisonTable(impactRows(c.impact,true)));
   if(c.months?.length>1)for(const m of c.months){const details=node('details'),summary=node('summary','Effetto sul mese '+m.month.slice(5)+'/'+m.month.slice(0,4));details.append(summary,comparisonTable(impactRows(m)));wrap.append(details);}
  }else wrap.append(comparisonTable([['Presenza',min(a.presence_minutes),min(b.presence_minutes)],['Ore retribuite',min(a.paid_minutes),min(b.paid_minutes)],['Eccedenza',min(a.overtime),min(b.overtime)],['Carenza',min(a.shortfall),min(b.shortfall)],['Notturno',min(a.night),min(b.night)]],['Voce','Attuale','Proposto']));
- wrap.append(comparisonTable([['Indennità suggerite',allowanceText(a),allowanceText(b)]],['Voce','Attuale','Proposto']));
+ wrap.append(comparisonTable([[c.private_calendar?'Indennità personali':'Indennità suggerite',allowanceText(a),allowanceText(b)]],['Voce','Attuale','Proposto']));
+ if(c.calendar_months)for(const m of c.calendar_months){const details=node('details'),summary=node('summary','Riepilogo mensile del mio calendario · '+m.month.slice(5)+'/'+m.month.slice(0,4));const counts=(c.allowance_items||[]).map(x=>[x.label,String(m.current[x.id]),String(m.proposed[x.id]),signed(m.delta[x.id],true,true)]);details.append(summary,comparisonTable([...impactRows(m),...counts]));if(m.unavailable)details.append(node('p','Alcune ricorrenze non sono disponibili nel prospetto: riepilogo parziale.','muted'));wrap.append(details);}
  wrap.append(node('p','Differenza ore retribuite: '+signed(b.paid_minutes-a.paid_minutes,false,true)));
  if(c.rest)wrap.append(node('p','Il tipo di riposo personale viene conservato. Il compensativo vale −6h30 nel saldo straordinario feriale secondo il motore del calendario.'));
- wrap.append(node('p','Confronto delle sole giornate interessate, non liquidazione mensile né importo economico. Indennità suggerite da catalogo, da verificare con l’ufficio.','muted'));
+ wrap.append(node('p',c.private_calendar?'Simulazione con il motore del Calendario, sui dati disponibili nel tuo account. Le indennità scelte saranno salvate soltanto nel tuo calendario. Non è una liquidazione economica.':'Confronto delle sole giornate interessate, non liquidazione mensile né importo economico. Indennità suggerite da catalogo, da verificare con l’ufficio.','muted'));
  return wrap;
 }
 function filtered(r){
@@ -229,6 +230,35 @@ function reqCard(r,mine){
  else a.append(btn('Proponi cambio',()=>openEditor(r),true,'exchange'));
  card.append(a);return card;
 }
+// Personal allowances are evaluated by the calendar server, never by the
+// colleague's private data. A new review token binds the exact choices.
+async function reviewCalendarUpdate(p){
+ const path='/proposals/'+p.id,initial=await api(path+'/calendar-preview','POST',{});
+ if(initial.already){await refresh();return;}
+ let preview=initial,options={},dirty=false;
+ const panel=node('section',null,'swap-form-section swap-private-allowances');
+ panel.append(node('h3','Le mie indennità'),node('p','Usa i suggerimenti automatici del Calendario o modifica le indennità del turno ricevuto. Solo tu vedi queste scelte.','muted'));
+ const automatic=node('input');automatic.type='checkbox';automatic.id='swap-calendar-extras-auto';automatic.checked=true;
+ const mode=node('label',null,'shift-extra-flag');mode.append(automatic,node('span','Indennità automatiche'));panel.append(mode);
+ const fields=node('div',null,'swap-allowance-fields'),inputs=new Map();
+ for(const item of initial.allowances.items){const label=node('label',null,'shift-extra-flag'),input=node('input');input.type='checkbox';input.dataset.swapExtra=item.id;input.checked=!!initial.allowances.extras[item.id];input.disabled=true;inputs.set(item.id,input);label.append(input,node('span',item.label));fields.append(label);}
+ panel.append(fields);
+ const recalc=node('button',null,'shift-control');recalc.type='button';recalc.id='swap-calendar-recalculate';recalc.append(svg('refresh'),node('span','Aggiorna riepilogo'));recalc.disabled=true;panel.append(recalc);
+ const result=node('div',null,'swap-private-calendar-comparison');result.append(compare(initial.comparison));
+ const markDirty=()=>{dirty=true;recalc.disabled=false;$('review-confirm').disabled=true;};
+ automatic.addEventListener('change',()=>{for(const input of inputs.values())input.disabled=automatic.checked;markDirty();});
+ for(const input of inputs.values())input.addEventListener('change',markDirty);
+ recalc.addEventListener('click',()=>run(async()=>{
+  options=automatic.checked?{}:{extras_auto:false,extras:Object.fromEntries([...inputs].map(([key,input])=>[key,+input.checked]))};
+  const next=await api(path+'/calendar-preview','POST',options);
+  if($('review-modal').hidden||!panel.isConnected)return;
+  if(next.already){hideModal('review-modal');await refresh();return;}
+  preview=next;for(const [key,input] of inputs)input.checked=!!next.allowances.extras[key];
+  result.replaceChildren(compare(next.comparison));dirty=false;recalc.disabled=true;$('review-confirm').disabled=false;localError('review-error','');
+ }));
+ const content=node('div');content.append(panel,result);
+ showReview({title:'Controlla il calendario',rows:initial.changes.map(x=>reviewRow(fmt(x.date),x.from+' → '+x.to+(x.start?' ('+x.start+'–'+x.end+' · '+min(x.paid_minutes)+' retribuite)':''))),comparison:content,label:'Aggiorna',note:'Le modifiche devono corrispondere al prospetto autorizzato. Le serie future e le note delle date non cambiano.',action:async()=>{if(dirty)throw Error('Aggiorna prima il riepilogo.');await api(path+'/calendar','POST',{token:preview.token,...options});hideModal('review-modal');await refresh();showNotice('Calendario personale aggiornato.');}});
+}
 function proposalCard(p){
  const c=node('article',null,'surface swap-item');const title=node('h3');title.append(svg('exchange'),node('span',(p.direct?'Proposta diretta · ':'')+(states[p.status]||p.status)));c.append(title,node('p','Con '+(p.isOwner?p.proposer.name:p.owner.name),'swap-meta'),pairText(offerText(p.offered),offerText(p.incoming)));if(p.offered.kind==='work'&&p.offered.from!==p.incoming.from){const detail=node('div',null,'shift-review-data');detail.append(...restRows(p.offered,p.incoming,p.comparison.rest));c.append(detail);}const details=node('details'),summary=node('summary');summary.append(svg('chart'),node('span','Confronto ore e indennità'),svg('chevron-down'));details.append(summary,compare(p.comparison));c.append(details);
  const a=node('div',null,'swap-actions');
@@ -241,13 +271,8 @@ function proposalCard(p){
  if(p.status==='agreed'){c.append(node('p','Esito personale: '+outcome(p.own_outcome)+' · collega: '+outcome(p.other_outcome)));if(!p.own_outcome&&!p.other_outcome)a.append(btn('Ritira accordo',async()=>{if(await askConfirm('Ritira l’accordo soltanto se non è stato autorizzato dall’azienda. L’altra parte vedrà l’annullamento.','Ritira accordo'))await act('cancel_agreement');},false,'close'));if(p.legacyVacation)c.append(node('p','Accordo ferie della versione precedente: verifica con l’ufficio. Non è possibile registrare un nuovo esito positivo.','muted'));if(!p.own_outcome&&!p.legacyVacation)a.append(btn('Autorizzazione ricevuta',async()=>{if(await askConfirm('Dichiari di aver ricevuto la conferma aziendale effettiva?','Registra esito'))await act('company_yes');},true));if(!p.own_outcome)a.append(btn('Esito negativo',async()=>{if(await askConfirm('Registrare esito negativo?','Registra esito'))await act('company_no');}));}
  if(p.status==='approved'){
   if(p.applied)c.append(node('p','Calendario personale aggiornato.'));
-  else if(p.offered.outside_catalog||p.incoming.outside_catalog||p.incoming.calendar_actual)c.append(node('p','Turno fuori catalogo o con orari personali: dopo l’autorizzazione aggiorna manualmente il calendario.','muted'));
-  else if(data.calendar&&p.offered.kind==='work'&&!p.expired)a.append(btn('Verifica aggiornamento calendario',async()=>{
-   const preview=await api('/proposals/'+p.id+'/calendar-preview','POST',{});
-   if(preview.already){await refresh();return;}
-   showReview({title:'Controlla il calendario',rows:preview.changes.map(x=>reviewRow(fmt(x.date),x.from+' → '+x.to+(x.start?' ('+x.start+'–'+x.end+')':''))),comparison:preview.comparison?compare(preview.comparison):null,label:'Aggiorna',note:'Le modifiche devono corrispondere al prospetto autorizzato. Le serie future e le note delle date non cambiano.',action:async()=>{await api('/proposals/'+p.id+'/calendar','POST',{token:preview.token});hideModal('review-modal');await refresh();showNotice('Calendario personale aggiornato.');}});
-  },true));
-  else c.append(node('p','Per periodi di ferie o date trascorse verifica il nuovo prospetto e aggiorna manualmente il tuo calendario personale.','muted'));
+  else if(data.calendar&&p.offered.kind==='work'&&!p.expired)a.append(btn('Verifica aggiornamento calendario',()=>reviewCalendarUpdate(p),true,'calendar'));
+  else c.append(node('p','Attiva il calendario personale oppure, per date trascorse, verifica e aggiorna manualmente il tuo calendario.','muted'));
  }
  c.append(a);return c;
 }
@@ -289,6 +314,7 @@ function showCodeOptions(all=false){
   host.append(b);
  }
  if(!list.length){const message=node('p',!catalogReady?'Catalogo non disponibile.':!date?'Inserisci una data valida.':!catalogFor(date).length?'Nessun prospetto valido per questa data.':'Nessun turno trovato.','muted');host.append(message);}
+ const manual=node('button',null,'shift-control swap-manual-option');manual.type='button';manual.append(svg('edit'),node('span','Turno non in elenco? Inseriscilo manualmente'));manual.addEventListener('click',()=>{$('manual').checked=true;formChange('manual');$('manual-start').focus();});host.append(manual);
  host.hidden=false;$('code').setAttribute('aria-expanded','true');$('code-toggle').setAttribute('aria-expanded','true');positionOptions(host,$('code'));
 }
 let restAlternatives=[];
@@ -425,7 +451,7 @@ async function discardPrivateDraft(){
  await api('/draft/discard','POST',{revision});data.draft=null;renderDraft();$('new').focus();showNotice('Bozza eliminata.');
 }
 function reviewRow(label,value){const r=node('div');r.append(node('span',label),node('strong',value));return r;}
-function showReview({title,rows,comparison=null,label='Conferma',note='Accordo fra colleghi: non sostituisce l’autorizzazione dell’azienda.',action}){ $('review-title').textContent=title;$('review-data').replaceChildren(...rows);$('review-comparison').replaceChildren();if(comparison)$('review-comparison').append(comparison);$('review-confirm').querySelector('span').textContent=label;$('review-note').textContent=note;reviewAction=action;localError('review-error','');openModal('review-modal');}
+function showReview({title,rows,comparison=null,label='Conferma',note='Accordo fra colleghi: non sostituisce l’autorizzazione dell’azienda.',action}){ $('review-confirm').disabled=false;$('review-title').textContent=title;$('review-data').replaceChildren(...rows);$('review-comparison').replaceChildren();if(comparison)$('review-comparison').append(comparison);$('review-confirm').querySelector('span').textContent=label;$('review-note').textContent=note;reviewAction=action;localError('review-error','');openModal('review-modal');}
 async function submit(){
  closeAllMenus();localError('form-error','');
  const body=submissionPayload();const signature=JSON.stringify(body);

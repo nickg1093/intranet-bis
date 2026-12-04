@@ -62,6 +62,6 @@ router.post('/requests/:id/preview',call(req=>previewProposal(req.user.id,req.pa
 router.post('/requests/:id/proposals',call(req=>propose(req.user.id,req.params.id,req.body)));
 router.post('/requests/:id/cancel',call(req=>cancelRequest(req.user.id,req.params.id)));
 router.post('/proposals/:id/action',call(req=>proposalAction(req.user.id,req.params.id,req.body.action)));
-router.post('/proposals/:id/calendar-preview',call(req=>previewCalendar(req.user.id,req.params.id)));
-router.post('/proposals/:id/calendar',call(req=>applyCalendar(req.user.id,req.params.id,req.body.token)));
+router.post('/proposals/:id/calendar-preview',call(req=>previewCalendar(req.user.id,req.params.id,req.body)));
+router.post('/proposals/:id/calendar',call(req=>applyCalendar(req.user.id,req.params.id,req.body.token,req.body)));
 export default router;

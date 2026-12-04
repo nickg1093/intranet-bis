@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import db from '../config/database.js';
 import { ABSENCE_KINDS, addDays, holiday, minutes, sumTotals, validDate, validateShift } from '../services/shift-math.js';
 import { shiftCatalog, shiftCatalogWarnings, shiftDetail, shiftTemplate } from '../services/shift-catalog.service.js';
-import { allowanceRules, allowanceItems, allowanceIds, suggestedAllowances } from '../services/shift-allowances.service.js';
+import { allowanceRules, allowanceItems, allowanceIds, extrasOf, automaticExtras, totalsWithAllowances } from '../services/shift-allowances.service.js';
 import { getDepartures } from '../services/gtfs.service.js';
 
 const router = Router();
@@ -33,16 +33,6 @@ const columns = 'shift_date, code, kind, start_time, end_time, paid_minutes, bre
 const list = db.prepare('SELECT * FROM personal_shifts WHERE user_id = ? AND shift_date BETWEEN ? AND ? ORDER BY shift_date, start_time, id');
 const own = db.prepare('SELECT * FROM personal_shifts WHERE id = ? AND user_id = ?');
 const insert = db.prepare(`INSERT INTO personal_shifts (user_id, ${columns}, series_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-const extraKeys = [...allowanceIds];
-function extrasOf(body) {
-  if(body.kind && !['work','missed_rest'].includes(body.kind))body={};
-  if (body.extras_auto != null && typeof body.extras_auto !== 'boolean') return null;
-  const supplied=body.extras;
-  if (supplied != null && (typeof supplied!=='object' || Array.isArray(supplied) ||
-      Object.keys(supplied).some(key=>!allowanceIds.has(key)))) return null;
-  const extras=Object.fromEntries(extraKeys.map(key=>[key,Number(supplied?.[key]??0)]));
-  return Object.values(extras).every(value=>Number.isSafeInteger(value)&&(value===0||value===1))?extras:null;
-}
 function buildShift(body) {
   const kind = body.kind || 'work';
   const start = minutes(body.start_time), end = minutes(body.end_time);
@@ -85,31 +75,12 @@ export function materializeRules(user, from, to) {
   })();
   return unavailable;
 }
-function automaticExtras(shift,user,supplied=null,mode=null) {
-  if (!shift || shift.kind !== 'work') return shift;
-  const previous=JSON.parse(shift.extras_json);
-  const automatic=mode===true || (mode==null && (supplied == null || previous.__auto===1));
-  if(automatic) {
-    const flags=suggestedAllowances({code:shift.code,date:shift.shift_date,
-      qualification:user.professional_role,paidMinutes:shift.paid_minutes,
-      template:shiftTemplate(shift.code,shift.shift_date)});
-    return {...shift,extras_json:JSON.stringify({...flags,__auto:1})};
-  }
-  const flags=Object.fromEntries(extraKeys.map(key=>[key,Number(supplied?.[key]??previous[key]??0)]));
-  return {...shift,extras_json:JSON.stringify({...flags,__auto:0})};
-}
 function fromCatalog(shift, date) {
   const template = shiftTemplate(shift.code, date);
   if (!template) return null;
   if (shift.kind !== 'work') return { ...shift, shift_date: date };
   return { ...shift, shift_date: date, start_time: template.inizio, end_time: template.fine,
     paid_minutes: minutes(template.ore_retribuite) };
-}
-
-function totalsWithAllowances(items) {
-  const totals = sumTotals(items);
-  for (const key of extraKeys) totals[key] = new Set(items.filter(item=>item.extras[key]).map(item=>item.shift_date)).size;
-  return totals;
 }
 
 router.get('/annual', (req, res) => {

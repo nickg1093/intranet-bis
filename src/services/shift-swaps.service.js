@@ -5,7 +5,7 @@ import { hasPrivacyConsent, policyHash } from './privacy.js';
 import { getJwtSecret } from '../config/security.js';
 import { normalizeOffer, normalizeWanted, restDates, isRestKind, restKindAt, exchangeComparison, compatibleProfiles, wantedMatches, mutualMatch, todayRome, days, workRow, calendarScreen, estimate, interval, safetyInterval, romeInstants } from './shift-matching.service.js';
 import { addDays, minutes, validateShift, validDate } from './shift-math.js';
-import { suggestedAllowances, allowanceIds } from './shift-allowances.service.js';
+import { automaticExtras, extrasOf, totalsWithAllowances, allowanceItems, allowanceIds } from './shift-allowances.service.js';
 import { shiftTemplate } from './shift-catalog.service.js';
 import { materializeRules } from '../routes/shifts.routes.js';
 // Reuse a bounded set of SQL statements, not authorization or user data.
@@ -227,7 +227,7 @@ function projectedRows(id,from,to,stored,stats=null){
     const t=shiftTemplate(row.code,date);if(!t){if(stats)stats.unavailable++;continue;}
     row={...row,start_time:t.inizio,end_time:t.fine,paid_minutes:minutes(t.ore_retribuite)};
    }
-   if(validateShift(row))out.push(row);
+   if(validateShift(row)){if(row.kind==='work'&&row.extras_json){const flags=parse(row.extras_json);row=automaticExtras(row,user(id),flags,flags.__auto===1);}out.push(row);}
   }
  }
  return out;
@@ -480,7 +480,7 @@ export function proposalAction(id,pid,action){
   event(r.id,pid,id,action);return {ok:true};
  })();
 }
-function calendarPlan(id,pid){
+function calendarPlan(id,pid,options={}){
  const p=prop(pid),r=p&&req(p.request_id);
  if(!r||![r.owner_id,p.proposer_id].includes(id))fail('Proposta non trovata.',404);
  const own=r.owner_id===id,field=own?'owner_applied':'proposer_applied';
@@ -489,9 +489,8 @@ function calendarPlan(id,pid){
  const original=parse(own?r.offer_json:p.offer_json),incoming=parse(own?p.offer_json:r.offer_json);
  if(original.kind!=='work'||incoming.kind!=='work')fail('Ferie programmate: verifica il nuovo prospetto e aggiorna manualmente le singole giornate.');
  if(original.from<=todayRome()||incoming.from<=todayRome())fail('Date già iniziate: aggiorna manualmente il calendario.');
- if(original.outside_catalog||incoming.outside_catalog)fail('Cambio con turno fuori catalogo: aggiorna manualmente il calendario dopo verifica aziendale.');
- if(incoming.calendar_actual)fail('Il turno ricevuto ha orari personali diversi dal prospetto: aggiorna manualmente dopo verifica.');
- if(!same(normalizeOffer(incoming),incoming))fail('Prospetto modificato: aggiorna manualmente dopo verifica.');
+ if(!validateShift(workRow(incoming))||!safetyInterval(workRow(incoming)))fail('Orari ricevuti non validi: verifica il prospetto autorizzato.');
+ if(!incoming.outside_catalog&&!incoming.calendar_actual&&!same(normalizeOffer(incoming),incoming))fail('Prospetto modificato: aggiorna manualmente dopo verifica.');
  let sources=parse(own?r.source_json:p.source_json);
  if(!sources.length)sources=sourceFor(id,original,true);
  if(!current(id,original,sources,true))fail('Il turno originale è cambiato: aggiorna manualmente il calendario.');
@@ -509,34 +508,55 @@ function calendarPlan(id,pid){
   target=destination[0];
  }
  const changes=target.id===row.id?[{row,kind:'work',incoming}]:[{row,kind:target.kind},{row:target,kind:'work',incoming}];
- const token=createHash('sha256').update(JSON.stringify([pid,id,...changes.map(c=>[hash(c.row),c.kind,c.incoming||null])])).digest('hex');
- return {p,r,field,changes,token};
+ // Individual choices are never included in an offer, a shared roster or a
+ // counterparty response. Reuse exactly the calendar's validation and flags.
+ const supplied=extrasOf(options);
+ if(!supplied)fail('Indennità non valide.',400);
+ if(options.extras_auto===false&&options.extras==null)fail('Seleziona le indennità manuali.',400);
+ const automatic=options.extras_auto!==false;
+ const nextWork=automaticExtras({...workRow(incoming),extras_json:JSON.stringify(supplied)},user(id),supplied,automatic);
+ const cleared=JSON.stringify(Object.fromEntries([...allowanceIds].map(k=>[k,0])));
+ for(const change of changes){
+  change.next=change.kind==='work'?{...change.row,...nextWork,note:change.row.note,series_id:null,break_start:null,break_end:null}:{...change.row,kind:change.kind,code:change.kind==='comp_rest'?'Riposo compensativo':'Riposo',start_time:'00:00',end_time:'00:00',paid_minutes:0,extras_json:cleared,series_id:null,break_start:null,break_end:null};
+ }
+ const monthTotals=[];
+ for(const month of [...new Set(changes.map(c=>c.row.shift_date.slice(0,7)))].sort()){
+  const first=month+'-01',last=addDays(new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),1)).toISOString().slice(0,10),-1);
+  const stats={unavailable:0};
+  const before=projectedRows(id,first,last,rows(id,first,last),stats);
+  const after=before.map(row=>changes.find(c=>c.row.id===row.id)?.next||row);
+  const current=totalsWithAllowances(before),proposed=totalsWithAllowances(after);
+  monthTotals.push({month,current,proposed,delta:Object.fromEntries(Object.keys(current).map(k=>[k,proposed[k]-current[k]])),unavailable:stats.unavailable});
+ }
+ const extras=parse(nextWork.extras_json);delete extras.__auto;
+ const actual=parse(row.extras_json||'{}');
+ const comparison=exchangeComparison(original,incoming,user(id).professional_role,ownTerms(proposalRestTerms(r,p),own));
+ const labels=flags=>allowanceItems.filter(x=>flags[x.id]).map(x=>x.label);
+ comparison.offered={...comparison.offered,allowances:labels(actual),allowances_known:true};
+ comparison.incoming={...comparison.incoming,allowances:labels(extras),allowances_known:true};
+ comparison.private_calendar=true;comparison.calendar_months=monthTotals;
+ comparison.allowance_items=allowanceItems;
+ const token=reviewToken({pid,id,changes:changes.map(c=>[hash(c.row),c.row.extras_json,c.kind,c.next.code,c.next.start_time,c.next.end_time,c.next.paid_minutes,c.next.extras_json]),monthTotals});
+ return {p,r,field,changes,token,comparison,allowances:{items:allowanceItems,extras,extras_auto:automatic}};
 }
-export function previewCalendar(id,pid){
+export function previewCalendar(id,pid,options={}){
  return db.transaction(()=>{
-  const plan=calendarPlan(id,pid);
+  const plan=calendarPlan(id,pid,options);
   if(plan.already)return {already:true};
-  const own=plan.r.owner_id===id,off=parse(own?plan.r.offer_json:plan.p.offer_json),inc=parse(own?plan.p.offer_json:plan.r.offer_json);
-  return {token:plan.token,comparison:exchangeComparison(off,inc,user(id).professional_role,ownTerms(proposalRestTerms(plan.r,plan.p),own)),changes:plan.changes.map(c=>({date:c.row.shift_date,from:c.row.code,to:isRestKind(c.kind)?(c.kind==='comp_rest'?'Riposo compensativo':'Riposo'):c.incoming.code,previous_start:c.row.start_time,previous_end:c.row.end_time,start:isRestKind(c.kind)?null:c.incoming.start_time,end:isRestKind(c.kind)?null:c.incoming.end_time}))};
+  return {token:plan.token,comparison:plan.comparison,allowances:plan.allowances,changes:plan.changes.map(c=>({date:c.row.shift_date,from:c.row.code,to:c.next.code,previous_start:c.row.start_time,previous_end:c.row.end_time,start:isRestKind(c.kind)?null:c.next.start_time,end:isRestKind(c.kind)?null:c.next.end_time,paid_minutes:c.next.paid_minutes}))};
  })();
 }
-export function applyCalendar(id,pid,token){
+export function applyCalendar(id,pid,token,options={}){
  const result=db.transaction(()=>{
-  const plan=calendarPlan(id,pid);
+  const plan=calendarPlan(id,pid,options);
   if(plan.already)return {ok:true};
   const {p,r,field,changes}=plan;
   if(typeof token!=='string'||token!==plan.token)fail('Il calendario è cambiato o manca l’anteprima. Riapri la verifica prima di confermare.');
   for(const c of changes){
    const row=c.row;
    if(row.series_id&&prepare('SELECT 1 FROM shift_recurrence_rules WHERE series_id=? AND user_id=?').get(row.series_id,id))prepare('INSERT OR IGNORE INTO shift_recurrence_exceptions(series_id,shift_date) VALUES(?,?)').run(row.series_id,row.shift_date);
-   if(isRestKind(c.kind)){
-    const extras=Object.fromEntries([...allowanceIds].map(k=>[k,0]));
-    prepare("UPDATE personal_shifts SET kind=?,code=?,start_time='00:00',end_time='00:00',paid_minutes=0,break_start=NULL,break_end=NULL,extras_json=?,series_id=NULL WHERE id=? AND user_id=?").run(c.kind,c.kind==='comp_rest'?'Riposo compensativo':'Riposo',JSON.stringify(extras),row.id,id);
-   }else{
-    const incoming=c.incoming;
-    const extras={...suggestedAllowances({code:incoming.code,date:incoming.from,qualification:user(id).professional_role,paidMinutes:incoming.paid_minutes,template:shiftTemplate(incoming.code,incoming.from)}),__auto:1};
-    prepare("UPDATE personal_shifts SET kind='work',code=?,start_time=?,end_time=?,paid_minutes=?,break_start=NULL,break_end=NULL,extras_json=?,series_id=NULL WHERE id=? AND user_id=?").run(incoming.code,incoming.start_time,incoming.end_time,incoming.paid_minutes,JSON.stringify(extras),row.id,id);
-   }
+   const next=c.next;
+   prepare("UPDATE personal_shifts SET kind=?,code=?,start_time=?,end_time=?,paid_minutes=?,break_start=NULL,break_end=NULL,extras_json=?,series_id=NULL WHERE id=? AND user_id=?").run(next.kind,next.code,next.start_time,next.end_time,next.paid_minutes,next.extras_json,row.id,id);
   }
   prepare('UPDATE shift_swap_proposals SET '+field+'=1 WHERE id=?').run(pid);
   event(r.id,pid,id,'calendar_applied');return {ok:true};

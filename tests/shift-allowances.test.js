@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { allowanceRules, allowanceItems, suggestedAllowances } from '../src/services/shift-allowances.service.js';
+import { allowanceRules, allowanceItems, suggestedAllowances, extrasOf, automaticExtras, totalsWithAllowances } from '../src/services/shift-allowances.service.js';
 import { allowanceDefinitions, calculateAllowances } from '../public/js/shift-allowances.js';
 import { readFileSync } from 'node:fs';
 const date='2026-11-23';
@@ -62,4 +62,14 @@ test('le indennita condividono il supporto alle date vuote e italiane',()=>{
   assert.equal(calculateAllowances([dato],opts('2026-12-31')).tempora,0);
   assert.equal(calculateAllowances([dato],opts('2027-02-03')).tempora,1);
   assert.equal(calculateAllowances([dato],opts('2027-04-01')).tempora,0);
+});
+
+test('indennità e riepilogo unico: scelta manuale e conteggio per giornata',()=>{
+ const row={kind:'work',shift_date:date,code:'LAA1',start_time:'06:00',end_time:'14:00',paid_minutes:450,note:'',extras_json:'{}'};
+ const automatic=automaticExtras(row,{professional_role:'captain'},null,true);
+ const supplied=extrasOf({extras_auto:false,extras:{meal:0,agent15:1}});
+ const manual=automaticExtras(row,{professional_role:'captain'},supplied,false);
+ assert.equal(JSON.parse(automatic.extras_json).meal,1);assert.equal(JSON.parse(manual.extras_json).meal,0);
+ const totals=totalsWithAllowances([manual,{...manual,start_time:'14:00',end_time:'15:00',paid_minutes:60}]);
+ assert.equal(totals.agent15,1);assert.equal(totals.meal,0);assert.equal(totals.paid_total,510);assert.equal(totals.overtime_gross,120);
 });
