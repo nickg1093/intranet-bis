@@ -58,7 +58,7 @@ export function createOrdinancesCollector({fetchFn=globalThis.fetch,clock=Date.n
     const now=clock();
     if(lastAttempt!==null&&now-lastAttempt<(error?RETRY:TTL))return snapshot();
     lastAttempt=now;
-    flight=(async()=>{try{cache=parseLaguna(await limitedHtml(fetchFn));lastSuccess=clock();error=false}catch{error=true}return snapshot()})().finally(()=>{flight=null});
+    flight=(async()=>{try{cache=parseLaguna(await limitedHtml(fetchFn),{includeCandidates:true});lastSuccess=clock();error=false}catch{error=true}return snapshot()})().finally(()=>{flight=null});
     return flight;
   }
   return {snapshot,refresh};
