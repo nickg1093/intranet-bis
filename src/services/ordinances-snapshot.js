@@ -17,7 +17,7 @@ export async function combineOrdinances(snapshot,file=process.env.ORDINANCES_ARC
   const known=new Map();
   for(const record of archive.records){
    const old=known.get(record.id);
-   if(!old||String(record.lastSeen)>String(old.lastSeen))known.set(record.id,record);
+   if(!old||String(record.lastSeen)>String(old.lastSeen)||(record.lastSeen===old.lastSeen&&String(record.textCheckedAt||'')>String(old.textCheckedAt||'')))known.set(record.id,record);
   }
   const current=new Set(snapshot.records.map(r=>r.id));
   const records=snapshot.records.map(r=>{
