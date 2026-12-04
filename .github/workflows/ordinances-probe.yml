@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   public-sources:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.ref == 'beta/ordinanze-navigazione'
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.pull_request.head.ref, 'beta/ordinanze-')
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     strategy:
@@ -34,11 +34,13 @@ jobs:
       - name: Install isolated browser tools
         if: matrix.source != 'laguna'
         run: |
-          npm install --prefix "$RUNNER_TEMP/ordinances-tools" --no-audit --no-fund playwright@1.56.1
-          "$RUNNER_TEMP/ordinances-tools/node_modules/.bin/playwright" install --with-deps chromium
+          npm install --prefix "$RUNNER_TEMP/ordinances-tools" --no-audit --no-fund playwright@1.58.2
+          google-chrome --version
       - name: Probe public source (never publish)
         env:
           SOURCE: ${{ matrix.source }}
+          ORDINANCES_BROWSER_CHANNEL: chrome
+          ORDINANCES_INDEX_ONLY: '1'
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/ordinances-tools/node_modules/playwright/index.mjs
         run: |
           mkdir -p "$RUNNER_TEMP/ordinances-report"
