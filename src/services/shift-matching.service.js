@@ -53,12 +53,14 @@ export function workRow(offer){return {kind:'work',shift_date:offer.from,code:of
 export function calendarScreen(rows,offered,incoming,sourceIds=[]) {
  const others=rows.filter(r=>!sourceIds.includes(r.id));
  // Unknown days are never evidence of availability.
- if(incoming.kind==='vacation')return {status:others.some(r=>r.shift_date>=incoming.from&&r.shift_date<=incoming.to)?'conflict':'unknown'};
+ // A requested vacation replaces planned ordinary work/rest, subject to the
+ // employer's approval; existing other leave or absence is a real conflict.
+ if(incoming.kind==='vacation')return {status:others.some(r=>r.shift_date>=incoming.from&&r.shift_date<=incoming.to&&!['work','rest'].includes(r.kind))?'conflict':'unknown'};
  const next=interval(workRow(incoming));
  if(!next)return {status:'unknown'};
  for(const row of others){
   if(!['work','missed_rest'].includes(row.kind)){
-   if(row.shift_date===incoming.from)return {status:'conflict'};
+   if(row.shift_date===incoming.from&&!(row.kind==='rest'&&offered.from!==incoming.from))return {status:'conflict'};
    continue;
   }
   const i=interval(row);if(!i)continue;

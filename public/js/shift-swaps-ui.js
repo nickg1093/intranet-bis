@@ -10,7 +10,7 @@ let data=null,consent=null,catalog=[],tab='board',proposal=null,pending=null,bus
 async function api(path='',method='GET',body){
  const r=await fetch('/api/shift-swaps'+path,{method,cache:'no-store',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});
  if(r.status===401){location.replace('/login.html');throw Error('Sessione scaduta.');}
- const j=await r.json();if(!r.ok)throw Error(j.error||'Operazione non riuscita.');return j;
+ const j=await r.json();if(!r.ok){const e=Error(j.error||'Operazione non riuscita.');e.status=r.status;throw e;}return j;
 }
 function status(s){$('status').textContent=s;}
 async function run(fn){if(busy)return;busy=true;status('');try{await fn();}catch(e){status(e.message||'Operazione non riuscita.');}finally{busy=false;}}
@@ -81,8 +81,15 @@ function proposalCard(p){
  if(p.status==='agreed'){c.append(node('p','Esito personale: '+(p.own_outcome||'in attesa')+' · collega: '+(p.other_outcome||'in attesa')));if(!p.own_outcome)a.append(btn('Autorizzazione ricevuta',async()=>{if(confirm('Dichiari di aver ricevuto la conferma aziendale effettiva?'))await act('company_yes');},true),btn('Esito negativo',async()=>{if(confirm('Registrare esito negativo?'))await act('company_no');}));}
  if(p.status==='approved'){
   if(p.applied)c.append(node('p','Calendario personale aggiornato.'));
-  else if(data.calendar&&p.offered.kind==='work'&&p.offered.from===p.incoming.from&&!p.expired)a.append(btn('Aggiorna il mio calendario',async()=>{if(confirm('Sostituire soltanto questa occorrenza del tuo calendario personale?')){await api('/proposals/'+p.id+'/calendar','POST',{});await refresh();}},true));
-  else c.append(node('p','Per periodi di ferie, date diverse o date trascorse verifica il nuovo prospetto e aggiorna manualmente il tuo calendario personale.','muted'));
+  else if(data.calendar&&p.offered.kind==='work'&&!p.expired)a.append(btn('Verifica aggiornamento calendario',async()=>{
+   const preview=await api('/proposals/'+p.id+'/calendar-preview','POST',{});
+   if(preview.already){await refresh();return;}
+   const review=preview.changes.map(x=>fmt(x.date)+': '+x.from+' → '+x.to+(x.start?' ('+x.start+'–'+x.end+')':'')).join('\n');
+   if(confirm('Confermi queste modifiche al solo calendario personale, corrispondenti al prospetto autorizzato?\n\n'+review+'\n\nLe serie future e le note delle date non cambiano.')){
+    await api('/proposals/'+p.id+'/calendar','POST',{token:preview.token});await refresh();
+   }
+  },true));
+  else c.append(node('p','Per periodi di ferie o date trascorse verifica il nuovo prospetto e aggiorna manualmente il tuo calendario personale.','muted'));
  }
  c.append(a);return c;
 }
@@ -164,3 +171,15 @@ $('calendar-items').addEventListener('change',()=>{
  formVisibility();if(item.kind==='work')$('code').value=item.code;$('use-calendar').checked=true;
 });
 run(loadConsent);
+// Only the dedicated page refreshes its lists; no global badge, polling or
+// service worker change. Do not replace form inputs or unsaved preferences.
+async function autoRefresh(){
+ if(document.hidden||busy||!data||!$('editor').hidden||$('main').hidden)return;
+ busy=true;
+ try{data=await api();render();}
+ catch(e){if(e.status===403){data=null;$('list').replaceChildren();$('editor').hidden=true;await loadConsent();}}
+ finally{busy=false;}
+}
+setInterval(()=>void autoRefresh(),45000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void autoRefresh();});
+window.addEventListener('online',()=>void autoRefresh());

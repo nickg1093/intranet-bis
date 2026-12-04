@@ -82,17 +82,42 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   const aUser=db.prepare("SELECT id FROM users WHERE matricola='SWA'").get().id;
   const before=db.prepare('SELECT * FROM personal_shifts WHERE user_id=? AND shift_date=?').get(aUser,date);
   assert.ok(before.series_id);
-  assert.equal((await call('A',p+'/proposals/'+proposalId+'/calendar','POST',{})).status,200);
-  assert.equal((await call('A',p+'/proposals/'+proposalId+'/calendar','POST',{})).status,200);
+  assert.equal((await call('A',p+'/proposals/'+proposalId+'/calendar','POST',{})).status,409);
+  const aPreview=await (await call('A',p+'/proposals/'+proposalId+'/calendar-preview','POST',{})).json();
+  assert.equal(aPreview.changes.length,1);assert.equal(aPreview.changes[0].to,'LAA2');
+  assert.equal((await call('A',p+'/proposals/'+proposalId+'/calendar','POST',{token:aPreview.token})).status,200);
+  assert.equal((await call('A',p+'/proposals/'+proposalId+'/calendar','POST',{token:aPreview.token})).status,200);
   const after=db.prepare('SELECT * FROM personal_shifts WHERE user_id=? AND shift_date=?').get(aUser,date);
   assert.equal(after.id,before.id);assert.equal(after.code,'LAA2');assert.equal(after.series_id,null);assert.equal(after.note,'Nota privata A');
   assert.ok(db.prepare('SELECT 1 FROM shift_recurrence_exceptions WHERE series_id=? AND shift_date=?').get(before.series_id,date));
   const later=addDays(date,4);
   const subsequent=await (await call('A','/api/shifts?from='+later+'&to='+later)).json();
   assert.equal(subsequent.items[0].code,'LAA1');
-  assert.equal((await call('B',p+'/proposals/'+proposalId+'/calendar','POST',{})).status,200);
+  const bPreview=await (await call('B',p+'/proposals/'+proposalId+'/calendar-preview','POST',{})).json();
+  assert.equal((await call('B',p+'/proposals/'+proposalId+'/calendar','POST',{token:bPreview.token})).status,200);
   assert.equal((await call('B','/api/privacy','POST',{purpose:'calendar',choice:'revoke',version:policies.calendar.version,policy_hash:policyHash('calendar')})).status,200);
   assert.equal(db.prepare('SELECT calendar_check FROM shift_swap_preferences WHERE user_id=(SELECT id FROM users WHERE matricola=?)').get('SWB').calendar_check,0);
   assert.equal(db.prepare('SELECT source_json FROM shift_swap_proposals WHERE id=?').get(proposalId).source_json,'[]');
+  // Cross-day exchange only when the personal target date contains a unique
+  // ordinary rest. Neither an unrecorded shift nor a special leave is inferred.
+  assert.equal((await calendarConsent('B')).status,200);
+  const d1=addDays(today,31),d2=addDays(today,33);
+  for(const [who,date,work,restDate] of [['A',d1,workA,d2],['B',d2,workB,d1]]){
+   assert.equal((await call(who,'/api/shifts','POST',{...work,shift_date:date,repeat_forever:false,interval_days:0})).status,201);
+   assert.equal((await call(who,'/api/shifts','POST',{shift_date:restDate,kind:'rest'})).status,201);
+  }
+  const xrid=randomUUID(),xpid=randomUUID();
+  assert.equal((await call('A',p+'/requests','POST',{id:xrid,offer:{kind:'work',from:d1,code:'LAA1'},wanted:{mode:'dates',from:d2,to:d2},calendar:true})).status,200);
+  assert.equal((await call('B',p+'/requests/'+xrid+'/proposals','POST',{id:xpid,offer:{kind:'work',from:d2,code:'LAA2'},calendar:true})).status,200);
+  const xact=(who,action)=>call(who,p+'/proposals/'+xpid+'/action','POST',{action});
+  assert.equal((await xact('A','accept')).status,200);
+  assert.equal((await xact('A','company_yes')).status,200);
+  assert.equal((await xact('B','company_yes')).status,200);
+  const xpreview=await (await call('A',p+'/proposals/'+xpid+'/calendar-preview','POST',{})).json();
+  assert.equal(xpreview.changes.length,2);
+  assert.deepEqual(xpreview.changes.map(c=>c.to),['Riposo','LAA2']);
+  assert.equal((await call('A',p+'/proposals/'+xpid+'/calendar','POST',{token:xpreview.token})).status,200);
+  assert.equal(db.prepare('SELECT kind FROM personal_shifts WHERE user_id=? AND shift_date=?').get(aUser,d1).kind,'rest');
+  assert.equal(db.prepare('SELECT code FROM personal_shifts WHERE user_id=? AND shift_date=?').get(aUser,d2).code,'LAA2');
  }finally{await new Promise(r=>server.close(r));db.close();await rm(dir,{recursive:true,force:true});}
 });

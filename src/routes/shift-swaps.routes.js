@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { swapPolicy,swapPolicyHash,swapConsent,recordSwapConsent,exportSwaps } from '../services/shift-swaps-privacy.service.js';
 import { shiftCatalog } from '../services/shift-catalog.service.js';
-import { board,createRequest,previewProposal,propose,cancelRequest,proposalAction,applyCalendar,setPrefs } from '../services/shift-swaps.service.js';
+import { board,createRequest,previewProposal,propose,cancelRequest,proposalAction,previewCalendar,applyCalendar,setPrefs } from '../services/shift-swaps.service.js';
 const router=Router();
 router.use((_req,res,next)=>{res.set('Cache-Control','no-store, private');next();});
 router.get('/consent',(req,res)=>res.json({policy:swapPolicy,hash:swapPolicyHash,state:swapConsent(req.user.id),eligible:['captain','sailor'].includes(req.user.professional_role)}));
@@ -24,5 +24,6 @@ router.post('/requests/:id/preview',call(req=>previewProposal(req.user.id,req.pa
 router.post('/requests/:id/proposals',call(req=>propose(req.user.id,req.params.id,req.body)));
 router.post('/requests/:id/cancel',call(req=>cancelRequest(req.user.id,req.params.id)));
 router.post('/proposals/:id/action',call(req=>proposalAction(req.user.id,req.params.id,req.body.action)));
-router.post('/proposals/:id/calendar',call(req=>applyCalendar(req.user.id,req.params.id)));
+router.post('/proposals/:id/calendar-preview',call(req=>previewCalendar(req.user.id,req.params.id)));
+router.post('/proposals/:id/calendar',call(req=>applyCalendar(req.user.id,req.params.id,req.body.token)));
 export default router;

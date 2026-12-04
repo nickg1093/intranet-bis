@@ -21,5 +21,7 @@ test('ferie: periodi uguali, distinti, niente misto, date future',()=>{
  assert.equal(wantedMatches(a,{mode:'open'},a),false);
  assert.equal(wantedMatches(a,{mode:'open'},{...b,kind:'work'}),false);
  assert.equal(normalizeWanted({mode:'same'},a),null);
+ assert.equal(calendarScreen([{kind:'work',shift_date:b.from}],a,b).status,'unknown');
+ assert.equal(calendarScreen([{kind:'absence',shift_date:b.from}],a,b).status,'conflict');
  assert.equal(normalizeOffer({kind:'vacation',from:'2026-12-01',to:'2026-12-02'},'2026-12-01'),null);
 });

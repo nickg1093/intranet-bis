@@ -4,7 +4,7 @@ import { swapConsent } from './shift-swaps-privacy.service.js';
 import { privacyState } from './privacy.js';
 import { normalizeOffer, normalizeWanted, compatibleProfiles, wantedMatches, mutualMatch, todayRome, days, workRow, calendarScreen, estimate, interval } from './shift-matching.service.js';
 import { addDays, minutes, validateShift } from './shift-math.js';
-import { suggestedAllowances } from './shift-allowances.service.js';
+import { suggestedAllowances, allowanceIds } from './shift-allowances.service.js';
 import { shiftTemplate } from './shift-catalog.service.js';
 import { materializeRules } from '../routes/shifts.routes.js';
 const parse=JSON.parse;
@@ -182,29 +182,60 @@ export function proposalAction(id,pid,action){
   event(r.id,pid,id,action);return {ok:true};
  })();
 }
-export function applyCalendar(id,pid){
+function calendarPlan(id,pid){
+ const p=prop(pid),r=p&&req(p.request_id);
+ if(!r||![r.owner_id,p.proposer_id].includes(id))fail('Proposta non trovata.',404);
+ const own=r.owner_id===id,field=own?'owner_applied':'proposer_applied';
+ if(p[field])return {already:true,p,r,field};
+ if(p.status!=='approved'||!canCalendar(id))fail('Servono esito aziendale positivo di entrambi e consenso calendario.');
+ const original=parse(own?r.offer_json:p.offer_json),incoming=parse(own?p.offer_json:r.offer_json);
+ if(original.kind!=='work'||incoming.kind!=='work')fail('Ferie programmate: verifica il nuovo prospetto e aggiorna manualmente le singole giornate.');
+ if(original.from<=todayRome()||incoming.from<=todayRome())fail('Date già iniziate: aggiorna manualmente il calendario.');
+ if(!same(normalizeOffer(incoming),incoming))fail('Prospetto modificato: aggiorna manualmente dopo verifica.');
+ let sources=parse(own?r.source_json:p.source_json);
+ if(!sources.length)sources=sourceFor(id,original,true);
+ if(!current(id,original,sources,true))fail('Il turno originale è cambiato: aggiorna manualmente il calendario.');
+ materializeRules(user(id),original.from,original.to);
+ materializeRules(user(id),addDays(incoming.from,-2),addDays(incoming.to,2));
+ const originalRows=rows(id,original.from,original.to);
+ const row=originalRows.find(x=>x.id===sources[0]?.id);
+ if(!row||originalRows.length!==1)fail('Occorrenza originale non univoca.');
+ if(screen(id,original,incoming,sources,true).status!=='unknown')fail('Conflitto nel calendario: modifica manualmente dopo verifica.');
+ let target=row;
+ if(original.from!==incoming.from){
+  const destination=rows(id,incoming.from,incoming.to);
+  if(destination.length!==1||destination[0].kind!=='rest')fail('Lo scambio tra date può essere aggiornato automaticamente soltanto se esiste un unico riposo ordinario nella data di destinazione.');
+  target=destination[0];
+ }
+ const changes=target.id===row.id?[{row,kind:'work',incoming}]:[{row,kind:'rest'},{row:target,kind:'work',incoming}];
+ const token=createHash('sha256').update(JSON.stringify([pid,id,...changes.map(c=>[hash(c.row),c.kind,c.incoming||null])])).digest('hex');
+ return {p,r,field,changes,token};
+}
+export function previewCalendar(id,pid){
  return db.transaction(()=>{
-  const p=prop(pid),r=p&&req(p.request_id);
-  if(!r||![r.owner_id,p.proposer_id].includes(id))fail('Proposta non trovata.',404);
-  const own=r.owner_id===id,field=own?'owner_applied':'proposer_applied';
-  if(p[field])return {ok:true};
-  if(p.status!=='approved'||!canCalendar(id))fail('Servono esito aziendale positivo di entrambi e consenso calendario.');
-  const original=parse(own?r.offer_json:p.offer_json),incoming=parse(own?p.offer_json:r.offer_json);
-  let sources=parse(own?r.source_json:p.source_json);
-  if(!sources.length)sources=sourceFor(id,original,true);
-  if(!current(id,original,sources,true))fail('Il turno originale è cambiato: aggiorna manualmente il calendario.');
-  if(original.from<=todayRome()||incoming.from<=todayRome())fail('Date già iniziate: aggiorna manualmente il calendario.');
-  // Never overwrite another row or infer an unrecorded work/rest/vacation duty.
-  // Cross-day/period swaps require explicit manual review because the vacated day
-  // has no official replacement duty in this private calendar.
-  if(original.from!==incoming.from||original.to!==incoming.to||original.kind!=='work')fail('Cambio tra date o ferie: aggiorna manualmente le singole giornate dopo verifica del prospetto.');
-  materializeRules(user(id),addDays(incoming.from,-2),addDays(incoming.to,2));
-  if(screen(id,original,incoming,sources,true).status!=='unknown')fail('Conflitto nel calendario: modifica manualmente dopo verifica.');
-  const row=rows(id,original.from,original.to).find(x=>x.id===sources[0]?.id);
-  if(!row||rows(id,original.from,original.to).length!==1)fail('Occorrenza non univoca.');
-  if(row.series_id&&db.prepare('SELECT 1 FROM shift_recurrence_rules WHERE series_id=? AND user_id=?').get(row.series_id,id))db.prepare('INSERT OR IGNORE INTO shift_recurrence_exceptions(series_id,shift_date) VALUES(?,?)').run(row.series_id,row.shift_date);
-  const extras={...suggestedAllowances({code:incoming.code,date:incoming.from,qualification:user(id).professional_role,paidMinutes:incoming.paid_minutes,template:shiftTemplate(incoming.code,incoming.from)}),__auto:1};
-  db.prepare('UPDATE personal_shifts SET code=?,start_time=?,end_time=?,paid_minutes=?,break_start=NULL,break_end=NULL,extras_json=?,series_id=NULL WHERE id=? AND user_id=?').run(incoming.code,incoming.start_time,incoming.end_time,incoming.paid_minutes,JSON.stringify(extras),row.id,id);
+  const plan=calendarPlan(id,pid);
+  if(plan.already)return {already:true};
+  return {token:plan.token,changes:plan.changes.map(c=>({date:c.row.shift_date,from:c.row.code,to:c.kind==='rest'?'Riposo':c.incoming.code,previous_start:c.row.start_time,previous_end:c.row.end_time,start:c.kind==='rest'?null:c.incoming.start_time,end:c.kind==='rest'?null:c.incoming.end_time}))};
+ })();
+}
+export function applyCalendar(id,pid,token){
+ return db.transaction(()=>{
+  const plan=calendarPlan(id,pid);
+  if(plan.already)return {ok:true};
+  const {p,r,field,changes}=plan;
+  if(typeof token!=='string'||token!==plan.token)fail('Il calendario è cambiato o manca l’anteprima. Riapri la verifica prima di confermare.');
+  for(const c of changes){
+   const row=c.row;
+   if(row.series_id&&db.prepare('SELECT 1 FROM shift_recurrence_rules WHERE series_id=? AND user_id=?').get(row.series_id,id))db.prepare('INSERT OR IGNORE INTO shift_recurrence_exceptions(series_id,shift_date) VALUES(?,?)').run(row.series_id,row.shift_date);
+   if(c.kind==='rest'){
+    const extras=Object.fromEntries([...allowanceIds].map(k=>[k,0]));
+    db.prepare("UPDATE personal_shifts SET kind='rest',code='Riposo',start_time='00:00',end_time='00:00',paid_minutes=0,break_start=NULL,break_end=NULL,extras_json=?,series_id=NULL WHERE id=? AND user_id=?").run(JSON.stringify(extras),row.id,id);
+   }else{
+    const incoming=c.incoming;
+    const extras={...suggestedAllowances({code:incoming.code,date:incoming.from,qualification:user(id).professional_role,paidMinutes:incoming.paid_minutes,template:shiftTemplate(incoming.code,incoming.from)}),__auto:1};
+    db.prepare("UPDATE personal_shifts SET kind='work',code=?,start_time=?,end_time=?,paid_minutes=?,break_start=NULL,break_end=NULL,extras_json=?,series_id=NULL WHERE id=? AND user_id=?").run(incoming.code,incoming.start_time,incoming.end_time,incoming.paid_minutes,JSON.stringify(extras),row.id,id);
+   }
+  }
   db.prepare('UPDATE shift_swap_proposals SET '+field+'=1 WHERE id=?').run(pid);
   event(r.id,pid,id,'calendar_applied');return {ok:true};
  })();
