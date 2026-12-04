@@ -36,13 +36,20 @@ export async function inspectPublicComuneDownloads(page,record,{inspect=inspectP
  const dir=await mkdtemp(join(tmpdir(),'ali-comune-download-'));
  try{
  for(const name of names.slice(0,maxAttachments)){
-  let download,listener,downloadListener,stop;
-  const trace=[];
+  let download,listener,downloadListener,stop,requestListener,failedListener,errorListener,popupListener;
+  const trace=[],requests=[],errors=[],popups=[];
+  const context=page.context();
   try{
    const links=page.locator('a.download-link').filter({hasText:name});
    const exact=[];
    for(let i=0;i<Math.min(await links.count(),20);i++){const link=links.nth(i);if((await link.innerText()).trim()===name&&await link.isVisible())exact.push(link);}
    if(exact.length!==1)throw Error('Controllo download non univoco: '+exact.length);
+   const summarize=req=>{try{const u=new URL(req.url());return {origin:u.origin,path:u.pathname.replace(/[a-f0-9]{32,}/ig,'[id]').slice(0,200),method:req.method(),resource:req.resourceType()}}catch{return {origin:'non URL'}}};
+   requestListener=req=>{if(requests.length<40)requests.push(summarize(req));};
+   failedListener=req=>{if(errors.length<20)errors.push({...summarize(req),error:String(req.failure()?.errorText||'errore').slice(0,100)});};
+   errorListener=e=>{if(errors.length<20)errors.push({error:String(e.message||e).replace(/https?:\/\/\S+/g,'[URL]').slice(0,200)});};
+   popupListener=p=>{try{const u=new URL(p.url());popups.push({origin:u.origin,path:u.pathname.slice(0,100)});}catch{}};
+   context.on('request',requestListener);context.on('requestfailed',failedListener);page.on('pageerror',errorListener);page.on('popup',popupListener);
    const payload=new Promise(resolve=>{
     stop=()=>resolve(null);
     downloadListener=d=>{download=d;resolve({download:d})};
@@ -71,9 +78,9 @@ export async function inspectPublicComuneDownloads(page,record,{inspect=inspectP
    else{file=join(dir,'attachment.pdf');await writeFile(file,item.bytes,{mode:0o600});}
    const result=await inspect(file,{source:'comune',title:record.title,ambito:record.ambito,luogo:record.luogo});
    results.push({...result,attachment:name});
-   downloadDiagnostics.push({attachment:name,outcome:'acquisito',transport:item.download?'download':'risposta PDF',trace});
-  }catch(e){failed.push(name);downloadDiagnostics.push({attachment:name,outcome:'non acquisito',reason:String(e.message||e).split('\n')[0].slice(0,250),trace});}
-  finally{if(listener)page.off('response',listener);if(downloadListener)page.off('download',downloadListener);stop?.();await download?.delete().catch(()=>{});}
+   downloadDiagnostics.push({attachment:name,outcome:'acquisito',transport:item.download?'download':'risposta PDF',trace,requests,errors,popups});
+  }catch(e){failed.push(name);downloadDiagnostics.push({attachment:name,outcome:'non acquisito',reason:String(e.message||e).split('\n')[0].slice(0,250),trace,requests,errors,popups});}
+  finally{if(listener)page.off('response',listener);if(downloadListener)page.off('download',downloadListener);if(requestListener)context.off('request',requestListener);if(failedListener)context.off('requestfailed',failedListener);if(errorListener)page.off('pageerror',errorListener);if(popupListener)page.off('popup',popupListener);stop?.();await download?.delete().catch(()=>{});}
  }
  }finally{await rm(dir,{recursive:true,force:true})}
  return {...combineComuneText(record,results,{failed,expected:names.length}),downloadDiagnostics};
