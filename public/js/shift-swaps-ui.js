@@ -40,9 +40,9 @@ const role=v=>v==='captain'?'Comandante':'Marinaio';
 const min=v=>v==null?'—':Math.floor(v/60)+'h '+String(v%60).padStart(2,'0')+'m';
 const outcome=v=>v==='yes'?'positivo':v==='no'?'negativo':'in attesa';
 const states={open:'Aperta',agreed:'Accordo tra colleghi',closed:'Conclusa',cancelled:'Annullata',pending:'Proposta in attesa',rejected:'Rifiutata',withdrawn:'Ritirata',approved:'Esito positivo dichiarato da entrambi',refused:'Esito negativo dichiarato'};
-let data=null,consent=null,catalog=[],vacationPeriods=[],vacationReady=false,catalogReady=false,tab='board',proposal=null,pending=null,busy=false,calendarMonth='',chosenCalendar=null,lastCalendarRequest=0,reviewAction=null;
+let data=null,consent=null,catalog=[],vacationPeriods=[],vacationReady=false,catalogReady=false,tab='board',proposal=null,editing=null,pending=null,busy=false,calendarMonth='',chosenCalendar=null,lastCalendarRequest=0,reviewAction=null;
 async function api(path='',method='GET',body){
- const mutation=method!=='GET'&&!['/search','/roster/range-preview','/operations/status'].includes(path)&&!path.endsWith('/preview')&&!path.endsWith('/calendar-preview');
+ const mutation=method!=='GET'&&!['/search','/roster/range-preview','/operations/status'].includes(path)&&!path.endsWith('/preview')&&!path.endsWith('/edit-preview')&&!path.endsWith('/calendar-preview');
  let r,j;
  try{r=await fetch('/api/shift-swaps'+path,{method,cache:'no-store',signal:AbortSignal.timeout(25000),headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});}
  catch(e){throw Object.assign(Error(mutation?'Connessione interrotta: esito non confermato. Riprova la stessa operazione senza modificare i dati, oppure controlla I miei cambi.':'Connessione non disponibile. Riprova.'),{uncertain:mutation});}
@@ -169,7 +169,7 @@ function reqCard(r,mine){
  const head=node('header'),h=node('h3');h.append(svg(r.offer.kind==='vacation'?'calendar':'clock'),node('span',r.offer.kind==='vacation'?'Periodo ferie aziendale':r.offer.code+' · '+r.offer.line));head.append(h);card.append(head);const meta=node('p',null,'swap-meta');meta.append(svg('user'),node('span',r.owner.name+' · '+role(r.owner.qualification)));card.append(meta,pairText(offerText(r.offer),wantedText(r.wanted)));
  if(r.offer.kind==='work')card.append(node('p',[r.offer.pontile&&'Cambio: '+r.offer.pontile,r.offer.cavana&&'Cavana: '+r.offer.cavana].filter(Boolean).join(' · '),'muted'));
  const a=node('div',null,'swap-actions');
- if(mine){a.append(node('strong',r.status==='open'?(r.expired?'Scaduta':r.stale?'Da aggiornare':states[r.status]):states[r.status]));if(r.stale)card.append(node('p','Il turno, il periodo o le date disponibili non sono più validi. Annulla la richiesta e pubblicane una nuova.','muted'));if(r.status==='open'&&!r.expired&&!r.stale)a.append(btn('Copia per WhatsApp',async()=>{const message='Cerco un cambio: offro '+offerText(r.offer)+'; cerco '+wantedText(r.wanted)+'. '+location.origin+'/cambi?richiesta='+encodeURIComponent(r.id);try{await navigator.clipboard.writeText(message);showNotice('Testo copiato per WhatsApp.');}catch{let area=node('textarea',message,'swap-copy-text');area.setAttribute('aria-label','Testo da copiare per WhatsApp');area.readOnly=true;area.value=message;card.append(area);area.focus();area.select();}},false,'copy'));if(r.status==='open')a.append(btn('Annulla',async()=>{if(await askConfirm('Annullare questa richiesta?','Annulla richiesta')){await api('/requests/'+r.id+'/cancel','POST',{});await refresh();}},false,'trash'));}
+ if(mine){a.append(node('strong',r.status==='open'?(r.expired?'Scaduta':r.stale?'Da aggiornare':states[r.status]):states[r.status]));if(r.stale)card.append(node('p','Il turno, il periodo o le date disponibili non sono più validi. Modifica la richiesta se possibile, oppure annullala e pubblicane una nuova.','muted'));if(r.status==='open'&&!r.expired&&!r.stale)a.append(btn('Copia per WhatsApp',async()=>{const message='Cerco un cambio: offro '+offerText(r.offer)+'; cerco '+wantedText(r.wanted)+'. '+location.origin+'/cambi?richiesta='+encodeURIComponent(r.id);try{await navigator.clipboard.writeText(message);showNotice('Testo copiato per WhatsApp.');}catch{let area=node('textarea',message,'swap-copy-text');area.setAttribute('aria-label','Testo da copiare per WhatsApp');area.readOnly=true;area.value=message;card.append(area);area.focus();area.select();}},false,'copy'));if(r.editable)a.append(btn('Modifica richiesta',async()=>openEdit(await api('/requests/'+r.id+'/edit')),false,'edit'));if(r.status==='open')a.append(btn('Annulla',async()=>{if(await askConfirm('Annullare questa richiesta?','Annulla richiesta')){await api('/requests/'+r.id+'/cancel','POST',{});await refresh();}},false,'trash'));}
  else a.append(btn('Proponi cambio',()=>openEditor(r),true,'repeat'));
  card.append(a);return card;
 }
@@ -253,16 +253,16 @@ function formVisibility(){
  $('wanted-code').replaceChildren(new Option('Scegli codice',''),...codes.map(c=>new Option(c,c)));$('wanted-code').value=codes.includes(previous)?previous:'';
  $('wanted-type-wrap').hidden=vacation;$('wanted-code-wrap').hidden=vacation||type!=='exact';$('wanted-line-wrap').hidden=vacation;
  for(const id of ['start-wrap','end-wrap'])$(id).hidden=vacation||type!=='custom';
- $('search').hidden=!!proposal;$('search').disabled=vacation&&!vacationPeriods.length;
+ $('search').hidden=!!proposal||!!editing;$('search').disabled=vacation&&!vacationPeriods.length;
  syncMenus();updateOfferFields();
 }
 function openModal(id){closeAllMenus();$(id).hidden=false;}
 function hideModal(id){$(id).hidden=true;if(id==='review-modal')reviewAction=null;}
 function closeEditor(){
- hideModal('review-modal');hideModal('calendar-modal');closeAllMenus();$('editor').hidden=true;$('board-view').hidden=false;$('view-title').textContent='Cambi turno e ferie';pending=null;chosenCalendar=null;proposal=null;
+ hideModal('review-modal');hideModal('calendar-modal');closeAllMenus();$('editor').hidden=true;$('board-view').hidden=false;$('view-title').textContent='Cambi turno e ferie';pending=null;chosenCalendar=null;proposal=null;editing=null;
 }
 function openEditor(r=null){
- proposal=r;pending=null;chosenCalendar=null;restAlternatives=[];$('form').reset();localError('form-error','');$('editor-title').textContent=r?'Proponi un cambio':'Pubblica richiesta';$('view-title').textContent=$('editor-title').textContent;$('wanted').hidden=!!r;$('kind').disabled=!!r;
+ proposal=r;editing=null;pending=null;chosenCalendar=null;restAlternatives=[];$('form').reset();localError('form-error','');$('editor-title').textContent=r?'Proponi un cambio':'Pubblica richiesta';$('view-title').textContent=$('editor-title').textContent;$('wanted').hidden=!!r;$('kind').disabled=!!r;
  $('from').value=fmt((r?.wanted?.rest_dates||[r?.wanted?.from]).find(d=>d&&d>=tomorrow())||tomorrow());
  $('to').value=$('from').value;
  if(r)$('kind').value=r.offer.kind;
@@ -271,6 +271,21 @@ function openEditor(r=null){
  if(r)$('proposal-context').append(node('h3','Richiesta del collega'),pairText(offerText(r.offer),wantedText(r.wanted)));
  $('board-view').hidden=true;$('editor').hidden=false;formVisibility();window.scrollTo(0,0);($('kind').value==='vacation'?$('vacation-period-trigger'):$('from')).focus({preventScroll:true});
  if(!catalogReady)void loadCatalog();
+}
+function openEdit(r){
+ openEditor();editing=r;
+ $('editor-title').textContent='Modifica richiesta';$('view-title').textContent='Modifica richiesta';
+ $('submit').querySelector('span').textContent='Controlla / salva';
+ $('kind').value=r.offer.kind;$('from').value=fmt(r.offer.from);$('code').value=r.offer.code||'';
+ $('mode').value=r.wanted.mode;$('use-calendar').checked=r.calendar;
+ $('wanted-from').value=fmt(r.wanted.from);restAlternatives=(r.wanted.rest_dates||[]).slice(1);
+ $('wanted-type').value=r.wanted.code?'exact':r.wanted.band||(r.wanted.start||r.wanted.end?'custom':'any');
+ $('start').value=r.wanted.start||'';$('end').value=r.wanted.end||'';$('wanted-line').value=r.wanted.line||'';
+ formVisibility();
+ if(r.offer.kind==='vacation'){
+  $('vacation-period').value=r.offer.period_id||'';vacationOptions();$('wanted-period').value=r.wanted.period_id||'';
+ }else if(r.wanted.code)$('wanted-code').value=r.wanted.code;
+ $('search').hidden=true;syncMenus();
 }
 function dateInput(id,required=false){
  const raw=$(id).value.trim(),d=toIsoDate(raw);if((required||raw)&&!d)throw Error('Inserisci una data valida nel formato GG/MM/AAAA.');return d;
@@ -294,10 +309,10 @@ function reviewRow(label,value){const r=node('div');r.append(node('span',label),
 function showReview({title,rows,comparison=null,label='Conferma',note='Accordo fra colleghi: non sostituisce l’autorizzazione dell’azienda.',action}){ $('review-title').textContent=title;$('review-data').replaceChildren(...rows);$('review-comparison').replaceChildren();if(comparison)$('review-comparison').append(comparison);$('review-confirm').querySelector('span').textContent=label;$('review-note').textContent=note;reviewAction=action;localError('review-error','');openModal('review-modal');}
 async function submit(){
  closeAllMenus();localError('form-error','');
- const body=payload(),signature=JSON.stringify(body);
+ const body=payload();if(editing)body.revision=editing.revision;const signature=JSON.stringify(body);
  if(pending?.uncertain){if(pending.signature!==signature)throw Error('L’ultimo invio non è confermato. Ripristina i dati originali e riprova, oppure controlla I miei cambi prima di pubblicare altro.');reviewAction=commitReviewed;openModal('review-modal');localError('review-error','Esito non confermato: ripeti lo stesso invio.');return;}
  if(!pending||pending.signature!==signature)pending={signature,id:crypto.randomUUID()};
- const preview=await api(proposal?.direct?'/direct/preview':proposal?'/requests/'+proposal.id+'/preview':'/requests/preview','POST',body);
+ const preview=await api(editing?'/requests/'+editing.id+'/edit-preview':proposal?.direct?'/direct/preview':proposal?'/requests/'+proposal.id+'/preview':'/requests/preview','POST',body);
  const offered=preview.offer;
  const reviewRows=[reviewRow('Offri',offerText(offered)),reviewRow('Cerchi',proposal?offerText(proposal.offer):wantedText(preview.wanted)),reviewRow('Origine',offered.kind==='vacation'?'Prospetto aziendale · assegnazione dichiarata':body.calendar?'Calendario personale':'Catalogo turni / inserimento manuale')];
  if(offered.kind==='work')reviewRows.push(reviewRow('Ore retribuite',min(preview.offered.paid_minutes)));
@@ -305,13 +320,13 @@ async function submit(){
  if(!proposal&&offered.kind==='work')reviewRows.push(reviewRow('Indennità suggerite',preview.offered.allowances.join(', ')||'Nessuna'));
  if(!proposal&&offered.kind==='vacation')reviewRows.push(reviewRow('Giorni di calendario',String(preview.offered.calendar_days)));
  pending.body=body;pending.reviewed=true;pending.token=preview.review_token;
- showReview({title:proposal?'Controlla la proposta':'Controlla la richiesta',rows:reviewRows,comparison:proposal?compare(preview):null,action:commitReviewed});
+ showReview({title:editing?'Controlla la modifica':proposal?'Controlla la proposta':'Controlla la richiesta',rows:reviewRows,comparison:proposal?compare(preview):null,action:commitReviewed});
 }
 async function commitReviewed(){
  if(!pending?.reviewed)return;
- const body=payload();if(JSON.stringify(body)!==pending.signature){hideModal('review-modal');throw Error('La richiesta è cambiata. Controllala di nuovo.');}
+ const body=payload();if(editing)body.revision=editing.revision;if(JSON.stringify(body)!==pending.signature){hideModal('review-modal');throw Error('La richiesta è cambiata. Controllala di nuovo.');}
  const key=pending.id,scope=data?.operation_scope;rememberOperation(key);
- try{const saved=await api(proposal?.direct?'/direct':proposal?'/requests/'+proposal.id+'/proposals':'/requests','POST',{...pending.body,id:key,review_token:pending.token});if(saved.id!==key)throw Object.assign(Error('Salvataggio non confermato. Verifica I miei cambi.'),{uncertain:true});}catch(e){if(e.uncertain||pending?.uncertain){if(pending)pending.uncertain=true;}else if(e.status&&e.status>=400&&e.status<500)forgetOperation(key,scope);throw e;}
+ try{const saved=await api(editing?'/requests/'+editing.id+'/edit':proposal?.direct?'/direct':proposal?'/requests/'+proposal.id+'/proposals':'/requests',editing?'PUT':'POST',{...pending.body,id:key,review_token:pending.token});if(saved.id!==key)throw Object.assign(Error('Salvataggio non confermato. Verifica I miei cambi.'),{uncertain:true});}catch(e){if(e.uncertain||pending?.uncertain){if(pending)pending.uncertain=true;}else if(e.status&&e.status>=400&&e.status<500)forgetOperation(key,scope);throw e;}
  forgetOperation(key,scope);
  closeEditor();tab='mine';setTabs();await refresh();showNotice('Operazione confermata.');
 }

@@ -57,6 +57,7 @@ export function exportSwaps(id) {
  const consents=db.prepare('SELECT choice,version,policy_hash,policy_text,created_at FROM shift_swap_consents WHERE user_id=? ORDER BY id').all(id);
  if(!consents.length)return null;
  return {consents,roster_consents:db.prepare('SELECT choice,version,policy_hash,policy_text,created_at FROM shift_swap_roster_consents WHERE user_id=? ORDER BY id').all(id),roster:db.prepare('SELECT id,shift_date,offer_json,source_json,created_at FROM shift_swap_roster WHERE user_id=?').all(id),preferences:db.prepare('SELECT matching,calendar_check FROM shift_swap_preferences WHERE user_id=?').get(id)||null,
+ edits:db.prepare('SELECT e.id,e.request_id,e.created_at FROM shift_swap_edits e JOIN shift_swap_requests r ON r.id=e.request_id WHERE r.owner_id=?').all(id),
  requests:db.prepare('SELECT id,offer_json,wanted_json,source_json,status,created_at FROM shift_swap_requests WHERE owner_id=?').all(id),
  proposals:db.prepare('SELECT id,request_id,offer_json,source_json,status,proposer_outcome,proposer_applied,created_at FROM shift_swap_proposals WHERE proposer_id=?').all(id),
  received:db.prepare('SELECT p.id,p.request_id,p.status,p.owner_outcome,p.owner_applied,p.created_at FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id WHERE r.owner_id=?').all(id),

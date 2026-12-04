@@ -77,6 +77,9 @@ try{
    await page.locator('#swap-review-error').getByText(/Salvataggio non confermato/).waitFor();
    await page.locator('#swap-review-confirm').click();await page.locator('#swap-board-view').waitFor({state:'visible'});
    assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_requests WHERE owner_id=?').get(u).n,1);await page.locator('#swap-list').getByText('LAA1 · Arancio',{exact:true}).waitFor();await audit('published');
+   await page.getByRole('button',{name:'Modifica richiesta',exact:true}).click();assert.equal(await page.locator('#swap-from').inputValue(),'08/12/2026');assert.equal(await page.locator('#swap-code').inputValue(),'LAA1');
+   await page.locator('#swap-wanted-type-trigger').click();await page.locator('#swap-wanted-type-options [role=option]').filter({hasText:'Qualsiasi'}).click();
+   await page.locator('#swap-submit').click();await page.locator('#swap-review-modal').waitFor({state:'visible'});await audit('edit-request');await page.locator('#swap-review-confirm').click();await page.getByRole('button',{name:'Modifica richiesta',exact:true}).waitFor();assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_edits').get().n,1);assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_requests WHERE owner_id=?').get(u).n,1);
    const peer=await browser.newContext({viewport:{width:390,height:844},colorScheme:'dark'});
    await peer.addInitScript(({date})=>{const Native=Date;globalThis.Date=class extends Native{constructor(...a){super(...(a.length?a:[date]));}static now(){return date;}};localStorage.setItem('intranet.theme','dark');},{date});
    const p2=await peer.newPage();p2.on('pageerror',e=>errors.push('peer: '+e.message));

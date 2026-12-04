@@ -17,6 +17,7 @@ const prefs=id=>db.prepare('SELECT matching,calendar_check FROM shift_swap_prefe
 const name=u=>({name:u.nome+' '+u.cognome,qualification:u.professional_role});
 const req=id=>db.prepare('SELECT * FROM shift_swap_requests WHERE id=?').get(id);
 const directMarker=id=>db.prepare('SELECT * FROM shift_swap_direct WHERE request_id=?').get(id);
+const editOperation=id=>db.prepare('SELECT * FROM shift_swap_edits WHERE id=?').get(id);
 const prop=id=>db.prepare('SELECT * FROM shift_swap_proposals WHERE id=?').get(id);
 const event=(r,p,a,t)=>db.prepare('INSERT INTO shift_swap_events(request_id,proposal_id,actor_id,event_type) VALUES(?,?,?,?)').run(r,p,a,t);
 const hash=row=>createHash('sha256').update(JSON.stringify([row.id,row.shift_date,row.code,row.kind,row.start_time,row.end_time,row.paid_minutes,row.series_id])).digest('hex');
@@ -46,6 +47,8 @@ function activeWanted(r,offer){
 }
 const wantedCurrent=(r,offer)=>!!activeWanted(r,offer);
 const expiredRequest=r=>{const offer=parse(r.offer_json),wanted=parse(r.wanted_json),today=todayRome();return offer.from<=today||!!wanted.to&&wanted.to<=today;};
+const requestRevision=r=>reviewToken({id:r.id,offer:r.offer_json,wanted:r.wanted_json,source:r.source_json,status:r.status,event:db.prepare('SELECT max(id) n FROM shift_swap_events WHERE request_id=?').get(r.id).n});
+const hasProposals=id=>!!db.prepare('SELECT 1 FROM shift_swap_proposals WHERE request_id=? LIMIT 1').get(id);
 const publicReq=(r,u)=>({id:r.id,owner:name(u),offer:parse(r.offer_json),wanted:r.status==='open'?(activeWanted(r,parse(r.offer_json))||parse(r.wanted_json)):parse(r.wanted_json),status:r.status,expired:expiredRequest(r),stale:r.status==='open'&&!expiredRequest(r)&&(!current(r.owner_id,parse(r.offer_json),parse(r.source_json))||!wantedCurrent(r,parse(r.offer_json)))});
 // Calendar offers come exclusively from the authenticated user's rows. The
 // preview lists projections without materialising or modifying private data.
@@ -206,7 +209,8 @@ export function setPrefs(id,body){
 export function createRequest(id,body){
  return db.transaction(()=>{
   const key=validKey(body.id),prior=req(key),fingerprint=inputHash(body);
-  if(prior){if(prior.owner_id!==id||prior.input_hash!==fingerprint)fail('Identificativo già utilizzato per un’altra operazione.');return {id:key};}
+  if(editOperation(key)||prop(key))fail('Identificativo già utilizzato.');
+  if(prior){if(directMarker(key)||prior.owner_id!==id||prior.input_hash!==fingerprint)fail('Identificativo già utilizzato per un’altra operazione.');return {id:key};}
   const offer=resolveOffer(id,body),wanted=normalizeWanted(body.wanted,offer);
   if(!offer||!wanted)fail('Controlla date, turno e preferenze.',400);
  validateNewWanted(id,offer,wanted,body);
@@ -245,6 +249,44 @@ export function searchRequests(id,body){
  }
  return {items:list,roster};
 }
+function editableRequest(id,rid){
+ const r=req(rid);
+ if(!r||r.owner_id!==id||directMarker(rid)||!enabled(id))fail('Richiesta non trovata.',404);
+ if(r.status!=='open'||expiredRequest(r))fail('La richiesta non è più modificabile.');
+ if(hasProposals(rid))fail('La richiesta ha già ricevuto proposte. Per preservare lo storico, annullala e pubblicane una nuova.');
+ return r;
+}
+export function editRequestState(id,rid){
+ const r=editableRequest(id,rid);
+ return {id:r.id,offer:parse(r.offer_json),wanted:parse(r.wanted_json),calendar:parse(r.source_json).length>0,revision:requestRevision(r)};
+}
+function editPlan(id,rid,body){
+ const r=editableRequest(id,rid);
+ if(body.revision!==requestRevision(r))fail('La richiesta è cambiata. Riapri la modifica.');
+ const offer=resolveOffer(id,body),wanted=normalizeWanted(body.wanted,offer);
+ if(!offer||!wanted)fail('Controlla date, turno e preferenze.',400);
+ validateNewWanted(id,offer,wanted,body);validatePreviewSource(id,body,offer);lockCheck(id,offer,offer);
+ if(db.prepare("SELECT * FROM shift_swap_requests WHERE owner_id=? AND status='open' AND id<>?").all(id,rid).some(x=>!expiredRequest(x)&&wantedCurrent(x,parse(x.offer_json))&&current(id,parse(x.offer_json),parse(x.source_json))&&intersects(parse(x.offer_json),offer)))fail('Esiste già una richiesta per questo periodo.');
+ return {r,offer,wanted,token:reviewToken({revision:body.revision,offer,wanted,calendar:body.calendar===true})};
+}
+export function previewEdit(id,rid,body){
+ const p=editPlan(id,rid,body);
+ return {offer:p.offer,wanted:p.wanted,offered:estimate(p.offer,enabled(id).professional_role),review_token:p.token};
+}
+export function editRequest(id,rid,body){
+ return db.transaction(()=>{
+  const key=validKey(body.id),fingerprint=reviewToken({request:rid,revision:body.revision,input:inputHash(body),token:body.review_token});
+  const prior=editOperation(key);
+  if(prior){if(prior.request_id!==rid||req(rid)?.owner_id!==id||prior.input_hash!==fingerprint)fail('Identificativo già utilizzato.');return {id:key,request_id:rid};}
+  if(req(key)||prop(key))fail('Identificativo già utilizzato.');
+  const p=editPlan(id,rid,body);
+  if(body.review_token!==p.token)fail('Riapri il riepilogo prima di confermare.');
+  const source=sourceFor(id,p.offer,body.calendar===true);
+  db.prepare('UPDATE shift_swap_requests SET offer_json=?,wanted_json=?,source_json=? WHERE id=?').run(JSON.stringify(p.offer),JSON.stringify(p.wanted),JSON.stringify(source),rid);
+  db.prepare('INSERT INTO shift_swap_edits(id,request_id,input_hash) VALUES(?,?,?)').run(key,rid,fingerprint);
+  event(rid,null,id,'edited');return {id:key,request_id:rid};
+ })();
+}
 export function previewRequest(id,body){
  const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
  const offer=resolveOffer(id,body),wanted=normalizeWanted(body.wanted,offer);
@@ -263,18 +305,19 @@ export function previewProposal(id,rid,body){
  validatePreviewSource(id,body,offer);
  lockCheck(id,offer,original);lockCheck(r.owner_id,original,offer);
  if(screen(id,offer,original,[]).status!=='unknown')fail('Possibile conflitto o riposo insufficiente nel tuo calendario.');
- return {offer,offered:estimate(offer,me.professional_role),incoming:estimate(original,me.professional_role),review_token:reviewToken({offer,original,rid})};
+ return {offer,offered:estimate(offer,me.professional_role),incoming:estimate(original,me.professional_role),review_token:reviewToken({offer,original,rid,revision:requestRevision(r)})};
 }
 export function propose(id,rid,body){
  return db.transaction(()=>{
   const key=validKey(body.id),prior=prop(key),fingerprint=inputHash(body);
+  if(editOperation(key)||req(key))fail('Identificativo già utilizzato.');
   if(prior){if(prior.proposer_id!==id||prior.request_id!==rid||prior.input_hash!==fingerprint)fail('Identificativo già utilizzato per un’altra operazione.');return {id:key};}
   const r=req(rid);
   if(!r||directMarker(r.id)||r.owner_id===id||r.status!=='open'||!compatibleProfiles(enabled(id),enabled(r.owner_id)))fail('Richiesta non disponibile.',404);
   const offer=resolveOffer(id,body),original=parse(r.offer_json);
   if(!offer||!wantedMatches(original,activeWanted(r,original),offer)||!current(r.owner_id,original,parse(r.source_json)))fail('Proposta non compatibile.',400);
  validateRestProposal(id,r,offer,original,body);
-  checkReview(body,reviewToken({offer,original,rid}));
+  checkReview(body,reviewToken({offer,original,rid,revision:requestRevision(r)}));
   const source=sourceFor(id,offer,body.calendar===true);
   if(screen(id,offer,original,source).status!=='unknown')fail('Possibile conflitto o riposo insufficiente nel tuo calendario.');
   lockCheck(id,offer,original);lockCheck(r.owner_id,original,offer);
@@ -522,7 +565,7 @@ export function createDirect(id,body){
   const key=validKey(body.id),fingerprint=reviewToken({input:inputHash(body),target:body.target_share,rest:body.target_rest_share||null});
   const existing=prop(key);
   if(existing){if(existing.proposer_id!==id||existing.input_hash!==fingerprint||!directMarker(existing.request_id))fail('Identificativo già utilizzato.');return {id:key};}
-  if(req(key))fail('Identificativo già utilizzato.');
+  if(req(key)||editOperation(key))fail('Identificativo già utilizzato.');
   const p=directPlan(id,body);
   if(body.review_token!==p.token)fail('Riapri il riepilogo: i dati sono cambiati.');
   if(db.prepare("SELECT * FROM shift_swap_proposals WHERE proposer_id=? AND status='pending'").all(id).filter(livePending).length>=30)fail('Limite proposte raggiunto.');
@@ -540,7 +583,8 @@ export function operationsStatus(id,body){
  if(!Array.isArray(body.ids)||!body.ids.length||body.ids.length>20)fail('Elenco operazioni non valido.',400);
  const ids=[...new Set(body.ids.map(validKey))];
  return {items:ids.map(key=>{
-  const p=prop(key),r=req(key);
+  const p=prop(key),r=req(key),e=editOperation(key);
+  if(e&&req(e.request_id)?.owner_id===id)return {id:key,recorded:true,type:'edit',status:'recorded'};
   if(p&&p.proposer_id===id)return {id:key,recorded:true,type:'proposal',status:p.status};
   if(r&&r.owner_id===id&&!directMarker(key))return {id:key,recorded:true,type:'request',status:r.status};
   // Unknown and non-owned identifiers must be indistinguishable.
@@ -550,7 +594,7 @@ export function operationsStatus(id,body){
 export function linkedRequest(id,rid){
  const me=enabled(id),r=req(rid);
  if(!me||!r||directMarker(r.id)||!compatibleProfiles(me,enabled(r.owner_id))||r.status!=='open'||expiredRequest(r)||!wantedCurrent(r,parse(r.offer_json))||!current(r.owner_id,parse(r.offer_json),parse(r.source_json))||locked(r.owner_id,parse(r.offer_json),parse(r.offer_json)))fail('Richiesta non disponibile o non compatibile.',404);
- return {...publicReq(r,enabled(r.owner_id)),own:r.owner_id===id};
+ return {...publicReq(r,enabled(r.owner_id)),own:r.owner_id===id,...(r.owner_id===id?{editable:!hasProposals(r.id)}:{})};
 }
 export function board(id){
  const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
@@ -565,5 +609,5 @@ export function board(id){
   const isOwner=r.owner_id===id,off=parse(isOwner?r.offer_json:p.offer_json),inc=parse(isOwner?p.offer_json:r.offer_json);
   return [{id:p.id,request_id:r.id,direct:!!directMarker(r.id),isOwner,owner:name(a),proposer:name(b),offered:off,incoming:inc,status:p.status,own_outcome:isOwner?p.owner_outcome:p.proposer_outcome,other_outcome:isOwner?p.proposer_outcome:p.owner_outcome,applied:!!(isOwner?p.owner_applied:p.proposer_applied),comparison:{offered:estimate(off,me.professional_role),incoming:estimate(inc,me.professional_role)},expired:expiredRequest(r)||inc.from<=todayRome()||off.from<=todayRome(),stale:p.status==='pending'&&!livePending(p),legacyVacation:off.kind==='vacation'&&!wantedMatches(parse(r.offer_json),parse(r.wanted_json),parse(p.offer_json))}];
  });
- return {operation_scope:operationScope(id),board:available.map(r=>publicReq(r,enabled(r.owner_id))),compatible:matches.map(r=>publicReq(r,enabled(r.owner_id))),mine:own.map(r=>publicReq(r,me)),proposals,preferences:prefs(id),calendar:canCalendar(id)};
+ return {operation_scope:operationScope(id),board:available.map(r=>publicReq(r,enabled(r.owner_id))),compatible:matches.map(r=>publicReq(r,enabled(r.owner_id))),mine:own.map(r=>({...publicReq(r,me),editable:r.status==='open'&&!expiredRequest(r)&&!hasProposals(r.id)})),proposals,preferences:prefs(id),calendar:canCalendar(id)};
 }
