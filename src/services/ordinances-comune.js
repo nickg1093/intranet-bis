@@ -28,3 +28,29 @@ export function parseComuneDetail(html,practiceId){
  declaredStart:fields.get('data inizio validita')??null,declaredEnd:fields.get('data fine validita')??null,
  attachments:[...new Map(attachments.map(a=>[a.url,a])).values()],attachmentStatus:attachments.length?'link rilevati, da verificare':'allegati non acquisiti',validity:'da verificare'};
 }
+
+// Accept only a table identified by its official column names. No guessed ID enumeration.
+export function parseComuneIndex(html){
+ if(typeof html!=='string'||html.length>2*1024*1024)throw Error('Indice comunale non valido');
+ const columns=['id pratica','data repertorio','numero repertorio','titolo','ambito','luogo'];
+ for(const table of html.matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/gi)){
+  const rows=[...table[1].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(r=>[...r[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(c=>clean(c[1])));
+  const header=rows.findIndex(row=>columns.every(col=>row.map(key).includes(col)));
+  if(header<0)continue;
+  const index=Object.fromEntries(columns.map(col=>[col,rows[header].map(key).indexOf(col)]));
+  const records=[],seen=new Set();let unknown=0,rowsFound=0;
+  for(const row of rows.slice(header+1)){
+   const id=row[index['id pratica']];
+   if(!/^\d{1,12}$/.test(id??'')){if(row.length>1)unknown++;continue}
+   rowsFound++;
+   const ambito=row[index.ambito]||'',luogo=row[index.luogo]||'';
+   // If the metadata is absent, keep the candidate for verification.
+   if((ambito&&key(ambito)!=='traffico acqueo')||(luogo&&key(luogo)!=='venezia citta storica'))continue;
+   if(seen.has(id))continue;seen.add(id);
+   records.push({practiceId:id,url:ORIGIN+'/it/content/ordinanza?idPratica='+id,title:row[index.titolo]||'',ambito,luogo,number:row[index['numero repertorio']]||'',published:row[index['data repertorio']]||''});
+  }
+  if(!rowsFound)throw Error('Tabella senza pratiche caricate');
+  return {records,rowsFound,unknown,partial:true};
+ }
+ throw Error('Colonne indice comunale non riconosciute');
+}
