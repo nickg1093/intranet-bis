@@ -98,6 +98,32 @@ try{
     });
     for(const [check,passed] of Object.entries(loadingChecks))assert.equal(passed,true,'Shared loading: '+check);
     console.log('SHARED_LOADING_OK: '+JSON.stringify(loadingChecks));
+    const noticeChecks=await p.evaluate(async()=>{
+     const {showNotice}=await import('/js/ui-feedback.js');
+     const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+     const current=()=>document.querySelector('#ui-notices .ui-notice');
+     const message=()=>current()?.querySelector('span')?.textContent;
+     const count=()=>document.querySelectorAll('#ui-notices .ui-notice').length;
+     const first=showNotice('Prova copia','success',{context:'copy'});
+     const duplicate=showNotice('Prova copia','success',{context:'copy'})===first;
+     const warning=showNotice('Prova avviso','warning');
+     const critical=showNotice('Prova critica','error',{critical:true});
+     const single=count()===1&&message()==='Prova copia';
+     const geometry=()=>{const r=current().getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;};
+     const fits=geometry();
+     await sleep(2350);const priority=count()===1&&message()==='Prova critica';
+     await sleep(8200);const persistent=message()==='Prova critica';
+     current().querySelector('button').click();await sleep(250);
+     const queueRestored=message()==='Prova avviso'&&count()===1;
+     warning();await sleep(250);const cleared=count()===0;
+     const save=showNotice('Prova salvataggio');await sleep(1000);const saveVisible=message()==='Prova salvataggio';
+     await sleep(2350);const saveExpired=count()===0;
+     const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+     first();critical();save();
+     return {duplicate,single,fits,priority,persistent,queueRestored,cleared,saveVisible,saveExpired};
+    });
+    for(const [check,passed] of Object.entries(noticeChecks))assert.equal(passed,true,'Shared notice: '+check);
+    console.log('SHARED_NOTICE_OK: '+JSON.stringify(noticeChecks));
    }
    await p.locator('#btn-notifications').click();await p.locator('[data-notification-filter=system]').waitFor({state:'visible'});
    assert.equal(await p.locator('[data-notification-filter=admin]').isHidden(),true);

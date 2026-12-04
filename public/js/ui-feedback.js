@@ -1,42 +1,51 @@
 // Messaggi e conferme coerenti con il tema dell'app, senza finestre del browser.
-export function showNotice(message, kind = 'success') {
-  let host = document.getElementById('ui-notices');
-  if (!host) {
-    host = document.createElement('div');
-    host.id = 'ui-notices';
-    host.className = 'ui-notices';
-    host.setAttribute('aria-label', 'Notifiche dell’app');
-    document.body.append(host);
-  }
-  const notice = document.createElement('div');
-  notice.className = 'ui-notice';
-  notice.dataset.kind = kind;
-  // Testo e simbolo rendono distinguibili gli esiti anche senza percepire il colore.
-  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  icon.setAttribute('viewBox', '0 0 24 24');
-  icon.setAttribute('class', 'ic'); icon.setAttribute('aria-hidden', 'true');
-  const path = document.createElementNS(icon.namespaceURI, 'path');
-  path.setAttribute('d', kind === 'error' ? 'M12 8v5m0 3h.01M4 20h16L12 4Z' : kind === 'warning' ? 'M12 8v5m0 3h.01M4 20h16L12 4Z' : 'M4 12l5 5L20 6');
-  icon.append(path);
-  const text = document.createElement('span');
-  text.setAttribute('role', kind === 'error' ? 'alert' : 'status');
-  text.setAttribute('aria-atomic', 'true'); text.textContent = message;
-  const close = document.createElement('button'); close.type = 'button';
-  close.className = 'ui-notice-close'; close.setAttribute('aria-label', 'Chiudi notifica');
+// Una sola conferma visibile; il tempo decorre soltanto mentre è leggibile.
+const noticeQueue=[];
+let activeNotice=null;
+const noticeDuration=(kind,options)=>options.critical?Infinity:kind==='error'?8000:kind==='warning'?6000:options.context==='copy'?2000:options.context==='update'?4000:3000;
+const noticePriority=entry=>entry.options.critical?3:entry.kind==='error'?2:entry.kind==='warning'?1:0;
+function mountNextNotice(){
+  if(activeNotice||!noticeQueue.length)return;
+  const entry=noticeQueue.shift();activeNotice=entry;
+  const {message,kind,options}=entry;
+  let host=document.getElementById('ui-notices');
+  if(!host){host=document.createElement('div');host.id='ui-notices';host.className='ui-notices';host.setAttribute('aria-label','Messaggi temporanei dell’app');document.body.append(host);}
+  const notice=document.createElement('div');notice.className='ui-notice';notice.dataset.kind=kind;
+  const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('class','ic');icon.setAttribute('aria-hidden','true');
+  const path=document.createElementNS(icon.namespaceURI,'path');
+  path.setAttribute('d',kind==='success'?'M4 12l5 5L20 6':'M12 8v5m0 3h.01M4 20h16L12 4Z');icon.append(path);
+  const text=document.createElement('span');text.setAttribute('role',kind==='error'?'alert':'status');text.setAttribute('aria-atomic','true');text.textContent=message;
+  const close=document.createElement('button');close.type='button';close.className='ui-notice-close';close.setAttribute('aria-label','Chiudi messaggio');
   close.innerHTML='<svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg>';
-  let timeout;
-  const dismiss = () => { clearTimeout(timeout); notice.remove(); };
-  const schedule = () => { clearTimeout(timeout); timeout = setTimeout(dismiss, kind === 'success' ? 8000 : 14000); };
-  close.addEventListener('click', dismiss);
-  notice.addEventListener('pointerenter', () => clearTimeout(timeout));
-  notice.addEventListener('pointerleave', schedule);
-  notice.addEventListener('focusin', () => clearTimeout(timeout));
-  notice.addEventListener('focusout', schedule);
-  notice.append(icon, text, close);
-  // Coda limitata: le conferme vicine non si cancellano a vicenda.
-  while (host.children.length >= 3) host.firstElementChild.remove();
-  host.append(notice); schedule();
-  return dismiss;
+  let remaining=noticeDuration(kind,options),timer=null,started=0,hover=false,focused=false,closing=false,previousFocus=null;
+  function pause(){if(timer!==null){clearTimeout(timer);timer=null;remaining=Math.max(0,remaining-(performance.now()-started));}}
+  function schedule(){if(closing||hover||focused||timer!==null||!Number.isFinite(remaining))return;started=performance.now();timer=setTimeout(()=>{timer=null;entry.dismiss();},remaining);}
+  entry.close=()=>{
+    if(closing)return;closing=true;pause();
+    if(notice.contains(document.activeElement)&&previousFocus?.isConnected)previousFocus.focus({preventScroll:true});
+    const finish=()=>{notice.remove();if(activeNotice===entry)activeNotice=null;mountNextNotice();};
+    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return;}
+    notice.classList.add('ui-notice-leaving');setTimeout(finish,140);
+  };
+  close.addEventListener('click',entry.dismiss);
+  notice.addEventListener('pointerenter',event=>{if(event.pointerType!=='touch'){hover=true;pause();}});
+  notice.addEventListener('pointerleave',()=>{hover=false;schedule();});
+  notice.addEventListener('focusin',event=>{if(!notice.contains(event.relatedTarget))previousFocus=event.relatedTarget;focused=true;pause();});
+  notice.addEventListener('focusout',event=>{if(notice.contains(event.relatedTarget))return;focused=false;schedule();});
+  notice.append(icon,text,close);host.append(notice);schedule();
+}
+export function showNotice(message,kind='success',options={}){
+  if(!message)return ()=>{};
+  const existing=[activeNotice,...noticeQueue].find(entry=>entry&&!entry.dismissed&&entry.message===message&&entry.kind===kind&&!!entry.options.critical===!!options.critical);
+  if(existing)return existing.dismiss;
+  const entry={message,kind,options,dismissed:false,close:null};
+  entry.dismiss=()=>{if(entry.dismissed)return;entry.dismissed=true;const index=noticeQueue.indexOf(entry);if(index>=0)noticeQueue.splice(index,1);if(activeNotice===entry)entry.close?.();};
+  // Keep the latest ordinary confirmations; never discard warnings or errors.
+  if(kind==='success'&&!options.critical){const ordinary=noticeQueue.filter(item=>item.kind==='success'&&!item.options.critical);if(ordinary.length>=3)ordinary[0].dismiss();}
+  const index=noticeQueue.findIndex(item=>noticePriority(item)<noticePriority(entry));
+  if(index<0)noticeQueue.push(entry);else noticeQueue.splice(index,0,entry);
+  mountNextNotice();return entry.dismiss;
 }
 
 // Acquisisce il pulsante per una sola operazione. Conserva nodi, icone e stati

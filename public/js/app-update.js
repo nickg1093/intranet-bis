@@ -68,7 +68,7 @@ async function update(button,confirmed=false) {
 export function initAppUpdates() {
   if(initialized)return;initialized=true;
   document.querySelectorAll('[data-app-update]').forEach(button=>button.addEventListener('click',()=>update(button)));
-  try {const previous=JSON.parse(sessionStorage.getItem('ali.utility.update-result')||'null');sessionStorage.removeItem('ali.utility.update-result');if(previous&&Date.now()-previous.at<10*60_000)showNotice('ALI Utility: versione verificata e schermata aggiornata.');}catch { /* Storage disabilitato. */ }
+  try {const previous=JSON.parse(sessionStorage.getItem('ali.utility.update-result')||'null');sessionStorage.removeItem('ali.utility.update-result');if(previous&&Date.now()-previous.at<10*60_000)showNotice('ALI Utility: versione verificata e schermata aggiornata.','success',{context:'update'});}catch { /* Storage disabilitato. */ }
   registrationTask=registerAppWorker(navigator.serviceWorker).then(value=>{
     registration=value;if(!value)return value;
     if(value.waiting)offerUpdate();monitor(value.installing);value.addEventListener('updatefound',()=>monitor(value.installing));return value;

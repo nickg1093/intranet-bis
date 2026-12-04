@@ -1832,3 +1832,16 @@ details.meteo-history > summary { margin: 0px; padding: 12px 0px; }
 @media(max-width:365px){.top-nav .nav-actions{grid-template-columns:repeat(4,minmax(44px,1fr))}}
 
 .ui-loading[hidden]{display:none!important}.ui-loading{position:fixed;inset:0;z-index:5900;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.28);backdrop-filter:blur(2px);cursor:progress}.ui-loading-panel{display:flex;flex-direction:column;align-items:center;gap:12px;padding:22px;max-width:min(90vw,340px);text-align:center;border:1px solid var(--line);border-radius:var(--r-sm);box-shadow:var(--shadow);color:var(--fg);font-weight:650}.ui-loading-icon{width:36px;height:36px;color:var(--accent);animation:ui-spin .8s linear infinite}@media(prefers-reduced-motion:reduce){.ui-loading-icon{animation:none}}
+
+/* Temporary feedback: fixed overlay, never reflows the dashboard. */
+.ui-notices{width:min(380px,calc(100vw - 24px));inset:calc(82px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) auto auto}
+.ui-notice{grid-template-columns:20px minmax(0,1fr) 44px;gap:8px;padding:8px 8px 8px 12px;min-width:0;max-height:min(50vh,320px);overflow:auto;line-height:1.45;animation:ui-notice-enter .16s ease-out both}
+.ui-notice>span{min-width:0;overflow-wrap:anywhere;white-space:normal}
+.ui-notice-close{width:44px;height:44px;min-height:44px;display:grid;place-items:center}
+.ui-notice-leaving{animation:ui-notice-exit .14s ease-in both;pointer-events:none}
+@keyframes ui-notice-enter{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+@keyframes ui-notice-exit{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(-4px)}}
+@media(max-width:600px){.ui-notices{inset:auto max(12px,env(safe-area-inset-right,0px)) max(12px,calc(env(safe-area-inset-bottom,0px) + 8px)) max(12px,env(safe-area-inset-left,0px));width:auto}.ui-notice{animation-name:ui-notice-mobile-enter}.ui-notice-leaving{animation-name:ui-notice-mobile-exit}}
+@keyframes ui-notice-mobile-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@keyframes ui-notice-mobile-exit{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(4px)}}
+@media(prefers-reduced-motion:reduce){.ui-notice,.ui-notice-leaving{animation:none}}
