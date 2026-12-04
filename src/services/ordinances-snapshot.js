@@ -1,9 +1,13 @@
 // Optional read-only snapshot, strictly independent of the authenticated user database.
 import {readArchive} from './ordinances-archive.js';
-export async function combineOrdinances(snapshot,file=process.env.ORDINANCES_ARCHIVE_PATH){
- if(!file)return {...snapshot,archiveStatus:'non configurato'};
+import {configuredRemoteArchive} from './ordinances-remote.js';
+export async function combineOrdinances(snapshot,file=process.env.ORDINANCES_ARCHIVE_PATH,remote=configuredRemoteArchive()){
+ if(!file&&!remote)return {...snapshot,archiveStatus:'non configurato'};
  try{
-  const archive=await readArchive(file);
+  let archive,archiveStatus;
+  if(file){archive=await readArchive(file);archiveStatus='archivio consultabile'}
+  else{const result=await remote.refresh();archive=result.archive;archiveStatus=result.status;if(!archive)return {...snapshot,archiveStatus,partial:true}}
+
   const known=new Map();
   for(const record of archive.records){
    const old=known.get(record.id);
@@ -22,6 +26,6 @@ export async function combineOrdinances(snapshot,file=process.env.ORDINANCES_ARC
    if(relevant)records.push({...r,archived:true});
    else if(!['fuori ambito','nessun riferimento esplicito'].includes(r.relevance))pending[r.source]=(pending[r.source]||0)+1;
   }
-  return {...snapshot,records,pending,archiveStatus:'archivio consultabile',partial:true};
+  return {...snapshot,records,pending,archiveStatus,sources:(snapshot.sources||[]).map(s=>({...s,archiveCheck:archive.checks?.[s.id]||null})),partial:true};
  }catch{return {...snapshot,archiveStatus:'archivio non disponibile',partial:true}}
 }
