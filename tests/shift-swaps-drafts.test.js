@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
@@ -31,6 +31,8 @@ test('Private account drafts and appearance: independent sessions, optimistic re
    const login=await call(session,'/api/auth/login','POST',{matricola:'SWDRAFT'+account,password:'Password!8'});
    assert.equal(login.status,200);cookies[session]=login.headers.get('set-cookie').split(';')[0];
   }
+  const ui=await readFile(new URL('../public/js/shift-swaps-ui.js',import.meta.url),'utf8');
+  assert.doesNotMatch(ui,/localStorage|sessionStorage|indexedDB/);
   assert.equal((await call('',p+'/draft')).status,401);
   assert.equal((await call('A',p+'/draft')).status,403);
   assert.equal((await read('A',p+'/consent')).theme,null);
@@ -61,6 +63,7 @@ test('Private account drafts and appearance: independent sessions, optimistic re
   assert.equal((await call('A',p+'/draft/discard','POST',{revision:first.draft.revision})).status,409);
   const current=(await read('A2',p+'/draft')).draft,body={...current.payload,id:randomUUID(),draft_revision:current.revision};
   const preview=await (await call('A',p+'/requests/preview','POST',body)).json();assert.ok(preview.review_token);
+  assert.equal((await call('A',p+'/requests/preview','POST',{...body,draft_revision:first.draft.revision})).status,409);
   assert.equal((await call('A',p+'/requests','POST',{...body,draft_revision:first.draft.revision,review_token:preview.review_token})).status,409);
   assert.equal((await call('A',p+'/requests','POST',{...body,review_token:'stale'})).status,409);
   assert.equal((await read('A2',p+'/draft')).draft.revision,current.revision);
@@ -80,6 +83,13 @@ test('Private account drafts and appearance: independent sessions, optimistic re
   const linked={offer:{kind:'work',from:'2026-12-10',code:'LAA1'},wanted:{mode:'same'},calendar:true};
   assert.equal((await put('A',null,linked)).status,200);
   assert.doesNotMatch(JSON.stringify(await read('A2',p+'/draft')),/private calendar note/);
+  // Simulate unavailable calendar authorization without running the explicit revoke hook.
+  db.prepare("DELETE FROM privacy_events WHERE user_id=? AND purpose='calendar'").run(users.A);
+  const hidden=(await read('A2',p+'/draft')).draft;assert.equal(hidden.unavailable,true);assert.equal('payload' in hidden,false);
+  assert.equal((await read('A',p)).draft.unavailable,true);
+  assert.equal((await call('A2',p+'/draft/discard','POST',{revision:hidden.revision})).status,200);
+  assert.equal((await calendar('A','accept')).status,200);
+  assert.equal((await put('A',null,linked)).status,200);
   assert.equal((await calendar('A2','revoke')).status,200);
   assert.deepEqual(await read('A',p+'/draft'),{draft:null});
   assert.equal((await put('A',null,linked)).status,403);
