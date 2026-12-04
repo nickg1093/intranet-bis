@@ -135,6 +135,20 @@ try{
   await page.locator('#swap-submit').click();await page.locator('#swap-form-error').waitFor({state:'visible'});
   await page.locator('#swap-vacation-assigned').check();await page.locator('#swap-wanted-period-trigger').click();await page.locator('#swap-wanted-period-options [role=option]').filter({hasText:'Periodo test P2'}).click();
   await page.locator('#swap-submit').click();await page.locator('#swap-review-modal').waitFor({state:'visible'});assert.match(await page.locator('#swap-review-data').innerText(),/Periodo test P1/);assert.match(await page.locator('#swap-review-data').innerText(),/Periodo test P2/);await audit('vacation');
+  if(width===390&&theme==='dark'){
+   await page.locator('#swap-review-cancel').click();await page.locator('#swap-cancel-bottom').click();
+   await page.locator('#swap-tab-mine').click();
+   await context.setOffline(true);
+   await page.locator('#swap-status').getByText(/Connessione assente/).waitFor();
+   await context.setOffline(false);
+   await page.route('**/api/shift-swaps',route=>route.fulfill({status:403,contentType:'application/json',body:JSON.stringify({error:'Attiva il consenso dedicato.',code:'SWAP_CONSENT_REQUIRED'})}),{times:1});
+   await page.locator('#swap-refresh').click();
+   await page.locator('#swap-main').waitFor({state:'hidden'});
+   assert.equal(await page.locator('#swap-recent-list').innerText(),'');
+   assert.equal(await page.locator('#swap-review-data').innerText(),'');
+   assert.equal(await page.locator('#swap-calendar-items').innerText(),'');
+   await page.locator('#swap-refresh').click();await page.locator('#swap-main').waitFor({state:'visible'});
+  }
   assert.deepEqual(errors,[],'uncaught browser errors');
   await context.close();
   // Remove only test-generated requests between viewport runs.

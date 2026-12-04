@@ -15,7 +15,7 @@ router.put('/consent',(req,res)=>{
 });
 router.get('/export',(req,res)=>res.attachment('miei-cambi.json').json(exportSwaps(req.user.id)||{}));
 router.use((req,res,next)=>{
- if(swapConsent(req.user.id).choice!=='accept'||!['captain','sailor'].includes(req.user.professional_role))return res.status(403).json({error:'Attiva il consenso dedicato.'});
+ if(swapConsent(req.user.id).choice!=='accept'||!['captain','sailor'].includes(req.user.professional_role))return res.status(403).json({error:'Attiva il consenso dedicato.',code:'SWAP_CONSENT_REQUIRED'});
  next();
 });
 router.get('/vacation-periods',(_req,res)=>{const today=todayRome();res.json(vacationCatalog().filter(p=>p.from>today&&p.to<=addDays(today,366)));});

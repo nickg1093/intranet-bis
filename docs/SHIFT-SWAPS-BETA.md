@@ -97,3 +97,6 @@ Il prospetto giornaliero applica ora il filtro dei consensi correnti prima del l
 
 ### Diagnosi di sincronizzazione
 Nella gestione dell'intervallo continuativo viene calcolato un indicatore `pending` (numero di giornate da riallineare) in sola lettura, usando lo stesso piano della sincronizzazione. Se la scrittura del calendario riesce e la sincronizzazione accessoria non riesce, i dati obsoleti rimangono invisibili; l'utente vede quante giornate richiedono correzione e può riprovare. Le esclusioni volontarie restano valide. Il test simula una modifica non sincronizzata, verifica l'assenza di scritture durante la diagnosi, ripristina la condivisione e controlla l'idempotenza. Nessuna pubblicazione avviene soltanto aprendo la pagina.
+
+### Sessione, offline e risposte tardive
+La perdita di consenso Bacheca (codice esplicito API) svuota i pannelli privati, inclusi riepiloghi e calendario, invalida le letture pendenti e rende disponibile Aggiorna. Un 403 specifico di una singola funzione non è automaticamente una revoca Bacheca. Al ripristino da back/forward cache si rivalida l'accesso; offline viene mostrato un avviso e non si programma alcun invio automatico. Il service worker continua a non memorizzare le API o le pagine autenticate. Test di no-store, origine esterna e percorso offline/ripristino con dati sintetici.

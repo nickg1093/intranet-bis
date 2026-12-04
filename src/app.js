@@ -118,7 +118,7 @@ app.use((req, res, next) => {
 app.use('/api/auth', authRoutes);
 
 app.use(requireAuth);
-app.get('/cambi', (_req,res) => res.set('Cache-Control','no-store, private').sendFile(path.join(__dirname,'views/cambi.html')));
+app.get('/cambi', (_req,res) => res.set('Cache-Control','no-store, private').set('X-Robots-Tag','noindex, nofollow').sendFile(path.join(__dirname,'views/cambi.html')));
 app.get('/ordinanze', (_req,res) => res.set('Cache-Control','no-store, private').set('X-Robots-Tag','noindex, nofollow').sendFile(path.join(__dirname,'views/ordinanze.html')));
 app.use('/api', (req, res, next) => req.user ? apiLimiter(req, res, next) : next());
 

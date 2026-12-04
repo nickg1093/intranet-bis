@@ -45,13 +45,27 @@ const min=v=>v==null?'—':Math.floor(v/60)+'h '+String(v%60).padStart(2,'0')+'m
 const outcome=v=>v==='yes'?'positivo':v==='no'?'negativo':'in attesa';
 const states={open:'Aperta',agreed:'Accordo tra colleghi',closed:'Conclusa',cancelled:'Annullata',pending:'Proposta in attesa',rejected:'Rifiutata',withdrawn:'Ritirata',approved:'Esito positivo dichiarato da entrambi',refused:'Esito negativo dichiarato'};
 let data=null,consent=null,catalog=[],vacationPeriods=[],vacationReady=false,catalogReady=false,tab='board',proposal=null,editing=null,pending=null,busy=false,calendarMonth='',chosenCalendar=null,lastCalendarRequest=0,reviewAction=null;
+// Invalidate outstanding read responses when the account or consent changes.
+let accessGeneration=0;
+function clearPrivateView(){
+ accessGeneration++;lastCalendarRequest++;rosterSearchVersion++;
+ data=null;linkedItem=null;linkedChecked=false;rosterResult=null;rosterState=null;recoveryItems=[];
+ $('main').hidden=true;$('settings').disabled=true;$('refresh').disabled=false;
+ $('recovery').hidden=true;clearRosterRange();resetAutoDraft();resetHistory();closeEditor();hideModal('settings-modal');
+ $('roster-sharing').hidden=true;
+ for(const id of ['roster-results','roster-mine','recent-list','calendar-items','review-data','review-comparison','proposal-context','search-results','code-options'])$(id).replaceChildren();
+ $('form').reset();clearNotice();
+}
 async function api(path='',method='GET',body){
+ const generation=accessGeneration;
  const mutation=method!=='GET'&&!['/search','/roster/range-preview','/operations/status'].includes(path)&&!path.endsWith('/preview')&&!path.endsWith('/edit-preview')&&!path.endsWith('/calendar-preview');
  let r,j;
  try{r=await fetch('/api/shift-swaps'+path,{method,cache:'no-store',signal:AbortSignal.timeout(25000),headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});}
  catch(e){throw Object.assign(Error(mutation?'Connessione interrotta: esito non confermato. Riprova la stessa operazione senza modificare i dati, oppure controlla I miei cambi.':'Connessione non disponibile. Riprova.'),{uncertain:mutation});}
- if(r.status===401){data=null;linkedItem=null;linkedChecked=false;rosterResult=null;rosterState=null;recoveryItems=[];$('recovery').hidden=true;clearRosterRange();$('roster-results').replaceChildren();$('roster-mine').replaceChildren();$('recent-list').replaceChildren();resetHistory();closeEditor();$('main').hidden=true;location.replace('/login.html?returnTo='+encodeURIComponent('/cambi'+(linkedId?'?richiesta='+linkedId:'')));throw Error('Sessione scaduta.');}
+ if(r.status===401){clearPrivateView();location.replace('/login.html?returnTo='+encodeURIComponent('/cambi'+(linkedId?'?richiesta='+linkedId:'')));throw Error('Sessione scaduta.');}
  try{j=await r.json();}catch{j=null;}
+ if(r.status===403&&(j?.code==='SWAP_CONSENT_REQUIRED'||path==='')){clearPrivateView();status('Accesso non disponibile. Usa Aggiorna per verificare il consenso.');}
+ if(generation!==accessGeneration&&r.ok)throw Object.assign(Error('Accesso cambiato. Aggiorna la pagina prima di continuare.'),{uncertain:mutation});
  if(!r.ok){const uncertain=mutation&&r.status>=500;const e=Error(uncertain?'Salvataggio non confermato. Riprova la stessa operazione senza modificare i dati, oppure controlla I miei cambi.':j?.error||(r.status===429?'Troppe richieste: riprova tra poco.':'Operazione non riuscita.'));e.status=r.status;e.uncertain=uncertain;throw e;}
  if(!j||typeof j!=='object'||!r.headers.get('content-type')?.includes('json'))throw Object.assign(Error(mutation?'Risposta non valida: esito non confermato. Riprova lo stesso invio.':'Risposta del server non valida.'),{uncertain:mutation});
  return j;
@@ -78,9 +92,9 @@ function displayRecovery(){
 async function recoverOperations(){
  const scope=data?.operation_scope;if(!scope)return;
  const entries=recoveryStore().filter(x=>x.scope===scope);saveRecovery(recoveryStore());
- if(!entries.length){displayRecovery();return;}
+ if(!entries.length){recoveryItems=[];displayRecovery();return;}
  const result=await api('/operations/status','POST',{ids:entries.map(x=>x.id)});
- if(!Array.isArray(result.items)||result.items.length!==entries.length||result.items.some(x=>!entries.some(e=>e.id===x.id)||typeof x.recorded!=='boolean'))throw Error('Esito verifica non disponibile.');
+ if(!Array.isArray(result.items)||result.items.length!==entries.length||new Set(result.items.map(x=>x?.id)).size!==entries.length||result.items.some(x=>!entries.some(e=>e.id===x.id)||typeof x.recorded!=='boolean'))throw Error('Esito verifica non disponibile.');
  if(data?.operation_scope!==scope)return;
  recoveryItems=result.items;displayRecovery();
 }
@@ -92,7 +106,7 @@ async function run(fn,button=null){if(busy)return;busy=true;clearNotice();status
  finally{release?.();busy=false;}}
 function choice(){return consent.state.choice;}
 async function loadConsent(){
- consent=await api('/consent');
+ const fresh=await api('/consent');if(data&&(!fresh.eligible||fresh.state.choice!=='accept'))clearPrivateView();consent=fresh;
  $('policy').textContent=consent.policy.text;
  $('choice-state').textContent='Versione '+consent.policy.version+' · Stato: '+({accept:'Attivo',deny:'Rifiutato',revoke:'Revocato',unset:'Da esprimere'}[choice()]||'Da esprimere')+(consent.state.created_at?' · '+formatInstant(consent.state.created_at):'');
  $('consent').hidden=choice()==='accept'&&consent.eligible;
@@ -636,9 +650,12 @@ async function autoRefresh(){
  if(passiveRefresh||!canAutoRefresh())return;
  passiveRefresh=true;const previous=data;
  try{const next=await api(),nextLinked=await fetchLinked();const oldRoster=tab==='roster'?rosterResult:null;let newRoster=null;if(oldRoster){newRoster=await api(rosterUrl(oldRoster));}if(canAutoRefresh()&&oldRoster&&rosterResult===oldRoster&&JSON.stringify(newRoster)!==JSON.stringify(oldRoster)){rosterResult=newRoster;renderRoster();}if(canAutoRefresh()&&data===previous&&(JSON.stringify(next)!==JSON.stringify(data)||JSON.stringify(nextLinked)!==JSON.stringify(linkedItem))){data=next;linkedItem=nextLinked;linkedChecked=!!linkedId;render();$('load-calendar').disabled=!data.calendar;$('use-calendar').disabled=!data.calendar;$('calendar-link-wrap').hidden=!data.calendar;$('calendar-hint').textContent=data.calendar?'':'Calendario personale non attivo. Puoi usare il catalogo.';}if(canAutoRefresh()&&tab==='mine'&&!$('history').hidden)await loadHistory(historyPage);}
- catch(e){if(e.status===403&&canAutoRefresh()&&data===previous){data=null;linkedItem=null;linkedChecked=false;rosterResult=null;rosterState=null;recoveryItems=[];$('recovery').hidden=true;clearRosterRange();$('roster-results').replaceChildren();$('roster-mine').replaceChildren();$('roster-sharing').hidden=true;$('recent-list').replaceChildren();resetHistory();closeEditor();$('main').hidden=true;await run(loadConsent);}}
+ catch(e){if(e.status===403&&!busy){if(data===previous)clearPrivateView();await run(loadConsent);}}
  finally{passiveRefresh=false;}
 }
 setInterval(()=>void autoRefresh(),45000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void autoRefresh();});
-window.addEventListener('online',()=>void autoRefresh());
+window.addEventListener('online',()=>{if(!busy&&$('main').hidden)void run(loadConsent);else void autoRefresh();});
+window.addEventListener('offline',()=>{status('Connessione assente: i dati visualizzati potrebbero non essere aggiornati. Nessun invio automatico.');});
+// Back/forward cache may restore a previously authenticated DOM. Revalidate it.
+window.addEventListener('pageshow',e=>{if(e.persisted){clearPrivateView();void run(loadConsent);}});
