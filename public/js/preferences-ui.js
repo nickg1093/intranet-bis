@@ -2,7 +2,7 @@ import { showNotice, beginAction, askConfirm } from './ui-feedback.js';
 import { applyShiftColor,openColorDialog,setShiftColorValue } from './shift-colors.js';
 let preferences={home_order:[],colors:[]},flight=null,editing=false;
 const panels=()=>[...document.querySelectorAll('#dashboard > .home-panel')];
-const defaultOrder=['marea','visibilita','flotta','orari','turni','tpl'];
+const defaultOrder=['marea','visibilita','flotta','orari','turni','cambi','tpl'];
 export const getUiPreferences=()=>preferences;
 export async function refreshUiPreferences(){
   if(flight)return flight;
@@ -64,7 +64,7 @@ function renderColorSettings(){
     (row?.querySelector('[data-preference-action="'+focusAction+'"]')||document.getElementById('profile-reset-colors'))?.focus({preventScroll:true});}
 }
 export function initUiPreferences(){
-  panels().forEach(panel=>{panel.dataset.panelId=panel.dataset.openView||'tpl';});
+  panels().forEach(panel=>{panel.dataset.panelId=panel.dataset.panelId||panel.dataset.openView||'tpl';});
   const toolbar=document.getElementById('home-customize-toolbar');
   const syncVisibility=()=>{toolbar.hidden=document.getElementById('dashboard').hidden;};
   new MutationObserver(syncVisibility).observe(document.getElementById('dashboard'),{attributes:true,attributeFilter:['hidden']});syncVisibility();
@@ -86,7 +86,8 @@ export function initUiPreferences(){
 }
 function openHomeEditor(){
   if(editing)return;editing=true;
-  const before=panels().map(panel=>panel.dataset.panelId),labels=new Map(panels().map(panel=>[panel.dataset.panelId,panel.querySelector('.home-panel-title').textContent]));
+  const visible=panels().filter(panel=>!panel.hidden);
+  const before=visible.map(panel=>panel.dataset.panelId),labels=new Map(visible.map(panel=>[panel.dataset.panelId,panel.querySelector('.home-panel-title').textContent.trim()]));
   let order=[...before],dragged=null;
   const overlay=document.createElement('div');overlay.className='modal-overlay';
   overlay.innerHTML='<section class="modal-body surface home-order-dialog" role="dialog" aria-modal="true" aria-labelledby="home-order-title"><div class="modal-header"><h2 id="home-order-title">Personalizza home</h2><button type="button" class="ibtn" data-close aria-label="Chiudi"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div><p class="muted">Trascina i pannelli oppure usa Sposta su e Sposta giù. L’elenco mostra l’anteprima dell’ordine su tutti i dispositivi.</p><ol class="home-order-list" aria-label="Anteprima ordine home"></ol><p class="muted" role="status" data-status></p><div class="shift-form-actions"><button type="button" class="btn btn-primary" data-save>Salva ordine</button><button type="button" class="btn btn-secondary" data-reset>Ordine predefinito</button><button type="button" class="btn btn-secondary" data-cancel>Annulla</button></div></section>';
@@ -121,7 +122,7 @@ function openHomeEditor(){
   const cancel=()=>close(false);
   overlay.querySelector('[data-close]').addEventListener('click',cancel);overlay.querySelector('[data-cancel]').addEventListener('click',cancel);
   overlay.addEventListener('keydown',event=>{if(event.key==='Escape'&&!overlay.querySelector('[data-save]').disabled){event.preventDefault();cancel();}});
-  overlay.querySelector('[data-reset]').addEventListener('click',()=>{order=[...defaultOrder];render();applyOrder(order);status.textContent='Anteprima dell’ordine predefinito. Salva per confermare.';});
+  overlay.querySelector('[data-reset]').addEventListener('click',()=>{order=defaultOrder.filter(key=>labels.has(key));render();applyOrder(order);status.textContent='Anteprima dell’ordine predefinito. Salva per confermare.';});
   overlay.querySelector('[data-save]').addEventListener('click',async event=>{
     const finish=beginAction(event.currentTarget,'Salvataggio…',overlay.querySelectorAll('button'));if(!finish)return;
     try{

@@ -1,2 +1,0 @@
-## Hub continuity
-Optional Hub configuration preserves direct acquisition. Tide backfill 48h at startup and every six hours, recent six hours every 15 minutes. Meteo history backfill uses original native rows and existing parsers, 48h full and two hours incremental every 15 minutes. Insert missing only; direct points win. Existing encrypted persistence, schemas and UI unchanged. Per-sensor fallback from original-format snapshots only for absent/invalid/stale stations. METAR remains separate. Live integration still to be verified.

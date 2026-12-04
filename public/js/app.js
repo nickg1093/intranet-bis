@@ -59,6 +59,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if(more.open && (!more.contains(event.target)||event.target.closest('button')))more.open=false;
   });
   more.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();more.open=false;more.querySelector('summary').focus();}});
+  for(const id of ['home-cambi','btn-cambi']) document.getElementById(id).addEventListener('click',()=>{
+    if(['captain','sailor'].includes(currentUser?.professional_role))location.assign('/cambi');
+  });
   initDashboardLayout();
   initUiPreferences();
   document.addEventListener('opendiscussion', async event => {
@@ -132,7 +135,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (view === 'turni') refreshActiveShifts();
   });
   document.addEventListener('personalshiftschange', loadHomeShifts);
-  window.addEventListener('pageshow', event => { if (event.persisted) checkTide(); });
+  window.addEventListener('pageshow', event => { if (event.persisted) { checkTide(); loadUser({announce:false}).catch(()=>{}); } });
   window.addEventListener('online', () => { checkTide(); loadMose(true); loadVisibility(true); });
   document.addEventListener('discussionchange', () => {
     discussionSummaryCache = null; discussionSummaryTime = 0;
@@ -851,6 +854,8 @@ async function loadUser({ announce = true } = {}) {
   if (!res.ok) { location.href = '/login.html'; return; }
   const u = await res.json();
   currentUser = u;
+  const canUseSwaps=['captain','sailor'].includes(u.professional_role);
+  for(const id of ['home-cambi','btn-cambi'])document.getElementById(id).hidden=!canUseSwaps;
   setDiscussionUser(u);
   setDiscussionBadgeUser(u);
   renderBoatSummary();

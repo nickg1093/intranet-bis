@@ -36,6 +36,41 @@ const base='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({headless:true,...(process.env.SWAP_BROWSER_CHANNEL?{channel:process.env.SWAP_BROWSER_CHANNEL}:{})});
 const output=path.resolve('work/shift-swaps-browser');await mkdir(output,{recursive:true});
 try{
+ // Home/menu visibility: real authenticated identities, no external operational feeds.
+ const navUser=insert.run('SWNAV','Navigation','Test','swap-nav@example.invalid',bcrypt.hashSync('Password!8',4)).lastInsertRowid;
+ const inspector=insert.run('SWINSPECT','Inspector','Test','swap-inspect@example.invalid',bcrypt.hashSync('Password!8',4)).lastInsertRowid;
+ db.prepare("UPDATE users SET professional_role='sailor' WHERE id=?").run(navUser);
+ db.prepare("UPDATE users SET professional_role='inspector' WHERE id=?").run(inspector);
+ for(const [matricola,allowed] of [['SWNAV',true],['SWINSPECT',false]]){
+  const nav=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+  try{
+   assert.equal((await nav.request.post(base+'/api/auth/login',{data:{matricola,password:'Password!8'}})).status(),200);
+   const p=await nav.newPage();
+   await p.route('**/api/**',async route=>{
+    const url=new URL(route.request().url()),pathname=url.pathname;
+    if(pathname==='/api/auth/reminders')return route.fulfill({json:{access:{hidden:true},discussion:{hidden:true}}});
+    if(pathname.startsWith('/api/auth/')||pathname.startsWith('/api/privacy')||pathname.startsWith('/api/preferences')||pathname.startsWith('/api/shift-swaps'))return route.continue();
+    return route.fulfill({status:503,json:{error:'Synthetic operational feed disabled'}});
+   });
+   await p.goto(base+'/');await p.locator('#prof-mat').getByText(matricola,{exact:true}).waitFor({state:'attached'});
+   assert.equal(await p.locator('#home-cambi').isVisible(),allowed);
+   await p.locator('#nav-more summary').click();
+   assert.equal(await p.locator('#btn-cambi').isVisible(),allowed);
+   if(allowed){
+    await p.locator('#btn-cambi').click();await p.waitForURL(base+'/cambi');
+    await p.locator('#swap-consent').waitFor({state:'visible'});
+    assert.equal((await (await nav.request.get(base+'/api/shift-swaps/consent')).json()).state.choice,'unset');
+    assert.equal((await nav.request.get(base+'/api/shift-swaps')).status(),403);
+    await p.goto(base+'/');await p.locator('#home-cambi').click();await p.waitForURL(base+'/cambi');
+    await p.locator('#swap-consent').waitFor({state:'visible'});
+   }else{
+    await p.locator('#nav-more summary').click();await p.locator('#home-customize').click();
+    assert.equal(await p.locator('.home-order-list [data-panel-id="cambi"]').count(),0);
+    assert.equal((await nav.request.put(base+'/api/shift-swaps/consent',{data:{choice:'accept',version:swapPolicy.version,hash:swapPolicyHash}})).status(),403);
+   }
+  }finally{await nav.close();}
+ }
+ console.log('SWAP_HOME_NAV_OK: sailor/inspector visibility, two entry points and no automatic consent');
  for(const [width,theme] of [[320,'light'],[320,'dark'],[390,'light'],[430,'light'],[430,'dark'],[1280,'light'],[1280,'dark'],[390,'dark']]){
   const context=await browser.newContext({viewport:{width,height:844},deviceScaleFactor:1,colorScheme:theme,isMobile:width<500,hasTouch:width<500});
   await context.addInitScript(({date,theme})=>{const Native=Date;globalThis.Date=class extends Native{constructor(...a){super(...(a.length?a:[date]));}static now(){return date;}};localStorage.removeItem('intranet.theme');},{date,theme});

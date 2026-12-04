@@ -1,2 +1,0 @@
-## Audit 28 novembre 2026
-Hub opzionale solo con origine HTTPS e token valido. Errori di parsing del Hub in cooldown; cronologia con limite temporale per feed. Nessuna modifica al frontend, autenticazione, schema e ramo cifrato. I test di regressione girano anche su main. Serve ancora il collaudo con servizio Hub effettivamente ospitato. Non eseguire contemporaneamente due servizi che scrivono sullo stesso archivio cifrato: verificare prima le configurazioni e conservare un backup.

@@ -82,7 +82,7 @@ try{
   // A second browser context represents a second device signed into the account.
   const device=await browser.newContext({viewport:{width:1280,height:900}}),other=await device.newPage();await login(other,base);
   await other.waitForFunction(()=>document.querySelector('#dashboard>.home-panel').dataset.panelId==='visibilita');
-  const positions=await other.locator('#dashboard>.home-panel').evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return {x:r.x,y:r.y};}));
+  const positions=await other.locator('#dashboard>.home-panel:visible').evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return {x:r.x,y:r.y};}));
   assert.ok(positions.every((p,i)=>!i||p.y>=positions[i-1].y&& (p.y!==positions[i-1].y||p.x>positions[i-1].x)),'visual order equals DOM order');
   await device.close();await page.bringToFront();
   await page.locator('#home-customize').click();await page.getByRole('button',{name:'Ordine predefinito',exact:true}).click();
