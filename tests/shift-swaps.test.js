@@ -119,6 +119,11 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await call('B',p+'/activity/read','POST',{account_id:unreadActivity.account_id,ids:[acceptanceEvent.id]})).status,200);
   assert.equal((await call('B',p+'/activity/read','POST',{account_id:unreadActivity.account_id,ids:[acceptanceEvent.id]})).status,200);
   const readActivity=await (await call('B',p+'/activity')).json();assert.equal(readActivity.events.find(e=>e.id===acceptanceEvent.id).read,true);assert.equal(readActivity.unread,unreadActivity.unread-1);assert.equal(readActivity.actions,unreadActivity.actions);
+  const center=await (await call('B','/api/notifications')).json();const notice=center.items.find(x=>x.key==='swap:'+acceptanceEvent.id);assert.ok(notice&&notice.read);assert.deepEqual(notice.target,{kind:'swap',id:pid});
+  const ownerCenter=await (await call('A','/api/notifications')).json();const ownerNotice=ownerCenter.items.find(x=>x.target.kind==='swap'&&x.target.id===pid&&x.title==='Proposta di cambio ricevuta');assert.ok(ownerNotice&&!ownerNotice.read);
+  assert.equal((await call('A','/api/notifications/read','POST',{account_id:ownerCenter.account_id,keys:[ownerNotice.key]})).status,200);
+  const ownerRead=await (await call('A','/api/notifications')).json();assert.ok(ownerRead.items.find(x=>x.key===ownerNotice.key).read);assert.equal(ownerRead.tasks.swaps,ownerCenter.tasks.swaps);
+  assert.ok(!(await (await call('D','/api/notifications')).json()).items.some(x=>x.target.id===pid));
   const mailPath=p+'/proposals/'+pid;
   assert.equal((await call('A',mailPath+'/mail-draft')).status,409);
   assert.equal((await call('A',mailPath+'/mail-cc','PUT',{allow:true})).status,403);
@@ -134,6 +139,7 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await call('A',mailPath+'/mail-sent','POST',{})).status,200);
   assert.equal((await call('A',mailPath+'/mail-draft')).status,409);
   assert.equal((await (await call('B',p)).json()).proposals.find(x=>x.id===pid).mail.sent_declared,true);
+  assert.ok((await (await call('B','/api/notifications')).json()).items.some(x=>x.title==='Mail inviata'&&x.target.id===pid&&!x.read));
   assert.equal((await action('A','company_yes')).status,409);
   const hp=await (await call('B',p+'/history?type=proposals&state=all&kind=work')).json();assert.equal(hp.items.length,1);assert.equal(hp.items[0].id,pid);assert.equal(hp.items[0].status,'agreed');assert.doesNotMatch(JSON.stringify(hp),/source_json|input_hash|email/);
   assert.equal((await (await call('C',p+'/history?type=proposals')).json()).items.length,0);

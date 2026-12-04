@@ -6,7 +6,7 @@ const iconNames={swaps:'repeat',discussion:'chat',admin:'clipboard',system:'bell
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 function svg(name){const n=document.createElementNS('http://www.w3.org/2000/svg','svg'),u=document.createElementNS(n.namespaceURI,'use');n.setAttribute('class','ic');n.setAttribute('aria-hidden','true');u.setAttribute('href','/icons/sprite.svg#i-'+name);n.append(u);return n;}
 let user=null,epoch=0,flight=null,queued=false,reading=false,snapshot=null,filter='all',started=false,signature='',known=null,dismiss=null,openTarget=null,last=0;
-function close(){if($('modal-notifications').hidden)return;$('modal-notifications').hidden=true;$('btn-notifications').setAttribute('aria-expanded','false');$('btn-notifications').focus();}
+function close(){if($('modal-notifications').hidden)return;$('modal-notifications').hidden=true;$('btn-notifications').setAttribute('aria-expanded','false');if(!$('btn-notifications').hidden)$('btn-notifications').focus();}
 function status(message='',retry=false){$('notification-status').textContent=message;$('notification-retry').hidden=!retry;}
 function clearNotice(){dismiss?.();dismiss=null;}
 function paint(){
@@ -25,12 +25,12 @@ function paint(){
  if(catalog){const n=snapshot?.tasks?.catalog||0;catalog.hidden=!n;catalog.textContent=String(n);}
  if($('modal-notifications').hidden)return;
  const items=(snapshot?.items||[]).filter(i=>filter==='all'||i.category===filter);
- const key=JSON.stringify([filter,items,reading]);if(key===signature)return;signature=key;
+ const key=JSON.stringify([filter,items,reading,navigator.onLine]);if(key===signature)return;signature=key;
  const host=$('notification-items'),focus=document.activeElement?.dataset.notificationKey,scroll=host.scrollTop;
  host.replaceChildren();
  if(!items.length){host.append(node('p',snapshot?'Nessuna notifica in questa sezione.':'Caricamento notifiche…','muted'));return;}
  for(const item of items){
-  const button=node('button',null,'notification-item');button.type='button';button.dataset.notificationKey=item.key;button.dataset.unread=String(!item.read);button.disabled=reading;
+  const button=node('button',null,'notification-item');button.type='button';button.dataset.notificationKey=item.key;button.dataset.unread=String(!item.read);button.disabled=reading||!item.read&&navigator.onLine===false;
   const content=node('span',null,'notification-item-content'),detail=item.category==='swaps'?item.detail.replace(/\d{4}-\d{2}-\d{2}/g,value=>formatCivilDate(value)):item.detail;
   content.append(node('small',categoryNames[item.category]+' · '+formatInstant(item.created_at,{shortDate:true})),node('strong',item.title),node('span',detail,'muted'));
   button.setAttribute('aria-label',item.title+', '+detail+(item.read?'':' · non letta'));button.append(svg(iconNames[item.category]),content,node('span',null,'notification-unread'));
@@ -98,7 +98,7 @@ export function initNotifications(navigate){
  document.addEventListener('notificationdismiss',clearNotice);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshNotifications(true);});
  window.addEventListener('focus',()=>void refreshNotifications(true));
- window.addEventListener('online',()=>void refreshNotifications(true));
+ window.addEventListener('online',()=>{paint();void refreshNotifications(true);});
  window.addEventListener('offline',()=>{status('Connessione assente. I dati potrebbero non essere aggiornati.',true);paint();});
  setInterval(()=>void refreshNotifications(),45000);
 }

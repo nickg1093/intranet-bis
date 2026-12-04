@@ -61,6 +61,15 @@ try{
     return route.fulfill({status:503,json:{error:'Synthetic operational feed disabled'}});
    });
    await p.goto(base+'/');await p.locator('#prof-mat').getByText(matricola,{exact:true}).waitFor({state:'attached'});
+   await p.locator('#btn-notifications').click();await p.locator('[data-notification-filter=system]').waitFor({state:'visible'});
+   assert.equal(await p.locator('[data-notification-filter=admin]').isHidden(),true);
+   await p.locator('[data-notification-filter=system]').click();
+   await p.getByText('Nuovo centro notifiche',{exact:true}).waitFor();
+   await p.locator('#notification-read-all').click();
+   await p.locator('#notification-count').waitFor({state:'hidden'});
+   assert.equal(await p.locator('#notification-items .notification-item[data-unread=true]').count(),0);
+   await p.keyboard.press('Escape');await p.locator('#modal-notifications').waitFor({state:'hidden'});
+   assert.equal(await p.locator('#btn-notifications').evaluate(e=>e===document.activeElement),true);
    assert.equal(await p.locator('#home-cambi').isVisible(),allowed);
    await p.locator('#nav-more summary').click();
    assert.equal(await p.locator('#btn-cambi').isVisible(),allowed);

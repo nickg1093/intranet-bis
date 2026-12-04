@@ -17,6 +17,8 @@ test('single internal notification center without Web Push', () => {
   assert.match(html,/id="modal-notifications"/);assert.match(html,/id="btn-notifications"/);assert.doesNotMatch(html,/notifications-push-enable/);
   assert.doesNotMatch(sw,/addEventListener\('push'|showNotification|pushsubscriptionchange/);
   assert.match(server,/\/api\/notifications/);
-  assert.match(chat,/latest_other_id/);
+  const summary=file('src/services/discussion-notification-summary.js');
+  assert.match(chat,/discussionNotificationSummary\(req.user.id\)/);assert.match(summary,/latest_other_id/);
+  assert.match(file('src/services/notifications.service.js'),/discussionNotificationSummary\(id\)/);
   assert.match(app,/setDiscussionBadgeUser\(u\)/);
 });

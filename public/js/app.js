@@ -1,4 +1,4 @@
-import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=66';
+import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=67';
 import {initCatalogReports,openCatalogReports} from './shift-catalog-reports-ui.js?v=65';
 import {initSwapActivity,setSwapActivityUser,clearSwapActivityNotice} from './shift-swap-activity.js?v=65';
 import { formatInstant } from './date-format.js';
