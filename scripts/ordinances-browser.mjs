@@ -1,6 +1,6 @@
 // Real browser test with a disposable DB and deterministic, explicitly simulated notices.
 import assert from 'node:assert/strict';
-import {mkdir,rm,mkdtemp} from 'node:fs/promises';
+import {mkdir,rm,mkdtemp,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {createServer} from 'node:http';
@@ -16,6 +16,7 @@ const base='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({headless:true,channel:'chrome'});
 const output=path.resolve('work/ordinances-browser');await mkdir(output,{recursive:true});
 const day=Date.parse('2026-12-04T10:00:00Z');
+const sprite=await readFile('public/icons/sprite.svg','utf8');
 const fixture={records:[
  {id:'a',source:'laguna',number:'77/2026',description:'Canale San Cristoforo - esempio di collaudo',url:'https://www.autoritalaguna.it/wp-content/uploads/a.pdf',relevance:'area di possibile interesse',analysis:{zones:['San Cristoforo'],periods:[{start:'2026-11-06',end:'2027-01-31'}],evidence:[{page:1,text:'Velocità minima durante i lavori.'}]}},
  {id:'b',source:'comune',number:'452/2026',description:'Lavori a San Marco',url:'https://www.comune.venezia.it/ordinanze',relevance:'riferimento alla linea',declaredStart:'05/12/2026',declaredEnd:'06/12/2026',analysis:{zones:['San Marco']}},
@@ -40,12 +41,14 @@ try{
    await page.locator('#ordinances-query').fill('minima velocita');assert.equal(await page.locator('#ordinances-list article').count(),1);
    await audit('filtered');
    await page.locator('#ordinances-reset').click();
+   assert.equal(await page.locator('#ordinances-filters').isVisible(),false);await page.locator('#ordinances-filter-toggle').click();assert.equal(await page.locator('#ordinances-filters').isVisible(),true);
    await page.locator('#ordinances-zone').selectOption('San Marco');assert.equal(await page.locator('#ordinances-list article').count(),1);
    status=503;await page.locator('#ordinances-refresh').click();await page.waitForFunction(()=>document.querySelector('#ordinances-status').textContent.includes('Risultati precedenti conservati'));
    await page.locator('#ordinances-reset').click();assert.match(await page.locator('#ordinances-status').innerText(),/Risultati precedenti conservati/);
    status=403;await page.locator('#ordinances-refresh').click();await page.waitForFunction(()=>document.querySelector('#ordinances-status').textContent.includes('Privacy'));
    assert.equal(await page.locator('#ordinances-list article').count(),0);
    status=200;await page.locator('#ordinances-refresh').click();await page.locator('#ordinances-list article').first().waitFor();
+   await page.locator('#ordinances-theme').click();for(const id of await page.locator('svg use').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href').split('#').at(-1))))assert.ok(sprite.includes('id="'+id+'"'),'Missing SVG '+id);
    await page.evaluate(()=>document.documentElement.style.fontSize='200%');await audit('zoom');
    assert.deepEqual(errors,[]);
   }finally{await context.close()}

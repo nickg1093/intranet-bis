@@ -32,9 +32,9 @@ const municipalTable=(rows)=>'<table><thead><tr>'+['ID Pratica','Data Repertorio
 test('rendered municipal listing discovers IDs, including title-only unknown candidates',()=>{
  const rows=[['3585251','12/06/2026','452','Lavori','Traffico acqueo','Venezia Città Storica'],['3585252','12/06/2026','453','Lavori','Traffico pedonale','Venezia Città Storica'],['3585253','12/06/2026','454','Lavori','Traffico acqueo','Mestre'],['3585254','12/06/2026','455','Lavori','','']];
  const r=parseComuneIndex(municipalTable(rows));
- assert.equal(r.rowsFound,4);assert.equal(r.records.length,2);
+ assert.equal(r.rowsFound,4);assert.equal(r.records.length,3);
  assert.equal(r.records[0].url,'https://www.comune.venezia.it/it/content/ordinanza?idPratica=3585251');
- assert.equal(r.records[1].practiceId,'3585254');assert.equal(r.partial,true);
+ assert.equal(r.records[1].practiceId,'3585253');assert.equal(r.records[2].practiceId,'3585254');assert.equal(r.partial,true);
 });
 test('unpopulated municipal table never implies zero ordinances',()=>{
  assert.throws(()=>parseComuneIndex(municipalTable([])),/senza pratiche/);

@@ -1,5 +1,6 @@
 // Conservative text classification: evidence, not a decision on legal applicability.
 import {temporalEvidence} from './ordinances-temporal.js';
+import {municipalCoverage} from './ordinances-coverage.js';
 const normalize=s=>String(s??'').normalize('NFD').replace(/\p{M}/gu,'').replace(/[’‘]/g,"'").toLowerCase().replace(/\bs\.\s*/g,'san ').replace(/\s+/g,' ').trim();
 const LINE=/\b(?:servizi[oi]\s+(?:pubblic[oi]\s+)?(?:di\s+)?linea|trasporto\s+pubblico\s+(?:locale|di\s+linea)|unita\s+(?:di|in\s+servizio\s+di)\s+linea|alilaguna|actv)\b/;
 const ZONES=[
@@ -62,9 +63,9 @@ export function analyzeOrdinance({source,title='',pages=[],ambito='',luogo='',co
  const zones=ZONES.filter(([,re])=>re.test(geographicText)).map(([name])=>name);
  const explicit=LINE.test(full);
  const requiresLocalWater=maritime;
- const scope=source!=='comune'?true:!normalize(ambito)||!normalize(luogo)?null:(normalize(ambito)==='traffico acqueo'&&normalize(luogo)==='venezia citta storica');
+ const scope=source!=='comune'?true:municipalCoverage({ambito,luogo,title})==='estranea'?false:!normalize(ambito)||!normalize(luogo)?null:true;
  const readable=complete===true&&safePages.length>0&&safePages.every(p=>normalize(p).length>=40)&&Array.isArray(pages)&&pages.length<=100&&pages.every(p=>typeof p==='string'&&p.length<=30000);
- const relevance=scope===null?'ambito da verificare':scope===false?'fuori ambito':requiresLocalWater&&!zones.length?'area non riconosciuta':explicit?'riferimento alla linea':source!=='comune'&&zones.length?'area di possibile interesse':!readable?'da verificare':source==='comune'?'nessun riferimento esplicito':'area non riconosciuta';
+ const relevance=scope===null?'ambito da verificare':scope===false?'fuori ambito':requiresLocalWater&&!zones.length?'area non riconosciuta':explicit?'riferimento alla linea':source!=='comune'&&zones.length?'area di possibile interesse':!readable?'da verificare':source==='comune'?'traffico acqueo / sicurezza da consultare':'area non riconosciuta';
  const evidence=[];
  for(const [index,page] of safePages.entries()){
   // Keep the whole paragraph or nearby context instead of isolated keywords.

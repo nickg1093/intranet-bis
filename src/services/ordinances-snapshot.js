@@ -1,5 +1,6 @@
 // Optional read-only snapshot, strictly independent of the authenticated user database.
 import {readArchive} from './ordinances-archive.js';
+import {ordinanceCoverage} from './ordinances-coverage.js';
 import {configuredRemoteArchive} from './ordinances-remote.js';
 export async function combineOrdinances(snapshot,file=process.env.ORDINANCES_ARCHIVE_PATH,remote=configuredRemoteArchive()){
  if(!file&&!remote)return {...snapshot,archiveStatus:'non configurato'};
@@ -22,12 +23,10 @@ export async function combineOrdinances(snapshot,file=process.env.ORDINANCES_ARC
   const pending={};
   for(const r of known.values()){
    if(current.has(r.id))continue;
-   const localEvidence=!!r.analysis?.zones?.length;
-   const relevant=r.source==='comune'?r.relevance==='riferimento alla linea':
-    (r.source==='capitaneria'||r.source==='provveditorato')?localEvidence&&['riferimento alla linea','area di possibile interesse'].includes(r.relevance):
-    r.relevance==='riferimento alla linea'||r.relevance==='area di possibile interesse'||localEvidence;
-   if(relevant)records.push({...r,archived:true});
-   else if(!['fuori ambito','nessun riferimento esplicito'].includes(r.relevance))pending[r.source]=(pending[r.source]||0)+1;
+   const coverage=ordinanceCoverage(r);
+   if(coverage==='estranea')continue;
+   records.push({...r,archived:true,coverage});
+   if(coverage==='da verificare')pending[r.source]=(pending[r.source]||0)+1;
   }
   return {...snapshot,records,pending,archiveStatus,sources:(snapshot.sources||[]).map(s=>({...s,archiveCheck:archive.checks?.[s.id]||null})),partial:true};
  }catch{return {...snapshot,archiveStatus:'archivio non disponibile',partial:true}}

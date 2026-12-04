@@ -6,14 +6,14 @@ test('municipal relevance can be present only inside a later page',()=>{
  const r=analyzeOrdinance({...municipal,complete:true,pages:['Descrizione dei lavori e delle opere previste lungo il canale.','Art. 2 - Sono escluse dal divieto le unità in servizio di linea durante i lavori.']});
  assert.equal(r.relevance,'riferimento alla linea');assert.equal(r.evidence.at(-1).page,2);assert.equal(r.validity,'da verificare');
 });
-test('municipal source requires both geographic scope and traffic category',()=>{
- assert.equal(analyzeOrdinance({...municipal,luogo:'Mestre',pages:['Servizio pubblico di linea']}).relevance,'fuori ambito');
- assert.equal(analyzeOrdinance({...municipal,ambito:'Traffico pedonale',pages:['Servizio pubblico di linea']}).relevance,'fuori ambito');
+test('municipal source keeps waterway notices outside the old city-centre label',()=>{
+ assert.equal(analyzeOrdinance({...municipal,luogo:'Lido - Pellestrina',pages:['Servizio pubblico di linea']}).relevance,'riferimento alla linea');
+ assert.equal(analyzeOrdinance({...municipal,title:'Chiusura di una strada',ambito:'Traffico pedonale',pages:['Regolazione della circolazione pedonale.']}).relevance,'fuori ambito');
 });
 test('incomplete or unreadable PDFs must not be excluded',()=>{
  assert.equal(analyzeOrdinance({...municipal,pages:[''],complete:true}).relevance,'da verificare');
  assert.equal(analyzeOrdinance({...municipal,pages:['Lavori di manutenzione senza alcuna indicazione per il trasporto.'],complete:false}).relevance,'da verificare');
- assert.equal(analyzeOrdinance({...municipal,pages:['Lavori di manutenzione senza alcuna indicazione per il trasporto.'],complete:true}).relevance,'nessun riferimento esplicito');
+ assert.equal(analyzeOrdinance({...municipal,pages:['Lavori di manutenzione senza alcuna indicazione per il trasporto.'],complete:true}).relevance,'traffico acqueo / sicurezza da consultare');
 });
 test('Laguna case based on ordinance 77/2026, date evidence not validity',()=>{
  const r=analyzeOrdinance({source:'laguna',complete:true,pages:['Art. 1 - Dal giorno Venerdì 06 Novembre 2026 al giorno Domenica 31 Gennaio 2027, lungo il canale San Cristoforo, le unità devono mantenere velocità minima.']});
@@ -33,9 +33,9 @@ test('maritime issuers require local waterway evidence, not just Venice office o
   assert.ok(local.zones.includes('Canale delle Navi'));
  }
 });
-test('municipal scope is not satisfied by non-line public transport',()=>{
+test('municipal non-line water transport remains consultable',()=>{
  const r=analyzeOrdinance({source:'comune',ambito:'Traffico acqueo',luogo:'Venezia Città Storica',title:'Servizio pubblico non di linea',pages:['Disciplina del servizio taxi e delle unità di noleggio con conducente.'],complete:true});
- assert.equal(r.relevance,'nessun riferimento esplicito');
+ assert.equal(r.relevance,'traffico acqueo / sicurezza da consultare');
 });
 
 test('maritime preamble citing Venetian regulations does not establish operational geography',()=>{
