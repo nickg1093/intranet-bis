@@ -1853,3 +1853,6 @@ details.meteo-history > summary { margin: 0px; padding: 12px 0px; }
 .privacy-dialog .privacy-copy{white-space:pre-line}
 .privacy-dialog .shift-extra-flag{min-width:0;align-items:flex-start;gap:8px}
 .privacy-dialog .shift-extra-flag input{flex:none}
+
+/* Keep the privacy list rows at their intrinsic height in a scrolling dialog. */
+.privacy-dialog>.privacy-purpose-row,.privacy-dialog>.privacy-actions,.privacy-dialog>.privacy-copy{flex-shrink:0}

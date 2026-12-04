@@ -162,6 +162,17 @@ try{
   const response=await context.request.post(base+'/api/auth/login',{data:{matricola:'SWBROWSER',password:'Password!8'}});assert.equal(response.status(),200);
   await mockShell(context);
   const page=await context.newPage(),errors=[];page.setDefaultTimeout(12000);console.log('Viewport',width,theme);page.on('pageerror',e=>errors.push(e.message));
+  async function openPrivacy(target=page){
+   const menu=target.locator('#nav-more');if(!await menu.evaluate(e=>e.open))await menu.locator('summary').click();
+   await target.locator('#nav-more-actions button[aria-label="Privacy e consensi"]').click();
+   const panel=target.getByRole('dialog',{name:'Privacy e consensi',exact:true});await panel.waitFor();return panel;
+  }
+  async function auditPrivacy(panel,label){
+   const geometry=await panel.evaluate(e=>{const box=e.getBoundingClientRect(),rows=[...e.querySelectorAll('.privacy-purpose-row')];return {count:rows.length,scrollWidth:e.scrollWidth,clientWidth:e.clientWidth,viewport:innerWidth,box:[box.left,box.right],rows:rows.map(r=>{const b=r.getBoundingClientRect();return {h:b.height,left:b.left,right:b.right,width:b.width,scroll:r.scrollWidth,client:r.clientWidth};})};});
+   assert.ok(geometry.box[0]>=-1&&geometry.box[1]<=geometry.viewport+1&&geometry.scrollWidth<=geometry.clientWidth+1,label+' dialog overflow '+JSON.stringify(geometry));
+   if(geometry.count){assert.ok(geometry.rows.every(r=>r.h>=44&&r.left>=geometry.box[0]&&r.right<=geometry.box[1]+1&&r.scroll<=r.client+1),label+' row clipping '+JSON.stringify(geometry));assert.ok(geometry.rows.every(r=>Math.abs(r.width-geometry.rows[0].width)<2),label+' row alignment');}
+   await page.screenshot({path:path.join(output,width+'-'+theme+'-'+label+'.png')});
+  }
   const audit=async label=>{
    if(await page.locator('#swap-roster-modes').isVisible()){const sizes=await page.locator('#swap-roster-modes').evaluate(e=>({group:e.getBoundingClientRect().height,buttons:[...e.querySelectorAll('button')].map(b=>({h:b.getBoundingClientRect().height,w:b.getBoundingClientRect().width,top:b.getBoundingClientRect().top}))}));assert.ok(sizes.group<=60&&sizes.buttons.every(b=>b.h>=44&&b.h<=52&&Math.abs(b.w-sizes.buttons[0].w)<2&&Math.abs(b.top-sizes.buttons[0].top)<1),label+' roster selector geometry '+JSON.stringify(sizes));}
    const layout=await page.evaluate(()=>({w:innerWidth,scroll:document.documentElement.scrollWidth,unnamed:[...document.querySelectorAll('#swap-view button,#swap-view input:not([type=hidden]),#swap-view select,[id^=swap-][role=dialog] button,.modal-overlay[id^=swap-] button')].filter(n=>n.getClientRects().length&&!n.disabled&&!n.getAttribute('aria-label')&&!n.getAttribute('aria-labelledby')&&!n.textContent.trim()&&!n.labels?.length).map(n=>n.id),icons:document.querySelectorAll('svg use').length}));
@@ -176,7 +187,15 @@ try{
    assert.deepEqual(issues,[],label+' low contrast on sampled controls');
    await page.screenshot({path:path.join(output,width+'-'+theme+'-'+label+'.png'),fullPage:!(await page.locator('.modal-overlay:not([hidden])').count())});
   };
-  await page.goto(base+'/cambi');await page.locator('#swap-main').waitFor({state:'visible'});await page.locator('#swap-new').waitFor({state:'visible'});assert.equal(await page.locator('.swap-section-actions').count(),0);assert.equal(await page.locator('#swap-refresh').isHidden(),true);assert.equal(await page.locator('#swap-settings').isVisible(),true);await audit('board');const goals=await page.locator('#swap-goals').evaluate(e=>{const [a,b]=[...e.querySelectorAll('button')].map(x=>x.getBoundingClientRect());return {widths:[a.width,b.width],heights:[a.height,b.height],top:Math.abs(a.top-b.top)};});assert.ok(Math.abs(goals.widths[0]-goals.widths[1])<2&&Math.abs(goals.heights[0]-goals.heights[1])<2&&goals.top<1&&goals.heights.every(h=>h>=44&&h<=92),'Goal geometry '+JSON.stringify(goals));await page.locator('#swap-new-rest').click();assert.equal(await page.locator('#swap-mode').inputValue(),'rest');assert.equal(await page.locator('#swap-search').evaluate(e=>e.classList.contains('btn-primary')),true);await audit('goal-rest');await page.locator('#swap-cancel-bottom').click();await page.locator('#swap-tab-board').focus();await page.keyboard.press('End');assert.equal(await page.locator('#swap-tab-mine').getAttribute('aria-selected'),'true');assert.equal(await page.locator('#swap-tab-mine').evaluate(e=>e===document.activeElement),true);assert.equal(await page.locator('#swap-history-toggle').count(),0);await page.locator('#swap-practice-tabs [data-practice=closed]').click();await page.locator('#swap-practice-tabs [data-practice=closed][aria-pressed=true]').waitFor();await page.getByText('Nessuna pratica conclusa.',{exact:true}).waitFor();await audit('history-empty');await page.locator('#swap-tab-mine').focus();await page.keyboard.press('ArrowLeft');assert.equal(await page.locator('#swap-tab-roster').getAttribute('aria-selected'),'true');await audit('roster-tab');
+  await page.goto(base+'/cambi');await page.locator('#swap-main').waitFor({state:'visible'});await page.locator('#swap-new').waitFor({state:'visible'});assert.equal(await page.locator('.swap-section-actions').count(),0);assert.equal(await page.locator('#swap-refresh').isHidden(),true);assert.equal(await page.locator('#swap-settings').isVisible(),true);await audit('board');
+  const privacyPanel=await openPrivacy();
+  for(const key of ['calendar','shift_swaps','shift_swap_roster'])assert.equal(await privacyPanel.locator('[data-privacy-purpose="'+key+'"]').count(),1);
+  assert.match(await privacyPanel.locator('[data-privacy-purpose="shift_swaps"]').innerText(),/Attivo/);
+  assert.equal(await privacyPanel.locator('[data-privacy-swap-preferences]').count(),1);
+  await auditPrivacy(privacyPanel,'privacy-central');await privacyPanel.locator('[data-privacy-purpose="shift_swaps"]').click();
+  const consentPanel=page.locator('.privacy-screen [role=dialog]');await consentPanel.waitFor();assert.match(await consentPanel.innerText(),/Cambi turno|Cambi Turno/);assert.equal(await consentPanel.getByRole('button',{name:'Revoca e cancella i dati della funzione',exact:true}).count(),1);await consentPanel.getByRole('button',{name:'Chiudi',exact:true}).click();
+  console.log('PRIVACY_LAYOUT_OK',width,theme);
+  const goals=await page.locator('#swap-goals').evaluate(e=>{const [a,b]=[...e.querySelectorAll('button')].map(x=>x.getBoundingClientRect());return {widths:[a.width,b.width],heights:[a.height,b.height],top:Math.abs(a.top-b.top)};});assert.ok(Math.abs(goals.widths[0]-goals.widths[1])<2&&Math.abs(goals.heights[0]-goals.heights[1])<2&&goals.top<1&&goals.heights.every(h=>h>=44&&h<=92),'Goal geometry '+JSON.stringify(goals));await page.locator('#swap-new-rest').click();assert.equal(await page.locator('#swap-mode').inputValue(),'rest');assert.equal(await page.locator('#swap-search').evaluate(e=>e.classList.contains('btn-primary')),true);await audit('goal-rest');await page.locator('#swap-cancel-bottom').click();await page.locator('#swap-tab-board').focus();await page.keyboard.press('End');assert.equal(await page.locator('#swap-tab-mine').getAttribute('aria-selected'),'true');assert.equal(await page.locator('#swap-tab-mine').evaluate(e=>e===document.activeElement),true);assert.equal(await page.locator('#swap-history-toggle').count(),0);await page.locator('#swap-practice-tabs [data-practice=closed]').click();await page.locator('#swap-practice-tabs [data-practice=closed][aria-pressed=true]').waitFor();await page.getByText('Nessuna pratica conclusa.',{exact:true}).waitFor();await audit('history-empty');await page.locator('#swap-tab-mine').focus();await page.keyboard.press('ArrowLeft');assert.equal(await page.locator('#swap-tab-roster').getAttribute('aria-selected'),'true');await audit('roster-tab');
   await page.locator('#swap-roster-filters summary').click();
   const filterGeometry=await page.locator('.swap-roster-filter-grid').evaluate(e=>{const inputs=[...e.querySelectorAll('input')].map(x=>x.getBoundingClientRect());return {heights:inputs.map(x=>x.height),rows:[Math.abs(inputs[0].top-inputs[1].top),Math.abs(inputs[2].top-inputs[3].top)]};});
   assert.ok(filterGeometry.heights.every(h=>Math.abs(h-44)<2)&&filterGeometry.rows.every(d=>d<2),'Roster filters '+width+' '+theme+' '+JSON.stringify(filterGeometry));
@@ -327,7 +346,9 @@ try{
    await p2.locator('#swap-tab-roster').click();await p2.locator('#swap-roster-accept').waitFor({state:'visible'});
    assert.equal(await p2.locator('#swap-roster-state').textContent(),'Non attiva');
    assert.equal(await p2.locator('#swap-roster-range-from,#swap-roster-share-date,#swap-auto-preview').count(),0);
-   await p2.locator('#swap-roster-accept').click();await p2.getByRole('alertdialog').getByRole('button',{name:'Attiva condivisione',exact:true}).click();
+   const peerPrivacy=await openPrivacy(p2);await peerPrivacy.locator('[data-privacy-purpose="shift_swap_roster"]').click();
+   const peerPolicy=p2.locator('.privacy-screen [role=dialog]');await peerPolicy.waitFor();await peerPolicy.getByRole('button',{name:'Presto il consenso',exact:true}).click();await peerPolicy.waitFor({state:'hidden'});
+   console.log('PRIVACY_ROSTER_ACCEPT_OK');
    await p2.locator('#swap-roster-state').getByText('Attiva',{exact:true}).waitFor();
    assert.equal(await p2.locator('#swap-roster-accept').isHidden(),true);
    assert.equal(await p2.locator('#swap-roster-revoke').isVisible(),true);
@@ -369,6 +390,14 @@ try{
   } else {await page.locator('#swap-cancel-bottom').click();}
   await page.locator('#swap-filter-toggle').click();await page.locator('#swap-filter-month-trigger').click();await page.locator('#swap-filter-month-options [role=option]').filter({hasText:'gennaio 2027'}).click();assert.equal(await page.locator('#swap-filter-month').inputValue(),'01/2027');await page.locator('#swap-filter-kind-trigger').click();await page.locator('#swap-filter-kind-options [role=option]').filter({hasText:'Cambio riposo'}).click();await audit('filters');await page.locator('#swap-clear-filters').click();
   await page.locator('#swap-tab-mine').click();await page.locator('#swap-settings').click();await page.locator('#swap-settings-modal').waitFor({state:'visible'});await page.locator('#swap-matching').check();await page.locator('#swap-calendar-check').check();await audit('settings');await page.locator('#swap-save-prefs').click();await page.locator('#swap-settings-modal').waitFor({state:'hidden'});
+  const centralPrefs=await openPrivacy();await centralPrefs.locator('[data-privacy-swap-preferences]').click();
+  const prefDialog=page.getByRole('dialog',{name:'Preferenze cambi turno e riposo',exact:true});await prefDialog.waitFor();
+  const checks=prefDialog.getByRole('checkbox');assert.equal(await checks.count(),2);assert.equal(await checks.nth(0).isChecked(),true);assert.equal(await checks.nth(1).isChecked(),true);await auditPrivacy(prefDialog,'privacy-preferences');
+  await checks.nth(0).uncheck();assert.equal(await checks.nth(1).isDisabled(),true);assert.equal(await checks.nth(1).isChecked(),false);
+  await prefDialog.getByRole('button',{name:'Salva preferenze',exact:true}).click();await prefDialog.waitFor({state:'hidden'});
+  const state=(await (await context.request.get(base+'/api/privacy')).json()).swap_preferences;assert.equal(state.matching,false);assert.equal(state.calendar_check,false);
+  await page.waitForFunction(()=>!document.getElementById('swap-matching').checked&&!document.getElementById('swap-calendar-check').checked);
+  console.log('PRIVACY_PREFS_OK',width,theme);
   await page.locator('#swap-tab-board').click();await page.locator('#swap-new').click();assert.equal(await page.locator('#swap-kind option[value=vacation],#swap-mode option[value=open],#swap-mode option[value=dates],#swap-vacation-period').count(),0);
   assert.equal(await page.locator('#swap-tab-compatible').count(),0);
   await audit('work-only');
