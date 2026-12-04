@@ -62,7 +62,7 @@ async function coastRows(page,previous=null){
  });
 }
 async function nextCoastPage(page){
- const controls=page.locator('a[rel="next"],button,a[aria-label],.pagination a,.pagination button');
+ const controls=page.locator('a[rel="next"],button,a[aria-label],.pagination a,.pagination button,[role="button"][aria-label]');
  const eligible=[];
  for(let i=0;i<Math.min(await controls.count(),150);i++){
   const item=controls.nth(i);if(!await item.isVisible()||!await item.isEnabled())continue;
@@ -114,7 +114,8 @@ export async function collectCoastDiagnostic({browser,maxPages=5}={}){
     batch=await coastRows(page,batch.signature);
    }
   }catch{paginationStatus='pagina o righe non verificate'}
-  return {source:'capitaneria',checkedAt:new Date().toISOString(),partial:true,diagnosticOnly:!records.size,office:'49535',title:data.title.slice(0,180),headings:data.headings,columns:data.columns,officeText:data.officeText,links,scriptOrigins:[...new Set(data.scripts)],blockedOrigins:[...blockedOrigins],apiResponses:[...apiResponses].slice(0,40),tableRows:data.tableRows,processed:records.size,candidates:records.size,pagesRead,paginationStatus,records:[...records.values()]};
+  const paginationControls=await page.evaluate(()=>[...document.querySelectorAll('button,a[aria-label],[role="button"],.pagination a')].filter(e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0).map(e=>({label:[e.innerText,e.getAttribute('aria-label'),e.getAttribute('title')].filter(Boolean).join(' ').replace(/\s+/g,' ').slice(0,160),className:typeof e.className==='string'?e.className.slice(0,160):'',disabled:e.disabled||e.getAttribute('aria-disabled')==='true'})).filter(e=>/pagin|next|avanti|successiv|precedent|^\s*\d+\s*$|[»›]/i.test(e.label+' '+e.className)).slice(0,50));
+  return {paginationControls,source:'capitaneria',checkedAt:new Date().toISOString(),partial:true,diagnosticOnly:!records.size,office:'49535',title:data.title.slice(0,180),headings:data.headings,columns:data.columns,officeText:data.officeText,links,scriptOrigins:[...new Set(data.scripts)],blockedOrigins:[...blockedOrigins],apiResponses:[...apiResponses].slice(0,40),tableRows:data.tableRows,processed:records.size,candidates:records.size,pagesRead,paginationStatus,records:[...records.values()]};
  }finally{await ctx.close()}
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
