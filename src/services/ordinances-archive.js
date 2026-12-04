@@ -29,7 +29,7 @@ function sanitize(record){
  sha256:/^[a-f0-9]{64}$/.test(record.sha256??'')?record.sha256:null,
  extraction:bounded(record.extraction,100)||'testo non acquisito',lastSeen:iso(record.lastSeen),
  ambito:bounded(record.ambito,160),luogo:bounded(record.luogo,160),published:municipalDate(record.published),declaredStart:source==='comune'?municipalDate(record.declaredStart):null,declaredEnd:source==='comune'?municipalDate(record.declaredEnd):null,
- attachmentStatus:bounded(record.attachmentStatus,100),attachmentNames:Array.isArray(record.attachmentNames)?record.attachmentNames.filter(s=>typeof s==='string').slice(0,30).map(s=>bounded(s,250)):[],
+ detailCheckedAt:iso(record.detailCheckedAt),attachmentStatus:bounded(record.attachmentStatus,100),attachmentNames:Array.isArray(record.attachmentNames)?record.attachmentNames.filter(s=>typeof s==='string').slice(0,30).map(s=>bounded(s,250)):[],
  analysis:analysis?{evidence,periods,hours,references,zones:Array.isArray(analysis.zones)?analysis.zones.filter(z=>typeof z==='string').slice(0,30).map(z=>bounded(z,80)):[]}:null};
 }
 function sourceChecks(value){
@@ -57,7 +57,12 @@ export function mergeArchive(previous,batch){
   if(next.sha256)records.delete(next.id+'|');
   const k=next.id+'|'+(next.sha256||''),old=records.get(k);
   if(old&&old.lastSeen>next.lastSeen)continue;
-  records.set(k,old?.analysis&&!next.analysis?{...old,lastSeen:next.lastSeen}:next);
+  // A plain index observation must not erase previously verified detail fields.
+  // Keep the detail timestamp separate from the latest index observation.
+  const sameTitle=old&&old.description===next.description&&old.url===next.url;
+  if(sameTitle&&old.detailCheckedAt&&!next.detailCheckedAt){
+   records.set(k,{...next,declaredStart:old.declaredStart,declaredEnd:old.declaredEnd,detailCheckedAt:old.detailCheckedAt,attachmentStatus:old.attachmentStatus,attachmentNames:old.attachmentNames,extraction:old.extraction,analysis:old.analysis||next.analysis});
+  }else records.set(k,old?.analysis&&!next.analysis?{...old,lastSeen:next.lastSeen}:next);
  }
  if(records.size>MAX_RECORDS)throw Error('Archivio pieno: necessario un archivio storico separato');
  const checks=sourceChecks(previous.checks);
