@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+import os from 'node:os';
+import bcrypt from 'bcryptjs';
+
+test('Private account drafts and appearance: independent sessions, optimistic revision, publication and erasure',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-04T10:00:00Z')});
+ const dir=await mkdtemp(path.join(os.tmpdir(),'swap-draft-'));
+ Object.assign(process.env,{DB_PATH:path.join(dir,'test.db'),NODE_ENV:'test',GITHUB_TOKEN:'',GITHUB_DATA_REPO:'',SWAP_TEST_VACATION_PERIODS:'1'});
+ const {default:db}=await import('../src/config/database.js');
+ const {default:app}=await import('../src/app.js');
+ const privacy=await import('../src/services/shift-swaps-privacy.service.js');
+ const {policies,policyHash}=await import('../src/services/privacy.js');
+ const users={};
+ for(const label of ['A','B']){
+  users[label]=db.prepare("INSERT INTO users(matricola,nome,cognome,email,password_hash,verified,approved_at,professional_role,group_name) VALUES(?,?,?,?,?,1,CURRENT_TIMESTAMP,'captain','Test')").run('SWDRAFT'+label,'Synthetic',label,'draft-'+label+'@example.invalid',bcrypt.hashSync('Password!8',4)).lastInsertRowid;
+ }
+ const server=createServer(app);await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const base='http://127.0.0.1:'+server.address().port,p='/api/shift-swaps',cookies={};
+ const call=(who,url,method='GET',body,headers={})=>fetch(base+url,{method,headers:{'Content-Type':'application/json',Cookie:cookies[who]||'',...headers},body:body===undefined?undefined:JSON.stringify(body)});
+ const read=async(who,url)=>(await call(who,url)).json();
+ const put=(who,revision,payload)=>call(who,p+'/draft','PUT',{revision,payload});
+ const consent=(who,choice)=>call(who,p+'/consent','PUT',{choice,version:privacy.swapPolicy.version,hash:privacy.swapPolicyHash});
+ const calendar=(who,choice)=>call(who,'/api/privacy','POST',{purpose:'calendar',choice,version:policies.calendar.version,policy_hash:policyHash('calendar')});
+ try{
+  for(const [session,account] of [['A','A'],['A2','A'],['B','B']]){
+   const login=await call(session,'/api/auth/login','POST',{matricola:'SWDRAFT'+account,password:'Password!8'});
+   assert.equal(login.status,200);cookies[session]=login.headers.get('set-cookie').split(';')[0];
+  }
+  assert.equal((await call('',p+'/draft')).status,401);
+  assert.equal((await call('A',p+'/draft')).status,403);
+  assert.equal((await read('A',p+'/consent')).theme,null);
+  assert.equal((await call('A',p+'/appearance','PUT',{theme:'dark'})).status,200);
+  assert.equal((await read('A2',p+'/consent')).theme,'dark');
+  assert.equal((await read('B',p+'/consent')).theme,null);
+  assert.equal((await call('A',p+'/appearance','PUT',{theme:'system'})).status,400);
+  const scope=(await read('A',p+'/consent')).account_scope;
+  assert.equal((await call('B',p+'/appearance','PUT',{theme:'light'},{'X-Shift-Swap-Account':scope})).status,409);
+  for(const who of ['A','B'])assert.equal((await consent(who,'accept')).status,200);
+  const request={offer:{kind:'work',from:'2026-12-08',code:'LAA1',note:'SECRET NOTE'},wanted:{mode:'same',note:'SECRET NOTE'},calendar:false,private_data:'SECRET NOTE'};
+  assert.equal((await put('A',null,{...request,offer:{kind:'work',from:'2026-12-08',code:'invalid'}})).status,400);
+  assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_drafts').get().n,0);
+  const first=await (await put('A',null,request)).json();assert.ok(first.draft.revision);
+  const loaded=await read('A2',p+'/draft');assert.equal(loaded.draft.revision,first.draft.revision);
+  assert.equal(loaded.draft.payload.offer.code,'LAA1');assert.doesNotMatch(JSON.stringify(loaded),/SECRET NOTE|review_token/);
+  const response=await call('A',p+'/draft');assert.match(response.headers.get('cache-control'),/no-store/);
+  assert.deepEqual(await read('B',p+'/draft'),{draft:null});
+  assert.equal((await read('B',p)).board.length,0);
+  assert.equal((await read('B',p)).draft,null);
+  assert.equal((await read('A',p)).draft.revision,first.draft.revision);
+  assert.equal('payload' in (await read('A',p)).draft,false);
+  assert.equal((await put('B',first.draft.revision,request)).status,409);
+  assert.equal((await put('A2',null,request)).status,409);
+  const second=await (await put('A2',first.draft.revision,{...request,wanted:{mode:'same',band:'morning'}})).json();
+  assert.ok(second.draft.revision);assert.notEqual(second.draft.revision,first.draft.revision);
+  assert.equal((await put('A',first.draft.revision,request)).status,409);
+  assert.equal((await call('A',p+'/draft/discard','POST',{revision:first.draft.revision})).status,409);
+  const current=(await read('A2',p+'/draft')).draft,body={...current.payload,id:randomUUID(),draft_revision:current.revision};
+  const preview=await (await call('A',p+'/requests/preview','POST',body)).json();assert.ok(preview.review_token);
+  assert.equal((await call('A',p+'/requests','POST',{...body,draft_revision:first.draft.revision,review_token:preview.review_token})).status,409);
+  assert.equal((await call('A',p+'/requests','POST',{...body,review_token:'stale'})).status,409);
+  assert.equal((await read('A2',p+'/draft')).draft.revision,current.revision);
+  assert.equal((await call('A',p+'/requests','POST',{...body,review_token:preview.review_token})).status,200);
+  assert.equal((await call('A2',p+'/requests','POST',{...body,review_token:preview.review_token})).status,200);
+  assert.deepEqual(await read('A2',p+'/draft'),{draft:null});
+  assert.equal((await read('B',p)).board.length,1);
+  assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_requests').get().n,1);
+  // Calendar-linked drafts disappear on Calendar revocation; non-calendar drafts remain private.
+  assert.equal((await calendar('A','accept')).status,200);
+  db.prepare("INSERT INTO personal_shifts(user_id,shift_date,code,kind,start_time,end_time,paid_minutes,note) VALUES(?,?,'LAA1','work','06:15','12:45',390,'private calendar note')").run(users.A,'2026-12-10');
+  const linked={offer:{kind:'work',from:'2026-12-10',code:'LAA1'},wanted:{mode:'same'},calendar:true};
+  assert.equal((await put('A',null,linked)).status,200);
+  assert.doesNotMatch(JSON.stringify(await read('A2',p+'/draft')),/private calendar note/);
+  assert.equal((await calendar('A2','revoke')).status,200);
+  assert.deepEqual(await read('A',p+'/draft'),{draft:null});
+  assert.equal((await put('A',null,linked)).status,403);
+  assert.equal((await put('A',null,{...request,offer:{kind:'work',from:'2026-12-11',code:'LAA1'}})).status,200);
+  const exported=await read('A',p+'/export');assert.ok(exported.draft);assert.deepEqual(exported.appearance,{theme:'dark'});
+  assert.equal((await consent('A2','revoke')).status,200);
+  assert.equal((await call('A',p+'/draft')).status,403);
+  assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_drafts').get().n,0);
+  assert.equal((await read('A',p+'/consent')).theme,'dark');
+  assert.equal((await read('A',p+'/export')).draft,null);
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+ }finally{await new Promise(r=>server.close(r));db.close();await rm(dir,{recursive:true,force:true});}
+});
