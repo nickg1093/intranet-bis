@@ -92,3 +92,25 @@ test('real CLI switches manifest only after verified publication and does not ch
   assert.equal(await readFile(join(dest,'manifest.json'),'utf8'),updated);
  }finally{await rm(dir,{recursive:true,force:true})}
 });
+
+test('shadow publication reconciles the actual legacy publisher twice, preserving the previous manifest on divergence',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'ordinances-shadow-'));
+ try{
+  const before=join(dir,'before.json'),after=join(dir,'after.json'),input=join(dir,'batch.json');
+  const original=JSON.stringify({version:1,records:[record(1)],checks:{}});
+  await writeFile(before,original);await writeFile(after,original);
+  for(const n of [2,3]){
+   await writeFile(input,JSON.stringify(batch([record(n)])));
+   await exec(process.execPath,['scripts/publish-ordinances-archive.mjs',after,input]);
+   await exec(process.execPath,['scripts/shadow-ordinances-partitions.mjs',dir,before,after,input]);
+   const manifest=JSON.parse(await readFile(join(dir,'manifest.json'),'utf8'));
+   assert.equal(manifest.currentCount,n);
+   await writeFile(before,await readFile(after,'utf8'));
+  }
+  const manifest=await readFile(join(dir,'manifest.json'),'utf8');
+  await writeFile(input,JSON.stringify(batch([record(4)])));
+  await assert.rejects(exec(process.execPath,['scripts/shadow-ordinances-partitions.mjs',dir,before,after,input]));
+  assert.equal(await readFile(join(dir,'manifest.json'),'utf8'),manifest);
+  assert.equal(JSON.parse(await readFile(after,'utf8')).records.length,3);
+ }finally{await rm(dir,{recursive:true,force:true})}
+});

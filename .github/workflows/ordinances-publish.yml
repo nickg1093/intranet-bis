@@ -8,6 +8,9 @@ on:
     paths:
       - '.github/workflows/ordinances-publish.yml'
       - 'scripts/publish-ordinances-archive.mjs'
+      - 'scripts/shadow-ordinances-partitions.mjs'
+      - 'src/services/ordinances-partition-publisher.js'
+      - 'src/services/ordinances-partitions.js'
       - 'scripts/probe-ordinances-comune.mjs'
       - 'scripts/probe-ordinances-capitaneria.mjs'
 permissions:
@@ -87,10 +90,14 @@ jobs:
           path: public-batches
       - name: Validate, merge and publish only public archive
         run: |
+          cp public-archive/ordinances.json "$RUNNER_TEMP/ordinances-before.json"
           node scripts/publish-ordinances-archive.mjs public-archive/ordinances.json public-batches/*.json
+          # Until cutover, both snapshots must agree before the single atomic git push.
+          # An invalid v2 update fails this job without changing the existing remote archive.
+          node scripts/shadow-ordinances-partitions.mjs public-archive "$RUNNER_TEMP/ordinances-before.json" public-archive/ordinances.json public-batches/*.json
           git -C public-archive config user.name "github-actions[bot]"
           git -C public-archive config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git -C public-archive add -- ordinances.json
+          git -C public-archive add -- ordinances.json manifest.json archive-v2/
           if git -C public-archive diff --cached --quiet; then exit 0; fi
           git -C public-archive commit -m "Update public navigation ordinances"
           git -C public-archive push origin HEAD:ordinances-public-data

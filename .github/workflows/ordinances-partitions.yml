@@ -6,6 +6,8 @@ on:
       - 'src/services/ordinances-partitions.js'
       - 'src/services/ordinances-partition-publisher.js'
       - 'scripts/publish-ordinances-partitions.mjs'
+      - 'scripts/shadow-ordinances-partitions.mjs'
+      - '.github/workflows/ordinances-publish.yml'
       - 'scripts/migrate-ordinances-partitions.mjs'
       - 'test/ordinances-partitions.test.js'
       - '.github/workflows/ordinances-partitions.yml'
