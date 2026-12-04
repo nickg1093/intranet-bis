@@ -1,4 +1,4 @@
-import {activateOrdinances} from './ordinances-ui.js';
+import {activateOrdinances} from './ordinances-ui.js?v=3';
 const button=document.getElementById('ordinances-theme');
 function syncTheme(){
  const dark=document.documentElement.dataset.theme==='dark';
