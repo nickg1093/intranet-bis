@@ -5,6 +5,11 @@ import {analyzeOrdinance} from './ordinances-analysis.js';
 import {configuredRemoteArchive} from './ordinances-remote.js';
 import {fileURLToPath} from 'node:url';
 const BUNDLED=fileURLToPath(new URL('../../resources/ordinances-public.json',import.meta.url));
+export function prepareArchivedRecord(r){
+ const coverage=ordinanceCoverage(r);if(coverage==='estranea')return null;
+ const titleAnalysis=analyzeOrdinance({source:r.source,title:r.description,ambito:r.ambito,luogo:r.luogo});
+ return {...r,archived:true,coverage,indexZones:titleAnalysis.zones,relevance:titleAnalysis.explicit?'riferimento alla linea':r.relevance,analysis:r.analysis?.operativePeriods!==undefined?r.analysis:(r.analysis||titleAnalysis)};
+}
 export async function combineOrdinances(snapshot,file=process.env.ORDINANCES_ARCHIVE_PATH,remote=configuredRemoteArchive(),bundled=process.env.NODE_ENV==='production'?BUNDLED:null){
  if(!file&&!remote&&!bundled)return {...snapshot,archiveStatus:'non configurato'};
  try{
@@ -28,11 +33,9 @@ export async function combineOrdinances(snapshot,file=process.env.ORDINANCES_ARC
   const pending={};
   for(const r of known.values()){
    if(current.has(r.id))continue;
-   const coverage=ordinanceCoverage(r);
-   if(coverage==='estranea')continue;
-   const titleAnalysis=analyzeOrdinance({source:r.source,title:r.description,ambito:r.ambito,luogo:r.luogo});
-   records.push({...r,archived:true,coverage,indexZones:titleAnalysis.zones,relevance:titleAnalysis.explicit?'riferimento alla linea':r.relevance,analysis:r.analysis?.operativePeriods!==undefined?r.analysis:(r.analysis||titleAnalysis)});
-   if(coverage==='da verificare')pending[r.source]=(pending[r.source]||0)+1;
+   const prepared=prepareArchivedRecord(r);if(!prepared)continue;
+   records.push(prepared);
+   if(prepared.coverage==='da verificare')pending[r.source]=(pending[r.source]||0)+1;
   }
   return {...snapshot,records,pending,archiveStatus,sources:(snapshot.sources||[]).map(s=>({...s,status:archive.checks?.[s.id]&&s.mode==='manual'?'metadati acquisiti (vedi data)':s.status,archiveCheck:archive.checks?.[s.id]||null})),partial:true};
  }catch{return {...snapshot,archiveStatus:'archivio non disponibile',partial:true}}
