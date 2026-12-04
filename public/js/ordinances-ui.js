@@ -56,7 +56,7 @@ function render(){
   }
   const last=data.lastSuccess===null?'Nessuna acquisizione riuscita.':'Ultima acquisizione indice Laguna: '+fmt.format(new Date(data.lastSuccess));
   el('ordinances-status').textContent=last+' · Copertura parziale.'+(data.archiveStatus?' · '+data.archiveStatus+'.':'');
-  el('home-ordinances').textContent=data.records.length?data.records.length+' documenti da verificare · copertura parziale':data.lastSuccess===null?'Fonti parzialmente disponibili':'Nessun risultato acquisito · copertura parziale';
+
 }
 async function load(){
   if(flight)return flight;
@@ -65,13 +65,15 @@ async function load(){
   flight=(async()=>{
     try{
       const response=await fetch('/api/ordinances',{cache:'no-store',signal:AbortSignal.timeout(12000)});
+      if(response.status===401){location.replace('/login.html');return;}
+      if(response.status===403){el('ordinances-status').textContent='Per consultare i dati operativi automatici, verifica la tua scelta nella sezione Privacy della home. Le fonti ufficiali restano consultabili.';return;}
       if(!response.ok)throw Error('Fonte non disponibile');
       const result=await response.json();
       if(!Array.isArray(result.records)||!Array.isArray(result.sources))throw Error('Risposta non valida');
       data=result;render();
     }catch{
       el('ordinances-status').textContent='Consultazione automatica non disponibile. '+(data?'Risultati precedenti conservati. ':'')+'Usa i collegamenti alle fonti ufficiali.';
-      el('home-ordinances').textContent='Aggiornamento non disponibile';
+
     }finally{button.disabled=false;flight=null;}
   })();
   return flight;
