@@ -71,6 +71,34 @@ try{
    await p.goto(base+'/');
    try{await p.locator('#prof-mat').getByText(matricola,{exact:true}).waitFor({state:'attached'});}
    catch(error){console.error('STARTUP_DIAGNOSTICS',JSON.stringify({url:p.url(),errors:startupErrors,profile:await p.locator('#prof-mat').textContent({timeout:1000}).catch(()=>null)}));throw error;}
+   if(allowed){
+    const loadingChecks=await p.evaluate(async()=>{
+     const {beginAction,beginLoading,withLoading,askConfirm}=await import('/js/ui-feedback.js');
+     const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+     const visible=()=>!!document.querySelector('#ui-loading:not([hidden])');
+     const label=()=>document.querySelector('#ui-loading-panel span,#ui-loading .ui-loading-panel span')?.textContent;
+     const button=document.createElement('button');button.type='button';button.className='btn btn-primary';button.innerHTML='<span>Salva</span>';document.body.append(button);
+     try{
+      const child=button.firstChild,original=button.innerHTML;
+      await withLoading('Rapido',async()=>{});await sleep(250);const noFlash=!visible();
+      const end=beginAction(button,'Salvataggio di prova');
+      const duplicateBlocked=beginAction(button)===null;
+      await sleep(250);const preserved=button.firstChild===child&&button.innerHTML===original&&button.disabled&&button.getAttribute('aria-busy')==='true';
+      const firstVisible=visible()&&label()==='Salvataggio di prova';
+      const second=beginLoading('Seconda operazione');const nested=visible()&&label()==='Seconda operazione';
+      second();const firstRestored=visible()&&label()==='Salvataggio di prova';
+      const confirm=askConfirm('Conferma di prova');await sleep(250);const paused=!visible();
+      document.querySelector('.ui-confirm .btn-secondary').click();const cancelled=!(await confirm);
+      await sleep(250);const resumed=visible()&&label()==='Salvataggio di prova';
+      end();end();const released=!visible()&&!button.disabled&&!button.hasAttribute('aria-busy')&&!button.dataset.pending&&button.firstChild===child;
+      try{await withLoading('Errore di prova',async()=>{await sleep(250);throw Error('fixture');});}catch(error){if(error.message!=='fixture')throw error;}
+      const errorReleased=!visible();
+      return {noFlash,duplicateBlocked,preserved,firstVisible,nested,firstRestored,paused,cancelled,resumed,released,errorReleased};
+     }finally{button.remove();}
+    });
+    for(const [check,passed] of Object.entries(loadingChecks))assert.equal(passed,true,'Shared loading: '+check);
+    console.log('SHARED_LOADING_OK: '+JSON.stringify(loadingChecks));
+   }
    await p.locator('#btn-notifications').click();await p.locator('[data-notification-filter=system]').waitFor({state:'visible'});
    assert.equal(await p.locator('[data-notification-filter=admin]').isHidden(),true);
    await p.locator('[data-notification-filter=system]').click();
