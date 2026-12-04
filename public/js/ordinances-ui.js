@@ -7,16 +7,33 @@ function link(text,url){
   const a=node('a',text);try{const u=new URL(url);if(u.protocol!=='https:'||u.username||u.password||!['www.autoritalaguna.it','www.comune.venezia.it','www.guardiacostiera.gov.it','trasparenza.mit.gov.it'].includes(u.hostname))return node('span',text);a.href=u.href;}catch{return node('span',text)}
   a.target='_blank';a.rel='noopener noreferrer';return a;
 }
-const fmt=new Intl.DateTimeFormat('it-IT',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Rome'});
+const fmt=new Intl.DateTimeFormat('it-IT',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Europe/Rome'});
+const names={laguna:'Autorità per la Laguna',comune:'Comune di Venezia',capitaneria:'Capitaneria di Porto',provveditorato:'Provveditorato OO.PP.'};
+const normalize=s=>String(s??'').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('it');
+const date=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)?s.split('-').reverse().join('/'):s;
+function renderEvidence(row,r){
+ const a=r.analysis||r.previousAnalysis;
+ if(!a)return;
+ const d=node('details',null,'meteo-sources-details');
+ d.append(node('summary','Estratti e periodi rilevati'));
+ if(r.previousAnalysis)d.append(node('p','Analisi precedente: '+fmt.format(new Date(r.previousCheckedAt))+'. Il PDF pubblicato potrebbe essere cambiato.','measurement-meta'));
+ if(a.zones?.length)d.append(node('p','Zone citate: '+a.zones.join(', ')));
+ for(const p of a.periods||[])d.append(node('p','Periodo dichiarato: '+date(p.start)+' – '+date(p.end)+' (validità da verificare)','measurement-meta'));
+ for(const e of a.evidence||[])d.append(node('p','Pag. '+e.page+' · '+e.text+(e.truncated?' […]':'')));
+ row.append(d);
+}
 function render(){
   if(!data)return;
-  const filter=el('ordinances-source').value,query=el('ordinances-query').value.toLocaleLowerCase('it').trim();
-  const records=data.records.filter(r=>(filter==='all'||r.source===filter)&&[r.number,r.description,r.relevance].join(' ').toLocaleLowerCase('it').includes(query));
+  const filter=el('ordinances-source').value,query=normalize(el('ordinances-query').value).trim();
+  const records=data.records.filter(r=>(filter==='all'||r.source===filter)&&normalize([r.number,r.description,r.relevance,...(r.analysis?.zones||r.previousAnalysis?.zones||[]),...(r.analysis?.evidence||r.previousAnalysis?.evidence||[]).map(e=>e.text)].join(' ')).includes(query));
   const list=el('ordinances-list');list.replaceChildren();
   for(const r of records){
     const row=node('article',null,'meteo-source');
     const heading=node('h3','Ordinanza '+r.number);
-    row.append(heading,node('p','Autorità per la Laguna · '+r.relevance,'measurement-meta'),node('p',r.description),node('p','Validità e disposizioni da verificare nel documento originale.','muted'),link('Leggi PDF ufficiale (apre una nuova scheda)',r.url));
+    row.append(heading,node('p',(names[r.source]||r.source)+' · '+r.relevance,'measurement-meta'),node('p',r.description));
+    if(r.archived)row.append(node('p','Documento conservato nell’archivio. Presenza nell’indice attuale non confermata.','measurement-meta'));
+    row.append(node('p','Validità e disposizioni da verificare nel documento originale.','muted'),link(r.source==='laguna'?'Leggi PDF ufficiale (apre una nuova scheda)':'Consulta documento o scheda ufficiale',r.url));
+    renderEvidence(row,r);
     list.append(row);
   }
   if(!records.length)list.append(node('p','Nessun documento corrispondente nell’indice parziale. Non significa che non esistano ordinanze pertinenti.','muted'));
@@ -25,7 +42,7 @@ function render(){
     const li=node('li');li.append(link(s.name,s.url),node('span',' · '+s.status,'measurement-meta'));sources.append(li);
   }
   const last=data.lastSuccess===null?'Nessuna acquisizione riuscita.':'Ultima acquisizione indice Laguna: '+fmt.format(new Date(data.lastSuccess));
-  el('ordinances-status').textContent=last+' · Copertura parziale.';
+  el('ordinances-status').textContent=last+' · Copertura parziale.'+(data.archiveStatus?' · '+data.archiveStatus+'.':'');
   el('home-ordinances').textContent=data.lastSuccess===null?'Fonti parzialmente disponibili':data.records.length+' documenti da verificare · indice parziale';
 }
 async function load(){
