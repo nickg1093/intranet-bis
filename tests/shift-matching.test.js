@@ -72,3 +72,13 @@ test('cambio RC: conserva il diritto individuale, calcola saldo e spostamento fr
  assert.equal(calendarScreen([{kind:'comp_rest',shift_date:b.from}],a,b).status,'unknown');
  assert.equal(calendarScreen([{kind:'vacation',shift_date:b.from}],a,b).status,'conflict');
 });
+
+test('orari personalizzati: confini inclusivi, matching reciproco e fine oltre mezzanotte',()=>{
+ const a=normalizeOffer({kind:'work',from:'2026-12-12',code:'LAA1'},'2026-12-01');
+ const b=normalizeOffer({kind:'work',from:'2026-12-12',code:'LAA2'},'2026-12-01');
+ const w=normalizeWanted({mode:'same',start:'08:00',start_before:'10:15',end:'19:00'},a,'2026-12-01');
+ assert.ok(w);assert.equal(wantedMatches(a,w,b),true);assert.equal(wantedMatches(a,w,{...b,start_time:'10:16'}),false);assert.equal(wantedMatches(a,w,{...b,end_time:'19:01'}),false);assert.equal(wantedMatches(a,w,{...b,end_time:'01:00'}),false);
+ assert.equal(normalizeWanted({mode:'same',start:'12:00',start_before:'10:00'},a,'2026-12-01'),null);assert.equal(normalizeWanted({mode:'same',start_before:'24:00'},a,'2026-12-01'),null);
+ assert.equal(wantedMatches(a,{mode:'same',start:'18:00'}, {...b,start_time:'18:00',end_time:'01:00'}),true);
+ assert.equal(mutualMatch({offer:a,wanted:w},{offer:b,wanted:{mode:'same',start:'12:00'}}),false);
+});

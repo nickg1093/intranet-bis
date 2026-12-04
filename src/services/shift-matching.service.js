@@ -1,3 +1,4 @@
+import {validBounds,matchesTime} from '../../public/js/shift-swap-time.js';
 import { addDays, minutes, validDate, validateShift, shiftTotals, sumTotals } from './shift-math.js';
 import { shiftTemplate, shiftCatalog } from './shift-catalog.service.js';
 import { suggestedAllowances, allowanceItems } from './shift-allowances.service.js';
@@ -44,12 +45,14 @@ export function normalizeWanted(input,offer,today=todayRome()) {
  const start=offer.kind==='work'?(input.start||null):null,end=offer.kind==='work'?(input.end||null):null;
  if((start&&typeof start!=='string')||(end&&typeof end!=='string'))return null;
  if((start&&minutes(start)==null)||(end&&minutes(end)==null)||(start&&end&&start>end))return null;
+ const startBefore=input.start_before||null;
+ if(!validBounds({start,start_before:startBefore,end}))return null;
  const line=offer.kind==='work'&&typeof input.line==='string'?input.line.trim():'';
  if(line&&!shiftCatalog.some(t=>t.linea===line))return null;
  const code=typeof input.code==='string'?input.code.trim().toUpperCase():'',band=input.band||'';
  if(code&&(!shiftCatalog.some(t=>t.codice===code)||from&&from===to&&!shiftTemplate(code,from)||alternatives.length>1&&!alternatives.some(d=>shiftTemplate(code,d))))return null;
  if(!['','morning','afternoon','evening'].includes(band))return null;
- return {mode:input.mode,from,to,start,end,line,...(code?{code}:{}),...(band?{band}:{}),...(alternatives.length>1?{rest_dates:alternatives}:{}),...(compensatory.length?{comp_rest_dates:[...compensatory].sort()}:{})};
+ return {mode:input.mode,from,to,start,end,line,...(code?{code}:{}),...(band?{band}:{}),...(startBefore?{start_before:startBefore}:{}),...(alternatives.length>1?{rest_dates:alternatives}:{}),...(compensatory.length?{comp_rest_dates:[...compensatory].sort()}:{})};
 }
 export function compatibleProfiles(a,b) {return !!a&&!!b&&['captain','sailor'].includes(a.professional_role)&&a.professional_role===b.professional_role;}
 export function wantedMatches(offer,wanted,other) {
@@ -59,14 +62,8 @@ export function wantedMatches(offer,wanted,other) {
  if(offer.from===other.from&&offer.code===other.code&&offer.start_time===other.start_time&&offer.end_time===other.end_time)return false;
  if(wanted.mode==='rest'&&(offer.from===other.from||!restDates(wanted).includes(other.from)))return false;
  if(wanted.code&&wanted.code!==other.code)return false;
- if(wanted.band){
-  const hour=minutes(other.start_time),band=hour<720?'morning':hour<1080?'afternoon':'evening';
-  if(wanted.band!==band)return false;
- }
  if(wanted.line&&wanted.line!==other.line)return false;
- if(wanted.start&&other.start_time<wanted.start)return false;
- if(wanted.end&&(other.end_time<=other.start_time||other.end_time>wanted.end))return false;
- return true;
+ return matchesTime(other,wanted);
 }
 export function mutualMatch(a,b) {return wantedMatches(a.offer,a.wanted,b.offer)&&wantedMatches(b.offer,b.wanted,a.offer);}
 const minuteDate=d=>Date.parse(d+'T00:00:00Z')/60000;

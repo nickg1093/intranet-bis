@@ -1,3 +1,4 @@
+import {legacyBounds,validBounds,matchesTime} from './shift-swap-time.js?v=47';
 import { setupShiftPickers, toIsoDate, formatDate } from './shift-pickers.js';
 import { askConfirm as sharedConfirm, beginAction, showNotice as sharedNotice } from './ui-feedback.js';
 // Keep feedback local to this feature and avoid obsolete stacked messages.
@@ -63,7 +64,7 @@ function clearPrivateView(){
  for(const id of ['roster-results','roster-state','recent-list','calendar-items','review-data','review-comparison','proposal-context','search-results','code-options'])$(id).replaceChildren();
  $('form').reset();restAlternatives=[];editorOrigin=null;
  for(const id of ['roster-policy','recovery-message','calendar-status','calendar-period','rest-alternatives','rest-detail','source-info','code-status','review-note','review-error','form-error'])$(id).replaceChildren();
- for(const id of ['offer-start','offer-end','offer-paid','rest-extra-date','roster-code','roster-date','roster-second'])$(id).value='';
+ for(const id of ['offer-start','offer-end','offer-paid','rest-extra-date','roster-code','roster-date','roster-second','roster-start','roster-start-before','roster-end','filter-start','filter-start-before','filter-end'])$(id).value='';
  for(const id of ['matching','calendar-check'])$(id).checked=false;
  $('roster-accept').hidden=true;$('roster-revoke').hidden=true;syncMenus();clearNotice();
 }
@@ -163,7 +164,7 @@ async function refresh(){
  render();if(tab==='mine'&&!$('history').hidden)await loadHistory(historyPage);
 }
 function offerText(o){return o.kind==='vacation'?(o.label||'Ferie (richiesta precedente)')+' · '+fmt(o.from)+' – '+fmt(o.to):o.code+' · '+fmt(o.from)+' · '+o.start_time+'–'+o.end_time+(o.end_time<=o.start_time?' (+1 giorno)':'')+(o.line?' · '+o.line:'');}
-function wantedText(w){return (w.mode==='same'?'Stessa giornata':w.mode==='rest'?'Cambio riposo · sposto uno dei riposi: '+(w.rest_dates||[w.from]).map(d=>fmt(d)+(w.comp_rest_dates?.includes(d)?' (RC)':'')).join(', '):w.mode==='open'?'Ricerca aperta':(w.label?w.label+' · ':'')+fmt(w.from)+' – '+fmt(w.to))+(w.code?' · '+w.code:'')+(w.band?' · '+({morning:'Mattina',afternoon:'Pomeriggio',evening:'Sera'}[w.band]):'')+(w.start?' · dalle '+w.start:'')+(w.end?' · entro '+w.end:'')+(w.line?' · '+w.line:'');}
+function wantedText(w){return (w.mode==='same'?'Stessa giornata':w.mode==='rest'?'Cambio riposo · sposto uno dei riposi: '+(w.rest_dates||[w.from]).map(d=>fmt(d)+(w.comp_rest_dates?.includes(d)?' (RC)':'')).join(', '):w.mode==='open'?'Ricerca aperta':(w.label?w.label+' · ':'')+fmt(w.from)+' – '+fmt(w.to))+(w.code?' · '+w.code:'')+(w.band?' · '+({morning:'Mattina',afternoon:'Pomeriggio',evening:'Sera'}[w.band]):'')+(w.start?' · inizio dalle '+w.start:'')+(w.start_before?' · inizio entro '+w.start_before:'')+(w.end?' · fine entro '+w.end:'')+(w.line?' · '+w.line:'');}
 function pairText(a,b){const wrap=node('div',null,'swap-pair');for(const [label,text] of [['Offre',a],['Cerca / riceve',b]]){const box=node('div');const heading=node('strong');heading.append(svg(label==='Offre'?'calendar':'exchange'),node('span',label));box.append(heading,node('p',text));wrap.append(box);}return wrap;}
 const restLabel=kind=>kind==='comp_rest'?'Riposo compensativo':'Riposo ordinario';
 function restRows(off,inc,terms){
@@ -199,12 +200,14 @@ function compare(c){
  wrap.append(node('p',c.private_calendar?'Simulazione con il motore del Calendario, sui dati disponibili nel tuo account. Le indennità scelte saranno salvate soltanto nel tuo calendario. Non è una liquidazione economica.':'Confronto delle sole giornate interessate, non liquidazione mensile né importo economico. Indennità suggerite da catalogo, da verificare con l’ufficio.','muted'));
  return wrap;
 }
+function readBounds(prefix=''){return {start:$(prefix+'start').value.trim(),start_before:$(prefix+'start-before').value.trim(),end:$(prefix+'end').value.trim()};}
+function restoreBounds(w){const [lo,hi]=legacyBounds[w.band]||['',''];$('start').value=[lo,w.start||''].sort().at(-1);$('start-before').value=[hi,w.start_before||''].filter(Boolean).sort()[0]||'';$('end').value=w.end||'';}
 function filtered(r){
- const o=r.offer,date=toIsoDate($('filter-date').value),month=$('filter-month').value.trim(),kind=$('filter-kind').value,line=$('filter-line').value,time=$('filter-time').value;
+ const o=r.offer,date=toIsoDate($('filter-date').value),month=$('filter-month').value.trim(),kind=$('filter-kind').value,line=$('filter-line').value,time=readBounds('filter-');
  if(date&&(date<o.from||date>o.to))return false;
  if(month){const m=/^(0[1-9]|1[0-2])\/(\d{4})$/.exec(month);if(!m)return false;const key=m[2]+'-'+m[1];if(o.from.slice(0,7)>key||o.to.slice(0,7)<key)return false;}
  if(kind&&r.wanted.mode!==kind||line&&o.line!==line)return false;
- if(time&&(o.kind!=='work'||(time==='morning'&&o.start_time>='12:00')||(time==='afternoon'&&(o.start_time<'12:00'||o.start_time>='18:00'))||(time==='evening'&&o.start_time<'18:00')))return false;
+ if(!matchesTime(o,time))return false;
  return true;
 }
 function reqCard(r,mine){
@@ -324,11 +327,11 @@ function formVisibility(){
  $('wanted-from-wrap').hidden=!rest||!!proposal;$('rest-alternatives-wrap').hidden=!rest||!!proposal;renderRestAlternatives();$('wanted-to-wrap').hidden=true;
  $('rest-confirm-wrap').hidden=!rest;$('rest-detail').textContent=rest?'Riposo da cedere: '+(proposal?fmt(proposal.offer.from):[$('wanted-from').value,...restAlternatives.map(fmt)].filter(Boolean).join(', ')||'seleziona la data qui sotto')+'. Con il calendario collegato sono ammessi riposi ordinari e compensativi; senza collegamento soltanto riposi ordinari dichiarati. Le giornate senza dati non sono riposi verificati.':'';
  $('rest-confirm').disabled=$('use-calendar').checked;if($('use-calendar').checked)$('rest-confirm').checked=false;$('rest-confirm').parentElement.hidden=$('use-calendar').checked;
- const type=$('wanted-type').value,previous=$('wanted-code').value,desiredDate=rest?toIsoDate($('wanted-from').value):toIsoDate($('from').value);
+ const previous=$('wanted-code').value,desiredDate=rest?toIsoDate($('wanted-from').value):toIsoDate($('from').value);
  const codes=[...new Set((rest?[desiredDate,...restAlternatives]:[desiredDate]).flatMap(d=>catalogFor(d).map(x=>x.code)))].sort();
- $('wanted-code').replaceChildren(new Option('Scegli codice',''),...codes.map(c=>new Option(c,c)));$('wanted-code').value=codes.includes(previous)?previous:'';
- $('wanted-type-wrap').hidden=false;$('wanted-code-wrap').hidden=type!=='exact';$('wanted-line-wrap').hidden=false;
- for(const id of ['start-wrap','end-wrap'])$(id).hidden=type!=='custom';
+ $('wanted-code').replaceChildren(new Option('Qualsiasi codice',''),...codes.map(c=>new Option(c,c)));$('wanted-code').value=codes.includes(previous)?previous:'';
+ $('wanted-code-wrap').hidden=false;$('wanted-line-wrap').hidden=false;
+  for(const id of ['start-wrap','start-before-wrap','end-wrap'])$(id).hidden=false;
  $('search').hidden=!!proposal||!!editing;$('search').disabled=false;
  $('draft-save').hidden=!!proposal||!!editing;$('draft-help').hidden=!!proposal||!!editing;$('draft-save').disabled=false;
  syncMenus();updateOfferFields();
@@ -382,8 +385,7 @@ function openEdit(r){
  $('kind').value=r.offer.kind;$('from').value=fmt(r.offer.from);$('code').value=r.offer.code||'';restoreManual(r.offer);if(r.calendar)chosenCalendar=r.offer;
  $('mode').value=r.wanted.mode;$('use-calendar').checked=r.calendar;
  $('wanted-from').value=fmt(r.wanted.from);restAlternatives=(r.wanted.rest_dates||[]).slice(1);
- $('wanted-type').value=r.wanted.code?'exact':r.wanted.band||(r.wanted.start||r.wanted.end?'custom':'any');
- $('start').value=r.wanted.start||'';$('end').value=r.wanted.end||'';$('wanted-line').value=r.wanted.line||'';
+ restoreBounds(r.wanted);$('wanted-line').value=r.wanted.line||'';
  formVisibility();
  if(r.wanted.code)$('wanted-code').value=r.wanted.code;
  $('search').hidden=true;syncMenus();
@@ -420,7 +422,7 @@ function payload(){
   if(a===b||paid>((b-a+1440)%1440)||!$('manual-declare').checked)throw Error('Verifica orari, ore retribuite e conferma del turno assegnato.');
   body.offer={kind:'work',from,to,code:'FUORI CATALOGO',outside_catalog:true,manual_declared:true,start_time:start,end_time:end,paid_minutes:paid};body.calendar=false;
  }if(proposal?.direct){body.target_share=proposal.target_share;if(proposal.target_rest_share)body.target_rest_share=proposal.target_rest_share;}
- if(!proposal){const mode=$('mode').value,type=$('wanted-type').value;body.wanted={mode,from:mode==='rest'?dateInput('wanted-from',true):'',line:$('wanted-line').value,start:type==='custom'?$('start').value.trim():'',end:type==='custom'?$('end').value.trim():''};if(mode==='rest'){const dates=[...new Set([body.wanted.from,...restAlternatives])].sort();if(dates.some(d=>d===from||d<tomorrow()))throw Error('I riposi alternativi devono essere futuri e diversi dalla giornata di lavoro.');body.wanted.from=dates[0];if(dates.length>1){body.wanted.to=dates.at(-1);body.wanted.rest_dates=dates;}}if(type==='exact'){if(!$('wanted-code').value)throw Error('Scegli il codice desiderato.');body.wanted.code=$('wanted-code').value;}if(['morning','afternoon','evening'].includes(type))body.wanted.band=type;}
+ if(!proposal){const mode=$('mode').value,bounds=readBounds();if(!validBounds(bounds))throw Error('Controlla gli orari desiderati: usa HH:MM e limiti coerenti.');body.wanted={mode,from:mode==='rest'?dateInput('wanted-from',true):'',line:$('wanted-line').value,start:bounds.start,end:bounds.end,...(bounds.start_before?{start_before:bounds.start_before}:{})};if(mode==='rest'){const dates=[...new Set([body.wanted.from,...restAlternatives])].sort();if(dates.some(d=>d===from||d<tomorrow()))throw Error('I riposi alternativi devono essere futuri e diversi dalla giornata di lavoro.');body.wanted.from=dates[0];if(dates.length>1){body.wanted.to=dates.at(-1);body.wanted.rest_dates=dates;}}if($('wanted-code').value)body.wanted.code=$('wanted-code').value;}
  if((proposal?.wanted.mode||$('mode').value)==='rest')body.rest_confirmed=$('rest-confirm').checked;
  return body;
 }
@@ -443,8 +445,7 @@ async function resumePrivateDraft(){
  $('kind').value=o.kind;$('from').value=fmt(o.from);$('to').value=fmt(o.to);$('code').value=o.code||'';restoreManual(o);$('manual-declare').checked=false;
  $('mode').value=w.mode;$('use-calendar').checked=p.calendar===true;if(p.calendar)chosenCalendar=o;
  $('wanted-from').value=fmt(w.from);restAlternatives=(w.rest_dates||[]).slice(1);
- $('wanted-type').value=w.code?'exact':w.band||(w.start||w.end?'custom':'any');
- $('start').value=w.start||'';$('end').value=w.end||'';$('wanted-line').value=w.line||'';
+ restoreBounds(w);$('wanted-line').value=w.line||'';
  formVisibility();
  if(w.code)$('wanted-code').value=w.code;
  $('rest-confirm').checked=false;syncMenus();updateOfferFields();showNotice('Bozza ripresa. Ricontrolla i dati e le dichiarazioni prima di pubblicare.');
@@ -511,12 +512,12 @@ function renderRoster(){
  const host=$('roster-results');host.replaceChildren();
  if(!rosterResult)return;
  if(rosterResult.from){renderRosterPeriod(host);return;}
- const q=$('roster-code').value.trim().toUpperCase(),band=$('roster-band').value;
+ const q=$('roster-code').value.trim().toUpperCase(),bounds=readBounds('roster-');
  const items=rosterResult.items.filter(r=>{
   const selected=rosterResult.second?r.second:r.first;
   if(rosterResult.second&&(!['rest','comp_rest'].includes(r.first.offer.kind)||selected.offer.kind!=='work'))return false;
   const o=selected.offer;if(q&&o.code!==q)return false;
-  if(band&&(o.kind!=='work'||(o.start_time<'12:00'?'morning':o.start_time<'18:00'?'afternoon':'evening')!==band))return false;
+  if(!matchesTime(o,bounds))return false;
   return true;
  });
  host.append(node('p',items.length+' colleghi con giornate condivise'+(rosterResult.second?' compatibili con le due date':'')+'. Non sono confermate disponibilità o autorizzazioni.','muted'));
@@ -532,8 +533,8 @@ function renderRoster(){
  }
 }
 function rosterFilter(offer){
- const q=$('roster-code').value.trim().toUpperCase(),band=$('roster-band').value;
- return (!q||offer.code===q)&&(!band||offer.kind==='work'&&(offer.start_time<'12:00'?'morning':offer.start_time<'18:00'?'afternoon':'evening')===band);
+ const q=$('roster-code').value.trim().toUpperCase(),bounds=readBounds('roster-');
+ return (!q||offer.code===q)&&matchesTime(offer,bounds);
 }
 function renderRosterPeriod(host){
  const result=rosterResult,dates=[];
@@ -552,7 +553,7 @@ function renderRosterPeriod(host){
    if(!entry)td.append(node('span','—','muted'));
    else if(['rest','comp_rest'].includes(entry.offer.kind)){const mark=node('button',entry.offer.kind==='rest'?'Riposo':'RC',entry.offer.kind==='rest'?'swap-roster-rest swap-roster-rest-action':'swap-roster-comp swap-roster-rest-action');mark.type='button';mark.setAttribute('aria-label','Sposta '+restLabel(entry.offer.kind).toLowerCase()+' con '+r.owner.name+' il '+fmt(d));mark.addEventListener('click',()=>run(()=>selectRosterDay(entry,r.owner)));td.append(mark);}
    else if(entry.offer.kind==='work'){
-    const b=node('button',null,'swap-roster-cell');b.type='button';b.append(node('strong',entry.offer.code),node('span',entry.offer.start_time+'–'+entry.offer.end_time));
+    const b=node('button',null,'swap-roster-cell');b.type='button';b.disabled=!rosterFilter(entry.offer);b.append(node('strong',entry.offer.code),node('span',entry.offer.start_time+'–'+entry.offer.end_time));if(b.disabled)b.title='Fuori dai filtri selezionati';
     b.setAttribute('aria-label','Proponi cambio con '+r.owner.name+' il '+fmt(d)+', '+entry.offer.code+', '+entry.offer.start_time+' – '+entry.offer.end_time);
     b.addEventListener('click',()=>run(()=>selectRosterDay(entry,r.owner)));td.append(b);
    }
@@ -652,7 +653,7 @@ function openCalendar(){
  calendarMonth=monthStart(toIsoDate($('from').value)&&toIsoDate($('from').value)>=tomorrow()?toIsoDate($('from').value):tomorrow());
  openModal('calendar-modal');return loadCalendarMonth();
 }
-function clearFilters(){for(const id of ['filter-date','filter-month','filter-kind','filter-line','filter-time'])$(id).value='';syncMenus();render();}
+function clearFilters(){for(const id of ['filter-date','filter-month','filter-kind','filter-line','filter-start','filter-start-before','filter-end'])$(id).value='';syncMenus();render();}
 function formChange(id){
  $('search-results').hidden=true;$('search-results').replaceChildren();if(['kind','mode','from','wanted-from','rest-extra'].includes(id))$('rest-confirm').checked=false;
  if(id==='wanted-from')restAlternatives=restAlternatives.filter(d=>d!==toIsoDate($('wanted-from').value));
@@ -662,9 +663,9 @@ function formChange(id){
  if(id==='from'){closeCodeOptions();const date=toIsoDate($('from').value);if(date&&(!toIsoDate($('to').value)||toIsoDate($('to').value)<date))$('to').value=fmt(date);}
  if(!pending?.uncertain)pending=null;localError('form-error','');formVisibility();
 }
-const closePickers=setupShiftPickers([['swap-filter-date','date'],['swap-from','date'],['swap-to','date'],['swap-wanted-from','date'],['swap-wanted-to','date'],['swap-start','time'],['swap-end','time'],['swap-roster-date','date'],['swap-roster-second','date'],['swap-rest-extra-date','date'],['swap-manual-start','time'],['swap-manual-end','time']]);
+const closePickers=setupShiftPickers([['swap-filter-date','date'],['swap-from','date'],['swap-to','date'],['swap-wanted-from','date'],['swap-wanted-to','date'],['swap-start','time'],['swap-end','time'],['swap-start-before','time'],['swap-filter-start','time'],['swap-filter-start-before','time'],['swap-filter-end','time'],['swap-roster-start','time'],['swap-roster-start-before','time'],['swap-roster-end','time'],['swap-roster-date','date'],['swap-roster-second','date'],['swap-rest-extra-date','date'],['swap-manual-start','time'],['swap-manual-end','time']]);
 for(let m=monthStart(tomorrow());m<=monthStart(dayAdd(today(),366));m=monthMove(m,1)){const label=new Intl.DateTimeFormat('it-IT',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'T12:00:00Z'));$('filter-month').append(new Option(label,m.slice(5,7)+'/'+m.slice(0,4)));}
-for(const id of ['filter-month','filter-kind','filter-line','filter-time','kind','mode','wanted-line','wanted-type','wanted-code','roster-band','roster-mode','history-type','history-kind','history-state'])setupMenu(id);
+for(const id of ['filter-month','filter-kind','filter-line','kind','mode','wanted-line','wanted-code','roster-mode','history-type','history-kind','history-state'])setupMenu(id);
 document.addEventListener('click',e=>{if(!e.target.closest('.shift-code-search'))closeCodeOptions();for(const m of menus)if(!m.wrap.contains(e.target))m.close();});
 function repositionMenus(){for(const m of menus)if(!m.options.hidden)positionOptions(m.options,m.trigger);if(!$('code-options').hidden)positionOptions($('code-options'),$('code'));}
 window.addEventListener('resize',repositionMenus);window.visualViewport?.addEventListener('resize',repositionMenus);
@@ -683,7 +684,7 @@ export function handleSwapBack(){if(!viewActive||$('editor').hidden)return false
 $('consent-close').addEventListener('click',()=>{$('consent').hidden=true;$('settings').focus();});
 $('filter-toggle').addEventListener('click',()=>{$('filters').hidden=!$('filters').hidden;$('filter-toggle').setAttribute('aria-expanded',String(!$('filters').hidden));});
 $('clear-filters').addEventListener('click',clearFilters);
-$('roster-search').addEventListener('click',()=>run(()=>searchRoster(),$('roster-search')));$('roster-mode').addEventListener('change',rosterModeChanged);$('roster-band').addEventListener('change',renderRoster);for(const field of ['roster-date','roster-second'])$(field).addEventListener('change',()=>{rosterSearchVersion++;rosterResult=null;renderRoster();});$('roster-code').addEventListener('input',renderRoster);
+$('roster-search').addEventListener('click',()=>run(()=>searchRoster(),$('roster-search')));$('roster-mode').addEventListener('change',rosterModeChanged);for(const id of ['roster-start','roster-start-before','roster-end']){ $(id).addEventListener('change',renderRoster);$(id).addEventListener('input',renderRoster); }for(const field of ['roster-date','roster-second'])$(field).addEventListener('change',()=>{rosterSearchVersion++;rosterResult=null;renderRoster();});$('roster-code').addEventListener('input',renderRoster);
 $('roster-accept').addEventListener('click',()=>run(()=>chooseRosterConsent('accept'),$('roster-accept')));
 $('roster-revoke').addEventListener('click',()=>run(()=>chooseRosterConsent('revoke'),$('roster-revoke')));
 $('rest-extra-add').addEventListener('click',()=>run(()=>{const d=dateInput('rest-extra-date',true),primary=dateInput('wanted-from',true);if(d===primary||d===dateInput('from',true)||d<tomorrow()||d>dayAdd(today(),366)||restAlternatives.includes(d)||restAlternatives.length>=6)throw Error('Scegli un altro riposo futuro, non ancora inserito.');restAlternatives.push(d);restAlternatives.sort();$('rest-extra-date').value='';formChange('rest-extra');}));
@@ -702,11 +703,11 @@ $('code-toggle').addEventListener('click',()=>{if($('code-options').hidden){show
 $('code-toggle').addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('code-options').hidden){e.preventDefault();closeCodeOptions();$('code').focus({preventScroll:true});closeCodeOptions();}else if(e.key==='ArrowDown'){e.preventDefault();showCodeOptions(true);$('code-options').querySelector('button')?.focus({preventScroll:true});}});
 $('code').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeCodeOptions();}else if(e.key==='ArrowDown'){e.preventDefault();showCodeOptions();$('code-options').querySelector('button')?.focus();}});
 $('code-options').addEventListener('keydown',e=>{const a=[...$('code-options').querySelectorAll('button')],i=a.indexOf(document.activeElement);if(e.key==='Escape'){e.preventDefault();e.stopPropagation();$('code').focus();closeCodeOptions();}else if(e.key==='Tab'){$('code-toggle').focus();closeCodeOptions();}else if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)&&a.length){e.preventDefault();a[e.key==='Home'?0:e.key==='End'?a.length-1:(i+(e.key==='ArrowDown'?1:-1)+a.length)%a.length].focus();}});
-for(const id of ['kind','mode','from','to','wanted-from','wanted-to','start','end','wanted-line','use-calendar','wanted-type','wanted-code','rest-confirm','manual','manual-start','manual-end','manual-paid','manual-declare'])$(id).addEventListener('change',()=>formChange(id));
+for(const id of ['kind','mode','from','to','wanted-from','wanted-to','start','start-before','end','wanted-line','use-calendar','wanted-code','rest-confirm','manual','manual-start','manual-end','manual-paid','manual-declare'])$(id).addEventListener('change',()=>formChange(id));
 $('from').addEventListener('input',()=>formChange('from'));
 // Invalidate the declaration on typing, not just when focus leaves a field.
 for(const id of ['manual-start','manual-end','manual-paid'])$(id).addEventListener('input',()=>{$('manual-declare').checked=false;if(!pending?.uncertain)pending=null;$('search-results').hidden=true;$('search-results').replaceChildren();});
-for(const id of ['filter-date','filter-month','filter-kind','filter-line','filter-time']){ $(id).addEventListener('input',render);$(id).addEventListener('change',render); }
+for(const id of ['filter-date','filter-month','filter-kind','filter-line','filter-start','filter-start-before','filter-end']){ $(id).addEventListener('input',render);$(id).addEventListener('change',render); }
 $('history-toggle').addEventListener('click',()=>run(async()=>{if(!$('history').hidden){resetHistory();render();return;}$('history').hidden=false;$('history-toggle').setAttribute('aria-expanded','true');$('history-toggle').querySelector('span').textContent='Torna al riepilogo';render();await loadHistory();}));
 for(const id of ['history-type','history-kind','history-state'])$(id).addEventListener('change',()=>{if(tab==='mine'&&!$('history').hidden)void loadHistory().catch(e=>{if(e.status===403)void run(loadConsent);});});
 $('history-prev').addEventListener('click',()=>run(async()=>{await loadHistory(historyPage-1);$('history-status').focus();}));$('history-next').addEventListener('click',()=>run(async()=>{await loadHistory(historyPage+1);$('history-status').focus();}));
