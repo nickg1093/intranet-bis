@@ -106,9 +106,7 @@ html, body { background: var(--bg); font: 400 var(--fs-md)/1.4 system-ui, -apple
 .ui-notice-close { font:inherit; }
 .ui-notice-close:hover { background:var(--surface-2); }
 .ui-notice-close:focus-visible { outline:3px solid var(--accent); }
-.ui-spinner { border:2px solid currentColor; border-right-color:transparent; }
 @keyframes ui-spin { to { transform:rotate(360deg); } }
-@media(prefers-reduced-motion:reduce) { .ui-spinner { animation:none; } }
 .alert-box { border-radius: var(--r-sm); }
 .alert-box.error { background: color-mix(in srgb, var(--late) 18%, transparent); border: 1px solid var(--late); }
 .alert-box.ok { background: color-mix(in srgb, var(--ok) 18%, transparent); border: 1px solid var(--ok); }
@@ -698,12 +696,8 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 .ui-notice-close { width: 36px; min-height: 40px; padding: 0px; border: 0px; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; line-height: inherit; font-size: 1.5rem; cursor: pointer; }
 .ui-notice-close:hover { color: var(--fg); }
 [aria-busy="true"] { cursor: progress; }
-.ui-spinner { display: inline-block; flex: 0 0 auto; width: 16px; height: 16px; border-width: 2px; border-style: solid; border-color: currentcolor transparent currentcolor currentcolor; border-image: none; border-radius: 50%; animation: 0.8s linear 0s infinite normal none running ui-spin; }
 @keyframes ui-spin {
   100% { transform: rotate(360deg); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ui-spinner { animation: auto ease 0s 1 normal none running none; }
 }
 .ui-confirm .modal-body { width: min(100%, 440px); }
 .ui-confirm h2 { margin: 0px 0px 8px; font-size: var(--fs-lg); }
