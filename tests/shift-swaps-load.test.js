@@ -18,7 +18,7 @@ test('BETA load: 100 colleagues, selective roster, concurrent proposals and sing
  const {getJwtSecret}=await import('../src/config/security.js');
  const {policies,policyHash}=await import('../src/services/privacy.js');
  const {swapPolicy,swapPolicyHash,rosterPolicy,rosterPolicyHash,recordSwapConsent,recordRosterConsent}=await import('../src/services/shift-swaps-privacy.service.js');
- const {previewRosterRange,shareRosterRange,createRequest}=await import('../src/services/shift-swaps.service.js');
+ const {previewRosterRange,shareRosterRange,createRequest,rosterPeriod,board,history}=await import('../src/services/shift-swaps.service.js');
  const {addDays}=await import('../src/services/shift-math.js');
  const users=[],start='2026-12-08',end=addDays(start,13);
  const dayList=Array.from({length:14},(_,i)=>addDays(start,i));
@@ -103,5 +103,35 @@ test('BETA load: 100 colleagues, selective roster, concurrent proposals and sing
   console.log('SWAP_ENDPOINT_METRICS '+JSON.stringify(Object.fromEntries([...byEndpoint].map(([key,v])=>{v.sort((a,b)=>a-b);return [key,{count:v.length,p50ms:Math.round(v[Math.ceil(v.length*.5)-1]),p95ms:Math.round(v[Math.ceil(v.length*.95)-1]),maxMs:Math.round(v.at(-1))}];}))));
   const sorted=timings.sort((a,b)=>a-b),p95=sorted[Math.ceil(sorted.length*.95)-1];
   console.log('SWAP_LOAD_METRICS '+JSON.stringify({users:100,sharedDates:1400,requests:sorted.length,parallel:40,p95ms:Math.round(p95),maxMs:Math.round(sorted.at(-1)),peakRssMiB:Math.round(peak/1048576),agreements:1}));
+  // Exercise the same services directly to extend the test without weakening
+  // or exhausting the HTTP limiter (600 requests per 15 min/IP).
+  const readStart=performance.now(),changes=db.prepare('SELECT total_changes() n').get().n;
+  const monthlyEnd=addDays(start,30),readSamples=[];let readCount=0,readPeak=process.memoryUsage().rss;
+  const readSample=()=>{readPeak=Math.max(readPeak,process.memoryUsage().rss);};
+  for(let round=0;round<20;round++){
+   for(let j=0;j<20;j++){
+    const u=users[(round*20+j)%users.length];
+    const monthly=rosterPeriod(u.id,start,monthlyEnd,1);
+    assert.equal(monthly.items.length,25);
+    assert.ok(monthly.items.every(p=>p.owner.qualification===u.role&&p.entries.length===14));
+    const b=board(u.id);
+    assert.ok(b.board.every(x=>x.owner.qualification===u.role));
+    const h=history(u.id,{type:'requests',state:'all',page:1});
+    assert.equal(h.items.length,1);
+    readCount+=3;readSample();
+   }
+   await new Promise(resolve=>setImmediate(resolve));
+   if((round+1)%5===0)readSamples.push({round:round+1,rssMiB:Math.round(process.memoryUsage().rss/1048576),heapMiB:Math.round(process.memoryUsage().heapUsed/1048576)});
+  }
+  assert.equal(db.prepare('SELECT total_changes() n').get().n,changes,'Read-only services must not mutate SQLite');
+  assert.ok(readPeak<400*1048576,'Extended synthetic reads exceeded 400 MiB RSS');
+  console.log('SWAP_EXTENDED_READS '+JSON.stringify({reads:readCount,rounds:20,users:100,monthlyDays:31,durationMs:Math.round(performance.now()-readStart),peakRssMiB:Math.round(readPeak/1048576),samples:readSamples,writes:0}));
+  // Consent revoked between requests is immediately effective in all views.
+  const revoked=users[2];recordRosterConsent(revoked.id,'revoke',rosterPolicy.version,rosterPolicyHash);
+  const remaining=rosterPeriod(users[0].id,start,monthlyEnd,1);
+  assert.ok(remaining.items.every(x=>x.owner.name!=='Synthetic User2'));
+  assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_roster WHERE user_id=?').get(revoked.id).n,0);
+  assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_roster').get().n,1386);
+  assert.ok(board(users[0].id).board.some(x=>x.owner.name==='Synthetic User2'),'Roster revocation alone must not revoke the board consent');
  }finally{await new Promise(r=>server.close(r));db.close();await rm(dir,{recursive:true,force:true});}
 });
