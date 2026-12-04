@@ -91,3 +91,35 @@ test('date engine recognizes actual compact range and commencement without claim
  const preamble=extractValidity({pages:['VISTA la precedente ordinanza a decorrere dal 7 agosto 2026.\n\nORDINA\nArticolo 1 - Divieto fino a nuova disposizione.']});
  assert.equal(preamble.commencementEvidence.length,0);
 });
+
+import {acquisitionCandidates} from '../src/services/ordinances-acquisition-queue.js';
+import {relatedOrdinances} from '../public/js/ordinances-consultation.js';
+test('OCR resumes later pages instead of spending the next cycle on already recovered text',async()=>{
+ const good='Disposizioni relative alle imbarcazioni ACTV e Alilaguna nella laguna di Venezia.';
+ const previous=[{page:1,method:'ocr',text:good},{page:2,method:'pdf',text:'',ocrTried:true}];
+ const called=[];
+ const r=await recoverScannedPages(['','','',''],{enabled:true,previous,maxPages:2,remaining:()=>10,consume:()=>{},recognize:async p=>{called.push(p);return good+' pagina '+p}});
+ assert.deepEqual(called,[3,4]);assert.equal(r.pages[0],good);assert.equal(r.methods[0],'ocr');assert.deepEqual(r.tried.sort(),[1,2,3,4]);
+});
+test('historical official records enter the queue without masquerading as current index observations',()=>{
+ const at='2026-12-03T10:00:00.000Z',later='2026-12-04T10:00:00.000Z';
+ const base={source:'comune',id:'comune:1',number:'1',url:'https://www.comune.venezia.it/it/content/ordinanza?idPratica=1',description:'Traffico acqueo Murano',lastSeen:at};
+ const current={...base,id:'comune:2',number:'2',url:'https://www.comune.venezia.it/it/content/ordinanza?idPratica=2'};
+ const candidates=acquisitionCandidates([current],[base,{...base,id:'comune:3',url:'https://evil.example/'}],'comune');
+ assert.deepEqual(candidates.map(x=>x.id),['comune:2','comune:1']);assert.equal(candidates[1].archiveOnly,true);
+ const initial=mergeArchive(emptyArchive(),{source:'comune',checkedAt:at,records:[base]});
+ const next=mergeArchive(initial,{source:'comune',checkedAt:later,records:[current,{...candidates[1],declaredStart:'03/12/2026',declaredEnd:'10/12/2026',detailCheckedAt:later}]});
+ assert.equal(next.records.find(r=>r.id===base.id).lastSeen,at);
+ assert.equal(next.records.find(r=>r.id===base.id).declaredEnd,'10/12/2026');
+ assert.equal(next.checks.comune.processed,1);
+});
+test('linked notices are same-authority unique number/year references, never legal status changes',()=>{
+ const old={id:'a',source:'comune',number:'848',published:'20/10/2026',description:'Lavori'};
+ const next={id:'b',source:'comune',number:'881',published:'02/11/2026',description:'Modifica',analysis:{references:[{number:'848/2026',action:'modifica',page:1}]}};
+ const foreign={...old,id:'c',source:'capitaneria',number:'848/2026'};
+ const links=relatedOrdinances([old,next,foreign]);
+ assert.equal(links.get('a').incoming[0].record.id,'b');assert.equal(links.get('b').outgoing[0].record.id,'a');assert.equal(links.has('c'),false);
+ assert.equal(relatedOrdinances([old,{...old,id:'duplicate'},next]).size,0);
+ assert.equal(relatedOrdinances([old,{...next,published:'01/01/2026'}]).size,0);
+ assert.equal(declaredGroup(old,'2026-12-04'),'unknown');
+});

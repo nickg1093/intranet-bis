@@ -2,7 +2,7 @@
 // Bounded pagination via actual visible public controls; coverage is always partial.
 import {parseComuneIndex,parseComuneDetail} from '../src/services/ordinances-comune.js';
 import {analyzeOrdinance} from '../src/services/ordinances-analysis.js';
-import {buildAcquisitionKnowledge,dueAcquisition} from '../src/services/ordinances-acquisition-queue.js';
+import {buildAcquisitionKnowledge,dueAcquisition,acquisitionCandidates} from '../src/services/ordinances-acquisition-queue.js';
 import {fetchOrdinancePdf} from '../src/services/ordinances-pdf-transport.js';
 import {inspectPdf} from './inspect-ordinance-pdf.mjs';
 import {mkdtemp,writeFile,rm,readFile} from 'node:fs/promises';
@@ -31,7 +31,7 @@ export async function inspectComuneAttachments(record,{fetchFn=globalThis.fetch,
 // The browser performs the normal public download; never synthesize an attachment endpoint.
 // Capture the response to the actual visible download control, including inline PDF
 // responses which Chromium does not necessarily emit as a Download event.
-export async function inspectPublicComuneDownloads(page,record,{inspect=inspectPdf,maxAttachments=5}={}){
+export async function inspectPublicComuneDownloads(page,record,{inspect=inspectPdf,maxAttachments=5,previousPages=[]}={}){
  const names=[...new Set(record.attachmentNames||[])];
  const results=[],failed=[],downloadDiagnostics=[];
  const dir=await mkdtemp(join(tmpdir(),'ali-comune-download-'));
@@ -77,7 +77,8 @@ export async function inspectPublicComuneDownloads(page,record,{inspect=inspectP
    let file;
    if(item.download){file=await item.download.path();if(!file)throw Error('Download non disponibile');}
    else{file=join(dir,'attachment.pdf');await writeFile(file,item.bytes,{mode:0o600});}
-   const result=await inspect(file,{source:'comune',title:record.title,ambito:record.ambito,luogo:record.luogo});
+   const previous=previousPages.filter(p=>p.attachment===name&&p.pdfSha256);
+   const result=await inspect(file,{source:'comune',title:record.title,ambito:record.ambito,luogo:record.luogo},{previousPages:previous,previousSha256:previous[0]?.pdfSha256||null});
    results.push({...result,attachment:name});
    downloadDiagnostics.push({attachment:name,outcome:'acquisito',transport:item.download?'download':'risposta PDF',trace,requests,errors,popups});
   }catch(e){failed.push(name);downloadDiagnostics.push({attachment:name,outcome:'non acquisito',reason:String(e.message||e).split('\n')[0].slice(0,250),trace,requests,errors,popups});}
@@ -172,7 +173,7 @@ async function applyComuneFilters(page){
  }
  return statuses;
 }
-export async function collectComuneOffline({browser,limit=10,maxPages=5,known={},indexOnly=false,inspectDocuments=false,deadlineMs=165000}={}){
+export async function collectComuneOffline({browser,limit=10,maxPages=5,known={},prior=[],indexOnly=false,inspectDocuments=false,deadlineMs=165000}={}){
  if(!browser||!Number.isInteger(limit)||limit<1||limit>32||!Number.isInteger(maxPages)||maxPages<1||maxPages>5)throw Error('Parametri non validi');
  const context=await browser.newContext({acceptDownloads:inspectDocuments,serviceWorkers:'block'});
  try{
@@ -211,7 +212,7 @@ export async function collectComuneOffline({browser,limit=10,maxPages=5,known={}
   const candidates={records:[...discovered.values()],rowsFound,unknown};
   const indexRecords=candidates.records.filter(c=>c.number&&c.title).slice(0,100).map(c=>({...c,id:'comune:'+c.practiceId,source:'comune',description:c.title,analysis:analyzeOrdinance({source:'comune',...c}),extraction:'metadati indice ufficiale; PDF da consultare',validity:'da verificare'}));
   const records=[...indexRecords],failed=[],attachmentDiagnostics=[],started=Date.now();
-  const detailQueue=indexOnly?[]:dueAcquisition(indexRecords.map(r=>({...r,practiceId:r.id.slice(7)})),known,r=>r.practiceId).slice(0,limit);
+  const detailQueue=indexOnly?[]:dueAcquisition(acquisitionCandidates(indexRecords,prior,'comune').map(r=>({...r,practiceId:r.id.slice(7)})),known,r=>r.practiceId).slice(0,limit);
   for(const candidate of detailQueue){
    if(Date.now()-started>deadlineMs)break;
    const attemptedAt=new Date().toISOString();
@@ -227,10 +228,10 @@ export async function collectComuneOffline({browser,limit=10,maxPages=5,known={}
       return rows.slice(0,8).map(r=>({text:r.innerText.slice(0,300),controls:[...r.querySelectorAll('a,button,input,[role="button"],[onclick]')].slice(0,8).map(e=>({tag:e.tagName,text:e.innerText?.trim().slice(0,120),title:e.getAttribute('title'),aria:e.getAttribute('aria-label'),href:e.getAttribute('href')?.startsWith('http')?new URL(e.href).origin:e.getAttribute('href')?.slice(0,120),classes:String(e.className).slice(0,160)}))}));
      })});
     }
-    const pos=records.findIndex(r=>r.id===record.id);let base={...record,description:record.title,analysis:analyzeOrdinance({...record,pages:[],complete:false}),extraction:'scheda ufficiale acquisita; PDF da consultare',detailCheckedAt:new Date().toISOString()};
-    if(inspectDocuments&&Date.now()-started<deadlineMs-18000)base=await inspectPublicComuneDownloads(page,base);
-    if(pos>=0)records[pos]=base;else if(records.length<100)records.push(base);
-   }catch{failed.push({practiceId:candidate.practiceId,status:'scheda non acquisita'});const pos=records.findIndex(r=>r.id===candidate.id);if(pos>=0)records[pos].textAttemptAt=attemptedAt}
+    const pos=records.findIndex(r=>r.id===record.id);let base={...record,description:record.title,analysis:analyzeOrdinance({...record,pages:[],complete:false}),extraction:'scheda ufficiale acquisita; PDF da consultare',detailCheckedAt:new Date().toISOString(),archiveOnly:!!candidate.archiveOnly};
+    if(inspectDocuments&&Date.now()-started<deadlineMs-18000)base=await inspectPublicComuneDownloads(page,base,{previousPages:known[candidate.practiceId]?.textPages||[]});
+    if(pos>=0)records[pos]=base;else if(records.length<140)records.push(base);
+   }catch{failed.push({practiceId:candidate.practiceId,status:'scheda non acquisita'});const pos=records.findIndex(r=>r.id===candidate.id);if(pos>=0)records[pos].textAttemptAt=attemptedAt;else if(candidate.archiveOnly&&records.length<140)records.push({...candidate,textAttemptAt:attemptedAt,extraction:'scheda storica non acquisita'})}
   }
   return {source:'comune',checkedAt:new Date().toISOString(),partial:true,attachmentDiagnostics,rowsFound:candidates.rowsFound,candidates:candidates.records.length,pagesRead,paginationStatus,filterStatus,unknown,processed:records.length,failed,records};
  }finally{await context.close()}
@@ -242,12 +243,12 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
  try{
   const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
   browser=await chromium.launch({headless:true,...(process.env.ORDINANCES_BROWSER_CHANNEL?{channel:process.env.ORDINANCES_BROWSER_CHANNEL}:{})});
-  let known={};
+  let known={},prior=[];
   if(process.env.ORDINANCES_PRIOR_ARCHIVE){
    const old=JSON.parse(await readFile(process.env.ORDINANCES_PRIOR_ARCHIVE,'utf8'));
-   known=buildAcquisitionKnowledge(old.records,'comune');
+   prior=old.records||[];known=buildAcquisitionKnowledge(prior,'comune');
   }
-  console.log(JSON.stringify(await collectComuneOffline({browser,limit:Math.min(32,Math.max(1,Number(process.env.ORDINANCES_DETAIL_LIMIT)||4)),known,indexOnly:process.env.ORDINANCES_INDEX_ONLY==='1',inspectDocuments:process.env.ORDINANCES_INSPECT_PDF==='1'}),null,2));
+  console.log(JSON.stringify(await collectComuneOffline({browser,limit:Math.min(32,Math.max(1,Number(process.env.ORDINANCES_DETAIL_LIMIT)||4)),known,prior,indexOnly:process.env.ORDINANCES_INDEX_ONLY==='1',inspectDocuments:process.env.ORDINANCES_INSPECT_PDF==='1'}),null,2));
  }catch(e){console.error('Acquisizione comunale non riuscita:',e.message);process.exitCode=1}
  finally{await browser?.close()}
 }

@@ -56,3 +56,36 @@ export function resultCounts(records,day=localDay()){
  for(const r of records)counts[declaredGroup(r,day)]++;
  return counts;
 }
+
+// Resolve citations only against a unique number/year in the same issuing authority.
+// A textual reference is never proof of a revocation, extension or legal effect.
+export function relatedOrdinances(records){
+ const index=new Map(),result=new Map();
+ const key=(source,number)=>{
+  const m=/^0*(\d{1,5})\/(\d{4})$/.exec(String(number||'').trim());
+  return m?source+':'+Number(m[1])+'/'+m[2]:null;
+ };
+ for(const r of records){
+  const k=key(r.source,displayNumber(r));if(!k)continue;
+  const list=index.get(k)||[];list.push(r);index.set(k,list);
+ }
+ const get=id=>{if(!result.has(id))result.set(id,{incoming:[],outgoing:[]});return result.get(id)};
+ for(const r of records){
+  const seen=new Set();
+  for(const ref of analysisOf(r).references||[]){
+   const k=key(r.source,ref.number),targets=k?index.get(k):null;
+   if(targets?.length!==1)continue;
+   const target=targets[0],sourceDate=publishedKey(r),targetDate=publishedKey(target);
+   if(target.id===r.id||sourceDate&&targetDate&&sourceDate<targetDate)continue;
+   const action=String(ref.action||'').toLowerCase();
+   if(!/^(?:prorog|revoc|abrog|sostitu|modific|rettific|sospend|sospension)/.test(action))continue;
+   const pair=target.id+'|'+action;if(seen.has(pair))continue;seen.add(pair);
+   get(r.id).outgoing.push({record:target,ref,previous:!r.analysis&&!!r.previousAnalysis});
+   get(target.id).incoming.push({record:r,ref,previous:!r.analysis&&!!r.previousAnalysis});
+  }
+ }
+ for(const v of result.values()){
+  for(const list of [v.incoming,v.outgoing])list.sort((a,b)=>publishedKey(b.record).localeCompare(publishedKey(a.record))||collator.compare(displayNumber(b.record),displayNumber(a.record)));
+ }
+ return result;
+}
