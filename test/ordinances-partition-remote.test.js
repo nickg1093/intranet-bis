@@ -77,3 +77,23 @@ test('partition reader is off by default and rejects malformed manifest and over
   await assert.rejects(reader.search(),/non disponibile/);
  }
 });
+
+test('cold search uses bounded parallel fetches and drains all in-flight reads on failure',async()=>{
+ const rows=Array.from({length:8},(_,i)=>make(i+1,String(i+1).padStart(2,'0'),'Disposizioni relative alle imbarcazioni Alilaguna nella laguna.'));
+ const f=fixture(rows),events=[];let active=0,peak=0,failed=true;
+ const remote=transport(f,events);
+ const reader=createPartitionReader({fetchFn:async(url,init)=>{
+  if(url.includes('/manifest.json?'))return remote(url,init);
+  active++;peak=Math.max(peak,active);
+  try{
+   await new Promise(resolve=>setTimeout(resolve,5));
+   if(failed&&url.includes('/2026/01/'))return new Response('error',{status:503});
+   return await remote(url,init);
+  }finally{active--}
+ }});
+ await assert.rejects(reader.search({query:'Alilaguna'}),/non disponibile/);
+ assert.equal(active,0);assert.equal(peak,4);
+ failed=false;
+ assert.equal((await reader.search({query:'Alilaguna'})).total,8);
+ assert.equal(active,0);assert.equal(peak,4);
+});
