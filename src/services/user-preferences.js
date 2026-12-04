@@ -1,7 +1,7 @@
 import db from '../config/database.js';
 import { validShiftColor, colorPreferenceKey } from '../../public/js/shift-colors.js';
 
-export const HOME_PANELS = ['marea','visibilita','flotta','orari','turni','ordinanze','tpl'];
+export const HOME_PANELS = ['marea','visibilita','flotta','orari','turni','tpl'];
 export function normalizeHomeOrder(order) {
   return [...new Set([...(Array.isArray(order) ? order.filter(id=>HOME_PANELS.includes(id)) : []), ...HOME_PANELS])];
 }
