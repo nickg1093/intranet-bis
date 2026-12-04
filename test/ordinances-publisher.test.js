@@ -22,3 +22,15 @@ test('publisher retains previous archive on invalid batch, updates only valid of
   assert.equal(await readFile(file,'utf8'),saved);
  }finally{await rm(dir,{recursive:true,force:true})}
 });
+
+test('valid source survives diagnostic-only source in the same publishing cycle',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'ordinances-publisher-mixed-'));
+ try{
+  const file=join(dir,'ordinances.json'),good=join(dir,'comune.json'),bad=join(dir,'capitaneria.json');
+  await writeFile(good,JSON.stringify({source:'comune',checkedAt:'2026-12-04T10:00:00.000Z',partial:true,candidates:1,records:[record]}));
+  await writeFile(bad,JSON.stringify({source:'capitaneria',checkedAt:'2026-12-04T10:00:00.000Z',partial:true,diagnosticOnly:true,records:[]}));
+  const result=await exec(process.execPath,['scripts/publish-ordinances-archive.mjs',file,bad,good]);
+  assert.match(result.stderr,/capitaneria.json/);
+  const a=JSON.parse(await readFile(file,'utf8'));assert.equal(a.records.length,1);assert.equal(a.records[0].source,'comune');assert.equal(a.checks.capitaneria,undefined);
+ }finally{await rm(dir,{recursive:true,force:true})}
+});

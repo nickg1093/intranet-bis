@@ -1,7 +1,7 @@
 // Optional remote archive reader, fixed repository/path. Never writes or reads personal data.
 import {parseArchive} from './ordinances-archive.js';
 const URL='https://api.github.com/repos/nickg1093/intranet-bis/contents/ordinances.json?ref=ordinances-public-data';
-const MAX=2*1024*1024,TTL=15*60_000,RETRY=5*60_000;
+const MAX=4*1024*1024,TTL=15*60_000,RETRY=5*60_000;
 async function readRemote(fetchFn,token){
  const headers={Accept:'application/vnd.github.raw+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'ALI-Utility-Ordinances'};
  if(token)headers.Authorization='Bearer '+token;
