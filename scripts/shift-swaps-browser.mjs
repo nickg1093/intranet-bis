@@ -7,7 +7,8 @@ import { createServer } from 'node:http';
 import { chromium } from 'playwright';
 import bcrypt from 'bcryptjs';
 const date=new Date('2026-12-04T10:00:00Z').valueOf();
-const NativeDate=Date;globalThis.Date=class extends NativeDate{constructor(...a){super(...(a.length?a:[date]));}static now(){return date;}};
+// Freeze civil fixture dates, not the wall clock used by Express cookie expiry and JWTs.
+const NativeDate=Date;globalThis.Date=class extends NativeDate{constructor(...a){super(...(a.length?a:[date]));}static now(){return NativeDate.now();}};
 const dir=await mkdtemp(path.join(os.tmpdir(),'swap-browser-'));
 process.env.DB_PATH=path.join(dir,'test.db');process.env.NODE_ENV='test';process.env.SWAP_TEST_VACATION_PERIODS='1';process.env.GITHUB_TOKEN='';process.env.GITHUB_DATA_REPO='';
 const {default:db}=await import('../src/config/database.js');
@@ -52,6 +53,8 @@ try{
   const nav=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
   try{
    assert.equal((await nav.request.post(base+'/api/auth/login',{data:{matricola,password:'Password!8'}})).status(),200);
+   const session=(await nav.cookies()).find(cookie=>cookie.name==='auth_token');
+   assert.ok(session&&session.expires>NativeDate.now()/1000,'Login must issue a non-expired browser session');
    const p=await nav.newPage();
    let swapCalls=0;p.on('request',request=>{if(new URL(request.url()).pathname.startsWith('/api/shift-swaps')&&new URL(request.url()).pathname!=='/api/shift-swaps/activity')swapCalls++;});
    await p.route('**/api/**',async route=>{
