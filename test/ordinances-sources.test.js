@@ -40,3 +40,12 @@ test('unpopulated municipal table never implies zero ordinances',()=>{
  assert.throws(()=>parseComuneIndex(municipalTable([])),/senza pratiche/);
  assert.throws(()=>parseComuneIndex('<h1>403</h1>'));
 });
+
+import {comuneRequestAllowed} from '../scripts/probe-ordinances-comune.mjs';
+test('municipal public data and actual rendering dependencies are allowed, tracking remains blocked',()=>{
+ assert.equal(comuneRequestAllowed('https://gwapi.sad.ve.it/public','xhr','POST'),true);
+ assert.equal(comuneRequestAllowed('https://cdn.datatables.net/js/a.js','script'),true);
+ assert.equal(comuneRequestAllowed('https://unpkg.com/a.js','script'),true);
+ for(const url of ['https://analytics.venis.it/x','https://cdn.accessibit.com/x','https://evil.example/x','https://gwapi.sad.ve.it.evil.example/x'])assert.equal(comuneRequestAllowed(url,'xhr'),false);
+ assert.equal(comuneRequestAllowed('https://gwapi.sad.ve.it/x','document'),false);
+});

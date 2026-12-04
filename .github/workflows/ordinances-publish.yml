@@ -1,0 +1,86 @@
+name: Aggiorna archivio ordinanze
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/ordinances-publish.yml'
+      - 'scripts/publish-ordinances-archive.mjs'
+      - 'scripts/probe-ordinances-comune.mjs'
+      - 'scripts/probe-ordinances-capitaneria.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: ordinances-public-publisher
+  cancel-in-progress: false
+jobs:
+  acquire:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/ordinances-tools" --no-audit --no-fund playwright@1.58.2
+          google-chrome --version
+          if ! command -v pdftotext || ! command -v pdfinfo; then sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils; fi
+      - name: Acquire official public indices
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/ordinances-tools/node_modules/playwright/index.mjs
+          ORDINANCES_BROWSER_CHANNEL: chrome
+          ORDINANCES_INDEX_ONLY: '1'
+        run: |
+          mkdir -p "$RUNNER_TEMP/ordinances-batches"
+          for source in comune laguna capitaneria; do
+            if timeout 180s node "scripts/probe-ordinances-${source}.mjs" > "$RUNNER_TEMP/ordinances-batches/$source.tmp"; then
+              mv "$RUNNER_TEMP/ordinances-batches/$source.tmp" "$RUNNER_TEMP/ordinances-batches/$source.json"
+            else
+              rm -f "$RUNNER_TEMP/ordinances-batches/$source.tmp"
+              echo "::warning::Fonte $source non disponibile; conservare l'archivio precedente."
+            fi
+          done
+          test -n "$(find "$RUNNER_TEMP/ordinances-batches" -name '*.json' -print -quit)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ordinances-public-batches
+          path: ${{ runner.temp }}/ordinances-batches/*.json
+          if-no-files-found: error
+          retention-days: 3
+  publish:
+    needs: acquire
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ordinances-public-data
+          path: public-archive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ordinances-public-batches
+          path: public-batches
+      - name: Validate, merge and publish only public archive
+        run: |
+          node scripts/publish-ordinances-archive.mjs public-archive/ordinances.json public-batches/*.json
+          git -C public-archive config user.name "github-actions[bot]"
+          git -C public-archive config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C public-archive add -- ordinances.json
+          if git -C public-archive diff --cached --quiet; then exit 0; fi
+          git -C public-archive commit -m "Update public navigation ordinances"
+          git -C public-archive push origin HEAD:ordinances-public-data

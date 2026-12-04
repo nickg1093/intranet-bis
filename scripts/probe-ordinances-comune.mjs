@@ -28,6 +28,15 @@ export async function inspectComuneAttachments(record,{fetchFn=globalThis.fetch,
 }
 const INDEX='https://www.comune.venezia.it/ordinanze';
 const ORIGIN=new URL(INDEX).origin;
+export function comuneRequestAllowed(raw,type,method='GET'){
+ try{
+  const u=new URL(raw);
+  if(u.protocol!=='https:'||u.username||u.password||u.port)return false;
+  if(u.origin===ORIGIN)return ['GET','HEAD','POST','OPTIONS'].includes(method)&&['document','script','stylesheet','xhr','fetch'].includes(type);
+  if(u.origin==='https://gwapi.sad.ve.it')return ['GET','POST','OPTIONS'].includes(method)&&['xhr','fetch'].includes(type);
+  return ['https://cdn.datatables.net','https://unpkg.com'].includes(u.origin)&&method==='GET'&&['script','stylesheet'].includes(type);
+ }catch{return false}
+}
 // Wait for a populated index and verify that a next-page action changes its rows.
 async function waitIndex(page,previous=null){
  await page.waitForFunction(old=>{
@@ -68,6 +77,7 @@ async function applyComuneFilters(page){
  const statuses={};
  for(const [field,label] of [['ambito','Traffico acqueo']]){
   try{
+   await page.waitForFunction(target=>[...document.querySelectorAll('select option')].some(o=>o.label.trim().toLowerCase()===target.toLowerCase()),label,{timeout:12000});
    const matches=await page.locator('select').evaluateAll((nodes,target)=>{
     const norm=s=>String(s??'').normalize('NFD').replace(/\p{M}/gu,'').trim().toLowerCase();
     return nodes.flatMap((select,index)=>[...select.options].filter(o=>norm(o.label)===norm(target)&&!o.disabled&&!select.disabled).map(o=>({index,value:o.value})));
@@ -84,11 +94,10 @@ export async function collectComuneOffline({browser,limit=10,maxPages=5,known={}
  if(!browser||!Number.isInteger(limit)||limit<1||limit>16||!Number.isInteger(maxPages)||maxPages<1||maxPages>5)throw Error('Parametri non validi');
  const context=await browser.newContext({acceptDownloads:false,serviceWorkers:'block'});
  try{
-  // Restrict all network activity to the official public domain.
+  // Allow the public portal dependencies observed in its actual network trace.
   await context.route('**/*',route=>{
    try{
-    const url=new URL(route.request().url());
-    return url.origin===ORIGIN&&['document','script','stylesheet','xhr','fetch'].includes(route.request().resourceType())?route.continue():route.abort();
+    const req=route.request();return comuneRequestAllowed(req.url(),req.resourceType(),req.method())?route.continue():route.abort();
    }catch{return route.abort()}
   });
   const page=await context.newPage();

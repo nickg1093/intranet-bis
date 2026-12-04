@@ -5,7 +5,7 @@
 .ordinances-page .view-toolbar h1{min-width:0;overflow-wrap:anywhere;color:var(--accent)}
 .ordinances-page .view-toolbar a{text-decoration:none;flex:none;padding-inline:12px}
 .ordinances-page .ordinances-beta{display:flex;align-items:center;gap:6px;margin:0;font-size:var(--fs-xs)}
-.ordinances-page .ordinances-beta .ic{flex:none;color:var(--accent)}
+.ordinances-page .ordinances-beta .ic{flex:0 0 16px;width:16px;height:16px;display:block;color:var(--accent)}
 .ordinances-page #ordinances-status{margin:0;white-space:pre-line;font-size:var(--fs-sm)}
 .ordinances-page .app-view .shift-panes.ordinances-tabs{grid-template-columns:repeat(5,minmax(0,1fr));margin:0 0 8px}
 .ordinances-page .ordinances-toolbar{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 12px}
