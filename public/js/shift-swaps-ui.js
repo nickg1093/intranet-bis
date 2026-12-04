@@ -1,5 +1,9 @@
 import { setupShiftPickers, toIsoDate, formatDate } from './shift-pickers.js';
-import { askConfirm, beginAction, showNotice } from './ui-feedback.js';
+import { askConfirm, beginAction, showNotice as sharedNotice } from './ui-feedback.js';
+// Keep feedback local to this feature and avoid obsolete stacked messages.
+let dismissNotice=null;
+function clearNotice(){dismissNotice?.();dismissNotice=null;}
+function showNotice(message,kind='success'){clearNotice();dismissNotice=sharedNotice(message,kind);}
 import { initDialogFocus } from './dialog-focus.js';
 import { formatInstant } from './date-format.js';
 const $=id=>document.getElementById('swap-'+id);
@@ -82,7 +86,7 @@ async function recoverOperations(){
 }
 function status(s){$('status').textContent=s;}
 function localError(id,message){const el=$(id);el.textContent=message||'';el.hidden=!message;}
-async function run(fn,button=null){if(busy)return;busy=true;status('');let release=null;
+async function run(fn,button=null){if(busy)return;busy=true;clearNotice();status('');let release=null;
  if(button)release=beginAction(button,'Attendi…');
  try{await fn();}catch(e){const msg=e.message||'Operazione non riuscita.';if(!$('review-modal').hidden)localError('review-error',msg);else if(!$('editor').hidden)localError('form-error',msg);else status(msg);showNotice(msg,'error');}
  finally{release?.();busy=false;}}
@@ -199,6 +203,7 @@ function proposalCard(p){
 function render(){
  if(!data)return;
  $('history-controls').hidden=tab!=='mine';if(tab!=='mine')resetHistory();
+ const archiveOpen=tab==='mine'&&!$('history').hidden;$('filter-toggle').hidden=archiveOpen;if(archiveOpen){$('filters').hidden=true;$('filter-toggle').setAttribute('aria-expanded','false');}
  const roster=tab==='roster';$('roster-view').hidden=!roster;$('list').hidden=roster;$('new').parentElement.hidden=roster;if(roster){$('filters').hidden=true;$('filter-toggle').setAttribute('aria-expanded','false');return;}
  const list=$('recent-list');list.hidden=tab==='mine'&&!$('history').hidden;list.replaceChildren();if(tab==='board'&&linkedId&&linkedChecked){const entry=node('div',null,'swap-section');entry.append(node('h3','Richiesta condivisa'));if(linkedItem)entry.append(reqCard(linkedItem,linkedItem.own));else entry.append(node('p','La richiesta condivisa non è più disponibile, è scaduta oppure non appartiene alla tua qualifica.','muted'));list.append(entry);}
  const matching=tab==='compatible';
@@ -517,10 +522,10 @@ async function chooseRosterConsent(choice){
  await api('/roster/consent','PUT',{choice,version:rosterState.policy.version,hash:rosterState.hash});await loadRosterState();rosterResult=null;renderRoster();
 }
 let historyPage=1,historyVersion=0;
-function resetHistory(){historyVersion++;historyPage=1;$('history').hidden=true;$('history-toggle').setAttribute('aria-expanded','false');$('history-items').replaceChildren();$('history-status').textContent='';$('history-prev').disabled=true;$('history-next').disabled=true;$('recent-list').hidden=false;}
+function resetHistory(){historyVersion++;historyPage=1;$('history').hidden=true;$('history-toggle').setAttribute('aria-expanded','false');$('history-toggle').querySelector('span').textContent='Archivio completo';$('history-items').replaceChildren();$('history-status').textContent='';$('history-prev').disabled=true;$('history-next').disabled=true;$('recent-list').hidden=false;}
 async function loadHistory(page=1){
  const version=++historyVersion;const q=new URLSearchParams({type:$('history-type').value,kind:$('history-kind').value,state:$('history-state').value,page:String(page)});$('history-items').replaceChildren();$('history-status').textContent='Caricamento storico…';$('history-prev').disabled=true;$('history-next').disabled=true;
- try{const result=await api('/history?'+q);if(version!==historyVersion||tab!=='mine'||$('history').hidden)return;historyPage=result.page;$('history-status').textContent='Pagina '+result.page+' · '+result.items.length+' elementi'+(result.hasNext?' · altri disponibili':'')+(!result.items.length?' · Nessun elemento per questi filtri.':'');for(const r of result.items){const c=result.type==='requests'?reqCard(r,true):proposalCard(r);c.prepend(node('p','Registrazione: '+formatInstant(r.created_at),'swap-meta'));$('history-items').append(c);}$('history-prev').disabled=result.page<=1;$('history-next').disabled=!result.hasNext;}catch(e){if(version===historyVersion){$('history-items').replaceChildren();$('history-status').textContent=e.message;}throw e;}
+ try{const result=await api('/history?'+q);if(version!==historyVersion||tab!=='mine'||$('history').hidden)return;historyPage=result.page;$('history-status').textContent='Pagina '+result.page+' · '+result.items.length+(result.items.length===1?' elemento':' elementi')+(result.hasNext?' · altri disponibili':'')+(!result.items.length?' · Nessun elemento per questi filtri.':'');for(const r of result.items){const c=result.type==='requests'?reqCard(r,true):proposalCard(r);c.prepend(node('p','Registrazione: '+formatInstant(r.created_at),'swap-meta'));$('history-items').append(c);}$('history-prev').disabled=result.page<=1;$('history-next').disabled=!result.hasNext;}catch(e){if(version===historyVersion){$('history-items').replaceChildren();$('history-status').textContent=e.message;}throw e;}
 }
 function setTabs(){rosterSearchVersion++;for(const b of document.querySelectorAll('[data-tab]')){const active=b.dataset.tab===tab;b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;}$('list').setAttribute('aria-labelledby','swap-tab-'+tab);render();if(tab==='roster'){if(!$('roster-date').value)$('roster-date').value=fmt(tomorrow());rosterResult=null;renderRoster();}}
 async function loadCalendarMonth(){
@@ -615,7 +620,7 @@ $('from').addEventListener('input',()=>formChange('from'));
 // Invalidate the declaration on typing, not just when focus leaves a field.
 for(const id of ['manual-start','manual-end','manual-paid'])$(id).addEventListener('input',()=>{$('manual-declare').checked=false;if(!pending?.uncertain)pending=null;$('search-results').hidden=true;$('search-results').replaceChildren();});
 for(const id of ['filter-date','filter-month','filter-kind','filter-line','filter-time']){ $(id).addEventListener('input',render);$(id).addEventListener('change',render); }
-$('history-toggle').addEventListener('click',()=>run(async()=>{if(!$('history').hidden){resetHistory();render();return;}$('history').hidden=false;$('history-toggle').setAttribute('aria-expanded','true');$('recent-list').hidden=true;await loadHistory();}));
+$('history-toggle').addEventListener('click',()=>run(async()=>{if(!$('history').hidden){resetHistory();render();return;}$('history').hidden=false;$('history-toggle').setAttribute('aria-expanded','true');$('history-toggle').querySelector('span').textContent='Torna al riepilogo';render();await loadHistory();}));
 for(const id of ['history-type','history-kind','history-state'])$(id).addEventListener('change',()=>{if(tab==='mine'&&!$('history').hidden)void loadHistory().catch(e=>{if(e.status===403)void run(loadConsent);});});
 $('history-prev').addEventListener('click',()=>run(async()=>{await loadHistory(historyPage-1);$('history-status').focus();}));$('history-next').addEventListener('click',()=>run(async()=>{await loadHistory(historyPage+1);$('history-status').focus();}));
 const tabs=[...document.querySelectorAll('[data-tab]')];for(const b of tabs)b.addEventListener('click',()=>{tab=b.dataset.tab;setTabs();});

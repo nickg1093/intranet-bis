@@ -630,7 +630,7 @@ export function rosterPeriod(id,from,to,page=1){
  const pageSize=25;
  // Select only consenting accounts of the same qualification. Never export
  // an identifier of the account itself or the source calendar rows.
- const peers=prepare("SELECT DISTINCT u.id FROM users u JOIN shift_swap_roster s ON s.user_id=u.id WHERE s.shift_date BETWEEN ? AND ? AND u.id<>? AND u.active=1 AND u.verified=1 AND u.approved_at IS NOT NULL AND u.professional_role=? ORDER BY u.cognome,u.nome,u.id LIMIT 26 OFFSET ?").all(from,to,id,me.professional_role,(page-1)*pageSize);
+ const peers=prepare("SELECT DISTINCT u.id FROM users u JOIN shift_swap_roster s ON s.user_id=u.id JOIN shift_swap_consents c ON c.id=(SELECT max(c2.id) FROM shift_swap_consents c2 WHERE c2.user_id=u.id) JOIN shift_swap_roster_consents rc ON rc.id=(SELECT max(rc2.id) FROM shift_swap_roster_consents rc2 WHERE rc2.user_id=u.id) WHERE s.shift_date BETWEEN ? AND ? AND u.id<>? AND u.active=1 AND u.verified=1 AND u.approved_at IS NOT NULL AND u.professional_role=? AND c.choice='accept' AND c.version=? AND c.policy_hash=? AND rc.choice='accept' AND rc.version=? AND rc.policy_hash=? ORDER BY u.cognome,u.nome,u.id LIMIT 26 OFFSET ?").all(from,to,id,me.professional_role,swapPolicy.version,swapPolicyHash,rosterPolicy.version,rosterPolicyHash,(page-1)*pageSize);
  const items=[];
  for(const peer of peers.slice(0,pageSize)){
   const colleague=enabled(peer.id);

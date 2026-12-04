@@ -376,6 +376,7 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   // A prior narrower consent must not silently authorize a wider audience.
   db.prepare("UPDATE shift_swap_roster_consents SET version='old-test-version' WHERE id=(SELECT max(id) FROM shift_swap_roster_consents WHERE user_id=(SELECT id FROM users WHERE matricola='SWB'))").run();
   assert.equal((await (await call('B',p+'/roster/state')).json()).state.choice,'unset');
+  const hiddenPeriod=await (await call('A',p+'/roster/period?from='+first+'&to='+second)).json();assert.deepEqual(hiddenPeriod.items,[]);assert.equal(hiddenPeriod.hasNext,false);
   assert.equal((await (await call('A',p+'/roster?date='+first+'&second='+second)).json()).items.length,0);
   assert.equal((await rConsent('B','accept')).status,200);
   assert.equal((await (await call('A',p+'/roster?date='+first+'&second='+second)).json()).items.length,1);

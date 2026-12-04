@@ -80,3 +80,6 @@ Il controllo browser campiona inoltre il contrasto di titoli, tab, selettori e c
 
 ### Regressioni operative
 Per i periodi ferie il controllo facoltativo del calendario considera anche il servizio notturno iniziato nella giornata precedente; se prosegue dopo la mezzanotte di inizio periodo, segnala conflitto. Un servizio che termina esattamente a mezzanotte non si sovrappone. Un orario non interpretabile genera avvertenza prudenziale. Lo storico mostra stime ricalcolate, non conteggi retributivi storici certificati. Modificare i filtri durante una consultazione avvia una nuova richiesta: solo la risposta più recente viene mostrata.
+
+### Revisione visiva su screenshot effettivi
+Le etichette delle schede non devono spezzare le singole parole su 320–430 px; icone sopra le etichette. Avvisi limitati a uno per questa sezione e rimossi all’avvio della successiva operazione, con errori del modulo sempre disponibili inline. Filtri del riepilogo nascosti durante la consultazione dell’archivio. Il prospetto per periodo esclude i consensi non aggiornati prima della paginazione, oltre alle verifiche live di ogni condivisione.
