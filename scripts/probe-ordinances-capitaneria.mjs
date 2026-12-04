@@ -1,6 +1,11 @@
 // Official office 49535: parse the rendered public table, retaining only verified Venice issuer rows.
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {fetchOrdinancePdf} from '../src/services/ordinances-pdf-transport.js';
+import {inspectPdf} from './inspect-ordinance-pdf.mjs';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 export const COAST_INDEX='https://www.guardiacostiera.gov.it/portale/ordinanze/elenco?ufficio=49535';
 const ORIGIN=new URL(COAST_INDEX).origin;
 export function coastIndexScope(url){
@@ -74,7 +79,23 @@ async function nextCoastPage(page){
  if(eligible.length!==1)return false;
  await eligible[0].click({timeout:5000});return true;
 }
-export async function collectCoastDiagnostic({browser,maxPages=5}={}){
+export async function enrichCoastPdf(records,{limit=2,fetchFn=globalThis.fetch,inspect=inspectPdf}={}){
+ const dir=await mkdtemp(join(tmpdir(),'ali-coast-pdf-'));
+ let attempted=0,extracted=0;
+ try{
+  for(const record of records){
+   if(attempted>=limit)break;
+   if(record.attachmentStatus!=='collegamento ufficiale al documento')continue;
+   attempted++;
+   try{
+    const path=join(dir,'document.pdf');await writeFile(path,await fetchOrdinancePdf('capitaneria',record.url,{fetchFn}),{mode:0o600});
+    Object.assign(record,await inspect(path,{source:'capitaneria',title:record.description}));extracted++;
+   }catch{record.extraction='metadati indice ufficiale; PDF non acquisito';}
+  }
+ }finally{await rm(dir,{recursive:true,force:true})}
+ return {attempted,extracted};
+}
+export async function collectCoastDiagnostic({browser,maxPages=5,inspectDocuments=false}={}){
  if(!browser)throw Error('Browser necessario');
  const ctx=await browser.newContext({acceptDownloads:false,serviceWorkers:'block'});
  try{
@@ -115,7 +136,8 @@ export async function collectCoastDiagnostic({browser,maxPages=5}={}){
    }
   }catch{paginationStatus='pagina o righe non verificate'}
   const paginationControls=await page.evaluate(()=>[...document.querySelectorAll('button,a[aria-label],[role="button"],.pagination a')].filter(e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0).map(e=>({label:[e.innerText,e.getAttribute('aria-label'),e.getAttribute('title')].filter(Boolean).join(' ').replace(/\s+/g,' ').slice(0,160),className:typeof e.className==='string'?e.className.slice(0,160):'',disabled:e.disabled||e.getAttribute('aria-disabled')==='true'})).filter(e=>/pagin|next|avanti|successiv|precedent|^\s*\d+\s*$|[»›]/i.test(e.label+' '+e.className)).slice(0,50));
-  return {paginationControls,source:'capitaneria',checkedAt:new Date().toISOString(),partial:true,diagnosticOnly:!records.size,office:'49535',title:data.title.slice(0,180),headings:data.headings,columns:data.columns,officeText:data.officeText,links,scriptOrigins:[...new Set(data.scripts)],blockedOrigins:[...blockedOrigins],apiResponses:[...apiResponses].slice(0,40),tableRows:data.tableRows,processed:records.size,candidates:records.size,pagesRead,paginationStatus,records:[...records.values()]};
+  const pdfCheck=inspectDocuments?await enrichCoastPdf([...records.values()]):null;
+  return {pdfCheck,paginationControls,source:'capitaneria',checkedAt:new Date().toISOString(),partial:true,diagnosticOnly:!records.size,office:'49535',title:data.title.slice(0,180),headings:data.headings,columns:data.columns,officeText:data.officeText,links,scriptOrigins:[...new Set(data.scripts)],blockedOrigins:[...blockedOrigins],apiResponses:[...apiResponses].slice(0,40),tableRows:data.tableRows,processed:records.size,candidates:records.size,pagesRead,paginationStatus,records:[...records.values()]};
  }finally{await ctx.close()}
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
@@ -123,7 +145,7 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
  try{
   const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
   browser=await chromium.launch({headless:true,...(process.env.ORDINANCES_BROWSER_CHANNEL?{channel:process.env.ORDINANCES_BROWSER_CHANNEL}:{})});
-  console.log(JSON.stringify(await collectCoastDiagnostic({browser}),null,2));
+  console.log(JSON.stringify(await collectCoastDiagnostic({browser,inspectDocuments:process.env.ORDINANCES_INSPECT_PDF==='1'}),null,2));
  }catch(e){console.error('Diagnostica Capitaneria non riuscita:',e.message);process.exitCode=1}
  finally{await browser?.close()}
 }
