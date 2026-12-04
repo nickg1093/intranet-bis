@@ -29,6 +29,7 @@ insertShift.run(other,'2026-12-12','Riposo compensativo','comp_rest','00:00','00
 insertShift.run(other,'2026-12-13','Malattia','sickness','00:00','00:00',0,'Nota assenza privata');
 insertShift.run(u,'2026-12-14','Ferie','vacation','00:00','00:00',0,'');
 insertShift.run(u,'2026-12-15','Ferie','vacation','00:00','00:00',0,'');
+insertShift.run(u,'2026-12-17','CODICE PRIVATO XYZ','work','06:30','14:00',450,'Nota privata fuori catalogo');
 insertShift.run(u,'2027-01-08','LAA3','work','18:00','00:20',380,'');
 const server=createServer(app);await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+server.address().port;
@@ -61,7 +62,12 @@ try{
   assert.ok(!(await page.locator('#swap-calendar-items').innerText()).includes('Nota privata'));
   await audit('calendar');
   await page.locator('#swap-calendar-next').click();await page.locator('#swap-calendar-items button').filter({hasText:'08/01/2027'}).waitFor();
-  await page.locator('#swap-calendar-prev').click();await page.locator('#swap-calendar-items button').filter({hasText:'08/12/2026'}).click();
+  await page.locator('#swap-calendar-prev').click();await page.locator('#swap-calendar-items button').filter({hasText:'17/12/2026'}).waitFor();
+  assert.doesNotMatch(await page.locator('#swap-calendar-items').innerText(),/CODICE PRIVATO XYZ|Nota privata/);
+  await page.locator('#swap-calendar-items button').filter({hasText:'17/12/2026'}).click();
+  assert.equal(await page.locator('#swap-code').inputValue(),'FUORI CATALOGO');assert.equal(await page.locator('#swap-offer-start').inputValue(),'06:30');assert.equal(await page.locator('#swap-offer-paid').inputValue(),'07:30');
+  await page.locator('#swap-submit').click();await page.locator('#swap-review-modal').waitFor({state:'visible'});assert.match(await page.locator('#swap-review-data').innerText(),/Non determinabili/);assert.doesNotMatch(await page.locator('#swap-review-data').innerText(),/CODICE PRIVATO XYZ|Nota privata/);await audit('outside-catalog');await page.locator('#swap-review-cancel').click();
+  await page.locator('#swap-load-calendar').click();await page.locator('#swap-calendar-items button').filter({hasText:'08/12/2026'}).click();
   assert.equal(await page.locator('#swap-from').inputValue(),'08/12/2026');assert.equal(await page.locator('#swap-code').inputValue(),'LAA1');assert.equal(await page.locator('#swap-offer-start').inputValue(),'06:15');assert.equal(await page.locator('#swap-use-calendar').isChecked(),true);
   await page.locator('#swap-submit').click();await page.locator('#swap-review-modal').waitFor({state:'visible'});
   assert.match(await page.locator('#swap-review-data').innerText(),/06:15–12:45/);await audit('review');
