@@ -317,10 +317,16 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await call('B',p+'/roster/consent','PUT',{choice:'accept',version:'2026-12-04.roster.3',hash:'legacy'})).status,400);
   const activated=await (await rConsent('B','accept')).json();assert.equal(activated.active,true);assert.equal(activated.pending,0);
   assert.ok(activated.mine.every(x=>['work','rest','comp_rest'].includes(x.offer.kind)));
-  assert.ok(activated.mine.some(x=>x.date===far));assert.ok(!activated.mine.some(x=>[privateDate,addDays(second,4),addDays(second,5),beyond].includes(x.date)));
+  assert.ok(activated.mine.some(x=>x.date===far));assert.ok(!activated.mine.some(x=>[privateDate,addDays(second,4),beyond].includes(x.date)));
   assert.doesNotMatch(JSON.stringify(activated.mine),/Private|source_json|series_id|note/);
+  const outsideShare=activated.mine.find(x=>x.date===addDays(second,5));assert.equal(outsideShare.offer.code,'FUORI CATALOGO');assert.equal(outsideShare.offer.paid_minutes,390);
   const sameActivation=await (await rConsent('B','accept')).json();assert.deepEqual(sameActivation.mine,activated.mine);
   const restShare=activated.mine.find(x=>x.date===first),workShare=activated.mine.find(x=>x.date===second),compShare=activated.mine.find(x=>x.date===compDate);
+  const beforeOptions=db.prepare('SELECT total_changes() n').get().n;
+  const options=await (await call('A',p+'/roster/'+restShare.id+'/options')).json();assert.ok(options.items.some(x=>x.first.id===restShare.id&&x.second.id===workShare.id));
+  const byWork=await (await call('A',p+'/roster/'+workShare.id+'/options')).json();assert.ok(byWork.items.some(x=>x.first.id===restShare.id&&x.second.id===workShare.id));
+  assert.equal((await call('C',p+'/roster/'+restShare.id+'/options')).status,404);assert.equal((await call('B',p+'/roster/'+restShare.id+'/options')).status,404);assert.equal(db.prepare('SELECT total_changes() n').get().n,beforeOptions);
+  assert.doesNotMatch(JSON.stringify(options),/source_json|Private|series_id|note|user_id/);
   assert.equal(restShare.offer.kind,'rest');assert.equal(workShare.offer.code,'LAA2');assert.equal(compShare.offer.kind,'comp_rest');
   const rr=await (await call('A',p+'/roster?date='+first+'&second='+second)).json();assert.equal(rr.items.length,1);assert.equal(rr.items[0].first.id,restShare.id);
   const period=await (await call('A',p+'/roster/period?from='+first+'&to='+second)).json();assert.equal(period.items.length,1);assert.deepEqual(period.items[0].entries.map(x=>x.id),[restShare.id,workShare.id]);assert.equal(period.hasNext,false);

@@ -159,3 +159,5 @@
 
 .swap-page .shift-panes.swap-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:360px){.swap-page .shift-panes.swap-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}.swap-page .shift-panes.swap-tabs [role=tab]{flex-direction:column;font-size:.78rem}}
 #shift-preview-swap-actions{margin-block:8px;justify-content:flex-start}
+
+.swap-page .swap-roster-rest-action{border:1px solid var(--line);border-radius:var(--r-sm);min-height:44px;width:100%;cursor:pointer;color:var(--fg)}.swap-option-choice{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px;border-bottom:1px solid var(--line)}.swap-page .swap-count{font-size:.75rem;line-height:1.2;padding:2px 5px;border-radius:var(--r-sm);background:var(--accent);color:var(--on-accent)}

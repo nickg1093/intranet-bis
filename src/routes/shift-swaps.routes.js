@@ -4,7 +4,7 @@ import { hasPrivacyConsent } from '../services/privacy.js';
 import { todayRome } from '../services/shift-matching.service.js';
 import { addDays } from '../services/shift-math.js';
 import { shiftCatalog } from '../services/shift-catalog.service.js';
-import { syncAutoRoster,editRequestState,previewEdit,editRequest,operationScope,accessRevision,accountTheme,setAccountTheme,getDraft,saveDraft,discardDraft,operationsStatus,accountRecovery,registerRecovery,acknowledgeRecovery,recordRosterOperation,linkedRequest,rosterState,rosterChoice,listRoster,rosterPeriod,previewDirect,createDirect,searchRequests,history,board,createRequest,previewRequest,calendarChoices,previewProposal,propose,cancelRequest,proposalAction,previewCalendar,applyCalendar,setPrefs } from '../services/shift-swaps.service.js';
+import { syncAutoRoster,editRequestState,previewEdit,editRequest,operationScope,accessRevision,accountTheme,setAccountTheme,getDraft,saveDraft,discardDraft,operationsStatus,accountRecovery,registerRecovery,acknowledgeRecovery,recordRosterOperation,linkedRequest,rosterState,rosterChoice,listRoster,rosterPeriod,rosterOptions,previewDirect,createDirect,searchRequests,history,board,createRequest,previewRequest,calendarChoices,previewProposal,propose,cancelRequest,proposalAction,previewCalendar,applyCalendar,setPrefs } from '../services/shift-swaps.service.js';
 const router=Router();
 router.use((req,res,next)=>{
  res.set('Cache-Control','no-store, private');
@@ -42,6 +42,7 @@ router.post('/roster/auto/sync',call(req=>recordRosterOperation(req.user.id,'syn
 router.get('/roster/state',call(req=>rosterState(req.user.id)));
 router.put('/roster/consent',call(req=>({...rosterChoice(req.user.id,req.body),access_revision:accessRevision(req.user.id,req.user.professional_role)})));
 router.get('/roster/period',call(req=>rosterPeriod(req.user.id,String(req.query.from||''),String(req.query.to||''),Number(req.query.page||1))));
+router.get('/roster/:id/options',call(req=>rosterOptions(req.user.id,req.params.id)));
 router.get('/roster',call(req=>listRoster(req.user.id,String(req.query.date||''),String(req.query.second||''))));
 router.post('/direct/preview',call(req=>previewDirect(req.user.id,req.body)));
 router.post('/direct',call(req=>createDirect(req.user.id,req.body)));

@@ -568,7 +568,7 @@ function rosterOffer(row,date){
  if(row.kind==='rest')return {kind:'rest',from:date,to:date,code:'Riposo'};
  if(row.kind==='comp_rest')return {kind:'comp_rest',from:date,to:date,code:'Riposo compensativo'};
  const offer=row.kind==='work'?calendarOffer(row):null;
- return offer?.outside_catalog?null:offer;
+ return offer;
 }
 // A roster share is always bound to one exact ordinary calendar row.
 // Bulk reading shares and calendar rows never bypasses authorization.
@@ -578,7 +578,7 @@ function sharedMatches(s,list,today,horizon=addDays(today,366)){
  if(sources.length!==1||sources[0].id!==row.id||sources[0].hash!==hash(row))return false;
  if(!['work','rest','comp_rest'].includes(row.kind)||offer.kind!==row.kind)return false;
  const actual=row.kind==='work'?calendarOffer(row,today):rosterOffer(row,s.shift_date);
- return !!actual&&!actual.outside_catalog&&same(actual,offer);
+ return !!actual&&same(actual,offer);
 }
 function sharedCurrent(s){
  if(!s||!rosterEnabled(s.user_id)||!validRosterDate(s.shift_date))return false;
@@ -694,6 +694,42 @@ export function rosterPeriod(id,from,to,page=1){
   if(entries.length)items.push({owner:name(colleague),entries});
  }
  return {items,from,to,page,hasNext:peers.length>pageSize};
+}
+// A selected colleague day is an opaque share identifier, not an account
+// lookup. Return only already-consented peer days and candidate exchanges.
+// This operation is read-only, including projected recurrence rows.
+export function rosterOptions(id,shareId){
+ const me=enabled(id),selected=shared(shareId),peer=selected&&enabled(selected.user_id);
+ if(!compatibleProfiles(me,peer)||selected.user_id===id||!sharedCurrent(selected))fail('Giornata non più disponibile.',404);
+ const selectedOffer=parse(selected.offer_json),owner=name(peer);
+ if(!canCalendar(id))return {calendar:false,manual:selectedOffer.kind==='work',items:[],truncated:false};
+ const from=addDays(todayRome(),1),to=addDays(todayRome(),366);
+ const ownByDate=new Map();
+ for(const row of projectedRows(id,from,to,rows(id,from,to))){
+  const list=ownByDate.get(row.shift_date)||[];list.push(row);ownByDate.set(row.shift_date,list);
+ }
+ const unique=date=>{const list=ownByDate.get(date)||[];return list.length===1?list[0]:null;};
+ const own=unique(selected.shift_date),items=[];
+ const tryPair=(workShare,restShare=null)=>{
+  const offer=calendarOffer(unique(restShare?.shift_date||workShare.shift_date));
+  if(!offer)return;
+  try{
+   directPlan(id,{offer,calendar:true,target_share:workShare.id,...(restShare?{target_rest_share:restShare.id}:{})});
+   items.push({owner,first:publicShare(restShare||workShare),second:restShare?publicShare(workShare):null});
+  }catch(e){if(!e.swapStatus)throw e;}
+ };
+ if(selectedOffer.kind==='work'&&own?.kind==='work')tryPair(selected);
+ else if((selectedOffer.kind==='work'&&isRestKind(own?.kind))||(isRestKind(selectedOffer.kind)&&own?.kind==='work')){
+  const shares=prepare('SELECT * FROM shift_swap_roster WHERE user_id=? AND shift_date BETWEEN ? AND ? ORDER BY shift_date').all(selected.user_id,from,to);
+  const candidates=currentSharesInRange(selected.user_id,from,to,shares).filter(x=>x.id!==selected.id).sort((a,b)=>Math.abs(Date.parse(a.shift_date)-Date.parse(selected.shift_date))-Math.abs(Date.parse(b.shift_date)-Date.parse(selected.shift_date))||a.shift_date.localeCompare(b.shift_date));
+  for(const candidate of candidates){
+   const kind=parse(candidate.offer_json).kind,row=unique(candidate.shift_date);
+   if(selectedOffer.kind==='work'&&isRestKind(kind)&&row?.kind==='work')tryPair(selected,candidate);
+   else if(isRestKind(selectedOffer.kind)&&kind==='work'&&isRestKind(row?.kind))tryPair(candidate,selected);
+   if(items.length>=41)break;
+  }
+ }
+ return {calendar:true,manual:selectedOffer.kind==='work'&&!ownByDate.has(selected.shift_date),items:items.slice(0,40),truncated:items.length>40};
 }
 function directPlan(id,body){
  const me=enabled(id),target=shared(body.target_share),colleague=target&&enabled(target.user_id);

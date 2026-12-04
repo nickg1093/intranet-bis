@@ -261,6 +261,7 @@ function proposalCard(p){
 function render(){
  if(!data)return;
  renderDraft();
+ const received=data.proposals.filter(p=>p.isOwner&&p.status==='pending'&&!p.expired&&!p.stale).length;const badge=$('received-count');badge.hidden=!received;badge.textContent=String(received);$('tab-mine').setAttribute('aria-label','I miei cambi'+(received?', '+received+' proposte ricevute':''));
  $('history-controls').hidden=tab!=='mine';if(tab!=='mine')resetHistory();
  const archiveOpen=tab==='mine'&&!$('history').hidden;$('filter-toggle').hidden=archiveOpen;if(archiveOpen){$('filters').hidden=true;$('filter-toggle').setAttribute('aria-expanded','false');}
  const roster=tab==='roster';$('roster-view').hidden=!roster;$('list').hidden=roster;$('new').parentElement.hidden=roster;if(roster){$('filters').hidden=true;$('filter-toggle').setAttribute('aria-expanded','false');return;}
@@ -467,6 +468,25 @@ async function confirmReview(){
 let rosterState=null,rosterResult=null,rosterSearchVersion=0;
 const sharedText=s=>s.offer.kind==='rest'?'Riposo ordinario':s.offer.kind==='comp_rest'?'Riposo compensativo':offerText(s.offer);
 function directDraft(r){const selected=r.second||r.first;return {direct:true,target_share:selected.id,target_rest_share:r.second?r.first.id:null,offer:selected.offer,wanted:{mode:r.second?'rest':'same',from:r.first.date,to:r.first.date},owner:r.owner};}
+async function selectRosterDay(entry,owner){
+ const result=await api('/roster/'+entry.id+'/options');
+ if(result.items.length===1){await openProposal(directDraft(result.items[0]));return;}
+ if(result.items.length>1){
+  const panel=node('fieldset',null,'swap-form-section');panel.append(node('legend','Scegli le due giornate'));
+  for(const [index,item] of result.items.entries()){
+   const label=node('label',null,'shift-extra-flag swap-option-choice'),input=node('input');input.type='radio';input.name='swap-day-option';input.value=String(index);input.checked=index===0;
+   label.append(input,node('span',fmt(item.first.date)+' · '+sharedText(item.first)+(item.second?' / '+fmt(item.second.date)+' · '+sharedText(item.second):'')));panel.append(label);
+  }
+  if(result.truncated)panel.append(node('p','Mostrate le 40 alternative più vicine. Per altre date usa la ricerca per due giornate.','muted'));
+  showReview({title:'Scegli il cambio',rows:[reviewRow('Collega',owner.name)],comparison:panel,label:'Continua',note:'Le alternative derivano dai calendari disponibili. Nessuna proposta è stata ancora inviata.',action:async()=>{const index=Number(panel.querySelector('input:checked')?.value);if(!result.items[index])throw Error('Scegli una combinazione.');hideModal('review-modal');await openProposal(directDraft(result.items[index]));}});return;
+ }
+ if(result.manual){await openProposal(directDraft({first:entry,owner}));return;}
+ if(entry.offer.kind==='rest'||entry.offer.kind==='comp_rest'){
+  $('roster-mode').value='day';rosterModeChanged();$('roster-date').value=fmt(entry.date);$('roster-second').value='';syncMenus();$('roster-second').focus();
+  status(result.calendar?'Nessuna coppia verificabile nel tuo calendario. Puoi controllare due date specifiche.':'Per trovare automaticamente i cambi riposo attiva il tuo Calendario. In alternativa indica due date.');return;
+ }
+ status('Nessun cambio verificabile per questa giornata. Controlla il tuo calendario o cerca un’altra data.');
+}
 function renderRoster(){
  const host=$('roster-results');host.replaceChildren();
  if(!rosterResult)return;
@@ -486,8 +506,8 @@ function renderRoster(){
   const selected=r.second||r.first;
   if(selected.offer.kind==='work'){
    const fake=directDraft(r);
-   const a=node('div',null,'swap-actions');a.append(btn('Proponi cambio privato',()=>openProposal(fake),true,'exchange'));c.append(a);
-  }
+   const a=node('div',null,'swap-actions');a.append(btn('Proponi cambio privato',()=>r.second?openProposal(fake):selectRosterDay(selected,r.owner),true,'exchange'));c.append(a);
+  }else if(['rest','comp_rest'].includes(selected.offer.kind)){const a=node('div',null,'swap-actions');a.append(btn('Sposta riposo',()=>selectRosterDay(selected,r.owner),true,'calendar-grid'));c.append(a);}
   host.append(c);
  }
 }
@@ -510,12 +530,11 @@ function renderRosterPeriod(host){
   for(const d of dates){
    const td=node('td'),entry=r.entries.find(s=>s.date===d);
    if(!entry)td.append(node('span','—','muted'));
-   else if(entry.offer.kind==='rest')td.append(node('span','Riposo','swap-roster-rest'));
-   else if(entry.offer.kind==='comp_rest'){const mark=node('span','RC','swap-roster-comp');mark.title='Riposo compensativo';mark.setAttribute('aria-label','Riposo compensativo');td.append(mark);}
+   else if(['rest','comp_rest'].includes(entry.offer.kind)){const mark=node('button',entry.offer.kind==='rest'?'Riposo':'RC',entry.offer.kind==='rest'?'swap-roster-rest swap-roster-rest-action':'swap-roster-comp swap-roster-rest-action');mark.type='button';mark.setAttribute('aria-label','Sposta '+restLabel(entry.offer.kind).toLowerCase()+' con '+r.owner.name+' il '+fmt(d));mark.addEventListener('click',()=>run(()=>selectRosterDay(entry,r.owner)));td.append(mark);}
    else if(entry.offer.kind==='work'){
     const b=node('button',null,'swap-roster-cell');b.type='button';b.append(node('strong',entry.offer.code),node('span',entry.offer.start_time+'–'+entry.offer.end_time));
     b.setAttribute('aria-label','Proponi cambio con '+r.owner.name+' il '+fmt(d)+', '+entry.offer.code+', '+entry.offer.start_time+' – '+entry.offer.end_time);
-    b.addEventListener('click',()=>run(()=>openProposal(directDraft({first:entry,owner:r.owner}))));td.append(b);
+    b.addEventListener('click',()=>run(()=>selectRosterDay(entry,r.owner)));td.append(b);
    }
    tr.append(td);
   }
@@ -552,7 +571,7 @@ function renderRosterState(){
  $('roster-policy').textContent=rosterState.policy.text;
  $('roster-state').textContent=active?'Attiva':'Non attiva';
  $('roster-state').dataset.active=String(active);
- $('roster-summary').textContent=active?rosterState.count+' giornate attualmente condivise. '+(rosterState.pending?'Aggiornamento automatico in corso. I dati non aggiornati restano nascosti.':'Si aggiornano automaticamente dal tuo calendario.'):'Condividi automaticamente turni di lavoro riconosciuti, riposi e riposi compensativi futuri. Ferie, assenze e note restano private.'+(legacy?' Devi accettare la nuova informativa per riattivare il prospetto.':'');
+ $('roster-summary').textContent=active?rosterState.count+' giornate attualmente condivise. '+(rosterState.pending?'Aggiornamento automatico in corso. I dati non aggiornati restano nascosti.':'Si aggiornano automaticamente dal tuo calendario.'):'Condividi automaticamente turni di lavoro validi, anche fuori catalogo, riposi e riposi compensativi futuri. Ferie, assenze e note restano private.'+(legacy?' Devi accettare la nuova informativa per riattivare il prospetto.':'');
  $('roster-accept').hidden=active;$('roster-accept').disabled=!rosterState.calendar;
  $('roster-revoke').hidden=!active&&!legacy;
  $('roster-revoke').querySelector('span').textContent=legacy?'Elimina vecchie condivisioni':'Disattiva condivisione';
