@@ -14,6 +14,10 @@ test('catalogo, stime e incrocio bidirezionale con prospetto valido',()=>{
  assert.equal(calendarScreen([{...workRow(b),id:1}],a,b).status,'conflict');
  assert.equal(calendarScreen([{...workRow(b),id:1}],a,b,[1]).status,'unknown');
  assert.equal(calendarScreen([{kind:'work',shift_date:'2026-12-11',start_time:'20:00',end_time:'03:00'}],a,b).status,'rest_warning');
+ const overnight={...b,start_time:'18:00',end_time:'00:20'};
+ assert.equal(calendarScreen([{kind:'vacation',shift_date:'2026-12-13'}],a,overnight).status,'conflict');
+ assert.equal(calendarScreen([{kind:'absence',shift_date:'2026-12-13'}],a,overnight).status,'conflict');
+ assert.equal(calendarScreen([{kind:'absence',shift_date:'2026-12-14'}],a,overnight).status,'unknown');
 });
 test('ferie: solo periodi aziendali interi e assegnati, distinti, niente misto, date future',()=>{
  process.env.NODE_ENV='test';process.env.SWAP_TEST_VACATION_PERIODS='1';
@@ -27,5 +31,5 @@ test('ferie: solo periodi aziendali interi e assegnati, distinti, niente misto, 
  assert.equal(calendarScreen([{kind:'work',shift_date:b.from}],a,b).status,'unknown');
  assert.equal(calendarScreen([{kind:'absence',shift_date:b.from}],a,b).status,'conflict');
  assert.equal(normalizeOffer({kind:'vacation',from:'2026-12-01',to:'2026-12-02'},'2026-12-01'),null);
- delete process.env.SWAP_TEST_VACATION_PERIODS;assert.deepEqual(validateVacationCatalog([]),[]);assert.ok(vacationCatalog().every(p=>p.source!=='SOLO TEST – NON AZIENDALE'),'test periods must never leak to the production catalog');
+ delete process.env.SWAP_TEST_VACATION_PERIODS;assert.deepEqual(validateVacationCatalog([]),[]);assert.throws(()=>validateVacationCatalog([{id:'P',label:'Periodo',campaign:'X',from:'2027-01-01',to:'2027-01-01',source:'Prospetto'}]));assert.throws(()=>validateVacationCatalog([{id:'P',label:'Periodo',campaign:'X',from:'2027-01-01',to:'2028-01-02',source:'Prospetto'}]));assert.ok(vacationCatalog().every(p=>p.source!=='SOLO TEST – NON AZIENDALE'),'test periods must never leak to the production catalog');
 });

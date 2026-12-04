@@ -74,7 +74,8 @@ export function calendarScreen(rows,offered,incoming,sourceIds=[]) {
  if(!next)return {status:'unknown'};
  for(const row of others){
   if(!['work','missed_rest'].includes(row.kind)){
-   if(row.shift_date===incoming.from&&!(row.kind==='rest'&&offered.from!==incoming.from))return {status:'conflict'};
+   const day=minuteDate(row.shift_date);
+   if(day<next[1]&&day+1440>next[0]&&!(row.kind==='rest'&&offered.from!==incoming.from&&row.shift_date===incoming.from))return {status:'conflict'};
    continue;
   }
   const i=interval(row);if(!i)continue;

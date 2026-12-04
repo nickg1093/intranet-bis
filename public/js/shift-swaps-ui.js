@@ -196,7 +196,7 @@ function showCodeOptions(all=false){
 }
 function formVisibility(){
  const vacation=$('kind').value==='vacation';
- $('to-wrap').hidden=true;$('from-wrap').hidden=vacation;for(const id of ['code','offer-start','offer-end','offer-paid'])$(id+'-wrap').hidden=vacation;$('vacation-period-wrap').hidden=!vacation;$('load-calendar').parentElement.hidden=vacation;$('calendar-link-wrap').hidden=vacation||!data?.calendar;if(vacation){$('use-calendar').checked=false;chosenCalendar=null;vacationOptions();}
+ $('to-wrap').hidden=true;$('from-wrap').hidden=vacation;for(const id of ['code','offer-start','offer-end','offer-paid'])$(id+'-wrap').hidden=vacation;$('vacation-period-wrap').hidden=!vacation;$('load-calendar').parentElement.hidden=vacation;$('calendar-link-wrap').hidden=vacation||!data?.calendar;if(vacation){$('use-calendar').checked=false;chosenCalendar=null;vacationOptions();}$('submit').disabled=vacation&&!vacationPeriods.length;
  const same=$('mode').querySelector('[value=same]');same.disabled=vacation;if(vacation&&$('mode').value==='same')$('mode').value='dates';
  const dates=$('mode').value==='dates'&&!proposal;
  $('wanted-from-wrap').hidden=!dates||vacation;$('wanted-to-wrap').hidden=!dates||vacation;$('wanted-period-wrap').hidden=!dates||!vacation;
@@ -245,7 +245,7 @@ async function submit(){
  if(!pending||pending.signature!==signature)pending={signature,id:crypto.randomUUID()};
  const preview=await api(proposal?'/requests/'+proposal.id+'/preview':'/requests/preview','POST',body);
  const offered=preview.offer;
- const reviewRows=[reviewRow('Offri',offerText(offered)),reviewRow('Cerchi',proposal?offerText(proposal.offer):wantedText(preview.wanted)),reviewRow('Origine',body.calendar?'Calendario personale':'Catalogo turni / inserimento manuale')];
+ const reviewRows=[reviewRow('Offri',offerText(offered)),reviewRow('Cerchi',proposal?offerText(proposal.offer):wantedText(preview.wanted)),reviewRow('Origine',offered.kind==='vacation'?'Prospetto aziendale · assegnazione dichiarata':body.calendar?'Calendario personale':'Catalogo turni / inserimento manuale')];
  if(offered.kind==='work')reviewRows.push(reviewRow('Ore retribuite',min(preview.offered.paid_minutes)));
  if(!proposal&&offered.kind==='work')reviewRows.push(reviewRow('Indennità suggerite',preview.offered.allowances.join(', ')||'Nessuna'));
  if(!proposal&&offered.kind==='vacation')reviewRows.push(reviewRow('Giorni di calendario',String(preview.offered.calendar_days)));

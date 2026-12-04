@@ -3,6 +3,7 @@
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { shiftCatalog,shiftTripLinks,shiftCatalogWarnings,periodStart,periodEnd } from '../src/services/shift-catalog.service.js';
+import { readOfficialVacationCatalog } from '../src/services/vacation-periods.service.js';
 import { allowanceRules } from '../src/services/shift-allowances.service.js';
 
 const start=row=>periodStart(row),end=row=>periodEnd(row);
@@ -27,6 +28,7 @@ export function coveredByCatalog(link,catalog) {
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(resolve(process.argv[1])).href) {
   const problems=[...shiftCatalogWarnings],seen=new Set();
+  try{const periods=readOfficialVacationCatalog();console.log(`Periodi ferie aziendali: ${periods.length} (catalogo vuoto = scambi ferie disabilitati).`);}catch(e){problems.push('Catalogo ferie: '+e.message);}
   for(const link of shiftTripLinks) {
     const key=[link.codice,link.trip_id,link.da_ora,link.a_ora,link.valido_dal,link.valido_al].join('|');
     const label=link._csv || `${link.codice}/${link.trip_id}`;
