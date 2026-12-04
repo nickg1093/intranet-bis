@@ -1,7 +1,7 @@
 import db from '../config/database.js';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { swapConsent, swapPolicy, swapPolicyHash, rosterConsent, rosterPolicy, rosterPolicyHash, recordRosterConsent } from './shift-swaps-privacy.service.js';
-import { hasPrivacyConsent } from './privacy.js';
+import { hasPrivacyConsent, policyHash } from './privacy.js';
 import { getJwtSecret } from '../config/security.js';
 import { normalizeOffer, normalizeWanted, restDates, compatibleProfiles, wantedMatches, mutualMatch, todayRome, days, workRow, calendarScreen, estimate, interval, safetyInterval, romeInstants } from './shift-matching.service.js';
 import { addDays, minutes, validateShift, validDate } from './shift-math.js';
@@ -764,6 +764,13 @@ export function createDirect(id,body){
  })();
 }
 export const operationScope=id=>createHmac('sha256',getJwtSecret()).update('shift-swaps/operation-recovery/v1/'+id).digest('hex');
+const calendarPolicyHash=policyHash('calendar');
+// Monotonic consent row IDs distinguish revoke/reaccept even within one second.
+// Expose only an opaque account-bound stamp, never internal row identifiers.
+export function accessRevision(id,qualification){
+ const rows=prepare("SELECT (SELECT id FROM shift_swap_consents WHERE user_id=? ORDER BY id DESC LIMIT 1) AS bacheca, (SELECT id FROM shift_swap_roster_consents WHERE user_id=? ORDER BY id DESC LIMIT 1) AS roster, (SELECT id FROM privacy_events WHERE user_id=? AND purpose='calendar' ORDER BY id DESC LIMIT 1) AS calendar").get(id,id,id);
+ return createHmac('sha256',getJwtSecret()).update(JSON.stringify(['shift-swaps/access/v1',id,qualification,rows,swapPolicyHash,rosterPolicyHash,calendarPolicyHash])).digest('hex');
+}
 export function operationsStatus(id,body){
  if(!enabled(id))fail('Accesso non disponibile.',403);
  if(!Array.isArray(body.ids)||!body.ids.length||body.ids.length>20)fail('Elenco operazioni non valido.',400);
