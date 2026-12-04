@@ -239,11 +239,31 @@ try{
    await page.waitForFunction(()=>[...document.querySelectorAll('.ui-notice')].some(n=>n.textContent.includes('Riepilogo copiato'))||document.querySelector('.swap-copy-text'));
    assert.equal(await page.getByRole('button',{name:'Autorizzazione ricevuta',exact:true}).count(),0);
    assert.equal(await page.getByRole('button',{name:'Esito negativo',exact:true}).count(),0);
-   await page.getByRole('button',{name:'Mail inviata',exact:true}).click();await page.getByRole('alertdialog').getByRole('button',{name:'Mail inviata',exact:true}).click();
+   const readMonth=async ctx=>{const response=await ctx.request.get(base+'/api/shifts?from=2026-12-01&to=2026-12-31&detail=1');assert.equal(response.status(),200);return response.json();};
+   const beforeOwn=await readMonth(context),beforePeer=await readMonth(peer);
+   await page.getByRole('button',{name:'Mail inviata',exact:true}).click();
+   await page.getByRole('alertdialog').waitFor({state:'visible'});
+   await page.waitForTimeout(500);
+   assert.equal(await page.locator('#ui-loading').isVisible(),false,'Loading must not obstruct confirmation');
+   await page.getByRole('alertdialog').getByRole('button',{name:'Mail inviata',exact:true}).click();
    await page.locator('#swap-review-modal').waitFor({state:'visible'});assert.match(await page.locator('#swap-review-data').innerText(),/LAA1 → LAA2/);await page.locator('#swap-calendar-extras-auto').uncheck();await page.locator('[data-swap-extra="meal"]').uncheck();await page.waitForFunction(()=>!document.getElementById('swap-review-confirm').disabled);assert.match(await page.locator('#swap-review-comparison').innerText(),/Riepilogo mensile del mio calendario/);await audit('calendar-update');
    await page.locator('#swap-review-confirm').click();await page.getByText('Calendario personale aggiornato.',{exact:true}).first().waitFor();
    assert.equal(db.prepare("SELECT code FROM personal_shifts WHERE user_id=? AND shift_date='2026-12-08'").get(u).code,'LAA2');
    await refreshFromFocus(p2);await p2.locator('[data-practice=todo]').click();await p2.getByRole('button',{name:'Verifica aggiornamento calendario',exact:true}).click();await p2.locator('#swap-review-modal').waitFor({state:'visible'});assert.match(await p2.locator('#swap-review-data').innerText(),/LAA2 → LAA1/);await p2.locator('#swap-review-confirm').click();await p2.getByText('Calendario personale aggiornato.',{exact:true}).first().waitFor();assert.equal(db.prepare("SELECT code FROM personal_shifts WHERE user_id=? AND shift_date='2026-12-08'").get(other).code,'LAA1');
+   const afterOwn=await readMonth(context),afterPeer=await readMonth(peer);
+   assert.equal(afterOwn.totals.paid_total-beforeOwn.totals.paid_total,55,'Owner paid minutes delta');
+   assert.equal(afterPeer.totals.paid_total-beforePeer.totals.paid_total,-55,'Peer paid minutes delta');
+   assert.equal(afterOwn.totals.worked_actual-beforeOwn.totals.worked_actual,85,'Owner actual minutes delta');
+   assert.equal(afterPeer.totals.worked_actual-beforePeer.totals.worked_actual,-85,'Peer actual minutes delta');
+   const ownShift=afterOwn.items.find(item=>item.shift_date==='2026-12-08'&&item.kind==='work');
+   assert.equal(ownShift.paid_minutes,445);assert.equal(ownShift.extras.meal,0);assert.equal(ownShift.extras_auto,false);
+   assert.equal(ownShift.note,'Nota privata da non mostrare');
+   for(const [ctx,monthly] of [[context,afterOwn],[peer,afterPeer]]){
+    const annualResponse=await ctx.request.get(base+'/api/shifts/annual?year=2026');assert.equal(annualResponse.status(),200);
+    const annual=await annualResponse.json(),december=annual.months.find(item=>item.date==='2026-12-01');
+    assert.deepEqual(december.totals,monthly.totals,'Monthly and annual December summaries must agree');
+   }
+   console.log('SWAP_CALENDAR_RECONCILIATION_OK: paid and actual minutes, private allowance override, notes, monthly/annual totals');
    await p2.locator('#swap-tab-roster').click();await p2.locator('#swap-roster-accept').waitFor({state:'visible'});
    assert.equal(await p2.locator('#swap-roster-state').textContent(),'Non attiva');
    assert.equal(await p2.locator('#swap-roster-range-from,#swap-roster-share-date,#swap-auto-preview').count(),0);

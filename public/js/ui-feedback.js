@@ -73,7 +73,9 @@ export function askConfirm(message, actionLabel = 'Conferma') {
     const actions = document.createElement('div'); actions.className = 'ui-confirm-actions';
     const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'btn btn-secondary'; cancel.textContent = 'Annulla';
     const accept = document.createElement('button'); accept.type = 'button'; accept.className = 'btn btn-primary'; accept.textContent = actionLabel;
-    const finish = value => { overlay.remove(); if (previous?.isConnected) previous.focus(); resolve(value); };
+    const resumeLoading = pauseLoading();
+    let settled = false;
+    const finish = value => { if(settled)return;settled=true;overlay.remove();resumeLoading();if(previous?.isConnected)previous.focus();resolve(value); };
     cancel.addEventListener('click', () => finish(false));
     accept.addEventListener('click', () => finish(true));
     overlay.addEventListener('keydown', event => {
@@ -90,9 +92,9 @@ export function askConfirm(message, actionLabel = 'Conferma') {
 
 // Delayed, reference-counted foreground feedback. Never use for polling or waiting on user confirmation.
 const loadingOperations=new Map();
-let loadingTimer=null,loadingHost=null;
+let loadingTimer=null,loadingHost=null,confirmationDepth=0;
 function paintLoading(){
- if(!loadingOperations.size){if(loadingHost)loadingHost.hidden=true;return;}
+ if(!loadingOperations.size||confirmationDepth){if(loadingHost)loadingHost.hidden=true;return;}
  if(!loadingHost){
   loadingHost=document.createElement('div');loadingHost.id='ui-loading';loadingHost.className='ui-loading';loadingHost.hidden=true;
   const panel=document.createElement('div');panel.className='surface ui-loading-panel';panel.setAttribute('role','status');panel.setAttribute('aria-live','polite');panel.setAttribute('aria-atomic','true');
@@ -101,11 +103,18 @@ function paintLoading(){
  }
  loadingHost.querySelector('span').textContent=[...loadingOperations.values()].at(-1);loadingHost.hidden=false;
 }
-export function beginLoading(label='Caricamento…'){
- const token=Symbol();loadingOperations.set(token,label);
+function syncLoading(){
+ if(!loadingOperations.size||confirmationDepth){clearTimeout(loadingTimer);loadingTimer=null;if(loadingHost)loadingHost.hidden=true;return;}
  if(loadingHost&&!loadingHost.hidden)paintLoading();
  else if(loadingTimer===null)loadingTimer=setTimeout(()=>{loadingTimer=null;paintLoading();},180);
+}
+function pauseLoading(){
+ confirmationDepth++;syncLoading();let resumed=false;
+ return ()=>{if(resumed)return;resumed=true;confirmationDepth--;syncLoading();};
+}
+export function beginLoading(label='Caricamento…'){
+ const token=Symbol();loadingOperations.set(token,label);syncLoading();
  let released=false;
- return ()=>{if(released)return;released=true;loadingOperations.delete(token);if(!loadingOperations.size){clearTimeout(loadingTimer);loadingTimer=null;if(loadingHost)loadingHost.hidden=true;}else if(loadingHost&&!loadingHost.hidden)paintLoading();};
+ return ()=>{if(released)return;released=true;loadingOperations.delete(token);syncLoading();};
 }
 export async function withLoading(label,operation){const end=beginLoading(label);try{return await operation();}finally{end();}}
