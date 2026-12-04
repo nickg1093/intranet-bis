@@ -26,6 +26,84 @@ export async function inspectComuneAttachments(record,{fetchFn=globalThis.fetch,
   return results;
  }finally{await rm(dir,{recursive:true,force:true})}
 }
+// The actual public detail pages expose a.download-link with javascript:void(0).
+// The browser performs the normal public download; never synthesize an attachment endpoint.
+// Capture the response to the actual visible download control, including inline PDF
+// responses which Chromium does not necessarily emit as a Download event.
+export async function inspectPublicComuneDownloads(page,record,{inspect=inspectPdf,maxAttachments=5}={}){
+ const names=[...new Set(record.attachmentNames||[])];
+ const results=[],failed=[],downloadDiagnostics=[];
+ const dir=await mkdtemp(join(tmpdir(),'ali-comune-download-'));
+ try{
+ for(const name of names.slice(0,maxAttachments)){
+  let download,listener,downloadListener,stop,requestListener,failedListener,errorListener,popupListener;
+  const trace=[],requests=[],errors=[],popups=[];
+  const context=page.context();
+  try{
+   const links=page.locator('a.download-link').filter({hasText:name});
+   const exact=[];
+   for(let i=0;i<Math.min(await links.count(),20);i++){const link=links.nth(i);if((await link.innerText()).trim()===name&&await link.isVisible())exact.push(link);}
+   if(exact.length!==1)throw Error('Controllo download non univoco: '+exact.length);
+   const summarize=req=>{try{const u=new URL(req.url());return {origin:u.origin,path:u.pathname.replace(/[a-f0-9]{32,}/ig,'[id]').slice(0,200),method:req.method(),resource:req.resourceType()}}catch{return {origin:'non URL'}}};
+   requestListener=req=>{if(requests.length<40)requests.push(summarize(req));};
+   failedListener=req=>{if(errors.length<20)errors.push({...summarize(req),error:String(req.failure()?.errorText||'errore').slice(0,100)});};
+   errorListener=e=>{if(errors.length<20)errors.push({error:String(e.message||e).replace(/https?:\/\/\S+/g,'[URL]').slice(0,200)});};
+   popupListener=p=>{try{const u=new URL(p.url());popups.push({origin:u.origin,path:u.pathname.slice(0,100)});}catch{}};
+   context.on('request',requestListener);context.on('requestfailed',failedListener);page.on('pageerror',errorListener);page.on('popup',popupListener);
+   const payload=new Promise(resolve=>{
+    stop=()=>resolve(null);
+    downloadListener=d=>{download=d;resolve({download:d})};
+    listener=res=>{
+     try{
+      const u=new URL(res.url()),req=res.request(),headers=res.headers(),type=headers['content-type']||'',size=Number(headers['content-length']||0);
+      if(!['https://www.comune.venezia.it','https://gwapi.sad.ve.it'].includes(u.origin))return;
+      if(!['xhr','fetch','document','other'].includes(req.resourceType()))return;
+      if(trace.length<30)trace.push({origin:u.origin,path:u.pathname.replace(/[a-f0-9]{32,}/ig,'[id]').slice(0,200),status:res.status(),type:type.slice(0,100),resource:req.resourceType()});
+      if(!res.ok()||size>12*1024*1024||!/(?:pdf|octet-stream|json)/i.test(type))return;
+      // Only accept a real PDF signature. JSON envelope shape is not assumed.
+      const task=res.body().then(bytes=>{
+       if(bytes.length<=8*1024*1024&&bytes.subarray(0,5).toString()==='%PDF-')resolve({bytes});
+      }).catch(()=>{});
+      void task;
+     }catch{}
+    };
+    page.on('download',downloadListener);context.on('response',listener);
+   });
+   const timer=setTimeout(()=>stop?.(),14000);
+   let item;
+   try{await exact[0].click({timeout:5000});item=await payload;}finally{clearTimeout(timer)}
+   if(!item)throw Error('Nessun PDF o evento download ricevuto');
+   let file;
+   if(item.download){file=await item.download.path();if(!file)throw Error('Download non disponibile');}
+   else{file=join(dir,'attachment.pdf');await writeFile(file,item.bytes,{mode:0o600});}
+   const result=await inspect(file,{source:'comune',title:record.title,ambito:record.ambito,luogo:record.luogo});
+   results.push({...result,attachment:name});
+   downloadDiagnostics.push({attachment:name,outcome:'acquisito',transport:item.download?'download':'risposta PDF',trace,requests,errors,popups});
+  }catch(e){failed.push(name);downloadDiagnostics.push({attachment:name,outcome:'non acquisito',reason:String(e.message||e).split('\n')[0].slice(0,250),trace,requests,errors,popups});}
+  finally{if(listener)context.off('response',listener);if(downloadListener)page.off('download',downloadListener);if(requestListener)context.off('request',requestListener);if(failedListener)context.off('requestfailed',failedListener);if(errorListener)page.off('pageerror',errorListener);if(popupListener)page.off('popup',popupListener);stop?.();await download?.delete().catch(()=>{});}
+ }
+ }finally{await rm(dir,{recursive:true,force:true})}
+ return {...combineComuneText(record,results,{failed,expected:names.length}),downloadDiagnostics};
+}
+export function combineComuneText(record,results,{failed=[],expected=results.length}={}){
+ const textAttemptAt=new Date().toISOString();
+ if(!results.length)return {...record,textAttemptAt,extraction:'scheda ufficiale acquisita; PDF non acquisito',textStatus:'testo non acquisito'};
+ const a=record.analysis||analyzeOrdinance({...record,pages:[],complete:false});
+ const analyses=results.map(r=>r.analysis||{});
+ const merge=(key,cap)=>analyses.flatMap((x,i)=>(x[key]||[]).map(e=>({...e,attachment:results[i].attachment}))).slice(0,cap);
+ const operativePeriods=[...new Map(analyses.flatMap(x=>x.operativePeriods||[]).map(p=>[p.start+'/'+p.end,p])).values()];
+ let remaining=160000;
+ const allPages=results.flatMap(r=>(r.textPages||[]).map(p=>({...p,attachment:r.attachment})));
+ const textPages=allPages.slice(0,100).map(p=>{const text=p.text.slice(0,remaining);remaining-=text.length;return {...p,text,truncated:p.truncated||text.length<p.text.length}});
+ const complete=results.length===expected&&!failed.length&&results.every(r=>r.textStatus==='testo indicizzato')&&allPages.length===textPages.length&&textPages.every(p=>!p.truncated);
+ const sha256=createHash('sha256').update(results.map(r=>r.sha256).join('|')).digest('hex');
+ return {...record,sha256,pageCount:Math.min(100,results.reduce((n,r)=>n+(r.pageCount||0),0)),textPages,textStatus:complete?'testo indicizzato':'testo parziale o scansione',textCheckedAt:textAttemptAt,textAttemptAt,
+  extraction:complete?'testo degli allegati indicizzato':'testo allegati acquisito parzialmente',attachmentStatus:results.length+' / '+expected+' PDF acquisiti',
+  analysis:{...a,explicit:analyses.some(x=>x.explicit)||a.explicit,relevance:analyses.some(x=>x.explicit)?'riferimento alla linea':a.relevance,
+   zones:[...new Set([...a.zones||[],...analyses.flatMap(x=>x.zones||[])])],
+   operativePeriods,periods:operativePeriods,dateStatus:operativePeriods.length?'periodi dal testo operativo':a.dateStatus,openEnded:analyses.some(x=>x.openEnded)||a.openEnded,
+   dateEvidence:merge('dateEvidence',40),evidence:merge('evidence',12),hours:merge('hours',20),references:merge('references',30)}};
+}
 const INDEX='https://www.comune.venezia.it/ordinanze';
 const ORIGIN=new URL(INDEX).origin;
 export function comuneRequestAllowed(raw,type,method='GET'){
@@ -33,7 +111,10 @@ export function comuneRequestAllowed(raw,type,method='GET'){
   const u=new URL(raw);
   if(u.protocol!=='https:'||u.username||u.password||u.port)return false;
   if(u.origin===ORIGIN)return ['GET','HEAD','POST','OPTIONS'].includes(method)&&['document','script','stylesheet','xhr','fetch'].includes(type);
-  if(u.origin==='https://gwapi.sad.ve.it')return ['GET','POST','OPTIONS'].includes(method)&&['xhr','fetch'].includes(type);
+  if(u.origin==='https://gwapi.sad.ve.it'){
+   if(method==='GET'&&/^\/ve\/ordinanze\/1\.0\.0\/download\/\d{1,12}$/.test(u.pathname)&&['document','other','xhr','fetch'].includes(type))return true;
+   return ['GET','POST','OPTIONS'].includes(method)&&['xhr','fetch'].includes(type);
+  }
   return ['https://cdn.datatables.net','https://unpkg.com'].includes(u.origin)&&method==='GET'&&['script','stylesheet'].includes(type);
  }catch{return false}
 }
@@ -90,9 +171,9 @@ async function applyComuneFilters(page){
  }
  return statuses;
 }
-export async function collectComuneOffline({browser,limit=10,maxPages=5,known={},indexOnly=false}={}){
+export async function collectComuneOffline({browser,limit=10,maxPages=5,known={},indexOnly=false,inspectDocuments=false,deadlineMs=165000}={}){
  if(!browser||!Number.isInteger(limit)||limit<1||limit>16||!Number.isInteger(maxPages)||maxPages<1||maxPages>5)throw Error('Parametri non validi');
- const context=await browser.newContext({acceptDownloads:false,serviceWorkers:'block'});
+ const context=await browser.newContext({acceptDownloads:inspectDocuments,serviceWorkers:'block'});
  try{
   // Allow the public portal dependencies observed in its actual network trace.
   await context.route('**/*',route=>{
@@ -128,18 +209,28 @@ export async function collectComuneOffline({browser,limit=10,maxPages=5,known={}
   }
   const candidates={records:[...discovered.values()],rowsFound,unknown};
   const indexRecords=candidates.records.filter(c=>c.number&&c.title).slice(0,100).map(c=>({...c,id:'comune:'+c.practiceId,source:'comune',description:c.title,analysis:analyzeOrdinance({source:'comune',...c}),extraction:'metadati indice ufficiale; PDF da consultare',validity:'da verificare'}));
-  const records=[...indexRecords],failed=[];
-  for(const candidate of (indexOnly?[]:prioritizeComuneCandidates(candidates.records,known).slice(0,limit))){
+  const records=[...indexRecords],failed=[],attachmentDiagnostics=[],started=Date.now();
+  const detailQueue=indexOnly?[]:prioritizeComuneCandidates(indexRecords.map(r=>({...r,practiceId:r.id.slice(7)})),known).slice(0,limit);
+  for(const candidate of detailQueue){
+   if(Date.now()-started>deadlineMs)break;
    try{
     const response=await page.goto(candidate.url,{waitUntil:'domcontentloaded',timeout:12000});
     if(!response?.ok()||new URL(page.url()).origin!==ORIGIN)throw Error('Scheda non disponibile');
     await page.waitForFunction(()=>document.body.innerText.includes('Numero Repertorio')&&document.body.innerText.includes('Data Repertorio'),null,{timeout:8000});
     await page.waitForFunction(()=>[...document.querySelectorAll('tr')].some(r=>/Numero Repertorio/i.test(r.cells[0]?.innerText||'')&&/^\d+$/.test(r.cells[1]?.innerText?.trim()||'')),null,{timeout:8000});
     const record=parseComuneDetail(await page.content(),candidate.practiceId);
-    const pos=records.findIndex(r=>r.id===record.id);const base={...record,description:record.title,analysis:analyzeOrdinance({...record,pages:[],complete:false}),extraction:'scheda ufficiale acquisita; PDF da consultare',detailCheckedAt:new Date().toISOString()};if(pos>=0)records[pos]=base;else if(records.length<100)records.push(base);
+    if(attachmentDiagnostics.length<2){
+     attachmentDiagnostics.push({practiceId:candidate.practiceId,rows:await page.evaluate(()=>{
+      const rows=[...document.querySelectorAll('tr')].filter(r=>/\.pdf\b/i.test(r.innerText||''));
+      return rows.slice(0,8).map(r=>({text:r.innerText.slice(0,300),controls:[...r.querySelectorAll('a,button,input,[role="button"],[onclick]')].slice(0,8).map(e=>({tag:e.tagName,text:e.innerText?.trim().slice(0,120),title:e.getAttribute('title'),aria:e.getAttribute('aria-label'),href:e.getAttribute('href')?.startsWith('http')?new URL(e.href).origin:e.getAttribute('href')?.slice(0,120),classes:String(e.className).slice(0,160)}))}));
+     })});
+    }
+    const pos=records.findIndex(r=>r.id===record.id);let base={...record,description:record.title,analysis:analyzeOrdinance({...record,pages:[],complete:false}),extraction:'scheda ufficiale acquisita; PDF da consultare',detailCheckedAt:new Date().toISOString()};
+    if(inspectDocuments&&Date.now()-started<deadlineMs-18000)base=await inspectPublicComuneDownloads(page,base);
+    if(pos>=0)records[pos]=base;else if(records.length<100)records.push(base);
    }catch{failed.push({practiceId:candidate.practiceId,status:'scheda non acquisita'})}
   }
-  return {source:'comune',checkedAt:new Date().toISOString(),partial:true,rowsFound:candidates.rowsFound,candidates:candidates.records.length,pagesRead,paginationStatus,filterStatus,unknown,processed:records.length,failed,records};
+  return {source:'comune',checkedAt:new Date().toISOString(),partial:true,attachmentDiagnostics,rowsFound:candidates.rowsFound,candidates:candidates.records.length,pagesRead,paginationStatus,filterStatus,unknown,processed:records.length,failed,records};
  }finally{await context.close()}
 }
 import {resolve} from 'node:path';
@@ -152,9 +243,9 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
   const known={};
   if(process.env.ORDINANCES_PRIOR_ARCHIVE){
    const old=JSON.parse(await readFile(process.env.ORDINANCES_PRIOR_ARCHIVE,'utf8'));
-   for(const r of old.records||[])if(r.source==='comune'&&r.detailCheckedAt)known[r.id.slice(7)]=r.detailCheckedAt;
+   for(const r of old.records||[])if(r.source==='comune'&&(r.textAttemptAt||r.textCheckedAt||r.detailCheckedAt))known[r.id.slice(7)]=r.textAttemptAt||r.textCheckedAt||r.detailCheckedAt;
   }
-  console.log(JSON.stringify(await collectComuneOffline({browser,limit:4,known,indexOnly:process.env.ORDINANCES_INDEX_ONLY==='1'}),null,2));
+  console.log(JSON.stringify(await collectComuneOffline({browser,limit:Math.min(16,Math.max(1,Number(process.env.ORDINANCES_DETAIL_LIMIT)||4)),known,indexOnly:process.env.ORDINANCES_INDEX_ONLY==='1',inspectDocuments:process.env.ORDINANCES_INSPECT_PDF==='1'}),null,2));
  }catch(e){console.error('Acquisizione comunale non riuscita:',e.message);process.exitCode=1}
  finally{await browser?.close()}
 }

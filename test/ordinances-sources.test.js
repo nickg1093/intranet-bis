@@ -48,4 +48,10 @@ test('municipal public data and actual rendering dependencies are allowed, track
  assert.equal(comuneRequestAllowed('https://unpkg.com/a.js','script'),true);
  for(const url of ['https://analytics.venis.it/x','https://cdn.accessibit.com/x','https://evil.example/x','https://gwapi.sad.ve.it.evil.example/x'])assert.equal(comuneRequestAllowed(url,'xhr'),false);
  assert.equal(comuneRequestAllowed('https://gwapi.sad.ve.it/x','document'),false);
+ const observed='https://gwapi.sad.ve.it/ve/ordinanze/1.0.0/download/4264965';
+ assert.equal(comuneRequestAllowed(observed,'document','GET'),true);
+ assert.equal(comuneRequestAllowed(observed,'document','POST'),false);
+ assert.equal(comuneRequestAllowed(observed+'/other','document','GET'),false);
+ assert.equal(comuneRequestAllowed(observed.replace('https:','http:'),'document'),false);
+ assert.equal(comuneRequestAllowed(observed.replace('gwapi.sad.ve.it','evil.example'),'document'),false);
 });

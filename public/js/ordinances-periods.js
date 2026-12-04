@@ -12,14 +12,17 @@ export function localDay(now=new Date()){
 export function declaredGroup(record,day=localDay()){
  if(!validDay(day))return 'unknown';
  // Earlier analyses of a URL can refer to an outdated document.
- if(record.previousAnalysis&&!record.analysis)return 'unknown';
- const intervals=record.analysis?.periods||[];
+ const previous=record.previousTextStatus==='testo indicizzato'&&record.previousTextPages?.length?record.previousAnalysis:null;
+ if(record.previousAnalysis&&!record.analysis&&!previous)return 'unknown';
+ const a=record.analysis||previous;
+ const intervals=a?.operativePeriods??a?.periods??[];
  const periods=[];
  for(const p of intervals){const start=validDay(p.start),end=validDay(p.end);if(!start||!end||start>end)return 'unknown';periods.push({start,end})}
  const start=fromItalian(record.declaredStart),end=fromItalian(record.declaredEnd);
  if(record.declaredStart||record.declaredEnd){
   if(!start||!end||start>end)return 'unknown';
-  if(periods.some(p=>p.start!==start||p.end!==end))return 'unknown';
+  if(record.analysis?.operativePeriods!==undefined){if(periods.some(p=>p.start<start||p.end>end))return 'unknown';}
+  else if(periods.some(p=>p.start!==start||p.end!==end))return 'unknown';
   periods.push({start,end});
  }
  if(!periods.length)return 'unknown';

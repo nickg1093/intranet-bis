@@ -1,5 +1,5 @@
-import {declaredGroup,groupLabels,localDay} from './ordinances-periods.js';
-import {selectRecords,availableZones,zonesOf,resultCounts,analysisOf,displayNumber} from './ordinances-consultation.js';
+import {declaredGroup,groupLabels,localDay} from './ordinances-periods.js?v=3';
+import {selectRecords,availableZones,zonesOf,resultCounts,analysisOf,displayNumber,searchCoverage,textMatches} from './ordinances-consultation.js?v=3';
 let initialized=false,flight=null,data=null,visibleLimit=20,loadState='idle';
 const expanded=new Set();
 const el=id=>document.getElementById(id);
@@ -26,7 +26,8 @@ function renderEvidence(row,r){
  const summary=node('summary');summary.append(svg('list'),node('span','Estratti e periodi rilevati'),svg('chevron-down'));d.append(summary);
  if(!r.analysis&&r.previousAnalysis){const checked=Date.parse(r.previousCheckedAt);d.append(node('p','Analisi precedente'+(Number.isFinite(checked)?': '+fmt.format(new Date(checked)):'')+'. Il PDF pubblicato potrebbe essere cambiato.','measurement-meta'));}
  if(a.zones?.length)d.append(node('p','Zone citate: '+a.zones.join(', ')));
- for(const p of a.periods||[])d.append(node('p','Periodo dichiarato: '+date(p.start)+' – '+date(p.end)+' (validità da verificare)','measurement-meta'));
+ for(const p of a.operativePeriods??a.periods??[])d.append(node('p','Periodo rilevato: '+date(p.start)+' – '+date(p.end)+' (validità da verificare)','measurement-meta'));
+ for(const e of a.dateEvidence||[])d.append(node('p',(e.attachment?e.attachment+' · ':'')+(e.page?'Pag. '+e.page:'Titolo')+' · '+e.confidence+' · '+e.text,'measurement-meta'));
  for(const h of a.hours||[])d.append(node('p','Fascia oraria citata: '+h.start+' – '+h.end+(h.overnight?' (oltre mezzanotte)':'')+' · '+(h.page?'pag. '+h.page:'titolo')+' · '+h.text,'measurement-meta'));
  for(const ref of a.references||[])d.append(node('p','Riferimento ad altra ordinanza: '+ref.number+' · '+ref.action+' · '+(ref.page?'pag. '+ref.page:'titolo')+' · '+ref.text+' (effetto da verificare)','measurement-meta'));
  for(const e of a.evidence||[])d.append(node('p','Pag. '+e.page+' · '+e.text+(e.truncated?' […]':'')));
@@ -51,7 +52,14 @@ function render(){
     if(r.coverage==='da verificare')row.append(meta('Pertinenza geografica o tematica da verificare','alert'));
     if(r.relevance==='riferimento alla linea')row.append(meta('Riferimento al servizio di linea rilevato','ship'));
     if(r.luogo)row.append(meta(r.luogo,'map'));
-    row.append(meta(groupLabels[declaredGroup(r,day)],'calendar'));
+    const group=declaredGroup(r,day);row.append(meta(group==='unknown'&&r.analysis?.openEnded?'Termine non determinato nel testo':groupLabels[group],'calendar'));
+    if(r.analysis?.dateStatus)row.append(node('p',r.analysis.dateStatus,'measurement-meta'));
+    if(!r.analysis&&r.previousAnalysis&&group!=='unknown')row.append(meta('Periodo della copia PDF precedentemente acquisita','clock'));
+    if(r.textStatus==='testo indicizzato')row.append(meta('Testo indicizzato · '+(r.pageCount||r.textPages?.length||0)+' pagine','list'));
+    else row.append(meta(r.textPages?.length?'Testo parziale o scansione':r.previousTextPages?.length?'Testo di revisione precedente':'Testo PDF non ancora acquisito','alert'));
+    const ocrPages=(r.textPages?.length?r.textPages:r.previousTextPages||[]).filter(p=>p.method==='ocr').length;
+    if(ocrPages)row.append(meta('OCR su '+ocrPages+' pagine · verificare il testo originale','alert'));
+    for(const match of textMatches(r,query))row.append(node('p','Riscontro '+(match.previous?'precedente · ':'')+(match.method==='ocr'?'OCR · ':'')+(match.attachment?match.attachment+' · ':'')+'pag. '+match.page+' · …'+match.text+'…','measurement-meta'));
     if(zonesOf(r).length){const z=node('div',null,'ordinances-zones');for(const zone of zonesOf(r))z.append(node('span',zone,'ordinances-zone'));row.append(z);}
     if(r.extraction||r.previousExtraction)row.append(node('p',(r.extraction||'Analisi precedente: '+r.previousExtraction),'measurement-meta'));
     if(r.published)row.append(node('p','Pubblicazione: '+r.published,'measurement-meta'));
@@ -63,6 +71,8 @@ function render(){
     list.append(row);
   }
   if(!records.length){const empty=node('div',null,'ordinances-empty');empty.append(svg('alert'),node('p','Nessun documento acquisito corrisponde ai filtri. La copertura delle fonti non è completa.'));list.append(empty);}
+  const coverage=searchCoverage(data.records.filter(r=>source==='all'||r.source===source));
+  el('ordinances-search-coverage').textContent=coverage.indexed+' documenti con testo indicizzato su '+coverage.total+' · '+coverage.partial+' parziali o precedenti. '+(coverage.indexed<coverage.total?'La ricerca non può ancora escludere corrispondenze nei PDF mancanti.':'');
   el('ordinances-count').textContent=records.length+' risultati su '+data.records.length+' documenti acquisiti · '+Math.min(records.length,visibleLimit)+' mostrati';
   el('ordinances-more').hidden=records.length<=visibleLimit;
   const sources=el('ordinances-sources');sources.replaceChildren();

@@ -17,13 +17,13 @@ export async function combineOrdinances(snapshot,file=process.env.ORDINANCES_ARC
   const known=new Map();
   for(const record of archive.records){
    const old=known.get(record.id);
-   if(!old||String(record.lastSeen)>String(old.lastSeen))known.set(record.id,record);
+   if(!old||String(record.lastSeen)>String(old.lastSeen)||(record.lastSeen===old.lastSeen&&String(record.textCheckedAt||'')>String(old.textCheckedAt||'')))known.set(record.id,record);
   }
   const current=new Set(snapshot.records.map(r=>r.id));
   const records=snapshot.records.map(r=>{
    const historical=known.get(r.id);
    // No assumption that the live URL still points to the same content.
-   return historical?{...r,previousAnalysis:historical.analysis,previousCheckedAt:historical.lastSeen,previousExtraction:historical.extraction}:r;
+   return historical?{...r,previousAnalysis:historical.analysis,previousCheckedAt:historical.lastSeen,previousExtraction:historical.extraction,previousTextPages:historical.textPages,previousTextStatus:historical.textStatus}:r;
   });
   const pending={};
   for(const r of known.values()){
@@ -31,7 +31,7 @@ export async function combineOrdinances(snapshot,file=process.env.ORDINANCES_ARC
    const coverage=ordinanceCoverage(r);
    if(coverage==='estranea')continue;
    const titleAnalysis=analyzeOrdinance({source:r.source,title:r.description,ambito:r.ambito,luogo:r.luogo});
-   records.push({...r,archived:true,coverage,indexZones:titleAnalysis.zones,relevance:titleAnalysis.explicit?'riferimento alla linea':r.relevance});
+   records.push({...r,archived:true,coverage,indexZones:titleAnalysis.zones,relevance:titleAnalysis.explicit?'riferimento alla linea':r.relevance,analysis:r.analysis?.operativePeriods!==undefined?r.analysis:(r.analysis||titleAnalysis)});
    if(coverage==='da verificare')pending[r.source]=(pending[r.source]||0)+1;
   }
   return {...snapshot,records,pending,archiveStatus,sources:(snapshot.sources||[]).map(s=>({...s,status:archive.checks?.[s.id]&&s.mode==='manual'?'metadati acquisiti (vedi data)':s.status,archiveCheck:archive.checks?.[s.id]||null})),partial:true};

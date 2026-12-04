@@ -30,7 +30,7 @@ jobs:
         with:
           node-version: '26'
       - name: Install isolated extraction tools
-        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-ita
       - name: Install isolated browser tools
         if: matrix.source != 'laguna'
         run: |
@@ -42,15 +42,17 @@ jobs:
           ORDINANCES_BROWSER_CHANNEL: chrome
           ORDINANCES_INDEX_ONLY: '0'
           ORDINANCES_INSPECT_PDF: '1'
+          ORDINANCES_OCR: '1'
+          ORDINANCES_DETAIL_LIMIT: '4'
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/ordinances-tools/node_modules/playwright/index.mjs
         run: |
           mkdir -p "$RUNNER_TEMP/ordinances-report"
           timeout 420s node "scripts/probe-ordinances-${SOURCE}.mjs" > "$RUNNER_TEMP/ordinances-report/result.json"
-          node --input-type=module -e 'import {readFileSync} from "node:fs";const r=JSON.parse(readFileSync(process.argv[1],"utf8"));console.log(JSON.stringify({source:r.source,partial:r.partial,processed:r.processed,candidates:r.candidates,paginationStatus:r.paginationStatus,failures:r.failed?.length??0},null,2));if(r.source==="capitaneria")console.log("COAST_INDEX="+JSON.stringify(r));if(!r.partial||!r.processed)process.exitCode=1' "$RUNNER_TEMP/ordinances-report/result.json"
+          node --input-type=module -e 'import {readFileSync} from "node:fs";const r=JSON.parse(readFileSync(process.argv[1],"utf8"));console.log(JSON.stringify({source:r.source,partial:r.partial,processed:r.processed,candidates:r.candidates,paginationStatus:r.paginationStatus,failures:r.failed?.length??0},null,2));if(r.source==="capitaneria")console.log("COAST_INDEX="+JSON.stringify({...r,records:r.records?.map(({textPages,analysis,...x})=>({...x,periods:analysis?.operativePeriods,textPages:textPages?.length}))}));if(!r.partial||!r.processed)process.exitCode=1' "$RUNNER_TEMP/ordinances-report/result.json"
       - name: Record verified public index metadata
         if: success() && matrix.source == 'comune'
         run: |
-          node --input-type=module -e 'import {readFileSync} from "node:fs";const r=JSON.parse(readFileSync(process.argv[1],"utf8"));console.log("MUNICIPAL_INDEX="+JSON.stringify({source:r.source,checkedAt:r.checkedAt,partial:true,candidates:r.candidates,records:r.records.map(x=>({id:x.id,source:x.source,number:x.number,title:x.title,url:x.url,published:x.published,ambito:x.ambito,luogo:x.luogo,extraction:x.extraction,declaredStart:x.declaredStart,declaredEnd:x.declaredEnd,detailCheckedAt:x.detailCheckedAt,attachmentStatus:x.attachmentStatus}))}))' "$RUNNER_TEMP/ordinances-report/result.json"
+          node --input-type=module -e 'import {readFileSync} from "node:fs";const r=JSON.parse(readFileSync(process.argv[1],"utf8"));console.log("MUNICIPAL_ATTACHMENTS="+JSON.stringify(r.attachmentDiagnostics??[]));console.log("MUNICIPAL_INDEX="+JSON.stringify({source:r.source,checkedAt:r.checkedAt,partial:true,candidates:r.candidates,records:r.records.map(x=>({id:x.id,source:x.source,number:x.number,title:x.title,url:x.url,published:x.published,ambito:x.ambito,luogo:x.luogo,extraction:x.extraction,declaredStart:x.declaredStart,declaredEnd:x.declaredEnd,detailCheckedAt:x.detailCheckedAt,attachmentStatus:x.attachmentStatus,downloadDiagnostics:x.downloadDiagnostics,textStatus:x.textStatus,pageCount:x.pageCount,ocrPages:(x.textPages||[]).filter(p=>p.method==="ocr").length,sha256:x.sha256,periods:x.analysis?.operativePeriods,mentions:{actv:(x.textPages||[]).some(p=>/a\.?\s*c\.?\s*t\.?\s*v/i.test(p.text)),alilaguna:(x.textPages||[]).some(p=>/ali\s*laguna/i.test(p.text))}}))}))' "$RUNNER_TEMP/ordinances-report/result.json"
       - name: Retain diagnostic results only
         if: always()
         uses: actions/upload-artifact@v4
