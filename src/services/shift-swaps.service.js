@@ -1,7 +1,8 @@
 import db from '../config/database.js';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { swapConsent, rosterConsent, rosterPolicy, rosterPolicyHash, recordRosterConsent } from './shift-swaps-privacy.service.js';
 import { privacyState } from './privacy.js';
+import { getJwtSecret } from '../config/security.js';
 import { normalizeOffer, normalizeWanted, restDates, compatibleProfiles, wantedMatches, mutualMatch, todayRome, days, workRow, calendarScreen, estimate, interval } from './shift-matching.service.js';
 import { addDays, minutes, validateShift, validDate } from './shift-math.js';
 import { suggestedAllowances, allowanceIds } from './shift-allowances.service.js';
@@ -533,6 +534,19 @@ export function createDirect(id,body){
   event(key,key,id,'direct_proposed');return {id:key};
  })();
 }
+const operationScope=id=>createHmac('sha256',getJwtSecret()).update('shift-swaps/operation-recovery/v1/'+id).digest('hex');
+export function operationsStatus(id,body){
+ if(!enabled(id))fail('Accesso non disponibile.',403);
+ if(!Array.isArray(body.ids)||!body.ids.length||body.ids.length>20)fail('Elenco operazioni non valido.',400);
+ const ids=[...new Set(body.ids.map(validKey))];
+ return {items:ids.map(key=>{
+  const p=prop(key),r=req(key);
+  if(p&&p.proposer_id===id)return {id:key,recorded:true,type:'proposal',status:p.status};
+  if(r&&r.owner_id===id&&!directMarker(key))return {id:key,recorded:true,type:'request',status:r.status};
+  // Unknown and non-owned identifiers must be indistinguishable.
+  return {id:key,recorded:false};
+ })};
+}
 export function linkedRequest(id,rid){
  const me=enabled(id),r=req(rid);
  if(!me||!r||directMarker(r.id)||!compatibleProfiles(me,enabled(r.owner_id))||r.status!=='open'||expiredRequest(r)||!wantedCurrent(r,parse(r.offer_json))||!current(r.owner_id,parse(r.offer_json),parse(r.source_json))||locked(r.owner_id,parse(r.offer_json),parse(r.offer_json)))fail('Richiesta non disponibile o non compatibile.',404);
@@ -551,5 +565,5 @@ export function board(id){
   const isOwner=r.owner_id===id,off=parse(isOwner?r.offer_json:p.offer_json),inc=parse(isOwner?p.offer_json:r.offer_json);
   return [{id:p.id,request_id:r.id,direct:!!directMarker(r.id),isOwner,owner:name(a),proposer:name(b),offered:off,incoming:inc,status:p.status,own_outcome:isOwner?p.owner_outcome:p.proposer_outcome,other_outcome:isOwner?p.proposer_outcome:p.owner_outcome,applied:!!(isOwner?p.owner_applied:p.proposer_applied),comparison:{offered:estimate(off,me.professional_role),incoming:estimate(inc,me.professional_role)},expired:expiredRequest(r)||inc.from<=todayRome()||off.from<=todayRome(),stale:p.status==='pending'&&!livePending(p),legacyVacation:off.kind==='vacation'&&!wantedMatches(parse(r.offer_json),parse(r.wanted_json),parse(p.offer_json))}];
  });
- return {board:available.map(r=>publicReq(r,enabled(r.owner_id))),compatible:matches.map(r=>publicReq(r,enabled(r.owner_id))),mine:own.map(r=>publicReq(r,me)),proposals,preferences:prefs(id),calendar:canCalendar(id)};
+ return {operation_scope:operationScope(id),board:available.map(r=>publicReq(r,enabled(r.owner_id))),compatible:matches.map(r=>publicReq(r,enabled(r.owner_id))),mine:own.map(r=>publicReq(r,me)),proposals,preferences:prefs(id),calendar:canCalendar(id)};
 }

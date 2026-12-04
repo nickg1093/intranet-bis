@@ -44,6 +44,10 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await call('A',p+'/requests/preview','POST',{offer,wanted:{mode:'dates',period_id:'M1'}})).status,400);
   assert.equal((await call('A',p+'/requests','POST',body)).status,200);assert.equal((await call('A',p+'/requests','POST',body)).status,200);
   assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_requests').get().n,1);
+  const missing=randomUUID();const op=await (await call('A',p+'/operations/status','POST',{ids:[rid,missing]})).json();assert.deepEqual(op.items,[{id:rid,recorded:true,type:'request',status:'open'},{id:missing,recorded:false}]);
+  assert.deepEqual((await (await call('B',p+'/operations/status','POST',{ids:[rid,missing]})).json()).items,[{id:rid,recorded:false},{id:missing,recorded:false}]);
+  assert.equal((await call('A',p+'/operations/status','POST',{ids:['invalid']})).status,400);
+  assert.notEqual((await (await call('A',p)).json()).operation_scope,(await (await call('B',p)).json()).operation_scope);
   assert.equal((await call('A',p+'/requests','POST',{...body,wanted:{mode:'dates',from:addDays(today,20),to:addDays(today,23)}})).status,409);
   const redirect=await call('', '/cambi?richiesta='+rid,'GET',undefined,{Accept:'text/html'});assert.equal(new URL(redirect.headers.get('location'),base).searchParams.get('returnTo'),'/cambi?richiesta='+rid);
   assert.equal((await call('C',p+'/requests/'+rid)).status,404);assert.equal((await call('B',p+'/requests/'+rid)).status,200);assert.equal((await call('A',p+'/requests/'+rid)).status,200);
@@ -231,6 +235,8 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   const dk=randomUUID();
   assert.equal((await call('A',p+'/direct','POST',{...directBody,id:dk,review_token:directReview.review_token})).status,200);
   assert.equal((await call('A',p+'/direct','POST',{...directBody,id:dk,review_token:directReview.review_token})).status,200);
+  assert.deepEqual((await (await call('A',p+'/operations/status','POST',{ids:[dk]})).json()).items,[{id:dk,recorded:true,type:'proposal',status:'pending'}]);
+  assert.deepEqual((await (await call('B',p+'/operations/status','POST',{ids:[dk]})).json()).items,[{id:dk,recorded:false}]);
   const bDirect=await (await call('B',p)).json();assert.ok(bDirect.proposals.some(x=>x.id===dk&&x.direct&&x.isOwner));assert.ok(!bDirect.mine.some(x=>x.id===dk));
   assert.equal((await call('D',p+'/requests/'+dk)).status,404);assert.equal((await call('A',p+'/requests/'+dk)).status,404);
   const dDirect=await (await call('D',p)).json();assert.ok(!dDirect.board.some(x=>x.id===dk));assert.ok(!dDirect.proposals.some(x=>x.id===dk));
