@@ -261,6 +261,21 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   const dDirect=await (await call('D',p)).json();assert.ok(!dDirect.board.some(x=>x.id===dk));assert.ok(!dDirect.proposals.some(x=>x.id===dk));
   assert.equal((await call('D',p+'/requests/'+dk+'/preview','POST',{offer:{kind:'work',from:first,code:'LAA1'}})).status,404);
   assert.equal((await call('A',p+'/proposals/'+dk+'/action','POST',{action:'accept'})).status,403);
+  // Updating the linked calendar invalidates the old visible share and its proposal.
+  const bUser=db.prepare("SELECT id FROM users WHERE matricola='SWB'").get().id;
+  db.prepare("UPDATE personal_shifts SET end_time='18:20' WHERE user_id=? AND shift_date=?").run(bUser,second);
+  const changed=await (await call('B',p+'/roster/'+workShare.id+'/refresh-preview','POST',{})).json();
+  assert.equal(changed.previous.offer.end_time,workShare.offer.end_time);assert.equal(changed.items[0].offer.end_time,'18:20');
+  assert.equal((await (await call('A',p+'/roster/period?from='+first+'&to='+second)).json()).items[0].entries.length,1);
+  assert.equal((await call('B',p+'/proposals/'+dk+'/action','POST',{action:'accept'})).status,409);
+  db.prepare("UPDATE personal_shifts SET end_time='18:30' WHERE user_id=? AND shift_date=?").run(bUser,second);
+  assert.equal((await call('B',p+'/roster/'+workShare.id+'/refresh','POST',{token:changed.token})).status,409);
+  db.prepare("UPDATE personal_shifts SET end_time='18:20' WHERE user_id=? AND shift_date=?").run(bUser,second);
+  const refreshed=await (await call('B',p+'/roster/'+workShare.id+'/refresh','POST',{token:changed.token})).json();
+  assert.notEqual(refreshed.id,workShare.id);assert.equal(refreshed.offer.end_time,'18:20');
+  assert.ok(!(await (await call('A',p)).json()).proposals.some(x=>x.id===dk));
+  assert.equal((await call('B',p+'/proposals/'+dk+'/action','POST',{action:'accept'})).status,404);
+  db.prepare("UPDATE personal_shifts SET end_time=? WHERE user_id=? AND shift_date=?").run(workShare.offer.end_time,bUser,second);
   assert.equal((await rConsent('B','revoke')).status,200);
   assert.equal((await (await call('A',p+'/roster?date='+first+'&second='+second)).json()).items.length,0);
   assert.ok(!(await (await call('A',p)).json()).proposals.some(x=>x.id===dk));

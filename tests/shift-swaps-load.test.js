@@ -65,6 +65,15 @@ test('BETA load: 100 colleagues, selective roster, concurrent proposals and sing
     assert.ok(r.json.board.every(x=>x.owner.qualification===part[i].role));
    }
   }
+  const beforePeriod=process.memoryUsage().rss;
+  const periodStart=performance.now();
+  const periodResponses=await Promise.all(users.slice(0,20).map(u=>call(u,'/roster/period?from='+start+'&to='+end)));
+  assert.ok(periodResponses.every(r=>r.status===200&&r.json.items.length===25&&r.json.hasNext===true&&r.json.items.every(p=>p.entries.length===14)));
+  const pages=await Promise.all([2,3].map(page=>call(users[0],'/roster/period?from='+start+'&to='+end+'&page='+page)));
+  assert.equal(pages[0].json.items.length,25);assert.equal(pages[1].json.items.length,9);assert.equal(pages[1].json.hasNext,false);
+  const allNames=[...periodResponses[0].json.items,...pages[0].json.items,...pages[1].json.items].map(x=>x.owner.name);assert.equal(new Set(allNames).size,59);
+  assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_roster').get().n,1400);
+  console.log('SWAP_PERIOD_LOAD '+JSON.stringify({parallel:20,days:14,perPage:25,elapsedMs:Math.round(performance.now()-periodStart),beforeRssMiB:Math.round(beforePeriod/1048576),peakRssMiB:Math.round(peak/1048576)}));
   const peers=users.slice(1,21),draft={offer:{kind:'work',from:start,code:'LAA2'},calendar:true};
   const previews=await Promise.all(peers.map(u=>call(u,'/requests/'+target+'/preview','POST',draft)));
   assert.ok(previews.every(x=>x.status===200));

@@ -336,7 +336,7 @@ async function confirmReview(){
  const release=beginAction($('review-confirm'),'Salvataggio…',[$('review-cancel'),$('review-close')]);if(!release)return;
  try{await reviewAction();}finally{release();}
 }
-let rosterState=null,rosterResult=null,rosterRange=null;
+let rosterState=null,rosterResult=null,rosterRange=null,rosterSearchVersion=0;
 const sharedText=s=>s.offer.kind==='rest'?'Riposo ordinario':offerText(s.offer);
 function directDraft(r){const selected=r.second||r.first;return {direct:true,target_share:selected.id,target_rest_share:r.second?r.first.id:null,offer:selected.offer,wanted:{mode:r.second?'rest':'same',from:r.first.date,to:r.first.date},owner:r.owner};}
 function renderRoster(){
@@ -410,12 +410,12 @@ async function searchRoster(page=1){
   const last=mode==='month'?dayAdd(monthMove(first,1),-1):dayAdd(date,6),max=dayAdd(today(),366);
   query={from,to:last>max?max:last,page};
  }
- rosterResult=null;renderRoster();rosterResult=await api(rosterUrl(query));renderRoster();
+ const version=++rosterSearchVersion;rosterResult=null;renderRoster();const result=await api(rosterUrl(query));if(version!==rosterSearchVersion||tab!=='roster')return;rosterResult=result;renderRoster();
 }
 function rosterModeChanged(){
  const period=$('roster-mode').value!=='day';
  $('roster-second-wrap').hidden=period;$('roster-period-hint').hidden=!period;
- rosterResult=null;renderRoster();
+ rosterSearchVersion++;rosterResult=null;renderRoster();
 }
 function clearRosterRange(){
  rosterRange=null;$('roster-range-result').hidden=true;$('roster-range-items').replaceChildren();$('roster-range-confirm').disabled=true;
@@ -460,7 +460,7 @@ async function chooseRosterConsent(choice){
  if(choice==='revoke'&&!await askConfirm('Revocare il consenso al prospetto e rimuovere tutte le giornate condivise e le proposte dirette ancora in attesa?','Revoca'))return;
  await api('/roster/consent','PUT',{choice,version:rosterState.policy.version,hash:rosterState.hash});await loadRosterState();rosterResult=null;renderRoster();
 }
-function setTabs(){for(const b of document.querySelectorAll('[data-tab]')){const active=b.dataset.tab===tab;b.setAttribute('aria-pressed',String(active));b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;}$('list').setAttribute('aria-labelledby','swap-tab-'+tab);render();if(tab==='roster'){if(!$('roster-date').value)$('roster-date').value=fmt(tomorrow());rosterResult=null;renderRoster();}}
+function setTabs(){rosterSearchVersion++;for(const b of document.querySelectorAll('[data-tab]')){const active=b.dataset.tab===tab;b.setAttribute('aria-pressed',String(active));b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;}$('list').setAttribute('aria-labelledby','swap-tab-'+tab);render();if(tab==='roster'){if(!$('roster-date').value)$('roster-date').value=fmt(tomorrow());rosterResult=null;renderRoster();}}
 async function loadCalendarMonth(){
  const request=++lastCalendarRequest,from=calendarMonth,to=dayAdd(monthMove(from,1),-1);
  $('calendar-period').textContent=new Intl.DateTimeFormat('it-IT',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(from+'T12:00:00Z'));
@@ -519,13 +519,13 @@ $('back').addEventListener('click',e=>{if(!$('editor').hidden){e.preventDefault(
 $('consent-close').addEventListener('click',()=>{$('consent').hidden=true;$('settings').focus();});
 $('filter-toggle').addEventListener('click',()=>{$('filters').hidden=!$('filters').hidden;$('filter-toggle').setAttribute('aria-expanded',String(!$('filters').hidden));});
 $('clear-filters').addEventListener('click',clearFilters);
-$('roster-search').addEventListener('click',()=>run(()=>searchRoster(),$('roster-search')));$('roster-mode').addEventListener('change',rosterModeChanged);$('roster-band').addEventListener('change',renderRoster);for(const field of ['roster-date','roster-second'])$(field).addEventListener('change',()=>{rosterResult=null;renderRoster();});$('roster-code').addEventListener('input',renderRoster);
+$('roster-search').addEventListener('click',()=>run(()=>searchRoster(),$('roster-search')));$('roster-mode').addEventListener('change',rosterModeChanged);$('roster-band').addEventListener('change',renderRoster);for(const field of ['roster-date','roster-second'])$(field).addEventListener('change',()=>{rosterSearchVersion++;rosterResult=null;renderRoster();});$('roster-code').addEventListener('input',renderRoster);
 $('roster-manage').addEventListener('click',()=>run(async()=>{$('roster-sharing').hidden=!$('roster-sharing').hidden;if(!$('roster-sharing').hidden){$('roster-share-date').value=$('roster-date').value||fmt(tomorrow());$('roster-range-from').value=$('roster-share-date').value;$('roster-range-to').value=fmt(dayAdd(toIsoDate($('roster-range-from').value),29));clearRosterRange();await loadRosterState();}}));
 for(const field of ['roster-range-from','roster-range-to'])$(field).addEventListener('change',clearRosterRange);
 $('roster-range-preview').addEventListener('click',()=>run(previewRosterRange,$('roster-range-preview')));
 $('roster-range-confirm').addEventListener('click',()=>run(confirmRosterRange,$('roster-range-confirm')));
 for(const [id,checked] of [['roster-range-all',true],['roster-range-none',false]])$(id).addEventListener('click',()=>{for(const e of $('roster-range-items').querySelectorAll('input:not(:disabled)'))e.checked=checked;updateRosterRangeSelection();});
-$('roster-accept').addEventListener('click',()=>run(()=>chooseRosterConsent('accept'),$('roster-accept')));$('roster-revoke').addEventListener('click',()=>run(()=>chooseRosterConsent('revoke'),$('roster-revoke')));$('roster-share').addEventListener('click',()=>run(async()=>{const date=dateInput('roster-share-date',true);if(!await askConfirm('Condividere con i colleghi aderenti il turno o riposo ordinario del '+fmt(date)+'?','Condividi'))return;await api('/roster/share','POST',{date});await loadRosterState();showNotice('Giornata condivisa.');},$('roster-share')));
+$('roster-accept').addEventListener('click',()=>run(()=>chooseRosterConsent('accept'),$('roster-accept')));$('roster-revoke').addEventListener('click',()=>run(()=>chooseRosterConsent('revoke'),$('roster-revoke')));$('roster-share').addEventListener('click',()=>run(async()=>{const date=dateInput('roster-share-date',true);const preview=await api('/roster/range-preview','POST',{from:date,to:date});if(!preview.items.length)throw Error('Nessun turno o riposo ordinario univoco condivisibile in questa giornata.');if(!await askConfirm('Condividere con i colleghi della stessa qualifica?\n'+fmt(date)+' · '+sharedText(preview.items[0]),'Condividi'))return;await api('/roster/range-share','POST',{from:date,to:date,dates:[date],token:preview.token});await loadRosterState();showNotice('Giornata condivisa.');},$('roster-share')));
 $('rest-extra-add').addEventListener('click',()=>run(()=>{const d=dateInput('rest-extra-date',true),primary=dateInput('wanted-from',true);if(d===primary||d===dateInput('from',true)||d<tomorrow()||d>dayAdd(today(),366)||restAlternatives.includes(d)||restAlternatives.length>=6)throw Error('Scegli un altro riposo futuro, non ancora inserito.');restAlternatives.push(d);restAlternatives.sort();$('rest-extra-date').value='';formChange('rest-extra');}));
 $('search').addEventListener('click',()=>run(async()=>{const draft=payload(),result=await api('/search','POST',draft);const host=$('search-results');host.replaceChildren(node('h3','Richieste compatibili'));host.hidden=false;if(!result.items.length&&!result.roster?.length)host.append(node('p','Nessun cambio trovato nelle richieste o giornate condivise. Puoi comunque pubblicare la tua ricerca.','muted'));for(const r of result.items){const c=reqCard(r,false);const action=c.querySelector('.swap-actions button');if(action){action.replaceWith(btn('Proponi il mio turno',()=>{openEditor(r);$('from').value=fmt(draft.offer.from);$('code').value=draft.offer.code||'';$('use-calendar').checked=draft.calendar===true;$('rest-confirm').checked=draft.rest_confirmed===true;if(draft.offer.kind==='vacation'){$('vacation-period').value=draft.offer.period_id;$('vacation-assigned').checked=true;}formVisibility();},true,'repeat'));}host.append(c);}if(result.roster?.length){host.append(node('h3','Colleghi dal prospetto condiviso'));for(const r of result.roster){const c=node('article',null,'surface swap-item');c.append(node('h3',r.owner.name),reviewRow(fmt(r.first.date),sharedText(r.first)));if(r.second)c.append(reviewRow(fmt(r.second.date),sharedText(r.second)));c.append(btn('Proponi cambio privato',()=>{openEditor(directDraft(r));$('from').value=fmt(draft.offer.from);$('code').value=draft.offer.code||'';$('use-calendar').checked=draft.calendar===true;$('rest-confirm').checked=draft.rest_confirmed===true;formVisibility();},true,'repeat'));host.append(c);}}},$('search')));
 $('form').addEventListener('submit',e=>{e.preventDefault();run(submit,$('submit'));});
