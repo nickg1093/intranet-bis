@@ -47,7 +47,12 @@ function render(){
   if(!records.length)list.append(node('p','Nessun documento corrispondente nell’indice parziale. Non significa che non esistano ordinanze pertinenti.','muted'));
   const sources=el('ordinances-sources');sources.replaceChildren();
   for(const s of data.sources){
-    const li=node('li');li.append(link(s.name,s.url),node('span',' · '+s.status+(data.pending?.[s.id]?' · '+data.pending[s.id]+' candidati da verificare':''),'measurement-meta'));sources.append(li);
+    const li=node('li');li.append(link(s.name,s.url),node('span',' · '+s.status+(data.pending?.[s.id]?' · '+data.pending[s.id]+' candidati da verificare':''),'measurement-meta'));
+    if(s.archiveCheck){
+     const x=s.archiveCheck,checked=Date.parse(x.checkedAt);
+     if(Number.isFinite(checked))li.append(node('p','Archivio: '+fmt.format(new Date(checked))+' · '+(x.processed??'—')+' record elaborati · '+(x.failed??'—')+' acquisizioni non riuscite · copertura parziale','measurement-meta'));
+    }
+    sources.append(li);
   }
   const last=data.lastSuccess===null?'Nessuna acquisizione riuscita.':'Ultima acquisizione indice Laguna: '+fmt.format(new Date(data.lastSuccess));
   el('ordinances-status').textContent=last+' · Copertura parziale.'+(data.archiveStatus?' · '+data.archiveStatus+'.':'');
