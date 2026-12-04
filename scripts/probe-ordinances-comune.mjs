@@ -26,7 +26,7 @@ export async function inspectComuneAttachments(record,{fetchFn=globalThis.fetch,
   return results;
  }finally{await rm(dir,{recursive:true,force:true})}
 }
-const INDEX='https://www.comune.venezia.it/it/ordinanze?field_ambito_value%5B%5D=Traffico+acqueo&field_titolo_ordinanza_value=&title_field_value=';
+const INDEX='https://www.comune.venezia.it/ordinanze';
 const ORIGIN=new URL(INDEX).origin;
 // Wait for a populated index and verify that a next-page action changes its rows.
 async function waitIndex(page,previous=null){
