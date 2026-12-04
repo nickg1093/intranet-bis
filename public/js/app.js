@@ -1,7 +1,7 @@
 import {initCatalogReports} from './shift-catalog-reports-ui.js?v=55';
-import {initSwapActivity,setSwapActivityUser} from './shift-swap-activity.js?v=52';
+import {initSwapActivity,setSwapActivityUser,clearSwapActivityNotice} from './shift-swap-activity.js?v=57';
 import { formatInstant } from './date-format.js';
-import { activateSwapView, deactivateSwapView, handleSwapBack, applyAccountTheme } from './shift-swaps-ui.js?v=56';
+import { activateSwapView, deactivateSwapView, handleSwapBack, applyAccountTheme } from './shift-swaps-ui.js?v=57';
 import { tideCategory } from './tide-category.js';
 import { initUiPreferences } from './preferences-ui.js';
 import { initDashboardLayout } from './dashboard-layout.js';
@@ -347,7 +347,7 @@ async function showView(name,swapContext=null) {
   if (active === 'marea' && tideData) requestAnimationFrame(renderTideSVG);
   if (active === 'flotta' && !document.getElementById('fleet-reports').hidden) loadAllReports();
   if (active === 'turni') activateShifts(currentUser);
-  if(active==='cambi')void activateSwapView(new URL(location.href).searchParams.get('richiesta'),swapContext);
+  if(active==='cambi'){clearSwapActivityNotice();void activateSwapView(new URL(location.href).searchParams.get('richiesta'),swapContext);}
   window.scrollTo(0, 0);
   syncReportProtection();
 }

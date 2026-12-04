@@ -5,6 +5,8 @@ import { askConfirm as sharedConfirm, beginAction, showNotice as sharedNotice } 
 // Keep feedback local to this feature and avoid obsolete stacked messages.
 let dismissNotice=null;
 function clearNotice(){dismissNotice?.();dismissNotice=null;}
+// Passive notifications must not replace an in-progress action or its result.
+document.addEventListener('swapactivitynotice',e=>{if(viewActive&&!busy&&!dismissNotice&&typeof e.detail==='string')showNotice(e.detail);});
 function showNotice(message,kind='success'){if(!viewActive)return;clearNotice();dismissNotice=sharedNotice(message,kind);}
 import { formatInstant } from './date-format.js';
 const $=id=>document.getElementById(id==='view-title'?'view-title':'swap-'+id);
