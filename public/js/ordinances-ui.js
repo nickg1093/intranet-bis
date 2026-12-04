@@ -58,7 +58,7 @@ function render(){
     if(r.declaredStart||r.declaredEnd)row.append(node('p','Date dichiarate nella scheda: '+(r.declaredStart||'inizio non indicato')+' – '+(r.declaredEnd||'fine non indicata'),'measurement-meta'));
     if(r.attachmentStatus)row.append(node('p',r.attachmentStatus,'measurement-meta'));
     if(r.archived){const checked=Date.parse(r.lastSeen);row.append(meta('Ultimo riscontro nell’archivio'+(Number.isFinite(checked)?': '+fmt.format(new Date(checked)):'')+' · presenza attuale da verificare','clock'));}
-    const original=link(r.source==='laguna'?'Apri PDF ufficiale':'Apri scheda ufficiale',r.url);original.className='btn btn-secondary btn-sm ordinances-original';original.prepend(svg('external'));const actions=node('div',null,'ordinances-actions');actions.append(original);row.append(actions);
+    const original=link(r.source==='laguna'||r.attachmentStatus==='collegamento ufficiale al documento'?'Apri PDF ufficiale':r.source==='capitaneria'?'Apri elenco ufficiale':'Apri scheda ufficiale',r.url);original.className='btn btn-secondary btn-sm ordinances-original';original.prepend(svg('external'));const actions=node('div',null,'ordinances-actions');actions.append(original);row.append(actions);
     renderEvidence(row,r);
     list.append(row);
   }
