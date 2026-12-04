@@ -21,7 +21,7 @@ export function textMatches(r,query){
   const n=searchable(p.text);const hit=words.find(w=>n.includes(searchable(w)));
   if(!hit)continue;
   const i=n.indexOf(searchable(hit));
-  results.push({page:p.page,text:p.text.slice(Math.max(0,i-90),i+170),previous:!r.textPages?.length});
+  results.push({page:p.page,attachment:p.attachment,text:p.text.slice(Math.max(0,i-90),i+170),previous:!r.textPages?.length});
   if(results.length>=5)break;
  }
  return results;
