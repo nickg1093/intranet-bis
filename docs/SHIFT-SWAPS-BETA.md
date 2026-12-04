@@ -51,3 +51,6 @@ Le verifiche temporali di sicurezza usano gli istanti effettivi Europe/Rome, inc
 
 ### Collaudo di carico riproducibile
 `tests/shift-swaps-load.test.js`: 100 account sintetici, 1.400 giornate condivise, richieste HTTP autenticate in gruppi di 20, controllo separazione delle qualifiche e privacy, proposte concorrenti con ritrasmissione e singolo accordo possibile. Stampa p95, massimo e picco RSS del processo di prova. Il risultato non rappresenta una misura del contenitore Render o una garanzia di capacità produttiva.
+
+### Ottimizzazione dopo il collaudo di carico
+Riutilizzo del formatter della data italiana e di un insieme limitato di statement SQLite, con lettura del solo consenso Calendario richiesto. Non vengono memorizzati in cache gli esiti di consenso, i profili o i dati dei calendari. Il primo carico sintetico ha misurato 386 MiB RSS, p95 1.931 ms e massimo 1.937 ms per 280 richieste; il confronto va ripetuto a parità di scenario.

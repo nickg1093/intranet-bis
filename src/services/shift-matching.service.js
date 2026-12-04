@@ -4,7 +4,8 @@ import { suggestedAllowances, allowanceItems } from './shift-allowances.service.
 import { vacationPeriod } from './vacation-periods.service.js';
 export const REST_MINUTES=11*60; // conservative screening only, not a legal or company rule.
 export const days=(from,to)=>{const a=[];for(let d=from;d<=to;d=addDays(d,1))a.push(d);return a;};
-export const todayRome=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return [p.year,p.month,p.day].join('-');};
+const romeDate=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'});
+export const todayRome=()=>{const p=Object.fromEntries(romeDate.formatToParts(new Date()).map(x=>[x.type,x.value]));return [p.year,p.month,p.day].join('-');};
 export function normalizeOffer(input,today=todayRome()) {
  if(!input||!['work','vacation'].includes(input.kind)||!validDate(input.from)||input.from<=today||input.from>addDays(today,366))return null;
  const to=input.kind==='work'?input.from:input.to;

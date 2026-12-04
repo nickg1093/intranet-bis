@@ -21,11 +21,14 @@ export const policies = Object.freeze(Object.fromEntries(Object.entries(definiti
 db.prepare('INSERT OR IGNORE INTO privacy_notice_documents(hash,version,html) VALUES(?,?,?)')
   .run(legalNoticeHash, legalNotice.version, legalNotice.html);
 export const policyHash = key => substantiveHash(policies[key]);
+let choiceStatement;
 const choiceFor = (userId,key) => {
-  const latest = db.prepare('SELECT choice, created_at, policy_hash, policy_text FROM privacy_events WHERE user_id=? AND purpose=? ORDER BY id DESC LIMIT 1').get(userId,key);
+  choiceStatement??=db.prepare('SELECT choice, created_at, policy_hash, policy_text FROM privacy_events WHERE user_id=? AND purpose=? ORDER BY id DESC LIMIT 1');
+  const latest = choiceStatement.get(userId,key);
   const event = compatibleChoice(latest, policies[key]);
   return event ? { choice:event.choice, created_at:event.created_at } : null;
 };
+export function hasPrivacyConsent(userId,key){return Object.hasOwn(policies,key)&&choiceFor(userId,key)?.choice==='accept';}
 export function privacyState(userId) {
   return Object.fromEntries(Object.keys(policies).map(key => {
     const event = choiceFor(userId,key);

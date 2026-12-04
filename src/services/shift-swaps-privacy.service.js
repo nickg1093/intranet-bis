@@ -6,8 +6,10 @@ export const swapPolicy = Object.freeze({
  text:'Funzione facoltativa BETA, indipendente dall’azienda. Con il consenso, nome, cognome, qualifica, turno o periodo di ferie offerto e criteri desiderati delle richieste sono visibili ai colleghi verificati che hanno aderito. Le proposte e gli esiti sono visibili soltanto ai partecipanti. Non sono condivisi calendario completo, note, indennità individuali, altre ferie o assenze, email e matricola. Il matching è facoltativo; la verifica del proprio calendario richiede una scelta ulteriore e il consenso Calendario. Gli accordi non costituiscono autorizzazione aziendale. Titolare e diritti: vedi informativa Privacy di ALI Utility. Il database remoto è cifrato AES-256-GCM, non end-to-end. Le richieste restano nell’archivio attivo finché non vengono cancellate o viene revocato il consenso; la revoca elimina richieste, proposte e storico collegati anche dalla vista dei colleghi e disabilita il matching, senza modificare il calendario personale. Le copie pregresse richiedono la procedura di bonifica dell’archivio. La revoca non pregiudica la liceità del trattamento precedente.'
 });
 export const swapPolicyHash=createHash('sha256').update(JSON.stringify(swapPolicy)).digest('hex');
+let swapConsentStatement,rosterConsentStatement;
 export function swapConsent(id) {
- const row=db.prepare('SELECT choice,version,policy_hash,created_at FROM shift_swap_consents WHERE user_id=? ORDER BY id DESC LIMIT 1').get(id);
+ swapConsentStatement??=db.prepare('SELECT choice,version,policy_hash,created_at FROM shift_swap_consents WHERE user_id=? ORDER BY id DESC LIMIT 1');
+ const row=swapConsentStatement.get(id);
  return {choice:row?.version===swapPolicy.version&&row.policy_hash===swapPolicyHash?row.choice:'unset',created_at:row?.created_at||null,previous:row?.choice||'unset'};
 }
 export const rosterPolicy=Object.freeze({
@@ -16,7 +18,8 @@ export const rosterPolicy=Object.freeze({
 });
 export const rosterPolicyHash=createHash('sha256').update(JSON.stringify(rosterPolicy)).digest('hex');
 export function rosterConsent(id){
- const row=db.prepare('SELECT choice,version,policy_hash,created_at FROM shift_swap_roster_consents WHERE user_id=? ORDER BY id DESC LIMIT 1').get(id);
+ rosterConsentStatement??=db.prepare('SELECT choice,version,policy_hash,created_at FROM shift_swap_roster_consents WHERE user_id=? ORDER BY id DESC LIMIT 1');
+ const row=rosterConsentStatement.get(id);
  return {choice:row?.version===rosterPolicy.version&&row.policy_hash===rosterPolicyHash?row.choice:'unset',created_at:row?.created_at||null,previous:row?.choice||'unset'};
 }
 export function purgeRoster(id){
