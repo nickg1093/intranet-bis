@@ -67,7 +67,7 @@ async function nextCoastPage(page){
  for(let i=0;i<Math.min(await controls.count(),150);i++){
   const item=controls.nth(i);if(!await item.isVisible()||!await item.isEnabled())continue;
   const meta=await item.evaluate(e=>({label:[e.textContent,e.getAttribute('aria-label'),e.getAttribute('title')].filter(Boolean).join(' ').replace(/\s+/g,' ').trim(),rel:e.getAttribute('rel'),href:e.getAttribute('href'),disabled:!!e.closest('[aria-disabled="true"],.disabled,[disabled]')}));
-  if(meta.disabled||!(meta.rel==='next'||/^(?:(?:pagina\s+)?(?:successiv[ao]|avanti|next)\s*[»›>]?\s*)+$/i.test(meta.label)))continue;
+  if(meta.disabled||!(meta.rel==='next'||/^(?:(?:pagina\s+)?(?:successiv[ao]|avanti|next)\s*[»›>]?\s*)+$/i.test(meta.label)||/^go to the next page,\s*\d+$/i.test(meta.label)))continue;
   if(meta.href&&!meta.href.startsWith('#')){try{if(!coastIndexScope(new URL(meta.href,page.url()).href))continue}catch{continue}}
   eligible.push(item);
  }
