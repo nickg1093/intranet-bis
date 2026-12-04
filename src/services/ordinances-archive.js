@@ -1,6 +1,6 @@
 // Public metadata only. No user DB access, no implicit file writes.
 import {open} from 'node:fs/promises';
-const MAX=2*1024*1024, MAX_RECORDS=500;
+const MAX=4*1024*1024, MAX_RECORDS=2000;
 const origins={laguna:'https://www.autoritalaguna.it',comune:'https://www.comune.venezia.it',capitaneria:'https://www.guardiacostiera.gov.it',provveditorato:'https://trasparenza.mit.gov.it'};
 const bounded=(s,n)=>typeof s==='string'?s.slice(0,n):'';
 const iso=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(s)&&Number.isFinite(Date.parse(s))?s:null;
