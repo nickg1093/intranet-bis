@@ -141,7 +141,7 @@ async function run(fn,button=null){if(busy)return;busy=true;clearNotice();status
  finally{release?.();busy=false;}}
 function choice(){return consent.state.choice;}
 async function loadConsent(snapshot=null){
- const fresh=snapshot||await api('/consent');if(data&&(!fresh.eligible||fresh.state.choice!=='accept'||fresh.account_scope!==consent?.account_scope))clearPrivateView();consent=fresh;applyTheme(fresh.theme);$('theme').disabled=false;
+ const fresh=snapshot||await api('/consent');if(data&&(!fresh.eligible||fresh.state.choice!=='accept'||fresh.account_scope!==consent?.account_scope||fresh.access_revision!==consent?.access_revision))clearPrivateView();consent=fresh;accessRetryAt=0;applyTheme(fresh.theme);$('theme').disabled=false;
  $('policy').textContent=consent.policy.text;
  $('choice-state').textContent='Versione '+consent.policy.version+' · Stato: '+({accept:'Attivo',deny:'Rifiutato',revoke:'Revocato',unset:'Da esprimere'}[choice()]||'Da esprimere')+(consent.state.created_at?' · '+formatInstant(consent.state.created_at):'');
  $('consent').hidden=choice()==='accept'&&consent.eligible;
