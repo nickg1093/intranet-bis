@@ -33,7 +33,8 @@ export function dueAcquisition(items,known={},key=x=>x.id,now=Date.now()){
 
 export function acquisitionCandidates(current,prior,source){
  const records=new Map(current.map(r=>[r.id,r]));
- for(const r of prior||[]){
+ const ordered=[...(prior||[])].sort((a,b)=>time(b.lastSeen)-time(a.lastSeen)||time(b.textCheckedAt)-time(a.textCheckedAt));
+ for(const r of ordered){
   if(r.source!==source||records.has(r.id)||!r.number||!r.lastSeen)continue;
   try{
    const u=new URL(r.url);
