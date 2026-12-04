@@ -60,7 +60,14 @@ try{
     if(pathname.startsWith('/api/auth/')||pathname.startsWith('/api/privacy')||pathname.startsWith('/api/preferences')||pathname.startsWith('/api/shift-swaps')||pathname.startsWith('/api/shifts')||pathname.startsWith('/api/notifications'))return route.continue();
     return route.fulfill({status:503,json:{error:'Synthetic operational feed disabled'}});
    });
-   await p.goto(base+'/');await p.locator('#prof-mat').getByText(matricola,{exact:true}).waitFor({state:'attached'});
+   const startupErrors=[];
+   p.on('pageerror',error=>startupErrors.push('pageerror: '+error.message+' '+(error.stack||'')));
+   p.on('console',message=>{if(message.type()==='error')startupErrors.push('console: '+message.text());});
+   p.on('requestfailed',request=>startupErrors.push('requestfailed: '+new URL(request.url()).pathname+' '+request.failure()?.errorText));
+   p.on('response',response=>{const pathname=new URL(response.url()).pathname;if((pathname.startsWith('/js/')||pathname==='/api/auth/me')&&response.status()>=400)startupErrors.push('response: '+response.status()+' '+pathname);});
+   await p.goto(base+'/');
+   try{await p.locator('#prof-mat').getByText(matricola,{exact:true}).waitFor({state:'attached'});}
+   catch(error){console.error('STARTUP_DIAGNOSTICS',JSON.stringify({url:p.url(),errors:startupErrors,profile:await p.locator('#prof-mat').textContent({timeout:1000}).catch(()=>null)}));throw error;}
    await p.locator('#btn-notifications').click();await p.locator('[data-notification-filter=system]').waitFor({state:'visible'});
    assert.equal(await p.locator('[data-notification-filter=admin]').isHidden(),true);
    await p.locator('[data-notification-filter=system]').click();
