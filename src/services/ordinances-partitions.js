@@ -29,7 +29,7 @@ function assertRecord(r){
 const descriptor=(path,body)=>({path,sha256:hash(body),bytes:bytes(body)});
 function metadata(record){
  const {textPages,previousTextPages,...rest}=record;
- return {...rest,indexedPageCount:textPages?.length||0,ocrPageCount:textPages?.filter(p=>p.method==='ocr').length||0};
+ return {...rest,indexedPageCount:Array.isArray(textPages)?textPages.length:(record.indexedPageCount||0),ocrPageCount:Array.isArray(textPages)?textPages.filter(p=>p.method==='ocr').length:(record.ocrPageCount||0)};
 }
 export function buildPartitionedArchive(records,{checks={},maxBytes=SHARD_MAX}={}){
  if(!Array.isArray(records)||!Number.isSafeInteger(maxBytes)||maxBytes<512||maxBytes>SHARD_MAX)throw Error('Archivio o limite non valido');
