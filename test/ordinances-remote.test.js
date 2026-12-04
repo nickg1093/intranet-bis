@@ -24,3 +24,17 @@ test('remote rejects oversized, malformed or unavailable archive without exposin
   const result=await reader.refresh();assert.equal(result.archive,null);assert.equal(result.status,'archivio remoto non disponibile');
  }
 });
+
+import {fileURLToPath} from 'node:url';
+test('bundled verified municipal index remains consultable if remote archive is unavailable',async()=>{
+ const bundled=fileURLToPath(new URL('../resources/ordinances-public.json',import.meta.url));
+ const remote=createRemoteOrdinancesReader({fetchFn:async()=>new Response('unavailable',{status:503})});
+ const result=await combineOrdinances({records:[],sources:[{id:'comune',mode:'manual',status:'consultazione manuale'}],partial:true},'',remote,bundled);
+ assert.equal(result.records.length,100);
+ assert.ok(result.records.some(r=>r.id==='comune:3660240'&&r.number==='980'));
+ assert.ok(result.records.some(r=>r.luogo==='Lido - Pellestrina'));
+ assert.ok(result.records.some(r=>r.id==='comune:3652164'&&r.indexZones.includes('Cannaregio')));
+ assert.equal(result.sources[0].archiveCheck.processed,100);
+ assert.match(result.archiveStatus,/copia di riserva/);
+ assert.equal(result.records.every(r=>r.validity==='da verificare'),true);
+});
