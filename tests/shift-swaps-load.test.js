@@ -18,7 +18,7 @@ test('BETA load: 100 colleagues, selective roster, concurrent proposals and sing
  const {getJwtSecret}=await import('../src/config/security.js');
  const {policies,policyHash}=await import('../src/services/privacy.js');
  const {swapPolicy,swapPolicyHash,rosterPolicy,rosterPolicyHash,recordSwapConsent,recordRosterConsent}=await import('../src/services/shift-swaps-privacy.service.js');
- const {previewRosterRange,shareRosterRange,createRequest,rosterPeriod,board,history}=await import('../src/services/shift-swaps.service.js');
+ const {previewRosterRange,shareRosterRange,createRequest,rosterPeriod,rosterState,board,history,linkedRequest,setPrefs}=await import('../src/services/shift-swaps.service.js');
  const {addDays}=await import('../src/services/shift-math.js');
  const users=[],start='2026-12-08',end=addDays(start,13);
  const dayList=Array.from({length:14},(_,i)=>addDays(start,i));
@@ -89,6 +89,16 @@ test('BETA load: 100 colleagues, selective roster, concurrent proposals and sing
   const allNames=[...periodResponses[0].json.items,...pages[0].json.items,...pages[1].json.items].map(x=>x.owner.name);assert.equal(new Set(allNames).size,59);
   assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_roster').get().n,1400);
   console.log('SWAP_PERIOD_LOAD '+JSON.stringify({parallel:20,days:14,perPage:25,elapsedMs:Math.round(performance.now()-periodStart),beforeRssMiB:Math.round(beforePeriod/1048576),peakRssMiB:Math.round(peak/1048576)}));
+  // Match and public-card equivalence under the same high-cardinality fixture.
+  setPrefs(users[0].id,{matching:true,calendar_check:false});
+  const match=board(users[0].id);
+  assert.equal(match.compatible.length,59);
+  assert.deepEqual(match.compatible,match.board);
+  for(const item of match.board){
+   const {own,...linked}=linkedRequest(users[0].id,item.id);
+   assert.equal(own,false);assert.deepEqual(linked,item);
+  }
+  setPrefs(users[0].id,{matching:false,calendar_check:false});
   const peers=users.slice(1,21),draft={offer:{kind:'work',from:start,code:'LAA2'},calendar:true};
   const previews=await Promise.all(peers.map(u=>call(u,'/requests/'+target+'/preview','POST',draft)));
   assert.ok(previews.every(x=>x.status===200));
@@ -141,6 +151,29 @@ test('BETA load: 100 colleagues, selective roster, concurrent proposals and sing
   assert.equal(db.prepare('SELECT total_changes() n').get().n,changes,'Read-only services must not mutate SQLite');
   assert.ok(readPeak<400*1048576,'Extended synthetic reads exceeded 400 MiB RSS');
   console.log('SWAP_EXTENDED_READS '+JSON.stringify({reads:readCount,rounds:20,users:100,monthlyDays:31,durationMs:Math.round(performance.now()-readStart),peakRssMiB:Math.round(readPeak/1048576),samples:readSamples,writes:0}));
+  // Bulk own-roster validation must detect a changed calendar immediately,
+  // even when a previous read returned an unchanged snapshot.
+  const changed=users[31],before=rosterState(changed.id);
+  assert.equal(before.mine.length,14);assert.ok(before.mine.every(s=>s.current));
+  const privateShift=db.prepare('SELECT id FROM personal_shifts WHERE user_id=? AND shift_date=?').get(changed.id,start).id;
+  db.prepare('UPDATE personal_shifts SET paid_minutes=444 WHERE id=?').run(privateShift);
+  const changedView=rosterState(changed.id);
+  assert.equal(changedView.mine.filter(s=>s.current).length,13);
+  assert.equal(changedView.mine.find(s=>s.date===start).current,false);
+  const changedPeer=[1,2,3].flatMap(page=>rosterPeriod(users[0].id,start,monthlyEnd,page).items).find(x=>x.owner.name==='Synthetic User31');
+  assert.equal(changedPeer.entries.length,13);
+  assert.ok(!board(users[0].id).board.some(x=>x.owner.name==='Synthetic User31'));
+  assert.equal(board(changed.id).mine[0].stale,true);
+  db.prepare('UPDATE personal_shifts SET paid_minutes=445 WHERE id=?').run(privateShift);
+  assert.ok(rosterState(changed.id).mine.every(s=>s.current));
+  assert.ok(board(users[0].id).board.some(x=>x.owner.name==='Synthetic User31'));
+  // An old consent version must not be visible, even without a purge hook.
+  const consentEvent=db.prepare('SELECT id FROM shift_swap_consents WHERE user_id=? ORDER BY id DESC LIMIT 1').get(changed.id).id;
+  db.prepare("UPDATE shift_swap_consents SET policy_hash='obsolete-test-policy' WHERE id=?").run(consentEvent);
+  assert.ok(!board(users[0].id).board.some(x=>x.owner.name==='Synthetic User31'));
+  assert.ok(![1,2,3].flatMap(page=>rosterPeriod(users[0].id,start,monthlyEnd,page).items).some(x=>x.owner.name==='Synthetic User31'));
+  db.prepare('UPDATE shift_swap_consents SET policy_hash=? WHERE id=?').run(swapPolicyHash,consentEvent);
+  assert.ok(board(users[0].id).board.some(x=>x.owner.name==='Synthetic User31'));
   // Consent revoked between requests is immediately effective in all views.
   const revoked=users[30];recordRosterConsent(revoked.id,'revoke',rosterPolicy.version,rosterPolicyHash);
   const remaining=[1,2,3].flatMap(page=>rosterPeriod(users[0].id,start,monthlyEnd,page).items);
