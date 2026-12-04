@@ -47,6 +47,7 @@ try{
   try{
    assert.equal((await nav.request.post(base+'/api/auth/login',{data:{matricola,password:'Password!8'}})).status(),200);
    const p=await nav.newPage();
+   let swapCalls=0;p.on('request',request=>{if(new URL(request.url()).pathname.startsWith('/api/shift-swaps'))swapCalls++;});
    await p.route('**/api/**',async route=>{
     const url=new URL(route.request().url()),pathname=url.pathname;
     if(pathname==='/api/auth/reminders')return route.fulfill({json:{access:{hidden:true},discussion:{hidden:true}}});
@@ -67,6 +68,7 @@ try{
     await p.locator('#home-cambi').click();await p.waitForURL(base+'/?view=cambi');assert.equal(await p.evaluate(()=>window.__navIdentity===document.querySelector('.top-nav')),true);
     await p.locator('#swap-consent').waitFor({state:'visible'});
     await p.goBack();await p.locator('#dashboard').waitFor({state:'visible'});assert.equal(await p.locator('#swap-view').isHidden(),true);
+    const callsAfterExit=swapCalls;await p.evaluate(()=>{window.dispatchEvent(new Event('focus'));window.dispatchEvent(new Event('online'));document.dispatchEvent(new Event('visibilitychange'));});await p.waitForTimeout(150);assert.equal(swapCalls,callsAfterExit,'Hidden Cambio must not request account or board data');assert.equal(await p.locator('#swap-consent').isHidden(),true);assert.equal(await p.locator('#swap-main').isHidden(),true);
    }else{
     await p.locator('#nav-more summary').click();await p.locator('#home-customize').click();
     assert.equal(await p.locator('.home-order-list [data-panel-id="cambi"]').count(),0);
