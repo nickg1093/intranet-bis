@@ -12,20 +12,27 @@ const execute=promisify(execFile), MAX_BYTES=8*1024*1024, MAX_PAGES=100;
 // bounded per document and process, and never runs on the production HTTP server.
 let ocrBudget=8;
 const usable=text=>typeof text==='string'&&text.replace(/\s/g,'').length>=35&&/\p{L}{3}/u.test(text);
-export async function recoverScannedPages(pages,{enabled=false,maxPages=2,remaining=()=>ocrBudget,consume=()=>{ocrBudget--},recognize}={}){
+export async function recoverScannedPages(pages,{enabled=false,maxPages=2,remaining=()=>ocrBudget,consume=()=>{ocrBudget--},recognize,previous=[]}={}){
  const recovered=[...pages],methods=pages.map(()=> 'pdf'),attempted=[];
- if(!enabled)return {pages:recovered,methods,attempted};
- for(let i=0;i<pages.length&&attempted.length<maxPages&&remaining()>0;i++){
-  if(usable(pages[i]))continue;
-  consume();attempted.push(i+1);
+ const prior=new Map(previous.filter(p=>Number.isInteger(p.page)&&p.page>=1&&p.page<=pages.length).map(p=>[p.page,p]));
+ const tried=new Set(previous.filter(p=>p.ocrTried||p.method==='ocr').map(p=>p.page));
+ for(let i=0;i<pages.length;i++){
+  const p=prior.get(i+1);
+  if(!usable(recovered[i])&&p?.method==='ocr'&&!p.truncated&&usable(p.text)){recovered[i]=p.text;methods[i]='ocr'}
+ }
+ if(!enabled)return {pages:recovered,methods,attempted,tried:[...tried]};
+ const missing=pages.map((_,i)=>i).filter(i=>!usable(recovered[i])).sort((a,b)=>Number(tried.has(a+1))-Number(tried.has(b+1))||a-b);
+ for(const i of missing){
+  if(attempted.length>=maxPages||remaining()<=0)break;
+  consume();attempted.push(i+1);tried.add(i+1);
   try{
    const text=await recognize(i+1);
    if(usable(text)&&text.trim().length>String(pages[i]||'').trim().length){recovered[i]=text;methods[i]='ocr'}
   }catch{/* Leave the original page visible as incomplete. */}
  }
- return {pages:recovered,methods,attempted};
+ return {pages:recovered,methods,attempted,tried:[...tried]};
 }
-export async function inspectPdf(file,metadata={}){
+export async function inspectPdf(file,metadata={}, {previousPages=[],previousSha256=null}={}){
  const fd=await open(file,'r');
  let bytes;
  try{
@@ -48,7 +55,7 @@ export async function inspectPdf(file,metadata={}){
   const rawPages=stdout.split('\f');if(rawPages.at(-1)==='')rawPages.pop();
   // Preserve page numbering, including blank/scanned pages at the end.
   const sourcePages=Array.from({length:count},(_,i)=>rawPages[i]||'');
-  const recovered=await recoverScannedPages(sourcePages,{enabled:process.env.ORDINANCES_OCR==='1',recognize:async page=>{
+  const recovered=await recoverScannedPages(sourcePages,{enabled:process.env.ORDINANCES_OCR==='1',previous:previousSha256===sha256?previousPages:[],recognize:async page=>{
    const raster=join(dir,'scan-'+page);
    try{
     await execute('pdftoppm',['-f',String(page),'-l',String(page),'-r','170','-scale-to','1800','-gray','-png','-singlefile',path,raster],{...options,timeout:6000});
@@ -65,7 +72,7 @@ export async function inspectPdf(file,metadata={}){
   const textPages=pages.slice(0,MAX_PAGES).map((text,index)=>{
    const clean=text.replace(/\u0000/g,'').replace(/([\p{L}])-\s*\r?\n\s*([\p{L}])/gu,'$1$2').replace(/\s+/g,' ').trim();
    const part=clean.slice(0,remaining);remaining-=part.length;
-   return {page:index+1,text:part,truncated:part.length<clean.length,method:recovered.methods[index]};
+   return {page:index+1,text:part,truncated:part.length<clean.length,method:recovered.methods[index],ocrTried:recovered.tried.includes(index+1),pdfSha256:sha256};
   });
   const textStatus=textPages.length===count&&textPages.every(p=>usable(p.text)&&!p.truncated)&&!stderr.trim()?'testo indicizzato':'testo parziale o scansione';
   return {sha256,pageCount:count,textPages,textStatus,ocrPages:recovered.methods.filter(m=>m==='ocr').length,ocrAttempted:recovered.attempted.length,textCheckedAt:new Date().toISOString(),extraction:recovered.methods.includes('ocr')?'testo estratto anche con OCR; verificare originale':textStatus==='testo indicizzato'?'testo estratto, verifica necessaria':'estrazione parziale',
