@@ -5,6 +5,7 @@ import { HOME_PANELS, normalizeHomeOrder, userPreferences } from '../services/us
 import { privacyState, requirePrivacy } from '../services/privacy.js';
 import {validShiftColor} from '../../public/js/shift-colors.js';
 const router=Router();
+router.use((req,res,next)=>{res.set('Cache-Control','private, no-store');const expected=req.get('X-Preference-Account');if(expected!==undefined&&expected!==String(req.user.id))return res.status(409).json({error:'Account cambiato. Ricarica l’area personale.'});next();});
 router.put('/theme',(req,res,next)=>{if(req.body.account_id!==req.user.id)return res.status(409).json({error:'Account cambiato.'});try{res.json(setAccountTheme(req.user.id,req.body));}catch(e){if(e.swapStatus)return res.status(e.swapStatus).json({error:e.message});next(e);}});
 router.get('/',(req,res)=>res.json(userPreferences(req.user.id,privacyState(req.user.id).calendar.choice==='accept')));
 router.put('/home',(req,res)=>{

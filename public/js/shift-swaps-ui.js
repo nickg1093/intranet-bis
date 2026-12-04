@@ -54,8 +54,8 @@ let data=null,consent=null,catalog=[],catalogReady=false,tab='board',proposal=nu
 // Invalidate outstanding read responses when the account or consent changes.
 let accessGeneration=0;
 let draftRevision=null;
-const systemTheme=()=>matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
-export function applyAccountTheme(theme){const root=document.documentElement;root.dataset.accountTheme=['light','dark'].includes(theme)?theme:'system';root.dataset.theme=root.dataset.accountTheme==='system'?systemTheme():root.dataset.accountTheme;}
+import {applyAccountTheme} from './account-theme.js?v=60';
+import {buildMailDraftLink,formatMailDraft} from './shift-swap-mail.js?v=60';
 function clearPrivateView(){
  calendarEntryContext=null;
  accessGeneration++;lastCalendarRequest++;rosterSearchVersion++;
@@ -272,10 +272,13 @@ function reviewAgreement(p,act){
 }
 async function prepareSwapMail(p){
  const draft=await api('/proposals/'+p.id+'/mail-draft');
- const query='cc='+encodeURIComponent(draft.cc)+'&subject='+encodeURIComponent(draft.subject)+'&body='+encodeURIComponent(draft.body);
- const content=node('div',null,'swap-form-section'),body=node('textarea',null,'swap-copy-text');body.value=draft.body;body.readOnly=true;body.rows=10;body.setAttribute('aria-label','Testo della richiesta email');
- content.append(body,node('p','Se non si apre l’app di posta, copia il testo e gli indirizzi qui riportati. Il messaggio non è ancora inviato.','muted'));
- showReview({title:'Richiesta via email',rows:[reviewRow('A',draft.to),reviewRow('Cc',draft.cc),reviewRow('Oggetto',draft.subject)],comparison:content,label:'Apri app di posta',note:'Controlla la bozza e premi Invia nella tua app di posta. L’apertura non dimostra l’invio.',action:async()=>{const latest=await api('/proposals/'+p.id+'/mail-draft');if(latest.cc!==draft.cc||latest.subject!==draft.subject||latest.body!==draft.body)throw Error('La bozza è cambiata. Chiudi e prepara nuovamente l’email.');window.location.href='mailto:'+draft.to+'?'+query;hideModal('review-modal');}});
+ const link=buildMailDraftLink(draft),content=node('div',null,'swap-form-section'),body=node('textarea',null,'swap-copy-text');body.value=draft.body;body.readOnly=true;body.rows=8;body.setAttribute('aria-label','Testo della richiesta email');
+ const copy=node('button',null,'btn btn-secondary');copy.type='button';copy.append(svg('copy'),node('span','Copia email completa'));
+ copy.addEventListener('click',async()=>{const text=formatMailDraft(draft);try{await navigator.clipboard.writeText(text);showNotice('Email copiata.');}catch{body.value=text;body.focus();body.select();}});
+ content.append(body,copy,node('p','Se non si apre l’app di posta, usa Copia email completa. Il messaggio non è ancora inviato.','muted'));
+ showReview({title:'Richiesta via email',rows:[reviewRow('A',draft.to),reviewRow('Cc',draft.cc),reviewRow('Oggetto',draft.subject)],comparison:content,note:'Controlla la bozza e premi Invia nella tua app di posta. L’apertura non dimostra l’invio.',action:null});
+ const anchor=$('review-mail-link');anchor.href=link;anchor.hidden=false;$('review-confirm').hidden=true;$('review-cancel').querySelector('span').textContent='Chiudi';
+ anchor.focus({preventScroll:true});
 }
 function proposalCard(p){
  const c=node('article',null,'surface swap-item');const title=node('h3');title.append(svg('exchange'),node('span',(p.direct?'Proposta diretta · ':'')+(states[p.status]||p.status)));c.append(title,node('p','Con '+(p.isOwner?p.proposer.name:p.owner.name),'swap-meta'),pairText(offerText(p.offered),offerText(p.incoming)));if(p.offered.kind==='work'&&p.offered.from!==p.incoming.from){const detail=node('div',null,'shift-review-data');detail.append(...restRows(p.offered,p.incoming,p.comparison.rest));c.append(detail);}const details=node('details'),summary=node('summary');summary.append(svg('chart'),node('span','Confronto ore e indennità'),svg('chevron-down'));details.append(summary,compare(p.comparison));c.append(details);
@@ -374,7 +377,7 @@ function formVisibility(){
  syncMenus();updateOfferFields();
 }
 function openModal(id){closeAllMenus();$(id).hidden=false;}
-function hideModal(id){$(id).hidden=true;if(id==='review-modal'){reviewAction=null;$('review-data').replaceChildren();$('review-comparison').replaceChildren();}}
+function hideModal(id){$(id).hidden=true;if(id==='review-modal'){reviewAction=null;$('review-mail-link').removeAttribute('href');$('review-mail-link').hidden=true;$('review-confirm').hidden=false;$('review-cancel').querySelector('span').textContent='Modifica';$('review-data').replaceChildren();$('review-comparison').replaceChildren();}}
 let editorOrigin=null;
 function closeEditor(){
  hideModal('review-modal');hideModal('calendar-modal');closeAllMenus();$('entry-summary').hidden=true;$('entry-summary').replaceChildren();$('editor').hidden=true;$('board-view').hidden=false;if(viewActive)$('view-title').textContent='Cambi turno e riposo';pending=null;chosenCalendar=null;proposal=null;editing=null;draftRevision=null;
@@ -498,7 +501,7 @@ async function discardPrivateDraft(){
  await api('/draft/discard','POST',{revision});data.draft=null;renderDraft();$('new').focus();showNotice('Bozza eliminata.');
 }
 function reviewRow(label,value){const r=node('div');r.append(node('span',label),node('strong',value));return r;}
-function showReview({title,rows,comparison=null,label='Conferma',note='Accordo fra colleghi: non sostituisce l’autorizzazione dell’azienda.',action}){ $('review-confirm').disabled=false;$('review-title').textContent=title;$('review-data').replaceChildren(...rows);$('review-comparison').replaceChildren();if(comparison)$('review-comparison').append(comparison);$('review-confirm').querySelector('span').textContent=label;$('review-note').textContent=note;reviewAction=action;localError('review-error','');openModal('review-modal');}
+function showReview({title,rows,comparison=null,label='Conferma',note='Accordo fra colleghi: non sostituisce l’autorizzazione dell’azienda.',action}){ $('review-mail-link').removeAttribute('href');$('review-mail-link').hidden=true;$('review-confirm').hidden=false;$('review-cancel').querySelector('span').textContent='Modifica';$('review-confirm').disabled=false;$('review-title').textContent=title;$('review-data').replaceChildren(...rows);$('review-comparison').replaceChildren();if(comparison)$('review-comparison').append(comparison);$('review-confirm').querySelector('span').textContent=label;$('review-note').textContent=note;reviewAction=action;localError('review-error','');openModal('review-modal');}
 async function submit(){
  closeAllMenus();localError('form-error','');
  const body=submissionPayload();const signature=JSON.stringify(body);
@@ -736,6 +739,7 @@ $('rest-extra-add').addEventListener('click',()=>run(()=>{const d=dateInput('res
 $('search').addEventListener('click',()=>run(async()=>{const draft=payload(),selected=chosenCalendar,result=await api('/search','POST',draft);if($('editor').hidden)return;try{if(JSON.stringify(payload())!==JSON.stringify(draft))return;}catch{return;}const host=$('search-results');host.replaceChildren(node('h3','Richieste compatibili'));host.hidden=false;if(!result.items.length&&!result.roster?.length)host.append(node('p','Nessun cambio trovato nelle richieste o giornate condivise. Puoi comunque pubblicare la tua ricerca.','muted'));for(const r of result.items){const c=reqCard(r,false);const action=c.querySelector('.swap-actions button');if(action){action.replaceWith(btn('Controlla proposta',()=>reviewSearchMatch(r,draft,selected),true,'exchange'));}host.append(c);}if(result.roster?.length){host.append(node('h3','Colleghi dal prospetto condiviso'));for(const r of result.roster){const c=node('article',null,'surface swap-item');c.append(node('h3',r.owner.name),reviewRow(fmt(r.first.date),sharedText(r.first)));if(r.second)c.append(reviewRow(fmt(r.second.date),sharedText(r.second)));c.append(btn('Controlla proposta privata',()=>reviewSearchMatch(directDraft(r),draft,selected),true,'exchange'));host.append(c);}}},$('search')));
 $('form').addEventListener('submit',e=>{e.preventDefault();run(submit,$('submit'));});
 $('review-confirm').addEventListener('click',()=>run(confirmReview));
+$('review-mail-link').addEventListener('click',e=>{if(!viewActive||busy||$('review-mail-link').hidden){e.preventDefault();return;}const epoch=viewEpoch;setTimeout(()=>{if(viewActive&&epoch===viewEpoch&&!$('review-mail-link').hidden)hideModal('review-modal');},0);});
 for(const id of ['review-close','review-cancel'])$(id).addEventListener('click',()=>hideModal('review-modal'));
 $('settings-close').addEventListener('click',()=>hideModal('settings-modal'));
 $('calendar-close').addEventListener('click',()=>hideModal('calendar-modal'));

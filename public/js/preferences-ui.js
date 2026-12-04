@@ -1,19 +1,23 @@
 import { showNotice, beginAction, askConfirm } from './ui-feedback.js';
 import { applyShiftColor,openColorDialog,setShiftColorValue } from './shift-colors.js';
-let preferences={home_order:[],colors:[]},flight=null,editing=false;
+let preferences={home_order:[],colors:[]},flight=null,editing=false,accountId=null,generation=0;
+export function setPreferenceAccount(id){if(accountId===id)return;accountId=id;generation++;preferences={home_order:[],colors:[]};void refreshUiPreferences().catch(()=>{});}
+function accountHeaders(id=accountId){if(!Number.isSafeInteger(id))throw Error('Account non disponibile.');return {'X-Preference-Account':String(id)};}
 const panels=()=>[...document.querySelectorAll('#dashboard > .home-panel')];
 const defaultOrder=['marea','visibilita','flotta','orari','turni','cambi','tpl'];
 export const getUiPreferences=()=>preferences;
 export async function refreshUiPreferences(){
+  if(accountId===null)return preferences;
   if(flight)return flight;
+  const epoch=generation;
   flight=(async()=>{
-    const response=await fetch('/api/preferences',{cache:'no-store'});
+    const response=await fetch('/api/preferences',{cache:'no-store',headers:accountHeaders()});
     if(!response.ok)throw Error('Preferenze non disponibili.');
-    preferences=await response.json();
+    const next=await response.json();if(epoch!==generation)return preferences;preferences=next;
     if(!editing)applyOrder(preferences.home_order);
     document.dispatchEvent(new Event('uipreferenceschange'));
     renderColorSettings();return preferences;
-  })().finally(()=>{flight=null;});
+  })().finally(()=>{flight=null;if(epoch!==generation)void refreshUiPreferences().catch(()=>{});});
   return flight;
 }
 function applyOrder(order){
@@ -40,7 +44,7 @@ function renderColorSettings(){
       select.append(new Option('Colore',item.color));setShiftColorValue(select,item.color);
       openColorDialog(select,async()=>{
         try{
-          const response=await fetch('/api/preferences/colors/'+encodeURIComponent(item.key),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({color:select.value})});
+          const response=await fetch('/api/preferences/colors/'+encodeURIComponent(item.key),{method:'PUT',headers:{'Content-Type':'application/json',...accountHeaders()},body:JSON.stringify({color:select.value})});
           if(!response.ok)throw Error('Colore non salvato.');
           await refreshUiPreferences();showNotice('Preferenza aggiornata. I turni esistenti conservano il proprio colore.');
         }catch(error){showNotice(error.message,'error');}
@@ -52,7 +56,7 @@ function renderColorSettings(){
     reset.addEventListener('click',async()=>{
       const finish=beginAction(reset);if(!finish)return;
       try{
-        const response=await fetch('/api/preferences/colors/'+encodeURIComponent(item.key),{method:'DELETE'});
+        const response=await fetch('/api/preferences/colors/'+encodeURIComponent(item.key),{method:'DELETE',headers:accountHeaders()});
         if(!response.ok)throw Error('Preferenza non ripristinata.');
         await refreshUiPreferences();showNotice('Preferenza ripristinata.');
       }catch(error){showNotice(error.message,'error');}finally{finish();}
@@ -74,13 +78,14 @@ export function initUiPreferences(){
     if(!await askConfirm('Ripristinare le preferenze dei colori? I turni già salvati conservano il proprio colore.','Ripristina'))return;
     const finish=beginAction(event.currentTarget);if(!finish)return;
     try{
-      const response=await fetch('/api/preferences/colors',{method:'DELETE'});
+      const response=await fetch('/api/preferences/colors',{method:'DELETE',headers:accountHeaders()});
       if(!response.ok)throw Error('Preferenze non ripristinate.');
       await refreshUiPreferences();showNotice('Preferenze dei colori ripristinate.');
     }catch(error){showNotice(error.message,'error');}finally{finish();}
   });
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshUiPreferences().catch(()=>{});});
   window.addEventListener('online',()=>refreshUiPreferences().catch(()=>{}));
+  window.addEventListener('focus',()=>refreshUiPreferences().catch(()=>{}));
   document.addEventListener('privacychange',()=>refreshUiPreferences().catch(()=>{}));
   refreshUiPreferences().catch(()=>{});
 }
@@ -126,7 +131,7 @@ function openHomeEditor(){
   overlay.querySelector('[data-save]').addEventListener('click',async event=>{
     const finish=beginAction(event.currentTarget,'Salvataggio…',overlay.querySelectorAll('button'));if(!finish)return;
     try{
-      const response=await fetch('/api/preferences/home',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({home_order:order})});
+      const response=await fetch('/api/preferences/home',{method:'PUT',headers:{'Content-Type':'application/json',...accountHeaders()},body:JSON.stringify({home_order:order})});
       if(!response.ok)throw Error('Ordine non salvato. Riprova.');
       preferences.home_order=(await response.json()).home_order;applyOrder(preferences.home_order);close(true);showNotice('Ordine della home salvato nel tuo account.');
     }catch(error){status.textContent=error.message;}finally{finish();}

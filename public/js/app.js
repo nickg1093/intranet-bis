@@ -1,9 +1,10 @@
 import {initCatalogReports} from './shift-catalog-reports-ui.js?v=55';
 import {initSwapActivity,setSwapActivityUser,clearSwapActivityNotice} from './shift-swap-activity.js?v=59';
 import { formatInstant } from './date-format.js';
-import { activateSwapView, deactivateSwapView, handleSwapBack, applyAccountTheme } from './shift-swaps-ui.js?v=59';
+import { activateSwapView, deactivateSwapView, handleSwapBack } from './shift-swaps-ui.js?v=60';
+import {applyAccountTheme,fetchThemeAccount,saveAccountTheme} from './account-theme.js?v=60';
 import { tideCategory } from './tide-category.js';
-import { initUiPreferences } from './preferences-ui.js';
+import { initUiPreferences,setPreferenceAccount } from './preferences-ui.js?v=60';
 import { initDashboardLayout } from './dashboard-layout.js';
 import { initExternalLinks } from './external-links.js';
 import { renderTransitPassages } from './transit-table.js';
@@ -94,9 +95,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const finish=beginAction(btnTheme);if(!finish)return;
     try{
       const theme=document.documentElement.dataset.theme==='dark'?'light':'dark';
-      const response=await fetch('/api/preferences/theme',{method:'PUT',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({theme,account_id:currentUser.id})});
-      if(!response.ok)throw Error('Tema non salvato. Riprova.');
-      const saved=await response.json();applyAccountTheme(saved.theme);
+      const account=currentUser.id;const saved=await saveAccountTheme(account,theme);
+      if(currentUser?.id===account)applyAccountTheme(saved);
     }catch(error){showNotice(error.message,'error');}finally{finish();}
   });
 
@@ -145,7 +145,9 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.addEventListener('personalshiftschange', loadHomeShifts);
   window.addEventListener('pageshow', event => { if (event.persisted) { checkTide(); loadUser({announce:false}).catch(()=>{}); } });
-  window.addEventListener('online', () => { checkTide(); loadMose(true); loadVisibility(true); });
+  window.addEventListener('focus',()=>void refreshPersonalTheme());
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshPersonalTheme();});
+  window.addEventListener('online', () => { checkTide(); loadMose(true); loadVisibility(true); void refreshPersonalTheme(); });
   document.addEventListener('discussionchange', () => {
     discussionSummaryCache = null; discussionSummaryTime = 0;
     renderBoatSummary();
@@ -265,7 +267,12 @@ let favoriteBoatIds = new Set();
 let boatRecords = [];
 let selectedBoatId = null;
 let tideData = null;
-let currentUser = null;
+let currentUser = null,themeFlight=null;
+function refreshPersonalTheme(){
+ if(!currentUser||document.hidden||themeFlight||document.getElementById('btn-theme').disabled)return themeFlight;
+ const id=currentUser.id;
+ themeFlight=fetchThemeAccount().then(u=>{if(currentUser?.id!==id)return;if(u.id!==id){location.reload();return;}if(!document.getElementById('btn-theme').disabled)applyAccountTheme(u.theme);}).catch(e=>{if(e.status===401)location.replace('/login.html');}).finally(()=>{themeFlight=null;});return themeFlight;
+}
 const reportsReadOnly = () => !['captain', 'inspector'].includes(currentUser?.professional_role);
 async function openUnreadDiscussion() {
   if(reportsReadOnly())return;
@@ -869,7 +876,9 @@ async function loadUser({ announce = true } = {}) {
   const res = await fetch('/api/auth/me', { cache: 'no-store' });
   if (!res.ok) { location.href = '/login.html'; return; }
   const u = await res.json();
+  if(currentUser&&currentUser.id!==u.id){location.reload();return;}
   currentUser = u;
+  setPreferenceAccount(u.id);
   applyAccountTheme(u.theme);
   const canUseSwaps=['captain','sailor'].includes(u.professional_role);
   for(const id of ['home-cambi','btn-cambi'])document.getElementById(id).hidden=!canUseSwaps;
