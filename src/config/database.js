@@ -5,6 +5,7 @@
  */
 import 'dotenv/config';
 import Database from 'better-sqlite3';
+import { swapSchemaObjects, swapSchema } from './shift-swaps-schema.js';
 import { mkdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -31,6 +32,7 @@ nativeDb.pragma('foreign_keys = ON');
 nativeDb.pragma('secure_delete = ON');
 nativeDb.pragma('cache_size = -8192');
 const requiredSchemaObjects = new Set([
+  ...swapSchemaObjects,
   'users', 'otps', 'boats', 'reports', 'report_updates', 'boat_favorites', 'user_notifications', 'tide_observations', 'app_settings',
   'machine_boats', 'meteo_observations', 'user_discussion_reads',
   'idx_reports_boat_created', 'idx_updates_report_created', 'idx_notifications_user_created'
@@ -381,6 +383,7 @@ CREATE TABLE IF NOT EXISTS user_shift_colors (
   preference_key TEXT NOT NULL, color TEXT NOT NULL, uses INTEGER NOT NULL DEFAULT 1,
   updated_at TEXT NOT NULL, PRIMARY KEY(user_id,preference_key)
 )`);
+nativeDb.exec(swapSchema);
 let dirtyVersion = !existingSchemaObjects.has('tide_sensor_observations') || boatAttributesAdded || !existingSchemaObjects.has('user_ui_preferences') || !existingSchemaObjects.has('user_shift_colors') || !existingSchemaObjects.has('user_notice_preferences') || !existingSchemaObjects.has('privacy_notice_documents') || absenceMigrated || schemaNeedsMigration || boatSchemaNeedsMigration || boatFieldsAdded || userSchemaNeedsMigration || adminBootstrapped ||
   !existingSchemaObjects.has('privacy_erasure_jobs') || !existingSchemaObjects.has('privacy_events') || !existingSchemaObjects.has('personal_shifts') || shiftKindAdded || shiftExtrasAdded || shiftColorAdded || chatRepliesAdded || !existingSchemaObjects.has('boat_chat_messages') || !existingSchemaObjects.has('shift_recurrence_rules') || chatImported ||
   assignmentHistoryMissing ? 1 : 0;

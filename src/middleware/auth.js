@@ -4,7 +4,7 @@ import db from '../config/database.js';
 
 export function requireAuth(req, res, next) {
   const token = req.cookies?.auth_token;
-  const pageNavigation = (req.path === '/' || req.path.endsWith('.html'))
+  const pageNavigation = (req.path === '/' || req.path === '/cambi' || req.path === '/cambi/' || req.path.endsWith('.html'))
     && req.get('Accept')?.includes('text/html');
 
   const publicPaths = [

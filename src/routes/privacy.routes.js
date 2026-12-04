@@ -1,3 +1,4 @@
+import { exportSwaps, unlinkSwapCalendar } from '../services/shift-swaps-privacy.service.js';
 import { userPreferences } from '../services/user-preferences.js';
 import { Router } from 'express';
 import db from '../config/database.js';
@@ -19,6 +20,7 @@ router.post('/', (req,res) => {
   db.transaction(() => {
     if (choice === 'revoke') {
       if (purpose === 'calendar') {
+        unlinkSwapCalendar(req.user.id);
         db.prepare('DELETE FROM shift_recurrence_rules WHERE user_id=?').run(req.user.id);
         db.prepare('DELETE FROM personal_shifts WHERE user_id=?').run(req.user.id);
         db.prepare('DELETE FROM user_shift_colors WHERE user_id=?').run(req.user.id);
@@ -39,6 +41,7 @@ router.post('/', (req,res) => {
 router.get('/export', (req,res) => {
   res.set('Cache-Control','no-store').attachment('miei-dati.json').json({
     preferences:userPreferences(req.user.id),
+    ...(exportSwaps(req.user.id) ? {shift_swaps:exportSwaps(req.user.id)} : {}),
     account:db.prepare('SELECT matricola,nome,cognome,email,professional_role FROM users WHERE id=?').get(req.user.id),
     assignment_history:db.prepare('SELECT service_date,machine_code,old_boat_id,new_boat_id,source,created_at FROM machine_assignment_events WHERE changed_by=? ORDER BY id').all(req.user.id),
     reminders:db.prepare('SELECT notice_id,version FROM user_notice_preferences WHERE user_id=?').all(req.user.id),
