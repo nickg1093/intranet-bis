@@ -19,7 +19,7 @@ jobs:
   acquire:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,11 +41,13 @@ jobs:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/ordinances-tools/node_modules/playwright/index.mjs
           ORDINANCES_BROWSER_CHANNEL: chrome
           ORDINANCES_INDEX_ONLY: '0'
+          ORDINANCES_INSPECT_PDF: '1'
+          ORDINANCES_DETAIL_LIMIT: '12'
           ORDINANCES_PRIOR_ARCHIVE: ${{ github.workspace }}/prior-archive/ordinances.json
         run: |
           mkdir -p "$RUNNER_TEMP/ordinances-batches"
           for source in comune laguna capitaneria; do
-            if timeout 140s node "scripts/probe-ordinances-${source}.mjs" > "$RUNNER_TEMP/ordinances-batches/$source.tmp"; then
+            if timeout 225s node "scripts/probe-ordinances-${source}.mjs" > "$RUNNER_TEMP/ordinances-batches/$source.tmp"; then
               mv "$RUNNER_TEMP/ordinances-batches/$source.tmp" "$RUNNER_TEMP/ordinances-batches/$source.json"
             else
               rm -f "$RUNNER_TEMP/ordinances-batches/$source.tmp"
