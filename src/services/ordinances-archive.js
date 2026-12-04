@@ -1,6 +1,6 @@
 // Public metadata only. No user DB access, no implicit file writes.
 import {open} from 'node:fs/promises';
-const MAX=4*1024*1024, MAX_RECORDS=2000;
+const MAX=8*1024*1024, MAX_RECORDS=2000;
 const origins={laguna:'https://www.autoritalaguna.it',comune:'https://www.comune.venezia.it',capitaneria:'https://www.guardiacostiera.gov.it',provveditorato:'https://trasparenza.mit.gov.it'};
 const bounded=(s,n)=>typeof s==='string'?s.slice(0,n):'';
 const iso=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(s)&&Number.isFinite(Date.parse(s))?s:null;
@@ -21,6 +21,9 @@ function sanitize(record){
  const id=bounded(record.id,512),number=bounded(record.number,80);
  if(!url||!id.startsWith(source+':')||!number)throw Error('Identità documento non valida');
  const analysis=record.analysis&&typeof record.analysis==='object'?record.analysis:null;
+ let remaining=160000;
+ const textPages=Array.isArray(record.textPages)?record.textPages.filter(p=>p&&Number.isInteger(p.page)&&p.page>=1&&p.page<=100&&typeof p.text==='string').slice(0,100).map(p=>{const text=p.text.slice(0,remaining);remaining-=text.length;return {page:p.page,text,truncated:!!p.truncated||text.length<p.text.length}}):[];
+ const textStatus=record.textStatus==='testo indicizzato'&&textPages.length&&textPages.every(p=>p.text.length>=40&&!p.truncated)?'testo indicizzato':textPages.length?'testo parziale o scansione':'testo non acquisito';
  const evidence=Array.isArray(analysis?.evidence)?analysis.evidence.filter(e=>e&&Number.isInteger(e.page)&&e.page>=1&&e.page<=100&&typeof e.text==='string').slice(0,12).map(e=>({page:e.page,text:bounded(e.text,1500),truncated:!!e.truncated||e.text.length>1500})):[];
  const periods=Array.isArray(analysis?.periods)?analysis.periods.filter(p=>p&&/^\d{4}-\d{2}-\d{2}$/.test(p.start)&&/^\d{4}-\d{2}-\d{2}$/.test(p.end)&&p.start<=p.end).slice(0,20).map(p=>({start:p.start,end:p.end})):[];
  const hours=Array.isArray(analysis?.hours)?analysis.hours.filter(h=>h&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(h.start)&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(h.end)&&h.start!==h.end).slice(0,20).map(h=>({page:Number.isInteger(h.page)&&h.page>=1&&h.page<=100?h.page:null,start:h.start,end:h.end,overnight:h.end<h.start,text:bounded(h.text,400)})):[];
@@ -29,8 +32,9 @@ function sanitize(record){
  sha256:/^[a-f0-9]{64}$/.test(record.sha256??'')?record.sha256:null,
  extraction:bounded(record.extraction,100)||'testo non acquisito',lastSeen:iso(record.lastSeen),
  ambito:bounded(record.ambito,160),luogo:bounded(record.luogo,160),published:municipalDate(record.published),declaredStart:source==='comune'?municipalDate(record.declaredStart):null,declaredEnd:source==='comune'?municipalDate(record.declaredEnd):null,
+ textPages,textStatus,textCheckedAt:iso(record.textCheckedAt),pageCount:Number.isInteger(record.pageCount)&&record.pageCount>=1&&record.pageCount<=100?record.pageCount:null,
  detailCheckedAt:iso(record.detailCheckedAt),attachmentStatus:bounded(record.attachmentStatus,100),attachmentNames:Array.isArray(record.attachmentNames)?record.attachmentNames.filter(s=>typeof s==='string').slice(0,30).map(s=>bounded(s,250)):[],
- analysis:analysis?{evidence,periods,hours,references,zones:Array.isArray(analysis.zones)?analysis.zones.filter(z=>typeof z==='string').slice(0,30).map(z=>bounded(z,80)):[]}:null};
+ analysis:analysis?{evidence,periods,hours,references,operativePeriods:Array.isArray(analysis.operativePeriods)?analysis.operativePeriods.filter(p=>p&&/^\d{4}-\d{2}-\d{2}$/.test(p.start)&&/^\d{4}-\d{2}-\d{2}$/.test(p.end)&&p.start<=p.end).slice(0,40).map(p=>({start:p.start,end:p.end})):undefined,dateStatus:bounded(analysis.dateStatus,80),openEnded:!!analysis.openEnded,dateEvidence:Array.isArray(analysis.dateEvidence)?analysis.dateEvidence.filter(e=>e&&typeof e.start==='string'&&typeof e.end==='string').slice(0,40).map(e=>({start:bounded(e.start,10),end:bounded(e.end,10),page:Number.isInteger(e.page)&&e.page>=1&&e.page<=100?e.page:null,kind:bounded(e.kind,60),confidence:bounded(e.confidence,30),text:bounded(e.text,500)})):[],zones:Array.isArray(analysis.zones)?analysis.zones.filter(z=>typeof z==='string').slice(0,30).map(z=>bounded(z,80)):[]}:null};
 }
 function sourceChecks(value){
  const out={};
