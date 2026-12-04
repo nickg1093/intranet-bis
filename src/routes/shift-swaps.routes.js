@@ -5,10 +5,16 @@ import { vacationCatalog } from '../services/vacation-periods.service.js';
 import { todayRome } from '../services/shift-matching.service.js';
 import { addDays } from '../services/shift-math.js';
 import { shiftCatalog } from '../services/shift-catalog.service.js';
-import { previewAutoRoster,activateAutoRoster,syncAutoRoster,stopAutoRoster,editRequestState,previewEdit,editRequest,operationsStatus,accountRecovery,registerRecovery,acknowledgeRecovery,linkedRequest,rosterState,rosterChoice,previewRosterRange,shareRosterRange,shareRoster,unshareRoster,listRoster,rosterPeriod,refreshRosterPreview,refreshRosterShare,previewDirect,createDirect,searchRequests,history,board,createRequest,previewRequest,calendarChoices,previewProposal,propose,cancelRequest,proposalAction,previewCalendar,applyCalendar,setPrefs } from '../services/shift-swaps.service.js';
+import { previewAutoRoster,activateAutoRoster,syncAutoRoster,stopAutoRoster,editRequestState,previewEdit,editRequest,operationScope,operationsStatus,accountRecovery,registerRecovery,acknowledgeRecovery,linkedRequest,rosterState,rosterChoice,previewRosterRange,shareRosterRange,shareRoster,unshareRoster,listRoster,rosterPeriod,refreshRosterPreview,refreshRosterShare,previewDirect,createDirect,searchRequests,history,board,createRequest,previewRequest,calendarChoices,previewProposal,propose,cancelRequest,proposalAction,previewCalendar,applyCalendar,setPrefs } from '../services/shift-swaps.service.js';
 const router=Router();
-router.use((_req,res,next)=>{res.set('Cache-Control','no-store, private');next();});
-router.get('/consent',(req,res)=>res.json({policy:swapPolicy,hash:swapPolicyHash,state:swapConsent(req.user.id),eligible:['captain','sailor'].includes(req.user.professional_role),qualification:req.user.professional_role,calendar:hasPrivacyConsent(req.user.id,'calendar'),roster:rosterConsent(req.user.id).choice}));
+router.use((req,res,next)=>{
+ res.set('Cache-Control','no-store, private');
+ // The scope is a consistency guard, not an authentication credential.
+ const expected=req.get('X-Shift-Swap-Account');
+ if(expected!==undefined&&expected!==operationScope(req.user.id))return res.status(409).json({error:'L’account autenticato è cambiato. Aggiorna l’area personale.',code:'SWAP_ACCOUNT_CHANGED'});
+ next();
+});
+router.get('/consent',(req,res)=>res.json({policy:swapPolicy,hash:swapPolicyHash,state:swapConsent(req.user.id),account_scope:operationScope(req.user.id),eligible:['captain','sailor'].includes(req.user.professional_role),qualification:req.user.professional_role,calendar:hasPrivacyConsent(req.user.id,'calendar'),roster:rosterConsent(req.user.id).choice}));
 router.put('/consent',(req,res)=>{
  if(req.body.choice==='accept'&&!['captain','sailor'].includes(req.user.professional_role))return res.status(403).json({error:'Funzione non disponibile per questa qualifica.'});
  if(!recordSwapConsent(req.user.id,req.body.choice,req.body.version,req.body.hash))return res.status(400).json({error:'Scelta non valida. Rileggi l’informativa.'});
