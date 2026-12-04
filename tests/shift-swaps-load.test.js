@@ -99,8 +99,8 @@ test('BETA load: 100 colleagues, selective roster, concurrent proposals and sing
   assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_roster').get().n,1400);
   assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_proposals WHERE request_id=?').get(target).n,20);
   assert.ok(peak<400*1048576,'Synthetic load exceeded 400 MiB RSS');
-  console.log('SWAP_REPEATED_LOAD '+JSON.stringify({baselineRss,samples,requests:timings.length,peakRssMiB:Math.round(peak/1048576)}));
+  console.log('SWAP_REPEATED_LOAD '+JSON.stringify({baselineRss,samples,requests:timings.length,parallel:40,peakRssMiB:Math.round(peak/1048576)}));
   const sorted=timings.sort((a,b)=>a-b),p95=sorted[Math.ceil(sorted.length*.95)-1];
-  console.log('SWAP_LOAD_METRICS '+JSON.stringify({users:100,sharedDates:1400,requests:sorted.length,parallel:20,p95ms:Math.round(p95),maxMs:Math.round(sorted.at(-1)),peakRssMiB:Math.round(peak/1048576),agreements:1}));
+  console.log('SWAP_LOAD_METRICS '+JSON.stringify({users:100,sharedDates:1400,requests:sorted.length,parallel:40,p95ms:Math.round(p95),maxMs:Math.round(sorted.at(-1)),peakRssMiB:Math.round(peak/1048576),agreements:1}));
  }finally{await new Promise(r=>server.close(r));db.close();await rm(dir,{recursive:true,force:true});}
 });
