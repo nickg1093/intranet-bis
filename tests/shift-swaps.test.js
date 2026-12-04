@@ -330,6 +330,18 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await (await call('A',p+'/roster?date='+autoNext)).json()).items.length,0);
   const bAutoId=db.prepare("SELECT id FROM users WHERE matricola='SWB'").get().id;
   const autoRow=db.prepare('SELECT id FROM personal_shifts WHERE user_id=? AND shift_date=?').get(bAutoId,autoFrom).id;
+  assert.equal((await (await call('B',p+'/roster/state')).json()).auto.rule.pending,0);
+  // Simulate a successful calendar write whose auxiliary sync did not run.
+  db.prepare("UPDATE personal_shifts SET end_time='18:20' WHERE id=?").run(autoRow);
+  const beforeStatus=db.prepare('SELECT total_changes() n').get().n;
+  assert.equal((await (await call('B',p+'/roster/state')).json()).auto.rule.pending,1);
+  assert.equal(db.prepare('SELECT total_changes() n').get().n,beforeStatus);
+  assert.equal((await (await call('A',p+'/roster?date='+autoFrom)).json()).items.length,0);
+  const repair=await (await call('B',p+'/roster/auto/sync','POST',{})).json();assert.deepEqual(repair,{updated:1,removed:0});
+  assert.equal((await (await call('B',p+'/roster/state')).json()).auto.rule.pending,0);
+  assert.equal((await (await call('A',p+'/roster?date='+autoFrom)).json()).items[0].first.offer.end_time,'18:20');
+  assert.equal((await (await call('A',p+'/roster?date='+autoNext)).json()).items.length,0);
+  assert.deepEqual(await (await call('B',p+'/roster/auto/sync','POST',{})).json(),{updated:0,removed:0});
   assert.equal((await call('B','/api/shifts/'+autoRow,'PUT',{shift_date:autoFrom,kind:'rest'})).status,200);
   assert.equal((await (await call('A',p+'/roster?date='+autoFrom)).json()).items[0].first.offer.kind,'rest');
   assert.equal((await call('B','/api/shifts/'+autoRow,'DELETE')).status,200);

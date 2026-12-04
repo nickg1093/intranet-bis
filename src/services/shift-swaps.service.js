@@ -567,9 +567,22 @@ export function shareRosterRange(id,body){
 const autoPolicy=Object.freeze({version:'2026-12-04.auto.1',text:'Attivazione facoltativa per un intervallo fisso di massimo 63 giorni. Tutti i turni riconosciuti, riposi ordinari e compensativi univoci presenti o aggiunti successivamente in queste date saranno condivisi automaticamente dopo ogni modifica al calendario. Le altre assenze e le note non saranno mai pubblicate. Rimuovere una giornata la esclude dalla sincronizzazione. Le proposte private in attesa riferite a una giornata cambiata vengono ritirate; gli accordi accettati restano invariati. Disattivare la funzione rimuove tutte le condivisioni nell’intervallo, anche quelle già inserite manualmente; quelle esterne restano. Nessun rinnovo automatico.'});
 const autoHash=reviewToken({autoPolicy,rosterPolicyHash});
 const autoRule=id=>prepare('SELECT * FROM shift_swap_roster_auto WHERE user_id=?').get(id);
+function autoPlan(id,r,excluded){
+ const today=todayRome(),from=r.date_from>today?r.date_from:addDays(today,1),to=r.date_to;
+ const skip=new Set(excluded),candidates=rangeCandidates(id,from,to).filter(c=>!skip.has(c.date)),eligible=new Set(candidates.map(c=>c.date));
+ const remove=prepare('SELECT * FROM shift_swap_roster WHERE user_id=? AND shift_date BETWEEN ? AND ?').all(id,from,to).filter(old=>!skip.has(old.shift_date)&&!eligible.has(old.shift_date));
+ return {update:candidates.filter(c=>!c.already),remove};
+}
 function autoState(id){
  const r=autoRule(id);
- return {policy:autoPolicy,hash:autoHash,rule:r?{from:r.date_from,to:r.date_to,active:rosterEnabled(id)&&r.policy_hash===autoHash&&r.policy_version===autoPolicy.version&&r.date_to>todayRome(),excluded:prepare('SELECT shift_date FROM shift_swap_roster_exclusions WHERE user_id=? ORDER BY shift_date').all(id).map(x=>x.shift_date)}:null};
+ if(!r)return {policy:autoPolicy,hash:autoHash,rule:null};
+ const active=rosterEnabled(id)&&r.policy_hash===autoHash&&r.policy_version===autoPolicy.version&&r.date_to>todayRome();
+ const excluded=prepare('SELECT shift_date FROM shift_swap_roster_exclusions WHERE user_id=? ORDER BY shift_date').all(id).map(x=>x.shift_date);
+ // Read-only diagnostic: never publish or remove calendar data merely by
+ // opening the management page. The owner can retry after a failed sync.
+ let pending=null;
+ if(active){const plan=autoPlan(id,r,excluded);pending=plan.update.length+plan.remove.length;}
+ return {policy:autoPolicy,hash:autoHash,rule:{from:r.date_from,to:r.date_to,active,excluded,pending}};
 }
 export function previewAutoRoster(id,body){
  if(autoRule(id))fail('Disattiva prima l’intervallo già configurato.');
@@ -593,16 +606,11 @@ export function syncAutoRoster(id){
  const r=autoRule(id);
  if(!r||!rosterEnabled(id)||r.policy_version!==autoPolicy.version||r.policy_hash!==autoHash||r.date_to<=todayRome())return {updated:0,removed:0};
  return db.transaction(()=>{
-  const from=r.date_from>todayRome()?r.date_from:addDays(todayRome(),1),to=r.date_to;
-  const excluded=new Set(prepare('SELECT shift_date FROM shift_swap_roster_exclusions WHERE user_id=?').all(id).map(x=>x.shift_date));
-  const candidates=rangeCandidates(id,from,to).filter(c=>!excluded.has(c.date));
-  const eligible=new Set(candidates.map(c=>c.date));
-  let removed=0,updated=0;
-  for(const old of prepare('SELECT * FROM shift_swap_roster WHERE user_id=? AND shift_date BETWEEN ? AND ?').all(id,from,to)){
-   if(!excluded.has(old.shift_date)&&!eligible.has(old.shift_date)){removeShared(old);removed++;}
-  }
-  for(const c of candidates){if(!c.already){shareRoster(id,{date:c.date});updated++;}}
-  return {updated,removed};
+  const excluded=prepare('SELECT shift_date FROM shift_swap_roster_exclusions WHERE user_id=?').all(id).map(x=>x.shift_date);
+  const plan=autoPlan(id,r,excluded);
+  for(const old of plan.remove)removeShared(old);
+  for(const c of plan.update)shareRoster(id,{date:c.date});
+  return {updated:plan.update.length,removed:plan.remove.length};
  })();
 }
 // Calendar writes are authoritative. A failed auxiliary synchronization must

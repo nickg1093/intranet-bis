@@ -493,7 +493,7 @@ function renderAuto(){
  const a=rosterState.auto,r=a.rule;
  $('auto-policy').textContent=a.policy.text;
  $('auto-active').hidden=!r;$('auto-new').hidden=!!r;
- if(r){$('auto-state').textContent=(r.active?'Attiva':'Non attiva / scaduta')+' · '+fmt(r.from)+' – '+fmt(r.to)+(r.excluded.length?' · Date escluse: '+r.excluded.map(fmt).join(', '):'');$('auto-sync').disabled=!r.active;}
+ if(r){$('auto-state').textContent=(r.active?'Attiva':'Non attiva / scaduta')+' · '+fmt(r.from)+' – '+fmt(r.to)+(r.active?(r.pending===0?' · Prospetto aggiornato':r.pending>0?' · '+r.pending+' giornate da riallineare. Usa Sincronizza ora.':''):'')+(r.excluded.length?' · Date escluse: '+r.excluded.map(fmt).join(', '):'');$('auto-sync').disabled=!r.active;}
 }
 async function previewAuto(){
  resetAutoDraft();
@@ -593,7 +593,7 @@ for(const field of ['roster-range-from','roster-range-to'])$(field).addEventList
 $('auto-preview').addEventListener('click',()=>run(previewAuto,$('auto-preview')));
 $('auto-confirm').addEventListener('change',()=>{$('auto-activate').disabled=!autoDraft||!$('auto-confirm').checked;});
 $('auto-activate').addEventListener('click',()=>run(activateAuto,$('auto-activate')));
-$('auto-sync').addEventListener('click',()=>run(async()=>{await api('/roster/auto/sync','POST',{});await loadRosterState();showNotice('Prospetto sincronizzato.');},$('auto-sync')));
+$('auto-sync').addEventListener('click',()=>run(async()=>{const result=await api('/roster/auto/sync','POST',{});await loadRosterState();showNotice('Prospetto sincronizzato: '+result.updated+' giornate aggiornate, '+result.removed+' rimosse.');},$('auto-sync')));
 $('auto-stop').addEventListener('click',()=>run(async()=>{if(!await askConfirm('Disattivare la condivisione continuativa e rimuovere tutte le giornate condivise nell’intervallo, incluse quelle già condivise manualmente?','Disattiva e rimuovi'))return;await api('/roster/auto/stop','POST',{});await loadRosterState();showNotice('Condivisione continuativa disattivata.');},$('auto-stop')));
 $('roster-range-preview').addEventListener('click',()=>run(previewRosterRange,$('roster-range-preview')));
 $('roster-range-confirm').addEventListener('click',()=>run(confirmRosterRange,$('roster-range-confirm')));
