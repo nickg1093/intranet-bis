@@ -19,13 +19,15 @@ function renderEvidence(row,r){
  if(r.previousAnalysis)d.append(node('p','Analisi precedente: '+fmt.format(new Date(r.previousCheckedAt))+'. Il PDF pubblicato potrebbe essere cambiato.','measurement-meta'));
  if(a.zones?.length)d.append(node('p','Zone citate: '+a.zones.join(', ')));
  for(const p of a.periods||[])d.append(node('p','Periodo dichiarato: '+date(p.start)+' – '+date(p.end)+' (validità da verificare)','measurement-meta'));
+ for(const h of a.hours||[])d.append(node('p','Fascia oraria citata: '+h.start+' – '+h.end+(h.overnight?' (oltre mezzanotte)':'')+' · '+(h.page?'pag. '+h.page:'titolo')+' · '+h.text,'measurement-meta'));
+ for(const ref of a.references||[])d.append(node('p','Riferimento ad altra ordinanza: '+ref.number+' · '+ref.action+' · '+(ref.page?'pag. '+ref.page:'titolo')+' · '+ref.text+' (effetto da verificare)','measurement-meta'));
  for(const e of a.evidence||[])d.append(node('p','Pag. '+e.page+' · '+e.text+(e.truncated?' […]':'')));
  row.append(d);
 }
 function render(){
   if(!data)return;
   const filter=el('ordinances-source').value,query=normalize(el('ordinances-query').value).trim();
-  const records=data.records.filter(r=>(filter==='all'||r.source===filter)&&normalize([r.number,r.description,r.relevance,...(r.analysis?.zones||r.previousAnalysis?.zones||[]),...(r.analysis?.evidence||r.previousAnalysis?.evidence||[]).map(e=>e.text)].join(' ')).includes(query));
+  const records=data.records.filter(r=>(filter==='all'||r.source===filter)&&normalize([r.number,r.description,r.relevance,...(r.analysis?.zones||r.previousAnalysis?.zones||[]),...(r.analysis?.evidence||r.previousAnalysis?.evidence||[]).map(e=>e.text),...(r.analysis?.references||r.previousAnalysis?.references||[]).map(e=>e.number+' '+e.text)].join(' ')).includes(query));
   const list=el('ordinances-list');list.replaceChildren();
   for(const r of records){
     const row=node('article',null,'meteo-source');
