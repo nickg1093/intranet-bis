@@ -733,6 +733,35 @@ export function operationsStatus(id,body){
   return {id:key,recorded:false};
  })};
 }
+// The recovery journal belongs to the authenticated account, not to a browser.
+const recoveryWindow="created_at>=datetime('now','-7 days')";
+export function accountRecovery(id){
+ if(!enabled(id))fail('Accesso non disponibile.',403);
+ const ids=prepare("SELECT operation_id FROM shift_swap_recovery WHERE user_id=? AND "+recoveryWindow+" ORDER BY created_at,operation_id LIMIT 20").all(id).map(r=>r.operation_id);
+ return ids.length?operationsStatus(id,{ids}):{items:[]};
+}
+export function registerRecovery(id,body){
+ if(!enabled(id))fail('Accesso non disponibile.',403);
+ const key=validKey(body.id);
+ return db.transaction(()=>{
+  // Expiration applies only to technical recovery markers, never to business records.
+  prepare("DELETE FROM shift_swap_recovery WHERE user_id=? AND NOT ("+recoveryWindow+")").run(id);
+  const old=prepare('SELECT 1 FROM shift_swap_recovery WHERE user_id=? AND operation_id=?').get(id,key);
+  if(!old&&prepare('SELECT count(*) n FROM shift_swap_recovery WHERE user_id=?').get(id).n>=20)fail('Controlla e chiudi gli invii da verificare prima di iniziare una nuova operazione.');
+  prepare('INSERT OR IGNORE INTO shift_swap_recovery(user_id,operation_id) VALUES(?,?)').run(id,key);
+  return {id:key};
+ })();
+}
+export function acknowledgeRecovery(id,body){
+ if(!enabled(id))fail('Accesso non disponibile.',403);
+ if(!Array.isArray(body.ids)||!body.ids.length||body.ids.length>20)fail('Elenco operazioni non valido.',400);
+ const ids=[...new Set(body.ids.map(validKey))];
+ return db.transaction(()=>{
+  const remove=prepare('DELETE FROM shift_swap_recovery WHERE user_id=? AND operation_id=?');
+  for(const key of ids)remove.run(id,key);
+  return {ok:true};
+ })();
+}
 export function linkedRequest(id,rid){
  const me=enabled(id),r=req(rid);
  if(!me||!r||directMarker(r.id)||!compatibleProfiles(me,enabled(r.owner_id))||r.status!=='open'||expiredRequest(r)||!wantedCurrent(r,parse(r.offer_json))||!current(r.owner_id,parse(r.offer_json),parse(r.source_json))||locked(r.owner_id,parse(r.offer_json),parse(r.offer_json)))fail('Richiesta non disponibile o non compatibile.',404);
