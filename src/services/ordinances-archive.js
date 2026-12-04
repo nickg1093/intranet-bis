@@ -52,10 +52,16 @@ export function mergeArchive(previous,batch){
  const records=new Map(previous.records.map(r=>{const s=sanitize(r);return [s.id+'|'+(s.sha256||''),s]}));
  for(const item of batch.records){
   if(item.source!==batch.source)throw Error('Ente non coerente');
-  const next=sanitize({...item,lastSeen:batch.checkedAt});
-  const variants=[...records.values()].filter(r=>r.id===next.id);
+  const enrichment=batch.mode==='enrichment';
+  const variants=[...records.values()].filter(r=>r.id===item.id);
+  if(enrichment&&(!variants.length||!variants.some(r=>r.source===item.source&&r.url===item.url)))throw Error('Arricchimento senza osservazione ufficiale precedente');
+  const observed=enrichment?variants.map(r=>r.lastSeen).filter(Boolean).sort().at(-1):batch.checkedAt;
+  const next=sanitize({...item,lastSeen:observed});
+  if(enrichment&&!observed)throw Error('Data indice precedente mancante');
   if(!next.sha256&&variants.some(r=>r.sha256)){
    // A failed download must never replace a previously extracted revision.
+   // Preserve the attempt date independently, so retries do not monopolize the queue.
+   for(const v of variants)if(next.textAttemptAt&&(!v.textAttemptAt||v.textAttemptAt<next.textAttemptAt))records.set(v.id+'|'+(v.sha256||''),{...v,textAttemptAt:next.textAttemptAt});
    continue;
   }
   if(next.sha256)records.delete(next.id+'|');
@@ -64,13 +70,15 @@ export function mergeArchive(previous,batch){
   // A plain index observation must not erase previously verified detail fields.
   // Keep the detail timestamp separate from the latest index observation.
   const sameTitle=old&&old.description===next.description&&old.url===next.url;
-  if(sameTitle&&old.detailCheckedAt&&!next.detailCheckedAt){
-   records.set(k,{...next,declaredStart:old.declaredStart,declaredEnd:old.declaredEnd,detailCheckedAt:old.detailCheckedAt,attachmentStatus:old.attachmentStatus,attachmentNames:old.attachmentNames,extraction:old.extraction,analysis:old.analysis||next.analysis});
+  if(old?.textStatus==='testo indicizzato'&&next.textStatus!=='testo indicizzato'&&old.sha256===next.sha256){
+   records.set(k,{...old,lastSeen:next.lastSeen,textAttemptAt:next.textAttemptAt||old.textAttemptAt});
+  }else if(sameTitle&&old.detailCheckedAt&&!next.detailCheckedAt){
+   records.set(k,{...next,declaredStart:old.declaredStart,declaredEnd:old.declaredEnd,detailCheckedAt:old.detailCheckedAt,attachmentStatus:old.attachmentStatus,attachmentNames:old.attachmentNames,extraction:old.extraction,textAttemptAt:next.textAttemptAt||old.textAttemptAt,textCheckedAt:old.textCheckedAt,textPages:old.textPages,textStatus:old.textStatus,pageCount:old.pageCount,analysis:old.analysis||next.analysis});
   }else records.set(k,old?.analysis&&!next.analysis?{...old,lastSeen:next.lastSeen}:next);
  }
  if(records.size>MAX_RECORDS)throw Error('Archivio pieno: necessario un archivio storico separato');
  const checks=sourceChecks(previous.checks);
- if(!checks[batch.source]||checks[batch.source].checkedAt<=batch.checkedAt){
+ if(batch.mode!=='enrichment'&&(!checks[batch.source]||checks[batch.source].checkedAt<=batch.checkedAt)){
   checks[batch.source]={checkedAt:batch.checkedAt,processed:batch.records.length,candidates:Number.isSafeInteger(batch.candidates)&&batch.candidates>=0?batch.candidates:null,failed:Array.isArray(batch.failed)?batch.failed.length:batch.records.filter(r=>r.extraction==='non disponibile'||r.extraction==='allegato non disponibile').length,partial:true};
  }
  const out={version:1,records:[...records.values()],checks:sourceChecks(checks)};
