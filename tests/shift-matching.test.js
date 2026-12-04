@@ -13,6 +13,9 @@ test('catalogo, stime e incrocio bidirezionale con prospetto valido',()=>{
  assert.equal(compatibleProfiles({professional_role:'captain',group_name:'A'},{professional_role:'captain',group_name:'B'}),true);
  assert.equal(compatibleProfiles({professional_role:'sailor'},{professional_role:'sailor'}),true);
  assert.equal(compatibleProfiles({professional_role:'inspector'},{professional_role:'inspector'}),false);
+ const rest=normalizeWanted({mode:'rest',rest_dates:['2026-12-16','2026-12-14']},a,'2026-12-01');assert.deepEqual(rest.rest_dates,['2026-12-14','2026-12-16']);
+ assert.equal(wantedMatches(a,rest,{...b,from:'2026-12-15',to:'2026-12-15'}),false);assert.equal(wantedMatches(a,rest,{...b,from:'2026-12-16',to:'2026-12-16'}),true);
+ assert.equal(normalizeWanted({mode:'rest',rest_dates:[a.from,'2026-12-16']},a,'2026-12-01'),null);
  assert.equal(compatibleProfiles({professional_role:'captain',group_name:'A'},{professional_role:'captain',group_name:'a'}),true);
  assert.equal(calendarScreen([{...workRow(b),id:1}],a,b).status,'conflict');
  assert.equal(calendarScreen([{...workRow(b),id:1}],a,b,[1]).status,'unknown');

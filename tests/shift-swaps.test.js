@@ -129,10 +129,21 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
    assert.equal((await call(who,'/api/shifts','POST',{...work,shift_date:date,repeat_forever:false,interval_days:0})).status,201);
    assert.equal((await call(who,'/api/shifts','POST',{shift_date:restDate,kind:'rest'})).status,201);
   }
+  const extra=addDays(d2,2),extra2=addDays(d2,3);
+  assert.equal((await call('A','/api/shifts','POST',{shift_date:extra,kind:'rest'})).status,201);
   const xrid=randomUUID(),xpid=randomUUID();
-  assert.equal((await call('A',p+'/requests/preview','POST',{offer:{kind:'work',from:d1,code:'LAA1'},wanted:{mode:'rest',from:addDays(d2,2)},calendar:true})).status,409);
+  assert.equal((await call('A',p+'/requests/preview','POST',{offer:{kind:'work',from:d1,code:'LAA1'},wanted:{mode:'rest',from:extra2},calendar:true})).status,409);
   assert.equal((await call('A',p+'/requests/preview','POST',{offer:{kind:'work',from:d1,code:'LAA1'},wanted:{mode:'dates',from:d2},calendar:true})).status,400);
-  assert.equal((await call('A',p+'/requests','POST',{id:xrid,offer:{kind:'work',from:d1,code:'LAA1'},wanted:{mode:'rest',from:d2},calendar:true})).status,200);
+  const alternateDraft={offer:{kind:'work',from:d1,code:'LAA1'},wanted:{mode:'rest',rest_dates:[extra,d2]},calendar:true};
+  const alternatePreview=await (await call('A',p+'/requests/preview','POST',alternateDraft)).json();assert.deepEqual(alternatePreview.wanted.rest_dates,[d2,extra]);
+  assert.equal((await call('A',p+'/requests/preview','POST',{...alternateDraft,wanted:{mode:'rest',rest_dates:[d2,extra2]}})).status,409);
+  assert.equal((await call('A',p+'/requests/preview','POST',{...alternateDraft,wanted:{mode:'rest',rest_dates:[d2,d2]}})).status,400);
+  assert.equal((await call('A',p+'/requests','POST',{id:xrid,...alternateDraft,review_token:alternatePreview.review_token})).status,200);
+  assert.deepEqual((await (await call('B',p+'/requests/'+xrid)).json()).wanted.rest_dates,[d2,extra]);
+  // One changed alternative does not invalidate the other or disclose the reason.
+  db.prepare("DELETE FROM personal_shifts WHERE user_id=? AND shift_date=? AND kind='rest'").run(aUser,extra);
+  const remaining=await (await call('B',p+'/requests/'+xrid)).json();assert.equal(remaining.wanted.from,d2);assert.equal(remaining.wanted.rest_dates,undefined);assert.equal(remaining.stale,false);
+  assert.equal((await call('B',p+'/requests/'+xrid+'/preview','POST',{offer:{kind:'work',from:extra,code:'LAA2'},calendar:false,rest_confirmed:true})).status,400);
   assert.equal((await call('B',p+'/requests/'+xrid+'/proposals','POST',{id:xpid,offer:{kind:'work',from:d2,code:'LAA2'},calendar:true})).status,200);
   const xact=(who,action)=>call(who,p+'/proposals/'+xpid+'/action','POST',{action});
   assert.equal((await xact('A','accept')).status,200);
@@ -231,6 +242,12 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await call('B',p+'/proposals/'+dk+'/action','POST',{action:'accept'})).status,404);
   assert.equal((await rConsent('B','accept')).status,200);
   const r2=await (await call('B',p+'/roster/share','POST',{date:first})).json(),w2=await (await call('B',p+'/roster/share','POST',{date:second})).json();
+  // A prior narrower consent must not silently authorize a wider audience.
+  db.prepare("UPDATE shift_swap_roster_consents SET version='old-test-version' WHERE id=(SELECT max(id) FROM shift_swap_roster_consents WHERE user_id=(SELECT id FROM users WHERE matricola='SWB'))").run();
+  assert.equal((await (await call('B',p+'/roster/state')).json()).state.choice,'unset');
+  assert.equal((await (await call('A',p+'/roster?date='+first+'&second='+second)).json()).items.length,0);
+  assert.equal((await rConsent('B','accept')).status,200);
+  assert.equal((await (await call('A',p+'/roster?date='+first+'&second='+second)).json()).items.length,1);
   const direct2={...directBody,target_share:w2.id,target_rest_share:r2.id};
   const prev2=await (await call('A',p+'/direct/preview','POST',direct2)).json(),dk2=randomUUID();
   assert.equal((await call('A',p+'/direct','POST',{...direct2,id:dk2,review_token:prev2.review_token})).status,200);

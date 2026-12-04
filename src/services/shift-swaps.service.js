@@ -2,7 +2,7 @@ import db from '../config/database.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { swapConsent, rosterConsent, rosterPolicy, rosterPolicyHash, recordRosterConsent } from './shift-swaps-privacy.service.js';
 import { privacyState } from './privacy.js';
-import { normalizeOffer, normalizeWanted, compatibleProfiles, wantedMatches, mutualMatch, todayRome, days, workRow, calendarScreen, estimate, interval } from './shift-matching.service.js';
+import { normalizeOffer, normalizeWanted, restDates, compatibleProfiles, wantedMatches, mutualMatch, todayRome, days, workRow, calendarScreen, estimate, interval } from './shift-matching.service.js';
 import { addDays, minutes, validateShift, validDate } from './shift-math.js';
 import { suggestedAllowances, allowanceIds } from './shift-allowances.service.js';
 import { shiftTemplate } from './shift-catalog.service.js';
@@ -27,15 +27,25 @@ const checkReview=(body,expected)=>{if(body.review_token!=null&&body.review_toke
 const inputHash=body=>createHash('sha256').update(JSON.stringify(canonical({offer:body.offer,wanted:body.wanted,calendar:body.calendar===true,...(body.rest_confirmed===true?{rest_confirmed:true}:{})}))).digest('hex');
 const matchesRow=(row,offer)=>row&&row.kind===offer.kind&&row.shift_date>=offer.from&&row.shift_date<=offer.to&&(offer.kind==='vacation'||(String(row.code).trim().toUpperCase()===offer.code&&row.start_time===offer.start_time&&row.end_time===offer.end_time&&row.paid_minutes===offer.paid_minutes));
 
-const wantedCurrent=(r,offer)=>{
+function activeWanted(r,offer){
  const wanted=parse(r.wanted_json);
- if(offer.kind==='work'&&!['same','rest'].includes(wanted.mode))return false;
- if(!same(normalizeWanted(wanted,offer),wanted))return false;
- if(wanted.mode==='rest'&&parse(r.source_json).length){try{restCheck(r.owner_id,wanted.from,true,false);}catch(e){if(e.swapStatus)return false;throw e;}}
- return true;
-};
+ if(offer.kind==='work'&&!['same','rest'].includes(wanted.mode))return null;
+ if(wanted.mode!=='rest')return same(normalizeWanted(wanted,offer),wanted)?wanted:null;
+ // Validate the originally saved canonical dates, then drop alternatives
+ // which have elapsed, changed, or are already involved in an agreement.
+ if(!validDate(wanted.from)||!same(normalizeWanted(wanted,offer,addDays(wanted.from,-1)),wanted))return null;
+ const dates=restDates(wanted).filter(date=>{
+  if(date<=todayRome()||locked(r.owner_id,{kind:'rest',from:date,to:date},{kind:'rest',from:date,to:date}))return false;
+  if(parse(r.source_json).length){try{restCheck(r.owner_id,date,true,false);}catch(e){if(e.swapStatus)return false;throw e;}}
+  return true;
+ });
+ if(!dates.length)return null;
+ const {rest_dates,...other}=wanted;
+ return normalizeWanted({...other,from:dates[0],to:dates.at(-1),rest_dates:dates},offer);
+}
+const wantedCurrent=(r,offer)=>!!activeWanted(r,offer);
 const expiredRequest=r=>{const offer=parse(r.offer_json),wanted=parse(r.wanted_json),today=todayRome();return offer.from<=today||!!wanted.to&&wanted.to<=today;};
-const publicReq=(r,u)=>({id:r.id,owner:name(u),offer:parse(r.offer_json),wanted:parse(r.wanted_json),status:r.status,expired:expiredRequest(r),stale:r.status==='open'&&!expiredRequest(r)&&(!current(r.owner_id,parse(r.offer_json),parse(r.source_json))||!wantedCurrent(r,parse(r.offer_json)))});
+const publicReq=(r,u)=>({id:r.id,owner:name(u),offer:parse(r.offer_json),wanted:r.status==='open'?(activeWanted(r,parse(r.offer_json))||parse(r.wanted_json)):parse(r.wanted_json),status:r.status,expired:expiredRequest(r),stale:r.status==='open'&&!expiredRequest(r)&&(!current(r.owner_id,parse(r.offer_json),parse(r.source_json))||!wantedCurrent(r,parse(r.offer_json)))});
 // Calendar offers come exclusively from the authenticated user's rows. The
 // preview lists projections without materialising or modifying private data.
 function calendarOffer(row,today=todayRome()){
@@ -119,7 +129,7 @@ function restCheck(id,date,linked,declared){
 function validateNewWanted(id,offer,wanted,body){
  if(offer.kind!=='work')return;
  if(!['same','rest'].includes(wanted.mode))fail('Scegli cambio turno nella stessa giornata o cambio riposo.',400);
- if(wanted.mode==='rest')restCheck(id,wanted.from,body.calendar===true,body.rest_confirmed===true);
+ if(wanted.mode==='rest')for(const date of restDates(wanted)){restCheck(id,date,body.calendar===true,body.rest_confirmed===true);lockCheck(id,{kind:'rest',from:date,to:date},{kind:'rest',from:date,to:date});}
 }
 function validateRestProposal(id,r,offer,original,body){
  if(offer.kind!=='work'||offer.from===original.from)return;
@@ -130,7 +140,7 @@ function validateRestProposal(id,r,offer,original,body){
 }
 function pair(r,p,allowPast=false){
  const a=enabled(r.owner_id),b=enabled(p.proposer_id),off= parse(r.offer_json),inc=parse(p.offer_json);
- if(!compatibleProfiles(a,b)||(!allowPast&&!wantedCurrent(r,off))||!current(a.id,off,parse(r.source_json),allowPast)||!current(b.id,inc,parse(p.source_json),allowPast)||!wantedMatches(off,parse(r.wanted_json),inc))fail('Richiesta non più compatibile, scaduta o modificata.');
+ if(!compatibleProfiles(a,b)||(!allowPast&&!wantedCurrent(r,off))||!current(a.id,off,parse(r.source_json),allowPast)||!current(b.id,inc,parse(p.source_json),allowPast)||!wantedMatches(off,allowPast?parse(r.wanted_json):activeWanted(r,off),inc))fail('Richiesta non più compatibile, scaduta o modificata.');
  if(!allowPast&&directMarker(r.id)){const d=directMarker(r.id);if(!sharedCurrent(shared(d.target_share))||d.target_rest_share&&!sharedCurrent(shared(d.target_rest_share)))fail('Le giornate condivise dal collega non sono più disponibili.');}
  if(!allowPast&&off.kind==='work'&&off.from!==inc.from){if(parse(r.wanted_json).mode!=='rest')fail('Accordo precedente: ripubblica come cambio riposo.');restCheck(a.id,inc.from,parse(r.source_json).length>0,true);restCheck(b.id,off.from,parse(p.source_json).length>0,true);}
  return {a,b,off,inc};
@@ -184,7 +194,7 @@ function screen(id,off,inc,sources,force=false){
 function livePending(p){
  const r=req(p.request_id),d=r&&directMarker(r.id);
  if(d&&(!sharedCurrent(shared(d.target_share))||d.target_rest_share&&!sharedCurrent(shared(d.target_rest_share))))return false;
- return !!r&&r.status==='open'&&!expiredRequest(r)&&compatibleProfiles(enabled(r.owner_id),enabled(p.proposer_id))&&wantedCurrent(r,parse(r.offer_json))&&current(r.owner_id,parse(r.offer_json),parse(r.source_json))&&current(p.proposer_id,parse(p.offer_json),parse(p.source_json));
+ return !!r&&r.status==='open'&&!expiredRequest(r)&&compatibleProfiles(enabled(r.owner_id),enabled(p.proposer_id))&&wantedMatches(parse(r.offer_json),activeWanted(r,parse(r.offer_json)),parse(p.offer_json))&&current(r.owner_id,parse(r.offer_json),parse(r.source_json))&&current(p.proposer_id,parse(p.offer_json),parse(p.source_json));
 }
 function validKey(id){if(typeof id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))fail('Identificativo operazione non valido.',400);return id;}
 export function setPrefs(id,body){
@@ -222,11 +232,13 @@ export function searchRequests(id,body){
  const list=board(id).board.filter(r=>mutualMatch({offer,wanted},r)&&!locked(id,offer,r.offer)&&screen(id,offer,r.offer,[]).status==='unknown');
  const roster=[];
  if(offer.kind==='work'){
-  const second=wanted.mode==='rest'?wanted.from:null;
-  for(const entry of listRoster(id,offer.from,second).items){
-   const selected=entry.second||entry.first;
-   if(selected.offer.kind!=='work'||second&&entry.first.offer.kind!=='rest'||!wantedMatches(offer,wanted,selected.offer))continue;
-   try{directPlan(id,{...body,target_share:selected.id,target_rest_share:second?entry.first.id:undefined});roster.push(entry);}catch(e){if(!e.swapStatus)throw e;}
+  for(const second of wanted.mode==='rest'?restDates(wanted):[null]){
+   for(const entry of listRoster(id,offer.from,second).items){
+    const selected=entry.second||entry.first;
+    if(selected.offer.kind!=='work'||second&&entry.first.offer.kind!=='rest'||!wantedMatches(offer,wanted,selected.offer))continue;
+    try{directPlan(id,{...body,target_share:selected.id,target_rest_share:second?entry.first.id:undefined});roster.push(entry);}catch(e){if(!e.swapStatus)throw e;}
+    if(roster.length>=100)break;
+   }
    if(roster.length>=100)break;
   }
  }
@@ -245,7 +257,7 @@ export function previewProposal(id,rid,body){
  const r=req(rid),me=enabled(id);
  if(!r||directMarker(r.id)||r.owner_id===id||r.status!=='open'||!compatibleProfiles(me,enabled(r.owner_id)))fail('Richiesta non disponibile.',404);
  const offer=resolveOffer(id,body),original=parse(r.offer_json);
- if(!offer||!wantedCurrent(r,original)||!wantedMatches(original,parse(r.wanted_json),offer)||!current(r.owner_id,original,parse(r.source_json)))fail('Proposta non compatibile.',400);
+ if(!offer||!wantedMatches(original,activeWanted(r,original),offer)||!current(r.owner_id,original,parse(r.source_json)))fail('Proposta non compatibile.',400);
  validateRestProposal(id,r,offer,original,body);
  validatePreviewSource(id,body,offer);
  lockCheck(id,offer,original);lockCheck(r.owner_id,original,offer);
@@ -259,7 +271,7 @@ export function propose(id,rid,body){
   const r=req(rid);
   if(!r||directMarker(r.id)||r.owner_id===id||r.status!=='open'||!compatibleProfiles(enabled(id),enabled(r.owner_id)))fail('Richiesta non disponibile.',404);
   const offer=resolveOffer(id,body),original=parse(r.offer_json);
-  if(!offer||!wantedCurrent(r,original)||!wantedMatches(original,parse(r.wanted_json),offer)||!current(r.owner_id,original,parse(r.source_json)))fail('Proposta non compatibile.',400);
+  if(!offer||!wantedMatches(original,activeWanted(r,original),offer)||!current(r.owner_id,original,parse(r.source_json)))fail('Proposta non compatibile.',400);
  validateRestProposal(id,r,offer,original,body);
   checkReview(body,reviewToken({offer,original,rid}));
   const source=sourceFor(id,offer,body.calendar===true);
@@ -532,7 +544,7 @@ export function board(id){
  const requests=db.prepare("SELECT r.* FROM shift_swap_requests r JOIN users u ON u.id=r.owner_id WHERE r.status='open' AND r.id NOT IN (SELECT request_id FROM shift_swap_direct) AND r.owner_id<>? AND u.active=1 AND u.verified=1 AND u.approved_at IS NOT NULL AND u.professional_role=? AND json_extract(r.offer_json,'$.from')>? AND (json_extract(r.wanted_json,'$.to') IS NULL OR json_extract(r.wanted_json,'$.to')>?) ORDER BY r.created_at DESC,r.id LIMIT 500").all(id,me.professional_role,todayRome(),todayRome());
  const available=requests.filter(r=>!expiredRequest(r)&&wantedCurrent(r,parse(r.offer_json))&&compatibleProfiles(me,enabled(r.owner_id))&&current(r.owner_id,parse(r.offer_json),parse(r.source_json))&&!locked(r.owner_id,parse(r.offer_json),parse(r.offer_json)));
  const myOpen=own.filter(r=>r.status==='open'&&!expiredRequest(r)&&wantedCurrent(r,parse(r.offer_json))&&current(id,parse(r.offer_json),parse(r.source_json))&&!locked(id,parse(r.offer_json),parse(r.offer_json)));
- const matches=prefs(id).matching?available.filter(r=>myOpen.some(m=>mutualMatch({offer:parse(m.offer_json),wanted:parse(m.wanted_json)},{offer:parse(r.offer_json),wanted:parse(r.wanted_json)})&&!locked(id,parse(m.offer_json),parse(r.offer_json))&&!locked(r.owner_id,parse(r.offer_json),parse(m.offer_json))&&screen(id,parse(m.offer_json),parse(r.offer_json),parse(m.source_json)).status==='unknown'&&screen(r.owner_id,parse(r.offer_json),parse(m.offer_json),parse(r.source_json)).status==='unknown')):[];
+ const matches=prefs(id).matching?available.filter(r=>myOpen.some(m=>mutualMatch({offer:parse(m.offer_json),wanted:activeWanted(m,parse(m.offer_json))},{offer:parse(r.offer_json),wanted:activeWanted(r,parse(r.offer_json))})&&!locked(id,parse(m.offer_json),parse(r.offer_json))&&!locked(r.owner_id,parse(r.offer_json),parse(m.offer_json))&&screen(id,parse(m.offer_json),parse(r.offer_json),parse(m.source_json)).status==='unknown'&&screen(r.owner_id,parse(r.offer_json),parse(m.offer_json),parse(r.source_json)).status==='unknown')):[];
  const proposals=db.prepare('SELECT p.* FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id WHERE r.owner_id=? OR p.proposer_id=? ORDER BY p.created_at DESC LIMIT 200').all(id,id).flatMap(p=>{
   const r=req(p.request_id),a=enabled(r.owner_id),b=enabled(p.proposer_id);
   if(!a||!b)return [];

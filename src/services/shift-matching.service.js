@@ -21,7 +21,8 @@ export function normalizeOffer(input,today=todayRome()) {
  if(!validateShift(row))return null;
  return {kind:'work',from:input.from,to,code,start_time:row.start_time,end_time:row.end_time,paid_minutes:row.paid_minutes,line:t.linea,pontile:t.pontile_cambio,cavana:t.cavana};
 }
-export function normalizeWanted(input,offer) {
+export const restDates=w=>w?.mode==='rest'?(w.rest_dates||[w.from]):[];
+export function normalizeWanted(input,offer,today=todayRome()) {
  if(!input||!['same','dates','open','rest'].includes(input.mode)||!offer)return null;
  if(offer.kind==='vacation'){
   if(input.mode==='open')return {mode:'open',from:null,to:null,start:null,end:null,line:''};
@@ -31,10 +32,17 @@ export function normalizeWanted(input,offer) {
   if((input.from&&input.from!==p.from)||(input.to&&input.to!==p.to))return null;
   return {mode:'dates',from:p.from,to:p.to,period_id:p.id,label:p.label,start:null,end:null,line:''};
  }
- const from=input.mode==='same'?offer.from:input.mode==='open'?null:input.from;
- const to=input.mode==='same'?offer.from:input.mode==='open'?null:input.mode==='rest'?from:input.to||from;
- if(input.mode==='rest'&&(!validDate(from)||from===offer.from||from<=todayRome()||input.to&&input.to!==from))return null;
- if(from&&(!validDate(from)||!validDate(to)||to<from||to>addDays(from,366)||to<=todayRome()||to>addDays(todayRome(),366)))return null;
+ let alternatives=[];
+ if(input.mode==='rest'){
+  if(input.rest_dates!==undefined&&(!Array.isArray(input.rest_dates)||!input.rest_dates.length||input.rest_dates.length>7))return null;
+  alternatives=input.rest_dates?[...input.rest_dates]:[input.from];
+  if(new Set(alternatives).size!==alternatives.length||alternatives.some(d=>!validDate(d)||d===offer.from||d<=today||d>addDays(today,366)))return null;
+  alternatives.sort();
+  if(input.from&&input.from!==alternatives[0]||input.to&&input.to!==alternatives.at(-1))return null;
+ }else if(input.rest_dates!==undefined)return null;
+ const from=input.mode==='same'?offer.from:input.mode==='open'?null:input.mode==='rest'?alternatives[0]:input.from;
+ const to=input.mode==='same'?offer.from:input.mode==='open'?null:input.mode==='rest'?alternatives.at(-1):input.to||from;
+ if(from&&(!validDate(from)||!validDate(to)||to<from||to>addDays(from,366)||to<=today||to>addDays(today,366)))return null;
  if(input.mode==='dates'&&!from)return null;
  const start=offer.kind==='work'?(input.start||null):null,end=offer.kind==='work'?(input.end||null):null;
  if((start&&typeof start!=='string')||(end&&typeof end!=='string'))return null;
@@ -42,9 +50,9 @@ export function normalizeWanted(input,offer) {
  const line=offer.kind==='work'&&typeof input.line==='string'?input.line.trim():'';
  if(line&&!shiftCatalog.some(t=>t.linea===line))return null;
  const code=typeof input.code==='string'?input.code.trim().toUpperCase():'',band=input.band||'';
- if(code&&(!shiftCatalog.some(t=>t.codice===code)||from&&from===to&&!shiftTemplate(code,from)))return null;
+ if(code&&(!shiftCatalog.some(t=>t.codice===code)||from&&from===to&&!shiftTemplate(code,from)||alternatives.length>1&&!alternatives.some(d=>shiftTemplate(code,d))))return null;
  if(!['','morning','afternoon','evening'].includes(band))return null;
- return {mode:input.mode,from,to,start,end,line,...(code?{code}:{}),...(band?{band}:{})};
+ return {mode:input.mode,from,to,start,end,line,...(code?{code}:{}),...(band?{band}:{}),...(alternatives.length>1?{rest_dates:alternatives}:{})};
 }
 export function compatibleProfiles(a,b) {return !!a&&!!b&&['captain','sailor'].includes(a.professional_role)&&a.professional_role===b.professional_role;}
 export function wantedMatches(offer,wanted,other) {
@@ -55,7 +63,7 @@ export function wantedMatches(offer,wanted,other) {
   return !!a&&!!b&&offer.assigned===true&&other.assigned===true&&a.id!==b.id&&a.campaign===b.campaign&&a.from===offer.from&&a.to===offer.to&&b.from===other.from&&b.to===other.to&&(!wanted.period_id||wanted.period_id===b.id)&&(offer.to<other.from||other.to<offer.from)&&days(offer.from,offer.to).length===days(other.from,other.to).length;
  }
  if(offer.from===other.from&&offer.code===other.code&&offer.start_time===other.start_time&&offer.end_time===other.end_time)return false;
- if(wanted.mode==='rest'&&(offer.from===other.from||wanted.from!==other.from))return false;
+ if(wanted.mode==='rest'&&(offer.from===other.from||!restDates(wanted).includes(other.from)))return false;
  if(wanted.code&&wanted.code!==other.code)return false;
  if(wanted.band){
   const hour=minutes(other.start_time),band=hour<720?'morning':hour<1080?'afternoon':'evening';

@@ -36,3 +36,6 @@ Il prospetto consente la selezione di un intervallo futuro di massimo 63 giorni,
 
 ### Qualifica e collegamenti condivisi
 La qualifica effettiva letta dal database è il solo vincolo professionale (comandante↔comandante, marinaio↔marinaio). Il gruppo non partecipa più al matching, alla bacheca, al prospetto o agli esiti. Il consenso Prospetto ha una nuova versione: le giornate precedenti restano nascoste finché non viene accettata l'informativa aggiornata, oppure possono essere revocate. Il collegamento a una richiesta pubblica funziona anche dopo il login tramite destinazione relativa strettamente validata; richieste private, scadute e di altra qualifica non sono accessibili tramite link. Nessun nuovo collegamento nella Home o schermata login.
+
+### Riposi alternativi
+Una richiesta cambio riposo può proporre da 1 a 7 date discrete, non un intervallo generico. Tutte sono convalidate alla pubblicazione (dal calendario quando collegato, altrimenti dichiarate esplicitamente). In seguito le date trascorse, modificate o già impegnate in accordi non sono più proposte; se ne resta almeno una, la richiesta rimane disponibile. Si scambia soltanto una data effettiva; il confronto, le quattro assegnazioni, il blocco concorrente e l’aggiornamento del calendario riguardano quella data. La ricerca nel prospetto usa tutte le alternative, con massimo 100 risultati.

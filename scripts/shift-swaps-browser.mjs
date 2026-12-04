@@ -64,6 +64,7 @@ try{
   await page.locator('#swap-submit').click();await page.locator('#swap-review-modal').waitFor({state:'visible'});
   assert.match(await page.locator('#swap-review-data').innerText(),/06:15–12:45/);await audit('review');
   await page.locator('#swap-review-cancel').click();assert.equal(await page.locator('#swap-code').inputValue(),'LAA1');
+  await page.locator('#swap-mode-trigger').click();await page.locator('#swap-mode-options [role=option]').filter({hasText:'Cambio riposo'}).click();await page.locator('#swap-wanted-from').fill('12/12/2026');await page.locator('#swap-rest-extra-date').fill('13/12/2026');await page.locator('#swap-rest-extra-add').click();await page.locator('#swap-rest-alternatives').getByText('13/12/2026',{exact:true}).waitFor();await audit('alternative-rest');await page.locator('#swap-rest-alternatives button').click();assert.equal(await page.locator('#swap-rest-alternatives button').count(),0);await page.locator('#swap-mode-trigger').click();await page.locator('#swap-mode-options [role=option]').filter({hasText:'Cambio turno'}).click();
   if(width===390&&theme==='dark'){
    await page.locator('#swap-submit').click();
    // Simulate a response lost after the server committed the request.
@@ -78,9 +79,9 @@ try{
    assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_requests WHERE owner_id=?').get(u).n,1);await page.locator('#swap-list').getByText('LAA1 · Arancio',{exact:true}).waitFor();await audit('published');
    const peer=await browser.newContext({viewport:{width:390,height:844},colorScheme:'dark'});
    await peer.addInitScript(({date})=>{const Native=Date;globalThis.Date=class extends Native{constructor(...a){super(...(a.length?a:[date]));}static now(){return date;}};localStorage.setItem('intranet.theme','dark');},{date});
-   assert.equal((await peer.request.post(base+'/api/auth/login',{data:{matricola:'SWOTHER',password:'Password!8'}})).status(),200);
    const p2=await peer.newPage();p2.on('pageerror',e=>errors.push('peer: '+e.message));
-   await p2.goto(base+'/cambi');await p2.getByRole('button',{name:'Proponi cambio',exact:true}).click();
+   const link=db.prepare('SELECT id FROM shift_swap_requests WHERE owner_id=?').get(u).id;
+   await p2.goto(base+'/cambi?richiesta='+link);await p2.waitForURL(/login\.html/);await p2.locator('#login-matricola').fill('SWOTHER');await p2.locator('#login-password').fill('Password!8');await p2.locator('#form-login [type=submit]').click();await p2.waitForURL(base+'/cambi?richiesta='+link);await p2.getByText('Richiesta condivisa',{exact:true}).waitFor();await p2.getByRole('button',{name:'Proponi cambio',exact:true}).click();
    assert.equal(await p2.locator('#swap-from').inputValue(),'08/12/2026');
    await p2.locator('#swap-code').fill('LAA2');await p2.locator('#swap-code-options [role=option]').filter({hasText:'LAA2'}).click();
    await p2.locator('#swap-submit').click();await p2.locator('#swap-review-modal').waitFor({state:'visible'});assert.match(await p2.locator('#swap-review-comparison').innerText(),/Ore retribuite/);
