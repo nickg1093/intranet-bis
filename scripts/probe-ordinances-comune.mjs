@@ -103,7 +103,7 @@ export function combineComuneText(record,results,{failed=[],expected=results.len
   analysis:{...a,explicit:analyses.some(x=>x.explicit)||a.explicit,relevance:analyses.some(x=>x.explicit)?'riferimento alla linea':a.relevance,
    zones:[...new Set([...a.zones||[],...analyses.flatMap(x=>x.zones||[])])],
    operativePeriods,periods:operativePeriods,dateStatus:operativePeriods.length?'periodi dal testo operativo':a.dateStatus,openEnded:analyses.some(x=>x.openEnded)||a.openEnded,
-   dateEvidence:merge('dateEvidence',40),evidence:merge('evidence',12),hours:merge('hours',20),references:merge('references',30)}};
+   dateEvidence:merge('dateEvidence',40),commencementEvidence:merge('commencementEvidence',10),evidence:merge('evidence',12),hours:merge('hours',20),references:merge('references',30)}};
 }
 const INDEX='https://www.comune.venezia.it/ordinanze';
 const ORIGIN=new URL(INDEX).origin;
