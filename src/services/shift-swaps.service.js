@@ -431,7 +431,7 @@ export function previewCalendar(id,pid){
  })();
 }
 export function applyCalendar(id,pid,token){
- return db.transaction(()=>{
+ const result=db.transaction(()=>{
   const plan=calendarPlan(id,pid);
   if(plan.already)return {ok:true};
   const {p,r,field,changes}=plan;
@@ -451,6 +451,7 @@ export function applyCalendar(id,pid,token){
   prepare('UPDATE shift_swap_proposals SET '+field+'=1 WHERE id=?').run(pid);
   event(r.id,pid,id,'calendar_applied');return {ok:true};
  })();
+ syncAutoRosterAfterCalendar(id);return result;
 }
 const shared=id=>typeof id==='string'?prepare('SELECT * FROM shift_swap_roster WHERE id=?').get(id):null;
 const rosterEnabled=id=>!!enabled(id)&&canCalendar(id)&&rosterConsent(id).choice==='accept';
@@ -469,7 +470,7 @@ function sharedCurrent(s){
  return ['rest','comp_rest'].includes(offer.kind)&&all.length===1&&all[0].kind===offer.kind&&sources.length===1&&sources[0].id===all[0].id&&sources[0].hash===hash(all[0]);
 }
 const publicShare=s=>({id:s.id,date:s.shift_date,offer:parse(s.offer_json)});
-export function rosterState(id){return {policy:rosterPolicy,hash:rosterPolicyHash,state:rosterConsent(id),calendar:canCalendar(id),mine:prepare('SELECT * FROM shift_swap_roster WHERE user_id=? AND shift_date>? ORDER BY shift_date LIMIT 366').all(id,todayRome()).map(s=>({...publicShare(s),current:sharedCurrent(s)}))};}
+export function rosterState(id){return {auto:autoState(id),policy:rosterPolicy,hash:rosterPolicyHash,state:rosterConsent(id),calendar:canCalendar(id),mine:prepare('SELECT * FROM shift_swap_roster WHERE user_id=? AND shift_date>? ORDER BY shift_date LIMIT 366').all(id,todayRome()).map(s=>({...publicShare(s),current:sharedCurrent(s)}))};}
 export function rosterChoice(id,body){
  if(body.choice==='accept'&&(!enabled(id)||!canCalendar(id)))fail('Attiva prima il consenso Calendario.',403);
  if(!recordRosterConsent(id,body.choice,body.version,body.hash))fail('Scelta consenso non valida.',400);
@@ -537,8 +538,68 @@ export function shareRosterRange(id,body){
   return {shared:count,already:selected.length-count};
  })();
 }
+const autoPolicy=Object.freeze({version:'2026-12-04.auto.1',text:'Attivazione facoltativa per un intervallo fisso di massimo 63 giorni. Tutti i turni riconosciuti, riposi ordinari e compensativi univoci presenti o aggiunti successivamente in queste date saranno condivisi automaticamente dopo ogni modifica al calendario. Le altre assenze e le note non saranno mai pubblicate. Rimuovere una giornata la esclude dalla sincronizzazione. Le proposte private in attesa riferite a una giornata cambiata vengono ritirate; gli accordi accettati restano invariati. Disattivare la funzione rimuove tutte le condivisioni nell’intervallo, anche quelle già inserite manualmente; quelle esterne restano. Nessun rinnovo automatico.'});
+const autoHash=reviewToken(autoPolicy);
+const autoRule=id=>prepare('SELECT * FROM shift_swap_roster_auto WHERE user_id=?').get(id);
+function autoState(id){
+ const r=autoRule(id);
+ return {policy:autoPolicy,hash:autoHash,rule:r?{from:r.date_from,to:r.date_to,active:rosterEnabled(id)&&r.policy_hash===autoHash&&r.policy_version===autoPolicy.version&&r.date_to>todayRome(),excluded:prepare('SELECT shift_date FROM shift_swap_roster_exclusions WHERE user_id=? ORDER BY shift_date').all(id).map(x=>x.shift_date)}:null};
+}
+export function previewAutoRoster(id,body){
+ if(autoRule(id))fail('Disattiva prima l’intervallo già configurato.');
+ const preview=previewRosterRange(id,body);
+ return {...preview,token:reviewToken({id,policy:autoHash,from:body.from,to:body.to,preview:preview.token})};
+}
+export function activateAutoRoster(id,body){
+ return db.transaction(()=>{
+  if(body.version!==autoPolicy.version||body.hash!==autoHash||body.confirm!==true)fail('Conferma l’informativa della condivisione automatica.',400);
+  const old=autoRule(id);
+  if(old){if(old.date_from===body.from&&old.date_to===body.to&&old.policy_hash===autoHash)return autoState(id);fail('Disattiva prima l’intervallo già configurato.');}
+  const preview=previewAutoRoster(id,body);
+  if(body.token!==preview.token)fail('Il calendario è cambiato. Riapri l’anteprima.');
+  prepare('INSERT INTO shift_swap_roster_auto(user_id,date_from,date_to,policy_version,policy_hash) VALUES(?,?,?,?,?)').run(id,body.from,body.to,autoPolicy.version,autoHash);
+  syncAutoRoster(id);
+  return autoState(id);
+ })();
+}
+export function syncAutoRoster(id){
+ const r=autoRule(id);
+ if(!r||!rosterEnabled(id)||r.policy_version!==autoPolicy.version||r.policy_hash!==autoHash||r.date_to<=todayRome())return {updated:0,removed:0};
+ return db.transaction(()=>{
+  const from=r.date_from>todayRome()?r.date_from:addDays(todayRome(),1),to=r.date_to;
+  const excluded=new Set(prepare('SELECT shift_date FROM shift_swap_roster_exclusions WHERE user_id=?').all(id).map(x=>x.shift_date));
+  const candidates=rangeCandidates(id,from,to).filter(c=>!excluded.has(c.date));
+  const eligible=new Set(candidates.map(c=>c.date));
+  let removed=0,updated=0;
+  for(const old of prepare('SELECT * FROM shift_swap_roster WHERE user_id=? AND shift_date BETWEEN ? AND ?').all(id,from,to)){
+   if(!excluded.has(old.shift_date)&&!eligible.has(old.shift_date)){removeShared(old);removed++;}
+  }
+  for(const c of candidates){if(!c.already){shareRoster(id,{date:c.date});updated++;}}
+  return {updated,removed};
+ })();
+}
+// Calendar writes are authoritative. A failed auxiliary synchronization must
+// not roll back or disguise a successfully saved personal calendar change.
+export function syncAutoRosterAfterCalendar(id){
+ try{return syncAutoRoster(id);}catch(e){console.error('Sincronizzazione prospetto non riuscita:',e.name);return {warning:true};}
+}
+export function stopAutoRoster(id){
+ return db.transaction(()=>{
+  const r=autoRule(id);
+  if(r){
+   for(const old of prepare('SELECT * FROM shift_swap_roster WHERE user_id=? AND shift_date BETWEEN ? AND ?').all(id,r.date_from,r.date_to))removeShared(old);
+   prepare('DELETE FROM shift_swap_roster_auto WHERE user_id=?').run(id);
+  }
+  return autoState(id);
+ })();
+}
 export function unshareRoster(id,key){
- return db.transaction(()=>{const s=shared(key);if(!s||s.user_id!==id)fail('Giornata condivisa non trovata.',404);removeShared(s);return {ok:true};})();
+ return db.transaction(()=>{
+  const s=shared(key);if(!s||s.user_id!==id)fail('Giornata condivisa non trovata.',404);
+  const r=autoRule(id);
+  if(r&&s.shift_date>=r.date_from&&s.shift_date<=r.date_to)prepare('INSERT OR IGNORE INTO shift_swap_roster_exclusions(user_id,shift_date) VALUES(?,?)').run(id,s.shift_date);
+  removeShared(s);return {ok:true};
+ })();
 }
 export function listRoster(id,date,second){
  const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);

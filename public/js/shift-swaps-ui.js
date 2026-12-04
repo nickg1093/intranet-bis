@@ -449,13 +449,38 @@ async function confirmRosterRange(){
  const result=await api('/roster/range-share','POST',{...rosterRange,dates});
  clearRosterRange();await loadRosterState();showNotice(result.shared+' giornate condivise.');
 }
+let autoDraft=null;
+function resetAutoDraft(){
+ autoDraft=null;$('auto-review').hidden=true;$('auto-items').replaceChildren();$('auto-confirm').checked=false;$('auto-activate').disabled=true;
+}
+function renderAuto(){
+ resetAutoDraft();
+ const a=rosterState.auto,r=a.rule;
+ $('auto-policy').textContent=a.policy.text;
+ $('auto-active').hidden=!r;$('auto-new').hidden=!!r;
+ if(r){$('auto-state').textContent=(r.active?'Attiva':'Non attiva / scaduta')+' · '+fmt(r.from)+' – '+fmt(r.to)+(r.excluded.length?' · Date escluse: '+r.excluded.map(fmt).join(', '):'');$('auto-sync').disabled=!r.active;}
+}
+async function previewAuto(){
+ resetAutoDraft();
+ const from=dateInput('roster-range-from',true),to=dateInput('roster-range-to',true);
+ const preview=await api('/roster/auto/preview','POST',{from,to});
+ autoDraft={from,to,token:preview.token};
+ $('auto-info').textContent=fmt(from)+' – '+fmt(to)+' · '+preview.items.length+' giornate attualmente ammissibili; '+preview.skipped+' non ammissibili o senza dati. Anche i futuri turni ammissibili in queste date saranno condivisi.';
+ for(const item of preview.items)$('auto-items').append(node('p',fmt(item.date)+' · '+sharedText(item),'muted'));
+ $('auto-review').hidden=false;
+}
+async function activateAuto(){
+ if(!autoDraft||!$('auto-confirm').checked)return;
+ const a=rosterState.auto;
+ await api('/roster/auto/activate','POST',{...autoDraft,version:a.policy.version,hash:a.hash,confirm:true});await loadRosterState();showNotice('Condivisione continuativa attivata.');
+}
 async function loadRosterState(){
  rosterState=await api('/roster/state');$('roster-policy').textContent=rosterState.policy.text;
- const active=rosterState.state.choice==='accept';if(!active)clearRosterRange();
+ const active=rosterState.state.choice==='accept';if(!active)clearRosterRange();renderAuto();
  $('roster-accept').hidden=active;$('roster-accept').disabled=!rosterState.calendar;$('roster-revoke').hidden=!active&&rosterState.state.previous!=='accept';$('roster-own').hidden=!active;
  if(!rosterState.calendar)$('roster-policy').textContent+=' Attiva prima il consenso Calendario per condividere giornate.';
  const host=$('roster-mine');host.replaceChildren();
- for(const r of rosterState.mine){const c=node('article',null,'surface swap-item');c.append(node('strong',fmt(r.date)+' · '+sharedText(r)),node('p',r.current?'Condivisa':'Modificata: non più visibile agli altri','muted'));if(!r.current)c.append(btn('Controlla e aggiorna',async()=>{const preview=await api('/roster/'+r.id+'/refresh-preview','POST',{});if(!preview.items.length){showNotice('La giornata non è più condivisibile. Puoi rimuoverla.');return;}const next=preview.items[0];if(await askConfirm('Prima: '+sharedText(r)+'\nOra: '+sharedText(next)+'\nLe proposte dirette ancora in attesa sulla vecchia giornata saranno eliminate.','Aggiorna condivisione')){await api('/roster/'+r.id+'/refresh','POST',{token:preview.token});await loadRosterState();showNotice('Condivisione aggiornata.');}},true,'refresh'));c.append(btn('Rimuovi condivisione',async()=>{if(await askConfirm('Rimuovere questa giornata? Le proposte dirette in attesa collegate saranno eliminate.','Rimuovi')){await api('/roster/'+r.id+'/unshare','POST',{});await loadRosterState();}},false,'trash'));host.append(c);}
+ for(const r of rosterState.mine){const c=node('article',null,'surface swap-item');c.append(node('strong',fmt(r.date)+' · '+sharedText(r)),node('p',r.current?'Condivisa':'Modificata: non più visibile agli altri','muted'));if(!r.current)c.append(btn('Controlla e aggiorna',async()=>{const preview=await api('/roster/'+r.id+'/refresh-preview','POST',{});if(!preview.items.length){showNotice('La giornata non è più condivisibile. Puoi rimuoverla.');return;}const next=preview.items[0];if(await askConfirm('Prima: '+sharedText(r)+'\nOra: '+sharedText(next)+'\nLe proposte dirette ancora in attesa sulla vecchia giornata saranno eliminate.','Aggiorna condivisione')){await api('/roster/'+r.id+'/refresh','POST',{token:preview.token});await loadRosterState();showNotice('Condivisione aggiornata.');}},true,'refresh'));c.append(btn('Rimuovi condivisione',async()=>{if(await askConfirm('Rimuovere questa giornata? Le proposte dirette in attesa collegate saranno eliminate. Se rientra nell’intervallo continuativo, sarà esclusa anche dalla sincronizzazione.','Rimuovi')){await api('/roster/'+r.id+'/unshare','POST',{});await loadRosterState();}},false,'trash'));host.append(c);}
 }
 async function chooseRosterConsent(choice){
  if(choice==='revoke'&&!await askConfirm('Revocare il consenso al prospetto e rimuovere tutte le giornate condivise e le proposte dirette ancora in attesa?','Revoca'))return;
@@ -522,7 +547,12 @@ $('filter-toggle').addEventListener('click',()=>{$('filters').hidden=!$('filters
 $('clear-filters').addEventListener('click',clearFilters);
 $('roster-search').addEventListener('click',()=>run(()=>searchRoster(),$('roster-search')));$('roster-mode').addEventListener('change',rosterModeChanged);$('roster-band').addEventListener('change',renderRoster);for(const field of ['roster-date','roster-second'])$(field).addEventListener('change',()=>{rosterSearchVersion++;rosterResult=null;renderRoster();});$('roster-code').addEventListener('input',renderRoster);
 $('roster-manage').addEventListener('click',()=>run(async()=>{$('roster-sharing').hidden=!$('roster-sharing').hidden;if(!$('roster-sharing').hidden){$('roster-share-date').value=$('roster-date').value||fmt(tomorrow());$('roster-range-from').value=$('roster-share-date').value;$('roster-range-to').value=fmt(dayAdd(toIsoDate($('roster-range-from').value),29));clearRosterRange();await loadRosterState();}}));
-for(const field of ['roster-range-from','roster-range-to'])$(field).addEventListener('change',clearRosterRange);
+for(const field of ['roster-range-from','roster-range-to'])$(field).addEventListener('change',()=>{clearRosterRange();resetAutoDraft();});
+$('auto-preview').addEventListener('click',()=>run(previewAuto,$('auto-preview')));
+$('auto-confirm').addEventListener('change',()=>{$('auto-activate').disabled=!autoDraft||!$('auto-confirm').checked;});
+$('auto-activate').addEventListener('click',()=>run(activateAuto,$('auto-activate')));
+$('auto-sync').addEventListener('click',()=>run(async()=>{await api('/roster/auto/sync','POST',{});await loadRosterState();showNotice('Prospetto sincronizzato.');},$('auto-sync')));
+$('auto-stop').addEventListener('click',()=>run(async()=>{if(!await askConfirm('Disattivare la condivisione continuativa e rimuovere tutte le giornate condivise nell’intervallo, incluse quelle già condivise manualmente?','Disattiva e rimuovi'))return;await api('/roster/auto/stop','POST',{});await loadRosterState();showNotice('Condivisione continuativa disattivata.');},$('auto-stop')));
 $('roster-range-preview').addEventListener('click',()=>run(previewRosterRange,$('roster-range-preview')));
 $('roster-range-confirm').addEventListener('click',()=>run(confirmRosterRange,$('roster-range-confirm')));
 for(const [id,checked] of [['roster-range-all',true],['roster-range-none',false]])$(id).addEventListener('click',()=>{for(const e of $('roster-range-items').querySelectorAll('input:not(:disabled)'))e.checked=checked;updateRosterRangeSelection();});

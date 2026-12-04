@@ -1,3 +1,4 @@
+import { syncAutoRosterAfterCalendar } from '../services/shift-swaps.service.js';
 import { rememberShiftColor } from '../services/user-preferences.js';
 import { Router } from 'express';
 import { validShiftColor } from '../../public/js/shift-colors.js';
@@ -180,6 +181,7 @@ router.post('/', (req, res) => {
       insertShift(req.user.id, adjusted, series);
       rememberShiftColor(req.user.id, adjusted);
     })();
+    syncAutoRosterAfterCalendar(req.user.id);
     return res.status(201).json({ created: 1, series_id: series, repeats: 'without_end' });
   }
   const dates = [];
@@ -199,6 +201,7 @@ router.post('/', (req, res) => {
     for (const entry of entries) insertShift(req.user.id, entry, series);
     rememberShiftColor(req.user.id, shift);
   })();
+  syncAutoRosterAfterCalendar(req.user.id);
   res.status(201).json({ created: dates.length });
 });
 
@@ -267,6 +270,7 @@ router.put('/:id', (req,res)=>{
     }
     rememberShiftColor(req.user.id,shift);
   })();
+  syncAutoRosterAfterCalendar(req.user.id);
   res.json({updated:entries.length});
 });
 router.delete('/:id',(req,res)=>{
@@ -288,6 +292,7 @@ router.delete('/:id',(req,res)=>{
     }
     return targets.length;
   })();
+  syncAutoRosterAfterCalendar(req.user.id);
   res.json({deleted});
 });
 export default router;
