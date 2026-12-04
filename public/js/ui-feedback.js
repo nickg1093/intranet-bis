@@ -43,16 +43,15 @@ export function showNotice(message, kind = 'success') {
 // precedenti; il chiamante deve sempre rilasciarlo nel finally.
 export function beginAction(button, label = 'Salvataggio…', controls = []) {
   if (!button || button.dataset.pending === 'true') return null;
-  const content = [...button.childNodes], previousBusy = button.getAttribute('aria-busy');
+  const previousBusy = button.getAttribute('aria-busy');
   const states = [...new Set([button, ...controls])].map(control => [control, control.disabled]);
   button.dataset.pending = 'true'; button.setAttribute('aria-busy', 'true');
-  const spinner = document.createElement('span'); spinner.className = 'ui-spinner'; spinner.setAttribute('aria-hidden', 'true');
-  button.replaceChildren(spinner, document.createTextNode(label));
+  const endLoading = beginLoading(label);
   states.forEach(([control]) => { control.disabled = true; });
   let released = false;
   return () => {
     if (released) return; released = true;
-    button.replaceChildren(...content); delete button.dataset.pending;
+    endLoading(); delete button.dataset.pending;
     if (previousBusy == null) button.removeAttribute('aria-busy'); else button.setAttribute('aria-busy', previousBusy);
     states.forEach(([control, disabled]) => { control.disabled = disabled; });
   };
