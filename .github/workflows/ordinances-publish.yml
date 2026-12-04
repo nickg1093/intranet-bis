@@ -43,7 +43,8 @@ jobs:
           ORDINANCES_INDEX_ONLY: '0'
           ORDINANCES_INSPECT_PDF: '1'
           ORDINANCES_OCR: '1'
-          ORDINANCES_DETAIL_LIMIT: '12'
+          ORDINANCES_DETAIL_LIMIT: '24'
+          ORDINANCES_COAST_LIMIT: '12'
           ORDINANCES_PRIOR_ARCHIVE: ${{ github.workspace }}/prior-archive/ordinances.json
         run: |
           mkdir -p "$RUNNER_TEMP/ordinances-batches"
