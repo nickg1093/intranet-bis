@@ -32,6 +32,16 @@ function sanitize(record){
  attachmentStatus:bounded(record.attachmentStatus,100),attachmentNames:Array.isArray(record.attachmentNames)?record.attachmentNames.filter(s=>typeof s==='string').slice(0,30).map(s=>bounded(s,250)):[],
  analysis:analysis?{evidence,periods,hours,references,zones:Array.isArray(analysis.zones)?analysis.zones.filter(z=>typeof z==='string').slice(0,30).map(z=>bounded(z,80)):[]}:null};
 }
+function sourceChecks(value){
+ const out={};
+ for(const source of Object.keys(origins)){
+  const s=value?.[source];
+  if(!s||!iso(s.checkedAt))continue;
+  const count=n=>Number.isSafeInteger(n)&&n>=0&&n<=100000?n:null;
+  out[source]={checkedAt:s.checkedAt,processed:count(s.processed),candidates:count(s.candidates),failed:count(s.failed),partial:true};
+ }
+ return out;
+}
 export function mergeArchive(previous,batch){
  if(!previous||previous.version!==1||!Array.isArray(previous.records)||previous.records.length>MAX_RECORDS)throw Error('Archivio non valido');
  if(!batch||!Object.hasOwn(origins,batch.source)||!iso(batch.checkedAt)||!Array.isArray(batch.records)||batch.records.length>100)throw Error('Lotto non valido');
@@ -50,7 +60,11 @@ export function mergeArchive(previous,batch){
   records.set(k,old?.analysis&&!next.analysis?{...old,lastSeen:next.lastSeen}:next);
  }
  if(records.size>MAX_RECORDS)throw Error('Archivio pieno: necessario un archivio storico separato');
- const out={version:1,records:[...records.values()]};
+ const checks=sourceChecks(previous.checks);
+ if(!checks[batch.source]||checks[batch.source].checkedAt<=batch.checkedAt){
+  checks[batch.source]={checkedAt:batch.checkedAt,processed:batch.records.length,candidates:Number.isSafeInteger(batch.candidates)&&batch.candidates>=0?batch.candidates:null,failed:Array.isArray(batch.failed)?batch.failed.length:batch.records.filter(r=>r.extraction==='non disponibile'||r.extraction==='allegato non disponibile').length,partial:true};
+ }
+ const out={version:1,records:[...records.values()],checks:sourceChecks(checks)};
  if(Buffer.byteLength(JSON.stringify(out))>MAX)throw Error('Archivio troppo grande');
  return out;
 }
@@ -61,9 +75,13 @@ export async function readArchive(file){
   const buf=Buffer.alloc(stat.size+1);let n=0;
   while(n<buf.length){const {bytesRead}=await fd.read(buf,n,buf.length-n,null);if(!bytesRead)break;n+=bytesRead}
   if(n!==stat.size)throw Error('Archivio modificato durante la lettura');
-  const raw=JSON.parse(buf.subarray(0,n).toString('utf8'));
-  if(raw.version!==1||!Array.isArray(raw.records)||raw.records.length>MAX_RECORDS)throw Error('Archivio non valido');
-  return {version:1,records:raw.records.map(sanitize)};
+  return parseArchive(buf.subarray(0,n).toString('utf8'));
  }finally{await fd.close()}
+}
+export function parseArchive(text){
+ if(typeof text!=='string'||Buffer.byteLength(text)>MAX)throw Error('Archivio troppo grande');
+ const raw=JSON.parse(text);
+ if(!raw||raw.version!==1||!Array.isArray(raw.records)||raw.records.length>MAX_RECORDS)throw Error('Archivio non valido');
+ return {version:1,records:raw.records.map(sanitize),checks:sourceChecks(raw.checks)};
 }
 export const emptyArchive=()=>({version:1,records:[]});
