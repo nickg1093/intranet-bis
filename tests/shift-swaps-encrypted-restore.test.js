@@ -2,7 +2,7 @@
 // with a completely mocked GitHub transport and synthetic accounts only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -93,6 +93,9 @@ test('Cambio: authenticated encrypted backup, clean restore, competing writer an
   const archive=await writer.getEncryptedArchive();assert.equal(archive.subarray(0,8).toString(),'BISENC01');
   assert.equal(archive.includes(Buffer.from('SQLite format 3')),false);assert.equal(archive.includes(Buffer.from('synthetic-private-note')),false);
   const corrupted=Buffer.from(archive);corrupted[corrupted.length-1]^=1;assert.throws(()=>decodeArchive(corrupted));
+  const archivePath=path.join(dir,'synthetic.enc');await writeFile(archivePath,archive,{mode:0o600});
+  const cli=execFileSync(process.execPath,['scripts/verify-backup.mjs',archivePath,'--require-cambi'],{cwd:fileURLToPath(new URL('../',import.meta.url)),env:{...process.env,GITHUB_TOKEN:'',GITHUB_DATA_REPO:''},encoding:'utf8',timeout:30000});
+  assert.match(cli,/integrità SQLite e chiavi esterne OK, schema Cambi completo/);
   const reader=createGitHubStore();assert.equal(await reader.restore(restorePath),true);
   assert.deepEqual(await readFile(restorePath),decodeArchive(archive));
   const restored=inspect(restorePath);
