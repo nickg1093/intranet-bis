@@ -67,7 +67,7 @@ export async function inspectPublicComuneDownloads(page,record,{inspect=inspectP
       void task;
      }catch{}
     };
-    page.on('download',downloadListener);page.on('response',listener);
+    page.on('download',downloadListener);context.on('response',listener);
    });
    const timer=setTimeout(()=>stop?.(),14000);
    let item;
@@ -80,7 +80,7 @@ export async function inspectPublicComuneDownloads(page,record,{inspect=inspectP
    results.push({...result,attachment:name});
    downloadDiagnostics.push({attachment:name,outcome:'acquisito',transport:item.download?'download':'risposta PDF',trace,requests,errors,popups});
   }catch(e){failed.push(name);downloadDiagnostics.push({attachment:name,outcome:'non acquisito',reason:String(e.message||e).split('\n')[0].slice(0,250),trace,requests,errors,popups});}
-  finally{if(listener)page.off('response',listener);if(downloadListener)page.off('download',downloadListener);if(requestListener)context.off('request',requestListener);if(failedListener)context.off('requestfailed',failedListener);if(errorListener)page.off('pageerror',errorListener);if(popupListener)page.off('popup',popupListener);stop?.();await download?.delete().catch(()=>{});}
+  finally{if(listener)context.off('response',listener);if(downloadListener)page.off('download',downloadListener);if(requestListener)context.off('request',requestListener);if(failedListener)context.off('requestfailed',failedListener);if(errorListener)page.off('pageerror',errorListener);if(popupListener)page.off('popup',popupListener);stop?.();await download?.delete().catch(()=>{});}
  }
  }finally{await rm(dir,{recursive:true,force:true})}
  return {...combineComuneText(record,results,{failed,expected:names.length}),downloadDiagnostics};
@@ -111,7 +111,10 @@ export function comuneRequestAllowed(raw,type,method='GET'){
   const u=new URL(raw);
   if(u.protocol!=='https:'||u.username||u.password||u.port)return false;
   if(u.origin===ORIGIN)return ['GET','HEAD','POST','OPTIONS'].includes(method)&&['document','script','stylesheet','xhr','fetch'].includes(type);
-  if(u.origin==='https://gwapi.sad.ve.it')return ['GET','POST','OPTIONS'].includes(method)&&['xhr','fetch'].includes(type);
+  if(u.origin==='https://gwapi.sad.ve.it'){
+   if(method==='GET'&&/^\/ve\/ordinanze\/1\.0\.0\/download\/\d{1,12}$/.test(u.pathname)&&['document','other','xhr','fetch'].includes(type))return true;
+   return ['GET','POST','OPTIONS'].includes(method)&&['xhr','fetch'].includes(type);
+  }
   return ['https://cdn.datatables.net','https://unpkg.com'].includes(u.origin)&&method==='GET'&&['script','stylesheet'].includes(type);
  }catch{return false}
 }
