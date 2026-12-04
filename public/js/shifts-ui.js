@@ -401,9 +401,11 @@ function showPreviewItem(item) {
   const change=el('shift-preview-edit'), remove=el('shift-preview-delete');
   change.onclick=()=>{ closePreview(false); edit(item); el('shift-date').focus(); };
   bindShiftDeletion(item,remove,el('shift-preview-confirmation'));
-  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-  el('shift-preview-swap-actions').hidden=!(['captain','sailor'].includes(professionalRole)&&item.kind==='work'&&item.shift_date>today&&items.filter(x=>x.shift_date===item.shift_date).length===1);
-  for(const action of ['search','offer'])el('shift-preview-swap-'+action).onclick=()=>{closePreview(false);document.dispatchEvent(new CustomEvent('calendar-swap-start',{detail:{date:item.shift_date,action}}));};
+  const today=todayInVenice();
+  el('shift-preview-swap-actions').hidden=!(['captain','sailor'].includes(professionalRole)&&['work','rest','comp_rest'].includes(item.kind)&&item.shift_date>today&&items.filter(x=>x.shift_date===item.shift_date).length===1);
+  el('shift-preview-swap-search').querySelector('span').textContent=item.kind==='work'?'Cerca un cambio':'Cerca un cambio riposo';
+  el('shift-preview-swap-offer').querySelector('span').textContent=item.kind==='work'?'Offri in Bacheca':'Offri cambio riposo';
+  for(const action of ['search','offer'])el('shift-preview-swap-'+action).onclick=()=>{closePreview(false);document.dispatchEvent(new CustomEvent('calendar-swap-start',{detail:{date:item.shift_date,kind:item.kind,action}}));};
   void showShiftDetail(item);
 }
 function closePreview(restoreFocus=true) {

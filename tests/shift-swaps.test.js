@@ -434,5 +434,31 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal(db.prepare('SELECT kind FROM personal_shifts WHERE user_id=? AND shift_date=?').get(aUser,first).kind,'comp_rest');
   assert.equal(db.prepare('SELECT code FROM personal_shifts WHERE user_id=? AND shift_date=?').get(aUser,second).code,'LAA2');
   const bCal=await (await call('B',p+'/proposals/'+dk2+'/calendar-preview','POST',{})).json();assert.equal(bCal.changes.find(x=>x.date===second).to,'Riposo');assert.equal((await call('B',p+'/proposals/'+dk2+'/calendar','POST',{token:bCal.token})).status,200);assert.equal(db.prepare('SELECT kind FROM personal_shifts WHERE user_id=? AND shift_date=?').get(bUser,second).kind,'rest');
+  // Full round trip of a real noncatalog calendar shift, private code and
+  // manual extras: no exposure of the colleague's raw code or allowances.
+  for(const who of ['E','F']){
+   insert.run('SW'+who,'Test',who,'swap'+who+'@example.invalid',bcrypt.hashSync('Password!8',4),'captain','G');
+   const login=await call(who,'/api/auth/login','POST',{matricola:'SW'+who,password:'Password!8'});assert.equal(login.status,200);cookies[who]=login.headers.get('set-cookie').split(';')[0];
+   assert.equal((await consent(who,'accept')).status,200);assert.equal((await calendarConsent(who)).status,200);
+  }
+  const customDate=addDays(today,10),customE=db.prepare("SELECT id FROM users WHERE matricola='SWE'").get().id;
+  assert.equal((await call('E','/api/shifts','POST',{...workA,shift_date:customDate,repeat_forever:false,interval_days:0})).status,201);
+  assert.equal((await call('F','/api/shifts','POST',{kind:'work',shift_date:customDate,code:'CODICE RISERVATO F',start_time:'07:00',end_time:'15:15',paid_minutes:465,note:'NOTA RISERVATA F',extras_auto:false,extras:{meal:0,agent15:1}})).status,201);
+  const customRoster=await (await rConsent('F','accept')).json(),customShare=customRoster.mine.find(x=>x.date===customDate);
+  assert.equal(customShare.offer.code,'FUORI CATALOGO');assert.equal(customShare.offer.paid_minutes,465);
+  const customOptions=await (await call('E',p+'/roster/'+customShare.id+'/options')).json();assert.ok(customOptions.items.some(x=>x.first.id===customShare.id));
+  const customBody={offer:{kind:'work',from:customDate,code:'LAA1'},calendar:true,target_share:customShare.id};
+  const customPreview=await (await call('E',p+'/direct/preview','POST',customBody)).json(),customId=randomUUID();
+  assert.ok(customPreview.review_token);assert.doesNotMatch(JSON.stringify(customPreview),/CODICE RISERVATO F|NOTA RISERVATA F|source_json/);
+  assert.equal((await call('E',p+'/direct','POST',{...customBody,id:customId,review_token:customPreview.review_token})).status,200);
+  assert.equal((await call('F',p+'/proposals/'+customId+'/action','POST',{action:'accept'})).status,200);
+  for(const who of ['E','F'])assert.equal((await call(who,p+'/proposals/'+customId+'/action','POST',{action:'company_yes'})).status,200);
+  const customExtras={extras_auto:false,extras:{meal:1,agent15:0}};
+  const customApply=await (await call('E',p+'/proposals/'+customId+'/calendar-preview','POST',customExtras)).json();
+  assert.equal(customApply.changes[0].to,'FUORI CATALOGO');assert.equal(customApply.changes[0].paid_minutes,465);assert.equal(customApply.allowances.extras.meal,1);
+  assert.equal((await call('E',p+'/proposals/'+customId+'/calendar','POST',{token:customApply.token,...customExtras})).status,200);
+  const appliedCustom=db.prepare('SELECT * FROM personal_shifts WHERE user_id=? AND shift_date=?').get(customE,customDate);
+  assert.equal(appliedCustom.code,'FUORI CATALOGO');assert.equal(appliedCustom.start_time,'07:00');assert.equal(appliedCustom.end_time,'15:15');assert.equal(appliedCustom.paid_minutes,465);assert.equal(JSON.parse(appliedCustom.extras_json).meal,1);
+  assert.doesNotMatch(JSON.stringify(appliedCustom),/CODICE RISERVATO F|NOTA RISERVATA F/);
  }finally{await new Promise(r=>server.close(r));db.close();await rm(dir,{recursive:true,force:true});}
 });

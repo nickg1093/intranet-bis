@@ -17,7 +17,7 @@ const today=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('it-IT',{tim
 const tomorrow=()=>dayAdd(today(),1);
 const monthStart=d=>d.slice(0,7)+'-01';
 const monthMove=(m,n)=>{const d=new Date(m+'T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);return d.toISOString().slice(0,10);};
-let linkedId=null;
+let linkedId=null,calendarEntryContext=null;
 const validLink=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)?value:null;
 let linkedItem=null,linkedChecked=false;
 const menus=[];
@@ -53,6 +53,7 @@ let draftRevision=null;
 const systemTheme=()=>matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
 export function applyAccountTheme(theme){const root=document.documentElement;root.dataset.accountTheme=['light','dark'].includes(theme)?theme:'system';root.dataset.theme=root.dataset.accountTheme==='system'?systemTheme():root.dataset.accountTheme;}
 function clearPrivateView(){
+ calendarEntryContext=null;
  accessGeneration++;lastCalendarRequest++;rosterSearchVersion++;
  data=null;linkedItem=null;linkedChecked=false;rosterResult=null;rosterState=null;recoveryItems=[];
  $('received-count').hidden=true;$('received-count').textContent='';$('tab-mine').setAttribute('aria-label','I miei cambi');
@@ -127,6 +128,7 @@ async function run(fn,button=null){if(!viewActive||busy)return;busy=true;const e
 function choice(){return consent.state.choice;}
 async function loadConsent(snapshot=null){
  const fresh=snapshot||await api('/consent');if(data&&(!fresh.eligible||fresh.state.choice!=='accept'||fresh.account_scope!==consent?.account_scope||fresh.access_revision!==consent?.access_revision))clearPrivateView();consent=fresh;accessRetryAt=0;applyAccountTheme(fresh.theme);
+ if(calendarEntryContext){if(calendarEntryContext.scope&&calendarEntryContext.scope!==fresh.account_scope)calendarEntryContext=null;else calendarEntryContext.scope=fresh.account_scope;}
  $('policy').textContent=consent.policy.text;
  $('choice-state').textContent='Versione '+consent.policy.version+' · Stato: '+({accept:'Attivo',deny:'Rifiutato',revoke:'Revocato',unset:'Da esprimere'}[choice()]||'Da esprimere')+(consent.state.created_at?' · '+formatInstant(consent.state.created_at):'');
  $('consent').hidden=choice()==='accept'&&consent.eligible;
@@ -134,11 +136,12 @@ async function loadConsent(snapshot=null){
  $('main').hidden=choice()!=='accept'||!consent.eligible;
  if(!consent.eligible)status('BETA riservata a Comandanti e Marinai approvati.');
  $('settings').disabled=$('main').hidden;$('refresh').disabled=false;
- if(!$('main').hidden){$('new').disabled=true;await Promise.all([refresh(),loadCatalog()]);$('new').disabled=false;if(tab==='roster')await loadRosterState();try{await recoverOperations();}catch(e){status('Verifica degli ultimi invii non disponibile: usa Aggiorna per riprovare.');}}else {$('recovery').hidden=true;recoveryItems=[];data=null;linkedItem=null;linkedChecked=false;rosterResult=null;rosterState=null;recoveryItems=[];$('recovery').hidden=true;$('roster-results').replaceChildren();$('roster-state').replaceChildren();$('recent-list').replaceChildren();resetHistory();closeEditor();}if($('main').hidden)status(consent.eligible?'':'BETA riservata a Comandanti e Marinai approvati.');
+ if(!$('main').hidden){$('new').disabled=true;await Promise.all([refresh(),loadCatalog()]);$('new').disabled=false;if(tab==='roster')await loadRosterState();try{await recoverOperations();}catch(e){status('Verifica degli ultimi invii non disponibile: usa Aggiorna per riprovare.');}if(calendarEntryContext){const entry=calendarEntryContext;calendarEntryContext=null;if(data?.calendar)await startFromCalendar(entry);}}else {$('recovery').hidden=true;recoveryItems=[];data=null;linkedItem=null;linkedChecked=false;rosterResult=null;rosterState=null;recoveryItems=[];$('recovery').hidden=true;$('roster-results').replaceChildren();$('roster-state').replaceChildren();$('recent-list').replaceChildren();resetHistory();closeEditor();}if($('main').hidden)status(consent.eligible?'':'BETA riservata a Comandanti e Marinai approvati.');
 }
 async function setConsent(c){
  if(c==='revoke'&&!await askConfirm('Revocare il consenso? Richieste, proposte e storico collegati verranno rimossi anche dalla vista degli altri partecipanti. Il calendario personale non sarà modificato.'))return;
- await api('/consent','PUT',{choice:c,version:consent.policy.version,hash:consent.hash});clearPrivateView();await loadConsent();
+ const entry=c==='accept'&&calendarEntryContext?.scope===consent.account_scope?calendarEntryContext:null;
+ await api('/consent','PUT',{choice:c,version:consent.policy.version,hash:consent.hash});clearPrivateView();calendarEntryContext=entry;await loadConsent();
 }
 let catalogLoading=null;
 async function loadCatalog(){
@@ -240,7 +243,7 @@ async function reviewCalendarUpdate(p){
   result.replaceChildren(compare(next.comparison));dirty=false;recalc.disabled=true;$('review-confirm').disabled=false;localError('review-error','');
  }));
  const content=node('div');content.append(panel,result);
- showReview({title:'Controlla il calendario',rows:initial.changes.map(x=>reviewRow(fmt(x.date),x.from+' → '+x.to+(x.start?' ('+x.start+'–'+x.end+' · '+min(x.paid_minutes)+' retribuite)':''))),comparison:content,label:'Aggiorna',note:'Le modifiche devono corrispondere al prospetto autorizzato. Le serie future e le note delle date non cambiano.',action:async()=>{if(dirty)throw Error('Aggiorna prima il riepilogo.');await api(path+'/calendar','POST',{token:preview.token,...options});hideModal('review-modal');await refresh();showNotice('Calendario personale aggiornato.');}});
+ showReview({title:'Controlla il calendario',rows:initial.changes.map(x=>reviewRow(fmt(x.date),x.from+' → '+x.to+(x.start?' ('+x.start+'–'+x.end+' · '+min(x.paid_minutes)+' retribuite)':''))),comparison:content,label:'Aggiorna',note:'Le modifiche devono corrispondere al prospetto autorizzato. Le serie future e le note delle date non cambiano.',action:async()=>{if(dirty)throw Error('Aggiorna prima il riepilogo.');await api(path+'/calendar','POST',{token:preview.token,...options});document.dispatchEvent(new Event('personalshiftschange'));hideModal('review-modal');await refresh();showNotice('Calendario personale aggiornato.');}});
 }
 function proposalCard(p){
  const c=node('article',null,'surface swap-item');const title=node('h3');title.append(svg('exchange'),node('span',(p.direct?'Proposta diretta · ':'')+(states[p.status]||p.status)));c.append(title,node('p','Con '+(p.isOwner?p.proposer.name:p.owner.name),'swap-meta'),pairText(offerText(p.offered),offerText(p.incoming)));if(p.offered.kind==='work'&&p.offered.from!==p.incoming.from){const detail=node('div',null,'shift-review-data');detail.append(...restRows(p.offered,p.incoming,p.comparison.rest));c.append(detail);}const details=node('details'),summary=node('summary');summary.append(svg('chart'),node('span','Confronto ore e indennità'),svg('chevron-down'));details.append(summary,compare(p.comparison));c.append(details);
@@ -271,7 +274,12 @@ function render(){
  const items=(tab==='mine'?data.mine:[...data.board].sort((a,b)=>Number(data.compatible.some(x=>x.id===b.id))-Number(data.compatible.some(x=>x.id===a.id)))).filter(r=>filtered(r)&&!(tab==='board'&&linkedItem?.id===r.id));
  if(!items.length&&!(tab==='board'&&linkedItem)){const empty=node('div',null,'swap-empty');empty.append(svg(matching?'user-check':'inbox'),node('p',tab==='mine'?(data.mine.length?'Nessuna richiesta per i filtri selezionati.':'Non hai ancora pubblicato richieste.'):matching?'Nessuna corrispondenza per i filtri selezionati.':'Nessuna richiesta per i filtri selezionati.'));list.append(empty);}
  for(const r of items){const card=reqCard(r,tab==='mine');if(tab==='board'&&data.compatible.some(x=>x.id===r.id))card.prepend(node('p','Compatibile con una tua richiesta','swap-meta'));if(tab==='board'&&new URLSearchParams(location.search).get('richiesta')===r.id){card.setAttribute('tabindex','-1');list.prepend(card);}else list.append(card);}
- if(tab==='mine'){list.prepend(node('p','Riepilogo recente. Per consultare tutti i cambi usa Archivio completo.','muted'));list.append(node('h2','Proposte e accordi'));if(!data.proposals.length)list.append(node('p','Nessuna proposta.'));for(const p of data.proposals)list.append(proposalCard(p));}
+ if(tab==='mine'){
+  list.prepend(node('p','Riepilogo recente. Per consultare tutti i cambi usa Archivio completo.','muted'));
+  const groups=[['Proposte ricevute',p=>p.status==='pending'&&p.isOwner],['Proposte inviate',p=>p.status==='pending'&&!p.isOwner],['Accordi da gestire',p=>p.status==='agreed'||p.status==='approved'&&!p.applied],['Esiti e cambi conclusi',p=>p.status!=='pending'&&p.status!=='agreed'&&(p.status!=='approved'||p.applied)]];
+  for(const [label,predicate] of groups){const group=data.proposals.filter(predicate);if(group.length){list.append(node('h2',label+' ('+group.length+')'));for(const p of group)list.append(proposalCard(p));}}
+  if(!data.proposals.length)list.append(node('h2','Proposte e accordi'),node('p','Nessuna proposta.'));
+ }
 }
 
 const catalogFor=date=>catalog.filter(t=>date&&(!t.from||t.from<=date)&&(!t.to||t.to>=date));
@@ -351,6 +359,17 @@ async function prefillCalendar(date){
  const item=result.items.find(x=>x.kind==='work'&&x.eligible&&x.from===date);
  if(!item||$('editor').hidden)return false;
  chooseCalendar(item);return true;
+}
+async function startFromCalendar(context){
+ openEditor();
+ if(['rest','comp_rest'].includes(context.kind)){
+  $('mode').value='rest';$('wanted-from').value=fmt(context.date);$('from').value=fmt(context.date);$('to').value=$('from').value;formVisibility();
+  status('Scegli il turno di lavoro da offrire per spostare il riposo del '+fmt(context.date)+'.');
+  await openCalendar();return;
+ }
+ $('from').value=fmt(context.date);$('to').value=$('from').value;formVisibility();
+ if(!await prefillCalendar(context.date)){status('Turno non univoco o non disponibile: scegli manualmente.');return;}
+ if(context.action==='search')$('search').focus();else $('mode-trigger').focus();
 }
 async function openProposal(r){
  openEditor(r);
@@ -760,10 +779,10 @@ export async function activateSwapView(requestId=null,context=null){
  const epoch=++viewEpoch;
  await Promise.allSettled([runFlight,accessProbe,refreshCycle,catalogLoading,rosterStateFlight].filter(Boolean));
  if(epoch!==viewEpoch||$('view').hidden)return;
- viewActive=true;linkedId=next;tab='board';setTabs();$('refresh').disabled=false;
+ viewActive=true;linkedId=next;calendarEntryContext=context&&/^\d{4}-\d{2}-\d{2}$/.test(context.date)&&context.date>=tomorrow()&&context.date<=dayAdd(today(),366)&&['work','rest','comp_rest'].includes(context.kind)&&['search','offer'].includes(context.action)?{date:context.date,kind:context.kind,action:context.action,scope:null}:null;tab='board';setTabs();$('refresh').disabled=false;
  viewTimer=setInterval(()=>void checkAndRefresh(),45000);
  await run(loadConsent);
- if(context&&epoch===viewEpoch&&data?.calendar&&!$('main').hidden){await run(async()=>{openEditor();$('from').value=fmt(context.date);$('to').value=$('from').value;formVisibility();if(!await prefillCalendar(context.date)){status('Turno non univoco o non disponibile: scegli manualmente.');return;}if(context.action==='search')$('search').focus();else $('mode-trigger').focus();});}
+
 }
 document.addEventListener('visibilitychange',()=>{if(viewActive&&!document.hidden)void checkAndRefresh();});
 window.addEventListener('focus',()=>{if(viewActive)void checkAccess();});
