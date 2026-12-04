@@ -31,7 +31,7 @@ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
 const reviewToken=value=>createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
 const checkReview=(body,expected)=>{if(body.review_token!=null&&body.review_token!==expected)fail('I dati del turno sono cambiati dopo il riepilogo. Controlla di nuovo prima di confermare.');};
-const inputHash=body=>createHash('sha256').update(JSON.stringify(canonical({offer:body.offer,wanted:body.wanted,calendar:body.calendar===true,...(body.rest_confirmed===true?{rest_confirmed:true}:{}),...(body.draft_revision!==undefined?{draft_revision:body.draft_revision}:{})}))).digest('hex');
+const inputHash=body=>createHash('sha256').update(JSON.stringify(canonical({offer:body.offer,wanted:body.wanted,calendar:body.calendar===true,...(body.rest_confirmed===true?{rest_confirmed:true}:{}),...(body.mail_cc===true?{mail_cc:true}:{}),...(body.draft_revision!==undefined?{draft_revision:body.draft_revision}:{})}))).digest('hex');
 const outsideCode='FUORI CATALOGO';
 const matchesRow=(row,offer)=>row&&row.kind===offer.kind&&row.shift_date>=offer.from&&row.shift_date<=offer.to&&(offer.kind==='vacation'||((offer.outside_catalog===true?!shiftTemplate(String(row.code).trim().toUpperCase(),row.shift_date):String(row.code).trim().toUpperCase()===offer.code)&&row.start_time===offer.start_time&&row.end_time===offer.end_time&&row.paid_minutes===offer.paid_minutes));
 
@@ -421,7 +421,7 @@ export function propose(id,rid,body){
   for(const old of previous){prepare("UPDATE shift_swap_proposals SET status='withdrawn' WHERE id=?").run(old.id);event(rid,old.id,id,'superseded');}
   if(prepare("SELECT * FROM shift_swap_proposals WHERE proposer_id=? AND status='pending'").all(id).filter(livePending).length>=30)fail('Limite di proposte raggiunto.');
   prepare("INSERT INTO shift_swap_proposals(id,request_id,proposer_id,offer_json,source_json,input_hash,status) VALUES(?,?,?,?,?,?,'pending')").run(key,rid,id,JSON.stringify(offer),JSON.stringify(source),fingerprint);
-  saveRestTerms(key,terms);event(rid,key,id,'proposed');return {id:key};
+  saveRestTerms(key,terms);event(rid,key,id,'proposed');if(body.mail_cc===true)event(rid,key,id,'mail_cc_allow');return {id:key};
  })();
 }
 export function cancelRequest(id,rid){
@@ -436,9 +436,13 @@ export function cancelRequest(id,rid){
 }
 // Separate, revocable per-agreement permission; never expose addresses in board/roster.
 function mailState(r,p){
- const latest=prepare("SELECT event_type FROM shift_swap_events WHERE proposal_id=? AND actor_id=? AND event_type IN ('mail_cc_allow','mail_cc_revoke') ORDER BY id DESC LIMIT 1").get(p.id,r.owner_id);
- const sent=!!prepare("SELECT 1 FROM shift_swap_events WHERE proposal_id=? AND actor_id=? AND event_type='mail_sent_declared' LIMIT 1").get(p.id,p.proposer_id);
- return {cc_allowed:latest?.event_type==='mail_cc_allow',sent_declared:sent};
+ // Preserve the sender of agreements accepted with the previous workflow.
+ const modern=p.status==='pending'||!!prepare("SELECT 1 FROM shift_swap_events WHERE proposal_id=? AND event_type='mail_workflow_v2' LIMIT 1").get(p.id);
+ const sender_is_owner=modern&&!directMarker(r.id);
+ const sender=sender_is_owner?r.owner_id:p.proposer_id,recipient=sender_is_owner?p.proposer_id:r.owner_id;
+ const latest=prepare("SELECT event_type FROM shift_swap_events WHERE proposal_id=? AND actor_id=? AND event_type IN ('mail_cc_allow','mail_cc_revoke') ORDER BY id DESC LIMIT 1").get(p.id,recipient);
+ const sent=!!prepare("SELECT 1 FROM shift_swap_events WHERE proposal_id=? AND actor_id=? AND event_type='mail_sent_declared' LIMIT 1").get(p.id,sender);
+ return {cc_allowed:latest?.event_type==='mail_cc_allow',sent_declared:sent,sender_is_owner,modern};
 }
 function mailAgreement(id,pid){
  const p=prop(pid),r=p&&req(p.request_id);
@@ -449,7 +453,8 @@ function mailAgreement(id,pid){
 export function swapMailChoice(id,pid,body){
  return db.transaction(()=>{
   const {p,r}=mailAgreement(id,pid),state=mailState(r,p);
-  if(id!==r.owner_id)fail('Solo il destinatario della proposta può autorizzare il proprio indirizzo.',403);
+  if(id!==(state.sender_is_owner?p.proposer_id:r.owner_id))fail('Solo il collega in copia può autorizzare il proprio indirizzo.',403);
+  if(state.sent_declared)fail('Invio già registrato.');
   if(typeof body.allow!=='boolean')fail('Scelta non valida.',400);
   if(state.cc_allowed!==body.allow)event(r.id,p.id,id,body.allow?'mail_cc_allow':'mail_cc_revoke');
   return mailState(r,p);
@@ -458,25 +463,24 @@ export function swapMailChoice(id,pid,body){
 export function swapMailSent(id,pid){
  return db.transaction(()=>{
   const {p,r}=mailAgreement(id,pid);
-  if(id!==p.proposer_id)fail('L’invio spetta al collega che ha presentato la proposta.',403);
-  const state=mailState(r,p);if(!state.cc_allowed)fail('Serve il consenso del collega per l’indirizzo in copia.');
+  const state=mailState(r,p);if(id!==(state.sender_is_owner?r.owner_id:p.proposer_id))fail('L’invio spetta al collega incaricato.',403);
   if(!state.sent_declared)event(r.id,p.id,id,'mail_sent_declared');
   return mailState(r,p);
  })();
 }
 export function swapMailDraft(id,pid){
  const {p,r}=mailAgreement(id,pid);
- if(id!==p.proposer_id)fail('L’invio spetta al collega che ha presentato la proposta.',403);
- const state=mailState(r,p);if(!state.cc_allowed)fail('Il collega non ha autorizzato l’indirizzo in copia.');
+ const state=mailState(r,p);if(id!==(state.sender_is_owner?r.owner_id:p.proposer_id))fail('L’invio spetta al collega incaricato.',403);
+ if(!state.cc_allowed)fail('Il collega non ha autorizzato l’indirizzo in copia.');
  if(state.sent_declared)fail('L’invio risulta già dichiarato.');
- const cc=prepare('SELECT email FROM users WHERE id=?').get(r.owner_id)?.email;
+ const cc=prepare('SELECT email FROM users WHERE id=?').get(state.sender_is_owner?p.proposer_id:r.owner_id)?.email;
  if(typeof cc!=='string'||cc.length>254||!/^[^\s@,;<>?&#%]+@[^\s@,;<>?&#%]+\.[^\s@,;<>?&#%]+$/.test(cc))fail('Indirizzo del collega non valido. Usa il riepilogo da copiare.');
  const a=enabled(r.owner_id),b=enabled(p.proposer_id),off=parse(r.offer_json),inc=parse(p.offer_json),terms=proposalRestTerms(r,p);
  const person=u=>u.nome+' '+u.cognome,date=d=>d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4);
  const shift=o=>o.code+' ('+o.start_time+'–'+o.end_time+(o.end_time<=o.start_time?' del giorno successivo':'')+')';
  const rest=k=>k==='comp_rest'?'Riposo compensativo':'Riposo ordinario';
  const lines=terms?[date(off.from)+': '+person(a)+' da '+shift(off)+' a '+rest(terms.owner)+'; '+person(b)+' da '+rest(terms.proposer)+' a '+shift(off)+'.',date(inc.from)+': '+person(a)+' da '+rest(terms.owner)+' a '+shift(inc)+'; '+person(b)+' da '+shift(inc)+' a '+rest(terms.proposer)+'.']:[date(off.from)+': '+person(a)+' da '+shift(off)+' a '+shift(inc)+'.',date(off.from)+': '+person(b)+' da '+shift(inc)+' a '+shift(off)+'.'];
- return {to:'cambioturno@alilaguna.it',cc,subject:'Richiesta '+(terms?'cambio riposo':'cambio turno')+' – '+[...new Set([off.from,inc.from])].sort().map(date).join(' e '),body:['Buongiorno,','','chiediamo l’autorizzazione al seguente cambio, concordato tra entrambi i colleghi:','',...lines,'','Restiamo in attesa di conferma.','Grazie e cordiali saluti.','',person(b)].join('\r\n')};
+ return {to:'cambioturno@alilaguna.it',cc,subject:'Richiesta '+(terms?'cambio riposo':'cambio turno')+' – '+[...new Set([off.from,inc.from])].sort().map(date).join(' e '),body:['Buongiorno,','','chiediamo l’autorizzazione al seguente cambio, concordato tra entrambi i colleghi:','',...lines,'','Restiamo in attesa di conferma.','Grazie e cordiali saluti.','',person(state.sender_is_owner?a:b)].join('\r\n')};
 }
 export function proposalAction(id,pid,action,options={}){
  return db.transaction(()=>{
@@ -490,6 +494,7 @@ export function proposalAction(id,pid,action,options={}){
    const {a,b,off,inc}=pair(r,p);
    lockCheck(a.id,off,inc,pid);lockCheck(b.id,inc,off,pid);
    if([screen(a.id,off,inc,parse(r.source_json)),screen(b.id,inc,off,parse(p.source_json))].some(x=>x.status!=='unknown'))fail('Possibile sovrapposizione o riposo insufficiente: verifica il calendario prima di riprovare.');
+   event(r.id,pid,id,'mail_workflow_v2');
    prepare("UPDATE shift_swap_proposals SET status='agreed' WHERE id=?").run(pid);
    prepare("UPDATE shift_swap_requests SET status='agreed' WHERE id=?").run(r.id);
    const competing=prepare("SELECT id FROM shift_swap_proposals WHERE request_id=? AND id<>? AND status='pending'").all(r.id,pid);
@@ -503,10 +508,11 @@ export function proposalAction(id,pid,action,options={}){
    prepare('UPDATE shift_swap_proposals SET status=? WHERE id=?').run(status,pid);
   }else if(action==='cancel_agreement'){
    if(p.status==='withdrawn'&&r.status==='cancelled')return {ok:true};
-   if(p.status!=='agreed'||p.owner_outcome||p.proposer_outcome)fail('Non puoi ritirare un accordo dopo la registrazione di un esito aziendale.');
+   if(p.status!=='agreed'||p.owner_outcome||p.proposer_outcome||mailState(r,p).sent_declared)fail('Non puoi ritirare un accordo dopo l’invio registrato o un esito aziendale.');
    prepare("UPDATE shift_swap_proposals SET status='withdrawn' WHERE id=?").run(pid);
    prepare("UPDATE shift_swap_requests SET status='cancelled' WHERE id=?").run(r.id);
   }else if(action==='company_yes'||action==='company_no'){
+   if(mailState(r,p).modern)fail('Registra soltanto l’invio della mail per questo cambio.');
    const value=action==='company_yes'?'yes':'no',field=owner?'owner_outcome':'proposer_outcome';
    if(p[field]===value)return {ok:true};
    if(p.status!=='agreed'||p[field])fail('Esito già registrato o accordo non disponibile.');
@@ -521,7 +527,7 @@ export function proposalAction(id,pid,action,options={}){
     prepare("UPDATE shift_swap_requests SET status='closed' WHERE id=?").run(r.id);
    }
   }else fail('Azione non valida.',400);
-  event(r.id,pid,id,action);if(action==='accept'&&options.mail_cc===true)event(r.id,pid,id,'mail_cc_allow');return {ok:true};
+  event(r.id,pid,id,action);if(action==='accept'&&options.mail_cc===true&&directMarker(r.id))event(r.id,pid,id,'mail_cc_allow');return {ok:true};
  })();
 }
 function calendarPlan(id,pid,options={}){
@@ -529,7 +535,7 @@ function calendarPlan(id,pid,options={}){
  if(!workRequest(r)||parse(p.offer_json).kind!=='work'||![r.owner_id,p.proposer_id].includes(id))fail('Proposta non trovata.',404);
  const own=r.owner_id===id,field=own?'owner_applied':'proposer_applied';
  if(p[field])return {already:true,p,r,field};
- if(p.status!=='approved'||!canCalendar(id))fail('Servono esito aziendale positivo di entrambi e consenso calendario.');
+ if(!compatibleProfiles(enabled(r.owner_id),enabled(p.proposer_id))||!canCalendar(id)||!(p.status==='approved'||p.status==='agreed'&&mailState(r,p).sent_declared))fail('Serve la dichiarazione di invio della mail e il consenso Calendario.');
  const original=parse(own?r.offer_json:p.offer_json),incoming=parse(own?p.offer_json:r.offer_json);
  if(original.kind!=='work'||incoming.kind!=='work')fail('Ferie programmate: verifica il nuovo prospetto e aggiorna manualmente le singole giornate.');
  if(original.from<=todayRome()||incoming.from<=todayRome())fail('Date già iniziate: aggiorna manualmente il calendario.');
@@ -604,6 +610,7 @@ export function applyCalendar(id,pid,token,options={}){
    prepare("UPDATE personal_shifts SET kind=?,code=?,start_time=?,end_time=?,paid_minutes=?,break_start=NULL,break_end=NULL,extras_json=?,color=?,series_id=NULL WHERE id=? AND user_id=?").run(next.kind,next.code,next.start_time,next.end_time,next.paid_minutes,next.extras_json,next.color,row.id,id);
   }
   prepare('UPDATE shift_swap_proposals SET '+field+'=1 WHERE id=?').run(pid);
+  const updated=prop(pid);if(updated.owner_applied&&updated.proposer_applied)prepare("UPDATE shift_swap_requests SET status='closed' WHERE id=?").run(r.id);
   event(r.id,pid,id,'calendar_applied');return {ok:true};
  })();
  syncAutoRosterAfterCalendar(id);return result;
@@ -913,7 +920,7 @@ function publicProposal(id,me,p){
   const a=enabled(r.owner_id),b=enabled(p.proposer_id);
   if(!a||!b)return [];
   const isOwner=r.owner_id===id,off=parse(isOwner?r.offer_json:p.offer_json),inc=parse(isOwner?p.offer_json:r.offer_json);
-  return [{id:p.id,request_id:r.id,direct:!!directMarker(r.id),isOwner,owner:name(a),proposer:name(b),offered:off,incoming:inc,status:p.status,own_outcome:isOwner?p.owner_outcome:p.proposer_outcome,other_outcome:isOwner?p.proposer_outcome:p.owner_outcome,applied:!!(isOwner?p.owner_applied:p.proposer_applied),other_applied:!!(isOwner?p.proposer_applied:p.owner_applied),...(p.status==='agreed'?{mail:mailState(r,p)}:{}),comparison:exchangeComparison(off,inc,me.professional_role,ownTerms(proposalRestTerms(r,p),isOwner)),expired:expiredRequest(r)||inc.from<=todayRome()||off.from<=todayRome(),stale:p.status==='pending'&&!livePending(p),legacyVacation:off.kind==='vacation'&&!wantedMatches(parse(r.offer_json),parse(r.wanted_json),parse(p.offer_json))}];
+  return [{id:p.id,request_id:r.id,direct:!!directMarker(r.id),isOwner,owner:name(a),proposer:name(b),offered:off,incoming:inc,status:p.status,own_outcome:isOwner?p.owner_outcome:p.proposer_outcome,other_outcome:isOwner?p.proposer_outcome:p.owner_outcome,applied:!!(isOwner?p.owner_applied:p.proposer_applied),other_applied:!!(isOwner?p.proposer_applied:p.owner_applied),...(['pending','agreed','approved'].includes(p.status)?{mail:mailState(r,p)}:{}),comparison:exchangeComparison(off,inc,me.professional_role,ownTerms(proposalRestTerms(r,p),isOwner)),expired:expiredRequest(r)||inc.from<=todayRome()||off.from<=todayRome(),stale:p.status==='pending'&&!livePending(p),legacyVacation:off.kind==='vacation'&&!wantedMatches(parse(r.offer_json),parse(r.wanted_json),parse(p.offer_json))}];
 }
 export function history(id,query={}){
  const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
@@ -928,7 +935,7 @@ export function history(id,query={}){
  }
  // History preserves the existing visibility rules. An inactive or revoked
  // peer must not appear through an older page or through pagination counts.
- const propActive="(p.status='agreed' OR (p.status='pending' AND json_extract(r.offer_json,'$.from')>? AND json_extract(p.offer_json,'$.from')>? AND (json_extract(r.wanted_json,'$.to') IS NULL OR json_extract(r.wanted_json,'$.to')>?)) OR (p.status='approved' AND json_extract(r.offer_json,'$.from')>? AND json_extract(p.offer_json,'$.from')>? AND CASE WHEN r.owner_id=? THEN p.owner_applied=0 ELSE p.proposer_applied=0 END))";
+ const propActive="((p.status='agreed' AND NOT (p.owner_applied=1 AND p.proposer_applied=1)) OR (p.status='pending' AND json_extract(r.offer_json,'$.from')>? AND json_extract(p.offer_json,'$.from')>? AND (json_extract(r.wanted_json,'$.to') IS NULL OR json_extract(r.wanted_json,'$.to')>?)) OR (p.status='approved' AND json_extract(r.offer_json,'$.from')>? AND json_extract(p.offer_json,'$.from')>? AND CASE WHEN r.owner_id=? THEN p.owner_applied=0 ELSE p.proposer_applied=0 END))";
  const sql="SELECT p.* FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id JOIN users u ON u.id=CASE WHEN r.owner_id=? THEN p.proposer_id ELSE r.owner_id END JOIN shift_swap_consents c ON c.id=(SELECT max(c2.id) FROM shift_swap_consents c2 WHERE c2.user_id=u.id) WHERE (r.owner_id=? OR p.proposer_id=?) AND u.active=1 AND u.verified=1 AND u.approved_at IS NOT NULL AND u.professional_role IN ('captain','sailor') AND c.choice='accept' AND c.version=? AND c.policy_hash=? AND json_extract(r.offer_json,'$.kind')='work' AND json_extract(p.offer_json,'$.kind')='work' AND (? IN ('all','work') OR json_extract(r.wanted_json,'$.mode')=?) AND (CASE ? WHEN 'all' THEN 1 WHEN 'active' THEN "+propActive+" ELSE NOT "+propActive+" END) ORDER BY p.created_at DESC,p.id DESC LIMIT ? OFFSET ?";
  const args=[today,today,today,today,today,id];
  const all=prepare(sql).all(id,id,id,swapPolicy.version,swapPolicyHash,kind,kind,state,...args,...args,size+1,offset);
@@ -945,8 +952,9 @@ export function swapActivity(id){
   const owner=p.owner_id===id,original=parse(p.original),incoming=parse(p.offer_json),wanted=parse(p.wanted_json),future=original.from>today&&incoming.from>today&&(!wanted.to||wanted.to>today);
   if(p.status==='pending')return owner&&future&&livePending(p);
   if(p.status==='approved')return future&&calendar&&!(owner?p.owner_applied:p.proposer_applied);
-  const mail=mailState({owner_id:p.owner_id},p);
-  return !(owner?p.owner_outcome:p.proposer_outcome)||!owner&&future&&!mail.sent_declared&&mail.cc_allowed;
+  const mail=mailState({id:p.request_id,owner_id:p.owner_id},p);
+  if(mail.sent_declared)return future&&calendar&&!(owner?p.owner_applied:p.proposer_applied);
+   return future&&(owner===mail.sender_is_owner||!mail.cc_allowed);
  });
  const events=prepare("SELECT e.id,e.event_type,p.status,r.owner_id,p.proposer_id,EXISTS(SELECT 1 FROM shift_swap_activity_reads ar WHERE ar.user_id=? AND ar.event_id=e.id) AS is_read FROM shift_swap_events e JOIN shift_swap_proposals p ON p.id=e.proposal_id JOIN shift_swap_requests r ON r.id=p.request_id WHERE (r.owner_id=? OR p.proposer_id=?) AND e.actor_id<>? AND json_extract(r.offer_json,'$.kind')='work' AND json_extract(p.offer_json,'$.kind')='work' AND e.event_type IN ('proposed','direct_proposed','accept','reject','withdraw','company_yes','company_no','cancel_agreement','calendar_applied','mail_cc_allow','mail_sent_declared') ORDER BY e.id DESC LIMIT 100").all(id,id,id,id).filter(peerAllowed);
  return {account_id:id,actions:actionable.length,unread:events.filter(e=>!e.is_read).length,events:events.map(e=>({id:e.id,type:e.event_type==='company_yes'&&e.status==='approved'?'approved':e.event_type,read:!!e.is_read}))};
