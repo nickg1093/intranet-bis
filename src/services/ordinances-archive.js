@@ -15,10 +15,12 @@ function sanitize(record){
  const analysis=record.analysis&&typeof record.analysis==='object'?record.analysis:null;
  const evidence=Array.isArray(analysis?.evidence)?analysis.evidence.filter(e=>e&&Number.isInteger(e.page)&&e.page>=1&&e.page<=100&&typeof e.text==='string').slice(0,12).map(e=>({page:e.page,text:bounded(e.text,1500),truncated:!!e.truncated||e.text.length>1500})):[];
  const periods=Array.isArray(analysis?.periods)?analysis.periods.filter(p=>p&&/^\d{4}-\d{2}-\d{2}$/.test(p.start)&&/^\d{4}-\d{2}-\d{2}$/.test(p.end)&&p.start<=p.end).slice(0,20).map(p=>({start:p.start,end:p.end})):[];
+ const hours=Array.isArray(analysis?.hours)?analysis.hours.filter(h=>h&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(h.start)&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(h.end)&&h.start!==h.end).slice(0,20).map(h=>({page:Number.isInteger(h.page)&&h.page>=1&&h.page<=100?h.page:null,start:h.start,end:h.end,overnight:h.end<h.start,text:bounded(h.text,400)})):[];
+ const references=Array.isArray(analysis?.references)?analysis.references.filter(r=>r&&/^\d{1,5}\/\d{4}$/.test(r.number)&&typeof r.action==='string').slice(0,30).map(r=>({page:Number.isInteger(r.page)&&r.page>=1&&r.page<=100?r.page:null,number:r.number,action:bounded(r.action,40),text:bounded(r.text,400)})):[];
  return {id,source,url,number,description:bounded(record.description||record.title,1500),relevance:bounded(analysis?.relevance||record.relevance,100)||'da verificare',validity:'da verificare',
  sha256:/^[a-f0-9]{64}$/.test(record.sha256??'')?record.sha256:null,
  extraction:bounded(record.extraction,100)||'testo non acquisito',lastSeen:iso(record.lastSeen),
- analysis:analysis?{evidence,periods,zones:Array.isArray(analysis.zones)?analysis.zones.filter(z=>typeof z==='string').slice(0,30).map(z=>bounded(z,80)):[]}:null};
+ analysis:analysis?{evidence,periods,hours,references,zones:Array.isArray(analysis.zones)?analysis.zones.filter(z=>typeof z==='string').slice(0,30).map(z=>bounded(z,80)):[]}:null};
 }
 export function mergeArchive(previous,batch){
  if(!previous||previous.version!==1||!Array.isArray(previous.records)||previous.records.length>MAX_RECORDS)throw Error('Archivio non valido');
