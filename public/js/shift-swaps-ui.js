@@ -54,7 +54,11 @@ function clearPrivateView(){
  $('recovery').hidden=true;clearRosterRange();resetAutoDraft();resetHistory();closeEditor();hideModal('settings-modal');
  $('roster-sharing').hidden=true;
  for(const id of ['roster-results','roster-mine','recent-list','calendar-items','review-data','review-comparison','proposal-context','search-results','code-options'])$(id).replaceChildren();
- $('form').reset();clearNotice();
+ $('form').reset();restAlternatives=[];editorOrigin=null;
+ for(const id of ['auto-state','auto-info','roster-range-info','recovery-message','calendar-status','calendar-period','rest-alternatives','rest-detail','source-info','code-status','review-note','review-error','form-error'])$(id).replaceChildren();
+ for(const id of ['offer-start','offer-end','offer-paid','rest-extra-date','roster-share-date','roster-range-from','roster-range-to','roster-code','roster-date','roster-second'])$(id).value='';
+ for(const id of ['matching','calendar-check'])$(id).checked=false;
+ $('auto-active').hidden=true;$('auto-new').hidden=true;$('roster-own').hidden=true;syncMenus();clearNotice();
 }
 async function api(path='',method='GET',body){
  const generation=accessGeneration;
@@ -62,10 +66,11 @@ async function api(path='',method='GET',body){
  let r,j;
  try{r=await fetch('/api/shift-swaps'+path,{method,cache:'no-store',signal:AbortSignal.timeout(25000),headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});}
  catch(e){throw Object.assign(Error(mutation?'Connessione interrotta: esito non confermato. Riprova la stessa operazione senza modificare i dati, oppure controlla I miei cambi.':'Connessione non disponibile. Riprova.'),{uncertain:mutation});}
- if(r.status===401){clearPrivateView();location.replace('/login.html?returnTo='+encodeURIComponent('/cambi'+(linkedId?'?richiesta='+linkedId:'')));throw Error('Sessione scaduta.');}
  try{j=await r.json();}catch{j=null;}
+ // A response from a previous access generation must not change the current view, even on denial.
+ if(generation!==accessGeneration)throw Object.assign(Error('Accesso cambiato. Aggiorna la pagina prima di continuare.'),{uncertain:mutation});
+ if(r.status===401){clearPrivateView();location.replace('/login.html?returnTo='+encodeURIComponent('/cambi'+(linkedId?'?richiesta='+linkedId:'')));throw Error('Sessione scaduta.');}
  if(r.status===403&&(j?.code==='SWAP_CONSENT_REQUIRED'||path==='')){clearPrivateView();status('Accesso non disponibile. Usa Aggiorna per verificare il consenso.');}
- if(generation!==accessGeneration&&r.ok)throw Object.assign(Error('Accesso cambiato. Aggiorna la pagina prima di continuare.'),{uncertain:mutation});
  if(!r.ok){const uncertain=mutation&&r.status>=500;const e=Error(uncertain?'Salvataggio non confermato. Riprova la stessa operazione senza modificare i dati, oppure controlla I miei cambi.':j?.error||(r.status===429?'Troppe richieste: riprova tra poco.':'Operazione non riuscita.'));e.status=r.status;e.uncertain=uncertain;throw e;}
  if(!j||typeof j!=='object'||!r.headers.get('content-type')?.includes('json'))throw Object.assign(Error(mutation?'Risposta non valida: esito non confermato. Riprova lo stesso invio.':'Risposta del server non valida.'),{uncertain:mutation});
  return j;
@@ -118,7 +123,7 @@ async function loadConsent(){
 }
 async function setConsent(c){
  if(c==='revoke'&&!await askConfirm('Revocare il consenso? Richieste, proposte e storico collegati verranno rimossi anche dalla vista degli altri partecipanti. Il calendario personale non sarà modificato.'))return;
- await api('/consent','PUT',{choice:c,version:consent.policy.version,hash:consent.hash});if(c==='revoke')clearRecovery();rosterResult=null;rosterState=null;clearRosterRange();$('roster-results').replaceChildren();$('roster-mine').replaceChildren();$('roster-sharing').hidden=true;data=null;$('recent-list').replaceChildren();resetHistory();closeEditor();hideModal('settings-modal');await loadConsent();
+ await api('/consent','PUT',{choice:c,version:consent.policy.version,hash:consent.hash});if(c==='revoke')clearRecovery();clearPrivateView();await loadConsent();
 }
 let catalogLoading=null;
 async function loadCatalog(){
