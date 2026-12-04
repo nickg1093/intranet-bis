@@ -3,7 +3,7 @@ import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {fetchOrdinancePdf} from '../src/services/ordinances-pdf-transport.js';
 import {inspectPdf} from './inspect-ordinance-pdf.mjs';
-import {buildAcquisitionKnowledge,dueAcquisition} from '../src/services/ordinances-acquisition-queue.js';
+import {buildAcquisitionKnowledge,dueAcquisition,acquisitionCandidates} from '../src/services/ordinances-acquisition-queue.js';
 import {mkdtemp,writeFile,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -91,13 +91,14 @@ export async function enrichCoastPdf(records,{limit=6,known={},fetchFn=globalThi
    attempted++;record.textAttemptAt=new Date().toISOString();
    try{
     const path=join(dir,'document.pdf');await writeFile(path,await fetchOrdinancePdf('capitaneria',record.url,{fetchFn}),{mode:0o600});
-    Object.assign(record,await inspect(path,{source:'capitaneria',title:record.description}));extracted++;
+    const previous=known[record.id]||{};
+    Object.assign(record,await inspect(path,{source:'capitaneria',title:record.description},{previousPages:previous.textPages||[],previousSha256:previous.sha256||null}));extracted++;
    }catch{if(!record.textPages?.length){record.extraction='metadati indice ufficiale; PDF non acquisito';record.textStatus='testo non acquisito';}}
   }
  }finally{await rm(dir,{recursive:true,force:true})}
  return {attempted,extracted};
 }
-export async function collectCoastDiagnostic({browser,maxPages=5,inspectDocuments=false,known={},pdfLimit=6}={}){
+export async function collectCoastDiagnostic({browser,maxPages=5,inspectDocuments=false,known={},prior=[],pdfLimit=6}={}){
  if(!browser)throw Error('Browser necessario');
  const ctx=await browser.newContext({acceptDownloads:false,serviceWorkers:'block'});
  try{
@@ -138,8 +139,10 @@ export async function collectCoastDiagnostic({browser,maxPages=5,inspectDocument
    }
   }catch{paginationStatus='pagina o righe non verificate'}
   const paginationControls=await page.evaluate(()=>[...document.querySelectorAll('button,a[aria-label],[role="button"],.pagination a')].filter(e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0).map(e=>({label:[e.innerText,e.getAttribute('aria-label'),e.getAttribute('title')].filter(Boolean).join(' ').replace(/\s+/g,' ').slice(0,160),className:typeof e.className==='string'?e.className.slice(0,160):'',disabled:e.disabled||e.getAttribute('aria-disabled')==='true'})).filter(e=>/pagin|next|avanti|successiv|precedent|^\s*\d+\s*$|[»›]/i.test(e.label+' '+e.className)).slice(0,50));
-  const pdfCheck=inspectDocuments?await enrichCoastPdf([...records.values()],{known,limit:pdfLimit}):null;
-  return {pdfCheck,paginationControls,source:'capitaneria',checkedAt:new Date().toISOString(),partial:true,diagnosticOnly:!records.size,office:'49535',title:data.title.slice(0,180),headings:data.headings,columns:data.columns,officeText:data.officeText,links,scriptOrigins:[...new Set(data.scripts)],blockedOrigins:[...blockedOrigins],apiResponses:[...apiResponses].slice(0,40),tableRows:data.tableRows,processed:records.size,candidates:records.size,pagesRead,paginationStatus,records:[...records.values()]};
+  const candidates=acquisitionCandidates([...records.values()],prior,'capitaneria');
+  const pdfCheck=inspectDocuments?await enrichCoastPdf(candidates,{known,limit:pdfLimit}):null;
+  const historical=candidates.filter(r=>r.archiveOnly&&r.textAttemptAt);
+  return {pdfCheck,paginationControls,source:'capitaneria',checkedAt:new Date().toISOString(),partial:true,diagnosticOnly:!records.size,office:'49535',title:data.title.slice(0,180),headings:data.headings,columns:data.columns,officeText:data.officeText,links,scriptOrigins:[...new Set(data.scripts)],blockedOrigins:[...blockedOrigins],apiResponses:[...apiResponses].slice(0,40),tableRows:data.tableRows,processed:records.size,candidates:records.size,pagesRead,paginationStatus,records:[...records.values(),...historical]};
  }finally{await ctx.close()}
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
@@ -156,12 +159,12 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
   const inspectDocuments=process.env.ORDINANCES_INSPECT_PDF==='1';
   const pdfLimit=Math.min(16,Math.max(1,Number(process.env.ORDINANCES_COAST_LIMIT)||6));
   let result;
-  try{result=await collectCoastDiagnostic({browser,inspectDocuments,known,pdfLimit})}
+  try{result=await collectCoastDiagnostic({browser,inspectDocuments,known,prior,pdfLimit})}
   catch(e){if(!inspectDocuments||!prior.length)throw e;result={source:'capitaneria',checkedAt:new Date().toISOString(),partial:true,diagnosticOnly:true,records:[],processed:0,candidates:0,paginationStatus:'indice non disponibile'}}
   if(!result.records?.length&&inspectDocuments&&prior.length){
    // The direct PDF URLs were discovered in earlier official index acquisitions.
    // Their retrieval does not establish that the current index is reachable.
-   const candidates=prior.filter(r=>r.attachmentStatus==='collegamento ufficiale al documento').map(r=>({...r}));
+   const candidates=acquisitionCandidates([],prior,'capitaneria');
    const pdfCheck=await enrichCoastPdf(candidates,{known,limit:pdfLimit});
    const records=candidates.filter(r=>r.textAttemptAt&&r.textAttemptAt!==known[r.id]?.attempt);
    if(records.length)result={...result,mode:'enrichment',diagnosticOnly:false,indexUnavailable:true,pdfCheck,records,processed:records.length,candidates:records.length};
