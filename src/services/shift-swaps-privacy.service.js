@@ -10,7 +10,30 @@ export function swapConsent(id) {
  const row=db.prepare('SELECT choice,version,policy_hash,created_at FROM shift_swap_consents WHERE user_id=? ORDER BY id DESC LIMIT 1').get(id);
  return {choice:row?.version===swapPolicy.version&&row.policy_hash===swapPolicyHash?row.choice:'unset',created_at:row?.created_at||null,previous:row?.choice||'unset'};
 }
+export const rosterPolicy=Object.freeze({
+ version:'2026-12-04.roster.1',
+ text:'Consenso separato e facoltativo: condividi soltanto le giornate che selezioni nel prospetto, con nome, cognome, qualifica, data, codice turno, orari e ore retribuite, oppure riposo ordinario. Sono visibili ai colleghi verificati aderenti della stessa qualifica e gruppo. Non vengono condivisi note, assenze, ferie ordinarie, calendario completo, indennità personali, matricola o email. I colleghi possono inviarti una proposta privata su queste giornate. La revoca rimuove le giornate condivise e le proposte dirette ancora in attesa; gli accordi già accettati restano disciplinati dal consenso Bacheca, revocabile separatamente. La cancellazione delle copie pregresse segue la procedura di bonifica dell’archivio cifrato. Non è un prospetto ufficiale aziendale.'
+});
+export const rosterPolicyHash=createHash('sha256').update(JSON.stringify(rosterPolicy)).digest('hex');
+export function rosterConsent(id){
+ const row=db.prepare('SELECT choice,version,policy_hash,created_at FROM shift_swap_roster_consents WHERE user_id=? ORDER BY id DESC LIMIT 1').get(id);
+ return {choice:row?.version===rosterPolicy.version&&row.policy_hash===rosterPolicyHash?row.choice:'unset',created_at:row?.created_at||null};
+}
+export function purgeRoster(id){
+ db.prepare("DELETE FROM shift_swap_requests WHERE status='open' AND id IN (SELECT d.request_id FROM shift_swap_direct d JOIN shift_swap_roster s ON s.id=d.target_share OR s.id=d.target_rest_share WHERE s.user_id=?)").run(id);
+ db.prepare('DELETE FROM shift_swap_roster WHERE user_id=?').run(id);
+}
+export function recordRosterConsent(id,choice,version,hash){
+ if(!['accept','revoke'].includes(choice)||version!==rosterPolicy.version||hash!==rosterPolicyHash)return false;
+ db.transaction(()=>{
+  if(choice==='revoke'){purgeRoster(id);if(rosterConsent(id).choice!=='revoke')db.prepare("INSERT INTO privacy_erasure_jobs(user_id,purpose) VALUES(?,'shift_swaps')").run(id);}
+  if(rosterConsent(id).choice!==choice)db.prepare('INSERT INTO shift_swap_roster_consents(user_id,choice,version,policy_hash,policy_text) VALUES(?,?,?,?,?)').run(id,choice,version,hash,JSON.stringify(rosterPolicy));
+ })();return true;
+}
 export function purgeSwaps(id) {
+ purgeRoster(id);
+ if(rosterConsent(id).choice==='accept')recordRosterConsent(id,'revoke',rosterPolicy.version,rosterPolicyHash);
+ db.prepare('DELETE FROM shift_swap_requests WHERE id IN (SELECT d.request_id FROM shift_swap_direct d JOIN shift_swap_proposals p ON p.request_id=d.request_id WHERE p.proposer_id=?)').run(id);
  db.prepare('DELETE FROM shift_swap_proposals WHERE proposer_id=?').run(id);
  db.prepare('DELETE FROM shift_swap_requests WHERE owner_id=?').run(id);
  // If a proposer was erased after agreement, close the orphaned request.
@@ -33,7 +56,7 @@ export function recordSwapConsent(id,choice,version,hash) {
 export function exportSwaps(id) {
  const consents=db.prepare('SELECT choice,version,policy_hash,policy_text,created_at FROM shift_swap_consents WHERE user_id=? ORDER BY id').all(id);
  if(!consents.length)return null;
- return {consents,preferences:db.prepare('SELECT matching,calendar_check FROM shift_swap_preferences WHERE user_id=?').get(id)||null,
+ return {consents,roster_consents:db.prepare('SELECT choice,version,policy_hash,policy_text,created_at FROM shift_swap_roster_consents WHERE user_id=? ORDER BY id').all(id),roster:db.prepare('SELECT id,shift_date,offer_json,source_json,created_at FROM shift_swap_roster WHERE user_id=?').all(id),preferences:db.prepare('SELECT matching,calendar_check FROM shift_swap_preferences WHERE user_id=?').get(id)||null,
  requests:db.prepare('SELECT id,offer_json,wanted_json,source_json,status,created_at FROM shift_swap_requests WHERE owner_id=?').all(id),
  proposals:db.prepare('SELECT id,request_id,offer_json,source_json,status,proposer_outcome,proposer_applied,created_at FROM shift_swap_proposals WHERE proposer_id=?').all(id),
  received:db.prepare('SELECT p.id,p.request_id,p.status,p.owner_outcome,p.owner_applied,p.created_at FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id WHERE r.owner_id=?').all(id),
@@ -41,6 +64,7 @@ export function exportSwaps(id) {
 }
 
 export function unlinkSwapCalendar(id){
+ if(rosterConsent(id).choice==='accept')recordRosterConsent(id,'revoke',rosterPolicy.version,rosterPolicyHash);else purgeRoster(id);
  db.prepare("UPDATE shift_swap_preferences SET calendar_check=0 WHERE user_id=?").run(id);
  const linked=db.prepare("SELECT id,status FROM shift_swap_requests WHERE owner_id=? AND source_json<>'[]'").all(id);
  for(const r of linked){

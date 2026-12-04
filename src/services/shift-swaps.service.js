@@ -1,9 +1,9 @@
 import db from '../config/database.js';
 import { createHash, randomUUID } from 'node:crypto';
-import { swapConsent } from './shift-swaps-privacy.service.js';
+import { swapConsent, rosterConsent, rosterPolicy, rosterPolicyHash, recordRosterConsent } from './shift-swaps-privacy.service.js';
 import { privacyState } from './privacy.js';
 import { normalizeOffer, normalizeWanted, compatibleProfiles, wantedMatches, mutualMatch, todayRome, days, workRow, calendarScreen, estimate, interval } from './shift-matching.service.js';
-import { addDays, minutes, validateShift } from './shift-math.js';
+import { addDays, minutes, validateShift, validDate } from './shift-math.js';
 import { suggestedAllowances, allowanceIds } from './shift-allowances.service.js';
 import { shiftTemplate } from './shift-catalog.service.js';
 import { materializeRules } from '../routes/shifts.routes.js';
@@ -15,6 +15,7 @@ const canCalendar=id=>privacyState(id).calendar.choice==='accept';
 const prefs=id=>db.prepare('SELECT matching,calendar_check FROM shift_swap_preferences WHERE user_id=?').get(id)||{matching:0,calendar_check:0};
 const name=u=>({name:u.nome+' '+u.cognome,qualification:u.professional_role});
 const req=id=>db.prepare('SELECT * FROM shift_swap_requests WHERE id=?').get(id);
+const directMarker=id=>db.prepare('SELECT * FROM shift_swap_direct WHERE request_id=?').get(id);
 const prop=id=>db.prepare('SELECT * FROM shift_swap_proposals WHERE id=?').get(id);
 const event=(r,p,a,t)=>db.prepare('INSERT INTO shift_swap_events(request_id,proposal_id,actor_id,event_type) VALUES(?,?,?,?)').run(r,p,a,t);
 const hash=row=>createHash('sha256').update(JSON.stringify([row.id,row.shift_date,row.code,row.kind,row.start_time,row.end_time,row.paid_minutes,row.series_id])).digest('hex');
@@ -26,7 +27,13 @@ const checkReview=(body,expected)=>{if(body.review_token!=null&&body.review_toke
 const inputHash=body=>createHash('sha256').update(JSON.stringify(canonical({offer:body.offer,wanted:body.wanted,calendar:body.calendar===true,...(body.rest_confirmed===true?{rest_confirmed:true}:{})}))).digest('hex');
 const matchesRow=(row,offer)=>row&&row.kind===offer.kind&&row.shift_date>=offer.from&&row.shift_date<=offer.to&&(offer.kind==='vacation'||(String(row.code).trim().toUpperCase()===offer.code&&row.start_time===offer.start_time&&row.end_time===offer.end_time&&row.paid_minutes===offer.paid_minutes));
 
-const wantedCurrent=(r,offer)=>{const wanted=parse(r.wanted_json);if(offer.kind==='work'&&!['same','rest'].includes(wanted.mode))return false;return same(normalizeWanted(wanted,offer),wanted);};
+const wantedCurrent=(r,offer)=>{
+ const wanted=parse(r.wanted_json);
+ if(offer.kind==='work'&&!['same','rest'].includes(wanted.mode))return false;
+ if(!same(normalizeWanted(wanted,offer),wanted))return false;
+ if(wanted.mode==='rest'&&parse(r.source_json).length){try{restCheck(r.owner_id,wanted.from,true,false);}catch(e){if(e.swapStatus)return false;throw e;}}
+ return true;
+};
 const expiredRequest=r=>{const offer=parse(r.offer_json),wanted=parse(r.wanted_json),today=todayRome();return offer.from<=today||!!wanted.to&&wanted.to<=today;};
 const publicReq=(r,u)=>({id:r.id,owner:name(u),offer:parse(r.offer_json),wanted:parse(r.wanted_json),status:r.status,expired:expiredRequest(r),stale:r.status==='open'&&!expiredRequest(r)&&(!current(r.owner_id,parse(r.offer_json),parse(r.source_json))||!wantedCurrent(r,parse(r.offer_json)))});
 // Calendar offers come exclusively from the authenticated user's rows. The
@@ -124,6 +131,7 @@ function validateRestProposal(id,r,offer,original,body){
 function pair(r,p,allowPast=false){
  const a=enabled(r.owner_id),b=enabled(p.proposer_id),off= parse(r.offer_json),inc=parse(p.offer_json);
  if(!compatibleProfiles(a,b)||(!allowPast&&!wantedCurrent(r,off))||!current(a.id,off,parse(r.source_json),allowPast)||!current(b.id,inc,parse(p.source_json),allowPast)||!wantedMatches(off,parse(r.wanted_json),inc))fail('Richiesta non più compatibile, scaduta o modificata.');
+ if(!allowPast&&directMarker(r.id)){const d=directMarker(r.id);if(!sharedCurrent(shared(d.target_share))||d.target_rest_share&&!sharedCurrent(shared(d.target_rest_share)))fail('Le giornate condivise dal collega non sono più disponibili.');}
  if(!allowPast&&off.kind==='work'&&off.from!==inc.from){if(parse(r.wanted_json).mode!=='rest')fail('Accordo precedente: ripubblica come cambio riposo.');restCheck(a.id,inc.from,parse(r.source_json).length>0,true);restCheck(b.id,off.from,parse(p.source_json).length>0,true);}
  return {a,b,off,inc};
 }
@@ -174,7 +182,8 @@ function screen(id,off,inc,sources,force=false){
  return calendarScreen(projected,off,inc,sourceIds);
 }
 function livePending(p){
- const r=req(p.request_id);
+ const r=req(p.request_id),d=r&&directMarker(r.id);
+ if(d&&(!sharedCurrent(shared(d.target_share))||d.target_rest_share&&!sharedCurrent(shared(d.target_rest_share))))return false;
  return !!r&&r.status==='open'&&!expiredRequest(r)&&compatibleProfiles(enabled(r.owner_id),enabled(p.proposer_id))&&wantedCurrent(r,parse(r.offer_json))&&current(r.owner_id,parse(r.offer_json),parse(r.source_json))&&current(p.proposer_id,parse(p.offer_json),parse(p.source_json));
 }
 function validKey(id){if(typeof id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))fail('Identificativo operazione non valido.',400);return id;}
@@ -211,7 +220,17 @@ export function searchRequests(id,body){
  if(!offer||!wanted)fail('Controlla date, turno e preferenze.',400);
  validateNewWanted(id,offer,wanted,body);
  const list=board(id).board.filter(r=>mutualMatch({offer,wanted},r)&&!locked(id,offer,r.offer)&&screen(id,offer,r.offer,[]).status==='unknown');
- return {items:list};
+ const roster=[];
+ if(offer.kind==='work'){
+  const second=wanted.mode==='rest'?wanted.from:null;
+  for(const entry of listRoster(id,offer.from,second).items){
+   const selected=entry.second||entry.first;
+   if(selected.offer.kind!=='work'||second&&entry.first.offer.kind!=='rest'||!wantedMatches(offer,wanted,selected.offer))continue;
+   try{directPlan(id,{...body,target_share:selected.id,target_rest_share:second?entry.first.id:undefined});roster.push(entry);}catch(e){if(!e.swapStatus)throw e;}
+   if(roster.length>=100)break;
+  }
+ }
+ return {items:list,roster};
 }
 export function previewRequest(id,body){
  const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
@@ -224,7 +243,7 @@ export function previewRequest(id,body){
 }
 export function previewProposal(id,rid,body){
  const r=req(rid),me=enabled(id);
- if(!r||r.owner_id===id||r.status!=='open'||!compatibleProfiles(me,enabled(r.owner_id)))fail('Richiesta non disponibile.',404);
+ if(!r||directMarker(r.id)||r.owner_id===id||r.status!=='open'||!compatibleProfiles(me,enabled(r.owner_id)))fail('Richiesta non disponibile.',404);
  const offer=resolveOffer(id,body),original=parse(r.offer_json);
  if(!offer||!wantedCurrent(r,original)||!wantedMatches(original,parse(r.wanted_json),offer)||!current(r.owner_id,original,parse(r.source_json)))fail('Proposta non compatibile.',400);
  validateRestProposal(id,r,offer,original,body);
@@ -238,7 +257,7 @@ export function propose(id,rid,body){
   const key=validKey(body.id),prior=prop(key),fingerprint=inputHash(body);
   if(prior){if(prior.proposer_id!==id||prior.request_id!==rid||prior.input_hash!==fingerprint)fail('Identificativo già utilizzato per un’altra operazione.');return {id:key};}
   const r=req(rid);
-  if(!r||r.owner_id===id||r.status!=='open'||!compatibleProfiles(enabled(id),enabled(r.owner_id)))fail('Richiesta non disponibile.',404);
+  if(!r||directMarker(r.id)||r.owner_id===id||r.status!=='open'||!compatibleProfiles(enabled(id),enabled(r.owner_id)))fail('Richiesta non disponibile.',404);
   const offer=resolveOffer(id,body),original=parse(r.offer_json);
   if(!offer||!wantedCurrent(r,original)||!wantedMatches(original,parse(r.wanted_json),offer)||!current(r.owner_id,original,parse(r.source_json)))fail('Proposta non compatibile.',400);
  validateRestProposal(id,r,offer,original,body);
@@ -368,10 +387,104 @@ export function applyCalendar(id,pid,token){
   event(r.id,pid,id,'calendar_applied');return {ok:true};
  })();
 }
+const shared=id=>typeof id==='string'?db.prepare('SELECT * FROM shift_swap_roster WHERE id=?').get(id):null;
+const rosterEnabled=id=>!!enabled(id)&&canCalendar(id)&&rosterConsent(id).choice==='accept';
+const validRosterDate=date=>validDate(date)&&date>todayRome()&&date<=addDays(todayRome(),366);
+function sharedCurrent(s){
+ if(!s||!rosterEnabled(s.user_id)||!validRosterDate(s.shift_date))return false;
+ const offer=parse(s.offer_json),sources=parse(s.source_json);
+ if(offer.kind==='work')return current(s.user_id,offer,sources);
+ const all=projectedRows(s.user_id,s.shift_date,s.shift_date,rows(s.user_id,s.shift_date,s.shift_date));
+ return offer.kind==='rest'&&all.length===1&&all[0].kind==='rest'&&sources.length===1&&sources[0].id===all[0].id&&sources[0].hash===hash(all[0]);
+}
+const publicShare=s=>({id:s.id,date:s.shift_date,offer:parse(s.offer_json)});
+export function rosterState(id){return {policy:rosterPolicy,hash:rosterPolicyHash,state:rosterConsent(id),calendar:canCalendar(id),mine:db.prepare('SELECT * FROM shift_swap_roster WHERE user_id=? AND shift_date>? ORDER BY shift_date LIMIT 366').all(id,todayRome()).map(s=>({...publicShare(s),current:sharedCurrent(s)}))};}
+export function rosterChoice(id,body){
+ if(body.choice==='accept'&&(!enabled(id)||!canCalendar(id)))fail('Attiva prima il consenso Calendario.',403);
+ if(!recordRosterConsent(id,body.choice,body.version,body.hash))fail('Scelta consenso non valida.',400);
+ return rosterState(id);
+}
+function removeShared(s){
+ db.prepare("DELETE FROM shift_swap_requests WHERE status='open' AND id IN (SELECT request_id FROM shift_swap_direct WHERE target_share=? OR target_rest_share=?)").run(s.id,s.id);
+ db.prepare('DELETE FROM shift_swap_roster WHERE id=?').run(s.id);
+}
+export function shareRoster(id,body){
+ if(!rosterEnabled(id))fail('Attiva il consenso separato Prospetto.',403);
+ if(!validRosterDate(body.date))fail('Scegli una giornata futura.',400);
+ return db.transaction(()=>{
+  const date=body.date;
+  materializeRules(user(id),date,date);
+  const list=rows(id,date,date);
+  if(list.length!==1||!['work','rest'].includes(list[0].kind))fail('Condivisibile soltanto un turno o un riposo ordinario univoco. Le assenze restano private.');
+  const row=list[0],offer=row.kind==='rest'?{kind:'rest',from:date,to:date,code:'Riposo'}:calendarOffer(row);
+  if(!offer)fail('Il codice turno non è nel prospetto valido.');
+  const previous=db.prepare('SELECT * FROM shift_swap_roster WHERE user_id=? AND shift_date=?').get(id,date);
+  if(previous&&sharedCurrent(previous))return publicShare(previous);
+  if(previous)removeShared(previous);
+  const key=randomUUID();
+  db.prepare('INSERT INTO shift_swap_roster(id,user_id,shift_date,offer_json,source_json) VALUES(?,?,?,?,?)').run(key,id,date,JSON.stringify(offer),JSON.stringify([{id:row.id,hash:hash(row)}]));
+  return publicShare(shared(key));
+ })();
+}
+export function unshareRoster(id,key){
+ return db.transaction(()=>{const s=shared(key);if(!s||s.user_id!==id)fail('Giornata condivisa non trovata.',404);removeShared(s);return {ok:true};})();
+}
+export function listRoster(id,date,second){
+ const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
+ if(!validRosterDate(date)||second&&(!validRosterDate(second)||date===second))fail('Date del prospetto non valide.',400);
+ const all=db.prepare("SELECT s.* FROM shift_swap_roster s JOIN users u ON u.id=s.user_id WHERE s.shift_date=? AND s.user_id<>? AND u.active=1 AND u.verified=1 AND u.professional_role=? AND lower(trim(u.group_name))=lower(trim(?)) ORDER BY u.cognome,u.nome LIMIT 500").all(date,id,me.professional_role,me.group_name);
+ const items=[];
+ for(const a of all){
+  const colleague=enabled(a.user_id);if(!compatibleProfiles(me,colleague)||!sharedCurrent(a))continue;
+  const b=second?db.prepare('SELECT * FROM shift_swap_roster WHERE user_id=? AND shift_date=?').get(a.user_id,second):null;
+  if(second&&(!b||!sharedCurrent(b)))continue;
+  items.push({owner:name(colleague),first:publicShare(a),second:b?publicShare(b):null});
+ }
+ return {items,date,second:second||null};
+}
+function directPlan(id,body){
+ const me=enabled(id),target=shared(body.target_share),colleague=target&&enabled(target.user_id);
+ if(!compatibleProfiles(me,colleague)||target.user_id===id||!sharedCurrent(target))fail('Giornata non più disponibile.',404);
+ const incoming=parse(target.offer_json);
+ if(incoming.kind!=='work')fail('Seleziona un turno lavorativo del collega.',400);
+ const offer=resolveOffer(id,body);
+ if(!offer||offer.kind!=='work')fail('Scegli il tuo turno lavorativo.',400);
+ const cross=offer.from!==incoming.from;
+ const rest=cross?shared(body.target_rest_share):null;
+ if(cross&&(!rest||rest.user_id!==target.user_id||rest.shift_date!==offer.from||!sharedCurrent(rest)||parse(rest.offer_json).kind!=='rest'))fail('Servono entrambe le giornate condivise del collega, compreso il suo riposo ordinario.');
+ if(!cross&&body.target_rest_share)fail('Cambio nella stessa giornata: non occorre un riposo.',400);
+ if(cross)restCheck(id,incoming.from,body.calendar===true,body.rest_confirmed===true);
+ const wanted=normalizeWanted({mode:cross?'rest':'same',from:offer.from,code:offer.code},incoming);
+ if(!wanted||!wantedMatches(incoming,wanted,offer))fail('Turni non compatibili.',400);
+ lockCheck(id,offer,incoming);lockCheck(target.user_id,incoming,offer);
+ if(screen(id,offer,incoming,[]).status!=='unknown'||screen(target.user_id,incoming,offer,parse(target.source_json)).status!=='unknown')fail('Possibile conflitto: verifica i turni prima di proporre il cambio.');
+ const token=reviewToken({offer,incoming,wanted,target:target.id,rest:rest?.id||null});
+ return {me,target,rest,incoming,offer,wanted,token};
+}
+export function previewDirect(id,body){
+ const p=directPlan(id,body);return {offer:p.offer,incoming_offer:p.incoming,offered:estimate(p.offer,p.me.professional_role),incoming:estimate(p.incoming,p.me.professional_role),review_token:p.token};
+}
+export function createDirect(id,body){
+ return db.transaction(()=>{
+  const key=validKey(body.id),fingerprint=reviewToken({input:inputHash(body),target:body.target_share,rest:body.target_rest_share||null});
+  const existing=prop(key);
+  if(existing){if(existing.proposer_id!==id||existing.input_hash!==fingerprint||!directMarker(existing.request_id))fail('Identificativo già utilizzato.');return {id:key};}
+  if(req(key))fail('Identificativo già utilizzato.');
+  const p=directPlan(id,body);
+  if(body.review_token!==p.token)fail('Riapri il riepilogo: i dati sono cambiati.');
+  if(db.prepare("SELECT * FROM shift_swap_proposals WHERE proposer_id=? AND status='pending'").all(id).filter(livePending).length>=30)fail('Limite proposte raggiunto.');
+  if(db.prepare("SELECT p.* FROM shift_swap_direct d JOIN shift_swap_proposals p ON p.request_id=d.request_id WHERE p.proposer_id=? AND p.status='pending' AND d.target_share=?").all(id,p.target.id).some(livePending))fail('Hai già inviato una proposta per questo turno.');
+  const source=sourceFor(id,p.offer,body.calendar===true);
+  db.prepare("INSERT INTO shift_swap_requests(id,owner_id,offer_json,wanted_json,source_json,input_hash,status) VALUES(?,?,?,?,?,?,'open')").run(key,p.target.user_id,JSON.stringify(p.incoming),JSON.stringify(p.wanted),p.target.source_json,fingerprint);
+  db.prepare('INSERT INTO shift_swap_direct(request_id,target_share,target_rest_share) VALUES(?,?,?)').run(key,p.target.id,p.rest?.id||null);
+  db.prepare("INSERT INTO shift_swap_proposals(id,request_id,proposer_id,offer_json,source_json,input_hash,status) VALUES(?,?,?,?,?,?,'pending')").run(key,key,id,JSON.stringify(p.offer),JSON.stringify(source),fingerprint);
+  event(key,key,id,'direct_proposed');return {id:key};
+ })();
+}
 export function board(id){
  const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
- const own=db.prepare('SELECT * FROM shift_swap_requests WHERE owner_id=? ORDER BY created_at DESC LIMIT 100').all(id);
- const requests=db.prepare("SELECT r.* FROM shift_swap_requests r JOIN users u ON u.id=r.owner_id WHERE r.status='open' AND r.owner_id<>? AND u.active=1 AND u.verified=1 AND u.approved_at IS NOT NULL AND u.professional_role=? AND lower(trim(coalesce(u.group_name,'')))=lower(trim(coalesce(?,''))) AND json_extract(r.offer_json,'$.from')>? AND (json_extract(r.wanted_json,'$.to') IS NULL OR json_extract(r.wanted_json,'$.to')>?) ORDER BY r.created_at DESC,r.id LIMIT 500").all(id,me.professional_role,me.group_name,todayRome(),todayRome());
+ const own=db.prepare('SELECT * FROM shift_swap_requests WHERE owner_id=? AND id NOT IN (SELECT request_id FROM shift_swap_direct) ORDER BY created_at DESC LIMIT 100').all(id);
+ const requests=db.prepare("SELECT r.* FROM shift_swap_requests r JOIN users u ON u.id=r.owner_id WHERE r.status='open' AND r.id NOT IN (SELECT request_id FROM shift_swap_direct) AND r.owner_id<>? AND u.active=1 AND u.verified=1 AND u.approved_at IS NOT NULL AND u.professional_role=? AND lower(trim(coalesce(u.group_name,'')))=lower(trim(coalesce(?,''))) AND json_extract(r.offer_json,'$.from')>? AND (json_extract(r.wanted_json,'$.to') IS NULL OR json_extract(r.wanted_json,'$.to')>?) ORDER BY r.created_at DESC,r.id LIMIT 500").all(id,me.professional_role,me.group_name,todayRome(),todayRome());
  const available=requests.filter(r=>!expiredRequest(r)&&wantedCurrent(r,parse(r.offer_json))&&compatibleProfiles(me,enabled(r.owner_id))&&current(r.owner_id,parse(r.offer_json),parse(r.source_json))&&!locked(r.owner_id,parse(r.offer_json),parse(r.offer_json)));
  const myOpen=own.filter(r=>r.status==='open'&&!expiredRequest(r)&&wantedCurrent(r,parse(r.offer_json))&&current(id,parse(r.offer_json),parse(r.source_json))&&!locked(id,parse(r.offer_json),parse(r.offer_json)));
  const matches=prefs(id).matching?available.filter(r=>myOpen.some(m=>mutualMatch({offer:parse(m.offer_json),wanted:parse(m.wanted_json)},{offer:parse(r.offer_json),wanted:parse(r.wanted_json)})&&!locked(id,parse(m.offer_json),parse(r.offer_json))&&!locked(r.owner_id,parse(r.offer_json),parse(m.offer_json))&&screen(id,parse(m.offer_json),parse(r.offer_json),parse(m.source_json)).status==='unknown'&&screen(r.owner_id,parse(r.offer_json),parse(m.offer_json),parse(r.source_json)).status==='unknown')):[];
@@ -379,7 +492,7 @@ export function board(id){
   const r=req(p.request_id),a=enabled(r.owner_id),b=enabled(p.proposer_id);
   if(!a||!b)return [];
   const isOwner=r.owner_id===id,off=parse(isOwner?r.offer_json:p.offer_json),inc=parse(isOwner?p.offer_json:r.offer_json);
-  return [{id:p.id,request_id:r.id,isOwner,owner:name(a),proposer:name(b),offered:off,incoming:inc,status:p.status,own_outcome:isOwner?p.owner_outcome:p.proposer_outcome,other_outcome:isOwner?p.proposer_outcome:p.owner_outcome,applied:!!(isOwner?p.owner_applied:p.proposer_applied),comparison:{offered:estimate(off,me.professional_role),incoming:estimate(inc,me.professional_role)},expired:expiredRequest(r)||inc.from<=todayRome()||off.from<=todayRome(),stale:p.status==='pending'&&!livePending(p),legacyVacation:off.kind==='vacation'&&!wantedMatches(parse(r.offer_json),parse(r.wanted_json),parse(p.offer_json))}];
+  return [{id:p.id,request_id:r.id,direct:!!directMarker(r.id),isOwner,owner:name(a),proposer:name(b),offered:off,incoming:inc,status:p.status,own_outcome:isOwner?p.owner_outcome:p.proposer_outcome,other_outcome:isOwner?p.proposer_outcome:p.owner_outcome,applied:!!(isOwner?p.owner_applied:p.proposer_applied),comparison:{offered:estimate(off,me.professional_role),incoming:estimate(inc,me.professional_role)},expired:expiredRequest(r)||inc.from<=todayRome()||off.from<=todayRome(),stale:p.status==='pending'&&!livePending(p),legacyVacation:off.kind==='vacation'&&!wantedMatches(parse(r.offer_json),parse(r.wanted_json),parse(p.offer_json))}];
  });
  return {board:available.map(r=>publicReq(r,enabled(r.owner_id))),compatible:matches.map(r=>publicReq(r,enabled(r.owner_id))),mine:own.map(r=>publicReq(r,me)),proposals,preferences:prefs(id),calendar:canCalendar(id)};
 }

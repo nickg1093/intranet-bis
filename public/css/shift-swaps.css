@@ -11,7 +11,7 @@
 .swap-page #swap-status:empty{display:none}
 .swap-page .swap-panel{padding:var(--ui-pad)}
 .swap-page .card-h h2,.swap-page .swap-editor-header h2,.swap-page .swap-form-section h3,.swap-page .swap-list h2,.swap-page .swap-item h3{color:var(--accent);font-size:var(--fs-md);margin:0;display:flex;align-items:center;gap:7px;overflow-wrap:anywhere}
-.swap-page .app-view .shift-panes.swap-tabs{grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 8px}
+.swap-page .app-view .shift-panes.swap-tabs{grid-template-columns:repeat(4,minmax(0,1fr));margin:0 0 8px}
 .swap-page .swap-toolbar{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 12px}
 .swap-page .swap-toolbar .shift-control{min-height:44px}
 .swap-page .swap-section{border-top:1px solid var(--line);padding-block:12px}
@@ -107,3 +107,6 @@
 .swap-page .swap-copy-text{display:block;width:100%;min-height:110px;box-sizing:border-box;margin-top:8px;padding:8px;font:inherit;color:var(--fg);background:var(--surface-2);border:1px solid var(--line-strong);border-radius:var(--r-sm);resize:vertical}
 
 .swap-page #swap-vacation-period-wrap .shift-catalog-choice{align-items:flex-start;margin-top:8px}.swap-page #swap-vacation-period-wrap .shift-form-help{margin:4px 0}.swap-page #swap-vacation-status{margin:4px 0}
+
+.swap-page #swap-roster-view .swap-list{margin-top:12px}.swap-page #swap-roster-view .swap-form-section+.swap-form-section{margin-top:12px}.swap-page #swap-roster-view .swap-item>div:not(.swap-actions){overflow-wrap:anywhere}.swap-page #swap-roster-view .shift-form-help{margin:4px 0}
+@media(max-width:380px){.swap-page .swap-tabs button{font-size:.72rem;padding-inline:3px;gap:3px}.swap-page .swap-tabs button svg{width:15px;height:15px}}

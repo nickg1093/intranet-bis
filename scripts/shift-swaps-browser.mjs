@@ -24,6 +24,7 @@ for(const id of [u,other]){
 const insertShift=db.prepare("INSERT INTO personal_shifts(user_id,shift_date,code,kind,start_time,end_time,paid_minutes,note) VALUES(?,?,?,?,?,?,?,?)");
 insertShift.run(u,'2026-12-08','LAA1','work','06:15','12:45',390,'Nota privata da non mostrare');
 insertShift.run(u,'2026-12-11','LAA2','work','10:15','18:10',445,'');
+insertShift.run(other,'2026-12-11','LAA1','work','06:00','12:30',390,'Nota collega privata');
 insertShift.run(u,'2026-12-14','Ferie','vacation','00:00','00:00',0,'');
 insertShift.run(u,'2026-12-15','Ferie','vacation','00:00','00:00',0,'');
 insertShift.run(u,'2027-01-08','LAA3','work','18:00','00:20',380,'');
@@ -93,11 +94,17 @@ try{
    await page.waitForFunction(()=>[...document.querySelectorAll('.ui-notice')].some(n=>n.textContent.includes('Riepilogo copiato'))||document.querySelector('.swap-copy-text'));
    await page.getByRole('button',{name:'Autorizzazione ricevuta',exact:true}).click();await page.getByRole('alertdialog').getByRole('button',{name:'Registra esito'}).click();await page.getByText('Esito personale: positivo · collega: in attesa',{exact:true}).waitFor();
    await p2.locator('#swap-refresh').click();await p2.getByRole('button',{name:'Autorizzazione ricevuta',exact:true}).click();await p2.getByRole('alertdialog').getByRole('button',{name:'Registra esito'}).click();
-   await p2.getByText('Esito positivo dichiarato da entrambi',{exact:true}).waitFor();await peer.close();
+   await p2.getByText('Esito positivo dichiarato da entrambi',{exact:true}).waitFor();
    await page.locator('#swap-refresh').click();await page.getByRole('button',{name:'Verifica aggiornamento calendario',exact:true}).click();
    await page.locator('#swap-review-modal').waitFor({state:'visible'});assert.match(await page.locator('#swap-review-data').innerText(),/LAA1 → LAA2/);await audit('calendar-update');
    await page.locator('#swap-review-confirm').click();await page.getByText('Calendario personale aggiornato.',{exact:true}).first().waitFor();
    assert.equal(db.prepare("SELECT code FROM personal_shifts WHERE user_id=? AND shift_date='2026-12-08'").get(u).code,'LAA2');
+   await p2.locator('#swap-tab-roster').click();await p2.locator('#swap-roster-manage').click();await p2.locator('#swap-roster-accept').click();await p2.locator('#swap-roster-own').waitFor({state:'visible'});
+   await p2.locator('#swap-roster-share-date').fill('11/12/2026');await p2.locator('#swap-roster-share').click();await p2.getByRole('alertdialog').getByRole('button',{name:'Condividi',exact:true}).click();await p2.locator('#swap-roster-mine').getByText(/11\/12\/2026/).waitFor();
+   await page.locator('#swap-tab-roster').click();await page.locator('#swap-roster-date').fill('11/12/2026');await page.locator('#swap-roster-search').click();await page.getByRole('button',{name:'Proponi cambio privato',exact:true}).waitFor();assert.doesNotMatch(await page.locator('#swap-roster-results').innerText(),/Nota collega privata/);await audit('roster');
+   await page.getByRole('button',{name:'Proponi cambio privato',exact:true}).click();assert.equal(await page.locator('#swap-from').inputValue(),'11/12/2026');await page.locator('#swap-code').fill('LAA2');await page.locator('#swap-code-options [role=option]').filter({hasText:'LAA2'}).click();await page.locator('#swap-submit').click();await page.locator('#swap-review-modal').waitFor({state:'visible'});await audit('direct');await page.locator('#swap-review-confirm').click();await page.getByText('Proposta diretta · Proposta in attesa',{exact:true}).waitFor();
+   await p2.locator('#swap-tab-mine').click();await p2.locator('#swap-refresh').click();await p2.getByRole('button',{name:'Controlla proposta',exact:true}).click();await p2.locator('#swap-review-confirm').click();await p2.getByText('Proposta diretta · Accordo tra colleghi',{exact:true}).waitFor();await peer.close();
+   await page.locator('#swap-tab-board').click();
   } else {await page.locator('#swap-cancel-bottom').click();}
   await page.locator('#swap-filter-toggle').click();await page.locator('#swap-filter-month-trigger').click();await page.locator('#swap-filter-month-options [role=option]').filter({hasText:'gennaio 2027'}).click();assert.equal(await page.locator('#swap-filter-month').inputValue(),'01/2027');await page.locator('#swap-filter-kind-trigger').click();await page.locator('#swap-filter-kind-options [role=option]').filter({hasText:'Ferie'}).click();await audit('filters');await page.locator('#swap-clear-filters').click();
   await page.locator('#swap-settings').click();await page.locator('#swap-settings-modal').waitFor({state:'visible'});await page.locator('#swap-matching').check();await page.locator('#swap-calendar-check').check();await audit('settings');await page.locator('#swap-save-prefs').click();await page.locator('#swap-settings-modal').waitFor({state:'hidden'});

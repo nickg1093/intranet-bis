@@ -1,4 +1,4 @@
-export const swapSchemaObjects = ['shift_swap_requests','shift_swap_proposals','shift_swap_events','shift_swap_preferences','shift_swap_consents','idx_swap_consents_user','idx_swap_requests_owner','idx_swap_proposals_request','idx_swap_proposals_user'];
+export const swapSchemaObjects = ['shift_swap_requests','shift_swap_proposals','shift_swap_events','shift_swap_preferences','shift_swap_consents','idx_swap_consents_user','idx_swap_requests_owner','idx_swap_proposals_request','idx_swap_proposals_user','shift_swap_roster_consents','shift_swap_roster','shift_swap_direct','idx_swap_roster_date'];
 export const swapSchema = `
 CREATE TABLE IF NOT EXISTS shift_swap_consents (
  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -31,6 +31,21 @@ CREATE TABLE IF NOT EXISTS shift_swap_events (
  actor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  event_type TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS shift_swap_roster_consents (
+ id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ choice TEXT NOT NULL CHECK(choice IN ('accept','revoke')), version TEXT NOT NULL, policy_hash TEXT NOT NULL, policy_text TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS shift_swap_roster (
+ id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ shift_date TEXT NOT NULL, offer_json TEXT NOT NULL, source_json TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(user_id,shift_date)
+);
+CREATE TABLE IF NOT EXISTS shift_swap_direct (
+ request_id TEXT PRIMARY KEY REFERENCES shift_swap_requests(id) ON DELETE CASCADE,
+ target_share TEXT NOT NULL, target_rest_share TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_swap_roster_date ON shift_swap_roster(shift_date,user_id);
 CREATE INDEX IF NOT EXISTS idx_swap_consents_user ON shift_swap_consents(user_id,id DESC);
 CREATE INDEX IF NOT EXISTS idx_swap_requests_owner ON shift_swap_requests(owner_id,status);
 CREATE INDEX IF NOT EXISTS idx_swap_proposals_request ON shift_swap_proposals(request_id,status);

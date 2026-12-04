@@ -175,5 +175,55 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await cd('A','company_yes')).status,409);
   assert.equal((await call('A',p+'/requests','POST',{id:randomUUID(),offer:{kind:'vacation',from:f1,to:addDays(f1,3),period_id:'P3',assigned:true},wanted:{mode:'open'}})).status,200);
 
+
+  // Separate roster consent, selective sharing and private two-day exchanges.
+  const roster=await import('../src/services/shift-swaps-privacy.service.js');
+  const rConsent=(who,choice)=>call(who,p+'/roster/consent','PUT',{choice,version:roster.rosterPolicy.version,hash:roster.rosterPolicyHash});
+  const first=addDays(today,89),second=addDays(today,91);
+  for(const [who,date,body] of [['A',first,workA],['B',second,workB],['A',second,{kind:'rest'}],['B',first,{kind:'rest'}]]){
+   assert.equal((await call(who,'/api/shifts','POST',{...body,shift_date:date,repeat_forever:false,interval_days:0})).status,201);
+  }
+  assert.equal((await call('B',p+'/roster/share','POST',{date:second})).status,403);
+  assert.equal((await rConsent('D','accept')).status,403);
+  assert.equal((await rConsent('B','accept')).status,200);
+  assert.equal((await call('B',p+'/roster/share','POST',{date:vacationStart})).status,409);
+  const restShare=await (await call('B',p+'/roster/share','POST',{date:first})).json();
+  const workShare=await (await call('B',p+'/roster/share','POST',{date:second})).json();
+  assert.equal(restShare.offer.kind,'rest');assert.equal(workShare.offer.code,'LAA2');
+  const rr=await (await call('A',p+'/roster?date='+first+'&second='+second)).json();
+  assert.equal(rr.items.length,1);assert.equal(rr.items[0].first.id,restShare.id);
+  const match=await (await call('A',p+'/search','POST',{offer:{kind:'work',from:first,code:'LAA1'},wanted:{mode:'rest',from:second,code:'LAA2'},calendar:true})).json();assert.ok(match.roster.some(x=>x.second.id===workShare.id));
+  assert.doesNotMatch(JSON.stringify(rr),/source_json|series_id|Nota privata|email|matricola/);
+  assert.equal((await (await call('C',p+'/roster?date='+first+'&second='+second)).json()).items.length,0);
+  assert.equal((await call('A',p+'/roster/'+restShare.id+'/unshare','POST',{})).status,404);
+  const directBody={offer:{kind:'work',from:first,code:'LAA1'},calendar:true,target_share:workShare.id,target_rest_share:restShare.id};
+  assert.equal((await call('A',p+'/direct/preview','POST',{...directBody,target_rest_share:undefined})).status,409);
+  assert.equal((await call('C',p+'/direct/preview','POST',directBody)).status,404);
+  const directReview=await (await call('A',p+'/direct/preview','POST',directBody)).json();assert.ok(directReview.review_token);
+  const dk=randomUUID();
+  assert.equal((await call('A',p+'/direct','POST',{...directBody,id:dk,review_token:directReview.review_token})).status,200);
+  assert.equal((await call('A',p+'/direct','POST',{...directBody,id:dk,review_token:directReview.review_token})).status,200);
+  const bDirect=await (await call('B',p)).json();assert.ok(bDirect.proposals.some(x=>x.id===dk&&x.direct&&x.isOwner));assert.ok(!bDirect.mine.some(x=>x.id===dk));
+  const dDirect=await (await call('D',p)).json();assert.ok(!dDirect.board.some(x=>x.id===dk));assert.ok(!dDirect.proposals.some(x=>x.id===dk));
+  assert.equal((await call('D',p+'/requests/'+dk+'/preview','POST',{offer:{kind:'work',from:first,code:'LAA1'}})).status,404);
+  assert.equal((await call('A',p+'/proposals/'+dk+'/action','POST',{action:'accept'})).status,403);
+  assert.equal((await rConsent('B','revoke')).status,200);
+  assert.equal((await (await call('A',p+'/roster?date='+first+'&second='+second)).json()).items.length,0);
+  assert.ok(!(await (await call('A',p)).json()).proposals.some(x=>x.id===dk));
+  assert.equal((await call('B',p+'/proposals/'+dk+'/action','POST',{action:'accept'})).status,404);
+  assert.equal((await rConsent('B','accept')).status,200);
+  const r2=await (await call('B',p+'/roster/share','POST',{date:first})).json(),w2=await (await call('B',p+'/roster/share','POST',{date:second})).json();
+  const direct2={...directBody,target_share:w2.id,target_rest_share:r2.id};
+  const prev2=await (await call('A',p+'/direct/preview','POST',direct2)).json(),dk2=randomUUID();
+  assert.equal((await call('A',p+'/direct','POST',{...direct2,id:dk2,review_token:prev2.review_token})).status,200);
+  assert.equal((await call('B',p+'/proposals/'+dk2+'/action','POST',{action:'accept'})).status,200);
+  assert.equal((await rConsent('B','revoke')).status,200);
+  assert.ok((await (await call('A',p)).json()).proposals.some(x=>x.id===dk2&&x.status==='agreed'));
+  assert.equal((await call('B',p+'/proposals/'+dk2+'/action','POST',{action:'company_yes'})).status,200);
+  assert.equal((await call('A',p+'/proposals/'+dk2+'/action','POST',{action:'company_yes'})).status,200);
+  const dp=await (await call('A',p+'/proposals/'+dk2+'/calendar-preview','POST',{})).json();assert.equal(dp.changes.length,2);
+  assert.equal((await call('A',p+'/proposals/'+dk2+'/calendar','POST',{token:dp.token})).status,200);
+  assert.equal(db.prepare('SELECT kind FROM personal_shifts WHERE user_id=? AND shift_date=?').get(aUser,first).kind,'rest');
+  assert.equal(db.prepare('SELECT code FROM personal_shifts WHERE user_id=? AND shift_date=?').get(aUser,second).code,'LAA2');
  }finally{await new Promise(r=>server.close(r));db.close();await rm(dir,{recursive:true,force:true});}
 });
