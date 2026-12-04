@@ -174,9 +174,9 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   const aUser=db.prepare("SELECT id FROM users WHERE matricola='SWA'").get().id;
   const before=db.prepare('SELECT * FROM personal_shifts WHERE user_id=? AND shift_date=?').get(aUser,date);
   assert.ok(before.series_id);
-  const bUser=db.prepare("SELECT id FROM users WHERE matricola='SWB'").get().id;
+  const swapColorPeerId=db.prepare("SELECT id FROM users WHERE matricola='SWB'").get().id;
   const setColor=db.prepare("INSERT INTO user_shift_colors(user_id,preference_key,color,uses,updated_at) VALUES(?,?,?,1,CURRENT_TIMESTAMP) ON CONFLICT(user_id,preference_key) DO UPDATE SET color=excluded.color");
-  setColor.run(aUser,'work:LAA2','green');setColor.run(bUser,'work:LAA1','#aabbcc');
+  setColor.run(aUser,'work:LAA2','green');setColor.run(swapColorPeerId,'work:LAA1','#aabbcc');
   assert.equal((await call('A',p+'/proposals/'+proposalId+'/calendar','POST',{})).status,409);
   const aPreview=await (await call('A',p+'/proposals/'+proposalId+'/calendar-preview','POST',{})).json();
   assert.equal(aPreview.changes.length,1);assert.equal(aPreview.changes[0].to,'LAA2');assert.equal(aPreview.changes[0].color,'green');assert.equal(aPreview.changes[0].series_exception,true);
@@ -199,7 +199,7 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   const subsequent=await (await call('A','/api/shifts?from='+later+'&to='+later)).json();
   assert.equal(subsequent.items[0].code,'LAA1');assert.equal(subsequent.items[0].color,before.color);
   const bPreview=await (await call('B',p+'/proposals/'+proposalId+'/calendar-preview','POST',{})).json();
-  assert.equal(bPreview.changes[0].color,'#aabbcc');assert.equal((await call('B',p+'/proposals/'+proposalId+'/calendar','POST',{token:bPreview.token})).status,200);assert.equal(db.prepare('SELECT color FROM personal_shifts WHERE user_id=? AND shift_date=?').get(bUser,date).color,'#aabbcc');assert.equal((await (await call('A',p)).json()).proposals.find(x=>x.id===proposalId).other_applied,true);
+  assert.equal(bPreview.changes[0].color,'#aabbcc');assert.equal((await call('B',p+'/proposals/'+proposalId+'/calendar','POST',{token:bPreview.token})).status,200);assert.equal(db.prepare('SELECT color FROM personal_shifts WHERE user_id=? AND shift_date=?').get(swapColorPeerId,date).color,'#aabbcc');assert.equal((await (await call('A',p)).json()).proposals.find(x=>x.id===proposalId).other_applied,true);
   assert.equal((await call('B','/api/privacy','POST',{purpose:'calendar',choice:'revoke',version:policies.calendar.version,policy_hash:policyHash('calendar')})).status,200);
   assert.equal(db.prepare('SELECT calendar_check FROM shift_swap_preferences WHERE user_id=(SELECT id FROM users WHERE matricola=?)').get('SWB').calendar_check,0);
   assert.equal(db.prepare('SELECT source_json FROM shift_swap_proposals WHERE id=?').get(proposalId).source_json,'[]');
