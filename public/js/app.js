@@ -1,7 +1,8 @@
-import {initCatalogReports} from './shift-catalog-reports-ui.js?v=55';
-import {initSwapActivity,setSwapActivityUser,clearSwapActivityNotice} from './shift-swap-activity.js?v=63';
+import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=65';
+import {initCatalogReports,openCatalogReports} from './shift-catalog-reports-ui.js?v=65';
+import {initSwapActivity,setSwapActivityUser,clearSwapActivityNotice} from './shift-swap-activity.js?v=65';
 import { formatInstant } from './date-format.js';
-import { activateSwapView, deactivateSwapView, handleSwapBack } from './shift-swaps-ui.js?v=64';
+import { activateSwapView, deactivateSwapView, handleSwapBack, openNotificationProposal } from './shift-swaps-ui.js?v=65';
 import {applyAccountTheme,fetchThemeAccount,saveAccountTheme} from './account-theme.js?v=60';
 import { tideCategory } from './tide-category.js';
 import { initUiPreferences,setPreferenceAccount } from './preferences-ui.js?v=60';
@@ -17,7 +18,7 @@ import { loadVisibility } from './visibility.js';
 import { moseEventTime } from './mose-event.js';
 import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded } from './schedule-ui.js';
 import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-ui.js';
-import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=62';
+import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=65';
 import { askConfirm, showNotice, beginAction } from './ui-feedback.js';
 import { initOnboarding } from './onboarding.js';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';
@@ -59,6 +60,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initReminders();
   initDiscussionBadges();
   initSwapActivity();
+  initNotifications(openNotificationTarget);
   initExternalLinks();
   const more=document.getElementById('nav-more');
   document.addEventListener('click',event=>{
@@ -119,7 +121,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!view && Date.now() - homeShiftsLoadedAt > 2 * 60_000) loadHomeShifts();
     refreshSession();
     if (!document.getElementById('fleet-reports').hidden && !document.querySelector('[data-view="flotta"]').hidden) loadAllReports();
-    if (currentUser?.role === 'admin') loadAdminUsers();
+    if (currentUser?.role === 'admin' && !document.getElementById('modal-admin').hidden) loadAdminUsers();
     refreshScheduleIfNeeded();
     refreshTransitAlerts(view === 'orari');
     if (view === 'turni') refreshActiveShifts();
@@ -274,6 +276,29 @@ function refreshPersonalTheme(){
  themeFlight=fetchThemeAccount().then(u=>{if(currentUser?.id!==id||revision!==themeRevision)return;if(u.id!==id){location.reload();return;}if(!document.getElementById('btn-theme').disabled)applyAccountTheme(u.theme);}).catch(e=>{if(e.status===401)location.replace('/login.html');}).finally(()=>{themeFlight=null;});return themeFlight;
 }
 const reportsReadOnly = () => !['captain', 'inspector'].includes(currentUser?.professional_role);
+async function openNotificationTarget(target){
+ if(!currentUser||!target)throw Error('Elemento non disponibile.');
+ if(target.kind==='swap'){
+  if(!document.getElementById('swap-view').hidden&&!document.getElementById('swap-editor').hidden)throw Error('Completa o chiudi la richiesta aperta, poi riapri la notifica.');
+  await openView('cambi');await openNotificationProposal(target.id);return;
+ }
+ if(target.kind==='discussion'){
+  if(!['captain','inspector'].includes(currentUser.professional_role))throw Error('Discussione non disponibile.');
+  if(!await ensurePrivacy('discussion'))return;
+  await openView('flotta');await showFleetTab('reports');openDiscussion(Number(target.id));return;
+ }
+ if(['registration','catalog'].includes(target.kind)){
+  if(currentUser.role!=='admin'||!await ensurePrivacy('administrative'))throw Error('Area amministrativa non disponibile.');
+  document.getElementById('modal-admin').hidden=false;
+  if(target.kind==='catalog'){await openCatalogReports(Number(target.id));return;}
+  if(!await loadAdminUsers())throw Error('Elenco utenti non disponibile.');
+  document.getElementById('admin-search').value='';selectAdminTab('pending');loadAdminUsage();
+  const row=[...document.querySelectorAll('#admin-users [data-user-id]')].find(n=>Number(n.dataset.userId)===target.id);
+  if(!row)throw Error('Registrazione già gestita o non disponibile.');
+  row.tabIndex=-1;row.focus({preventScroll:true});row.scrollIntoView({block:'center'});return;
+ }
+ throw Error('Elemento non disponibile.');
+}
 async function openUnreadDiscussion() {
   if(reportsReadOnly())return;
   if(await showUnreadDiscussions())return;
@@ -354,7 +379,7 @@ async function showView(name,swapContext=null) {
   if (active === 'marea' && tideData) requestAnimationFrame(renderTideSVG);
   if (active === 'flotta' && !document.getElementById('fleet-reports').hidden) loadAllReports();
   if (active === 'turni') activateShifts(currentUser);
-  if(active==='cambi'){clearSwapActivityNotice();void activateSwapView(new URL(location.href).searchParams.get('richiesta'),swapContext);}
+  if(active==='cambi'){clearSwapActivityNotice();await activateSwapView(new URL(location.href).searchParams.get('richiesta'),swapContext);}
   window.scrollTo(0, 0);
   syncReportProtection();
 }
@@ -363,7 +388,7 @@ function openView(name,swapContext=null) {
   const url = new URL(location.href);
   url.searchParams.set('view', name);url.searchParams.delete('richiesta');
   history.pushState({ view: name }, '', url);
-  showView(name,swapContext);
+  return showView(name,swapContext);
 }
 
 async function showFleetTab(name, focusSearch = false) {
@@ -885,6 +910,7 @@ async function loadUser({ announce = true } = {}) {
   setDiscussionUser(u);
   setDiscussionBadgeUser(u);
   setSwapActivityUser(u);
+  setNotificationUser(u);
   renderBoatSummary();
   syncReportProtection();
   if (announce) {
@@ -897,7 +923,7 @@ async function loadUser({ announce = true } = {}) {
   if (reportsReadOnly()) showFleetTab('vessel');
   document.getElementById('btn-new-report').hidden = reportsReadOnly();
   document.getElementById('btn-global-new-report').hidden = reportsReadOnly();
-  if (u.role === 'admin' && announce) loadAdminUsers();
+  if (u.role === 'admin' && announce && !document.getElementById('modal-admin').hidden) loadAdminUsers();
   if (currentBoatId) loadSelectedReports();
   if (!document.getElementById('fleet-reports').hidden) loadAllReports();
   document.getElementById('prof-mat').textContent = u.matricola;
@@ -919,7 +945,7 @@ async function loadAdminUsers() {
     document.getElementById('admin-tab-count').textContent=users.filter(isPendingUser).length;
     const pending = users.filter(user => user.active && user.verified && !user.approved_at).length;
     const badge = document.getElementById('admin-pending-count');
-    badge.hidden = pending === 0; badge.textContent = pending;
+    badge.hidden = true; badge.textContent = pending;
     document.getElementById('btn-admin').setAttribute('aria-label', pending ? `Gestione utenti: ${pending} in attesa di approvazione` : 'Gestione utenti');
     if (!adminMutationPending) renderAdminUsers();
     return true;
@@ -1002,6 +1028,7 @@ function renderAdminUsers() {
         ? { ...user, active: 0, verified: 0, approved_at: null, role: 'member' }
         : { ...user, role, professional_role, group_name, ...(action === 'approve' ? { approved_at: new Date().toISOString() } : {}) });
       const refreshed = await loadAdminUsers();
+      void refreshNotifications(true);
       if (Number(id) === currentUser?.id) await loadUser({ announce: false }).catch(() => {});
       status.textContent = success + (refreshed ? ' Elenco aggiornato.' : ' Sincronizzazione dell’elenco temporaneamente non disponibile.');
       showNotice(status.textContent, refreshed ? 'success' : 'warning');

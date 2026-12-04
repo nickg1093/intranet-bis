@@ -34,7 +34,7 @@ async function syncReads() {
       if (user?.id !== owner) break;
       const response = await fetch(`/api/chat/boats/${boatId}/read`, {
         method:'PUT', cache:'no-store', headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({last_read_id:messageId})
+        body:JSON.stringify({last_read_id:messageId,account_id:owner})
       });
       if (user?.id !== owner) break;
       if (response.status === 401 || response.status === 403) { pendingReads.clear(); break; }
@@ -47,7 +47,7 @@ async function syncReads() {
     savingReads = false;
     if (changed && user?.id === owner) {
       discussionSummaryClient.invalidate();
-      void refreshDiscussionBadges(true);
+      document.dispatchEvent(new Event('notificationrefresh'));
     }
   }
 }
@@ -56,7 +56,7 @@ function render() {
   const top = $('btn-discussions'), badge = $('discussion-count'), tab = $('fleet-discussion-count');
   if (!top || !badge || !tab) return;
   top.hidden = !allowed;
-  badge.hidden = !allowed || !count;
+  badge.hidden = true;
   tab.hidden = !allowed || !count;
   badge.textContent = tab.textContent = count > 99 ? '99+' : String(count);
   const home=$('home-discussion-unread');
@@ -105,7 +105,7 @@ export function setDiscussionBadgeUser(value) {
   user = value;
   if (changed) { boats = []; lastFetch = 0; pendingReads.clear(); }
   render();
-  if (eligible(user)) void refreshDiscussionBadges(true);
+  if (eligible(user)) document.dispatchEvent(new Event('notificationrefresh'));
 }
 export async function refreshDiscussionBadges(force = false) {
   if (!eligible(user) || (!force && document.hidden)) return;
@@ -126,11 +126,12 @@ export async function refreshDiscussionBadges(force = false) {
 export function initDiscussionBadges() {
   if (started) return;
   started = true;
-  document.addEventListener('discussionchange', () => { discussionSummaryClient.invalidate(); void refreshDiscussionBadges(true); });
-  document.addEventListener('privacychange', () => { void refreshDiscussionBadges(true); });
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) { void syncReads(); void refreshDiscussionBadges(true); }
+  document.addEventListener('notificationdata',event=>{
+    if(event.detail.account_id!==user?.id)return;
+    boats=event.detail.discussions||[];lastFetch=Date.now();render();
   });
-  window.addEventListener('online', () => { void syncReads(); void refreshDiscussionBadges(true); });
-  setInterval(() => { if (!document.hidden) void syncReads(); void refreshDiscussionBadges(); }, 30_000);
+  document.addEventListener('discussionchange',()=>discussionSummaryClient.invalidate());
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void syncReads();});
+  window.addEventListener('online',()=>void syncReads());
+  setInterval(()=>{if(!document.hidden)void syncReads();},30_000);
 }

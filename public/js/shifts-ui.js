@@ -1,4 +1,4 @@
-import {openCatalogContribution} from './shift-catalog-reports-ui.js?v=55';
+import {openCatalogContribution} from './shift-catalog-reports-ui.js?v=65';
 import { getUiPreferences, refreshUiPreferences } from './preferences-ui.js';
 import { colorPreferenceKey } from './shift-colors.js';
 import { formatCivilDate } from './date-format.js';

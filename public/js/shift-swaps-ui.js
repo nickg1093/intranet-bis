@@ -281,7 +281,7 @@ async function prepareSwapMail(p){
  anchor.focus({preventScroll:true});
 }
 function proposalCard(p){
- const c=node('article',null,'surface swap-item');const title=node('h3');title.append(svg('exchange'),node('span',(p.direct?'Proposta diretta · ':'')+(p.mail?.sent_declared?(p.applied&&p.other_applied?'Calendari aggiornati':'Mail inviata'):(states[p.status]||p.status))));c.append(title,node('p','Con '+(p.isOwner?p.proposer.name:p.owner.name),'swap-meta'),pairText(offerText(p.offered),offerText(p.incoming)));if(p.offered.kind==='work'&&p.offered.from!==p.incoming.from){const detail=node('div',null,'shift-review-data');detail.append(...restRows(p.offered,p.incoming,p.comparison.rest));c.append(detail);}const details=node('details'),summary=node('summary');summary.append(svg('chart'),node('span','Confronto ore e indennità'),svg('chevron-down'));details.append(summary,compare(p.comparison));c.append(details);
+ const c=node('article',null,'surface swap-item');c.dataset.proposalId=p.id;const title=node('h3');title.append(svg('exchange'),node('span',(p.direct?'Proposta diretta · ':'')+(p.mail?.sent_declared?(p.applied&&p.other_applied?'Calendari aggiornati':'Mail inviata'):(states[p.status]||p.status))));c.append(title,node('p','Con '+(p.isOwner?p.proposer.name:p.owner.name),'swap-meta'),pairText(offerText(p.offered),offerText(p.incoming)));if(p.offered.kind==='work'&&p.offered.from!==p.incoming.from){const detail=node('div',null,'shift-review-data');detail.append(...restRows(p.offered,p.incoming,p.comparison.rest));c.append(detail);}const details=node('details'),summary=node('summary');summary.append(svg('chart'),node('span','Confronto ore e indennità'),svg('chevron-down'));details.append(summary,compare(p.comparison));c.append(details);
  const a=node('div',null,'swap-actions');
  const act=async (action,options={})=>{await api('/proposals/'+p.id+'/action','POST',{action,...options});await refresh();return data?.proposals.find(x=>x.id===p.id);};
  if(p.status==='pending'){if(p.expired||p.stale)c.append(node('p',p.expired?'Date trascorse: non è più possibile confermare lo scambio.':'Turno o richiesta modificati: occorre una nuova proposta.','muted'));if(p.isOwner){if(!p.expired&&!p.stale)a.append(btn('Controlla proposta',()=>reviewAgreement(p,act),true));a.append(btn('Rifiuta',async()=>{if(await askConfirm('Rifiutare la proposta?','Rifiuta'))await act('reject');},false,'close'));}else a.append(btn('Ritira',async()=>{if(await askConfirm('Ritirare la proposta?','Ritira'))await act('withdraw');},false,'close'));}
@@ -869,6 +869,21 @@ export function deactivateSwapView(){
  clearPrivateView();consent=null;linkedId=null;catalog=[];catalogReady=false;
  $('consent').hidden=true;$('choice-state').textContent='';$('status').textContent='Caricamento…';
  $('settings').disabled=true;$('refresh').disabled=true;$('refresh').hidden=true;
+}
+export async function openNotificationProposal(id){
+ if(!viewActive||!data||$('main').hidden)throw Error('Area cambi non disponibile.');
+ if(busy||!$('editor').hidden)throw Error('Completa l’operazione aperta, poi riapri la notifica.');
+ const epoch=viewEpoch,result=await api('/proposals/'+encodeURIComponent(id));
+ if(epoch!==viewEpoch||!viewActive)return;
+ if(!result.proposal)throw Error('Pratica non disponibile.');
+ data.proposals=[result.proposal,...data.proposals.filter(p=>p.id!==id)];
+ if(result.request&&!data.mine.some(r=>r.id===result.request.id))data.mine.unshift(result.request);
+ for(const key of ['filter-date','filter-month','filter-kind','filter-line','filter-start','filter-start-before','filter-end'])$(key).value='';
+ syncMenus();resetHistory();tab='mine';setTabs();
+ const card=[...$('recent-list').querySelectorAll('[data-proposal-id]')].find(n=>n.dataset.proposalId===id);
+ if(!card)throw Error('Pratica non disponibile.');
+ for(let parent=card.parentElement;parent&&parent!==$('recent-list');parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
+ card.tabIndex=-1;card.focus({preventScroll:true});card.scrollIntoView({block:'center'});
 }
 export async function activateSwapView(requestId=null,context=null){
  const next=validLink(requestId);

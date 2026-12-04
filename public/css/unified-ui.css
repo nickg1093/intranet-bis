@@ -1811,3 +1811,27 @@ details.meteo-history > summary { margin: 0px; padding: 12px 0px; }
 .field :is(input,select,textarea),.app-view .shift-view-switch button { border-color:var(--control-border); }
 
 .catalog-report-list{display:grid;gap:8px;margin-block:8px}.catalog-report-choice{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:44px;text-align:start;white-space:normal}.catalog-report-choice span{color:var(--muted)}#catalog-report-dialog .shift-form-actions :is(button,a){min-height:44px}#catalog-report-form{margin-block:12px}#catalog-report-form .field{min-width:0}#catalog-report-form[hidden],#catalog-report-admin[hidden]{display:none!important}
+
+/* Centro notifiche: stessi controlli, token e modali delle aree personali. */
+#btn-notifications{position:relative}
+#discussion-count,#admin-pending-count{display:none!important}
+#modal-notifications .notification-dialog{width:min(100%,480px);max-width:480px;max-height:min(85dvh,720px);display:flex;flex-direction:column;gap:8px;overflow:hidden}
+.notification-dialog .modal-header h2{display:flex;align-items:center;gap:8px;margin:0}
+#notification-filters{display:flex;flex-wrap:wrap;gap:4px;flex-shrink:0}
+#notification-filters button{min-height:44px;min-width:44px;flex:1 1 auto;white-space:nowrap}
+#notification-filters button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:var(--surface-2)}
+.notification-items{display:grid;align-content:start;gap:6px;min-height:0;overflow:auto;overscroll-behavior:contain}
+.notification-item{display:grid;grid-template-columns:24px minmax(0,1fr) 12px;align-items:start;gap:10px;width:100%;min-height:60px;text-align:start;padding:10px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);color:var(--fg);font:inherit}
+.notification-item .ic{width:20px;height:20px;align-self:start;margin-top:3px}
+.notification-item-content{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.notification-item-content small{color:var(--muted);font-size:var(--fs-xs)}
+.notification-item-content strong{font-size:var(--fs-sm);font-weight:650}
+.notification-item[data-unread=true]{background:var(--surface-2);border-inline-start:3px solid var(--accent)}
+.notification-item[data-unread=true] .notification-unread{width:8px;height:8px;border-radius:50%;background:var(--accent);align-self:center;justify-self:center}
+.notification-item:focus-visible,#notification-filters button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.notification-dialog .shift-form-actions{flex-shrink:0}
+.notification-dialog .shift-form-actions .btn{min-height:44px}
+#notification-status:empty{display:none}
+@media(min-width:701px){#modal-notifications{place-items:start end;padding-top:calc(64px + env(safe-area-inset-top,0px))}}
+@media(max-width:700px){#modal-notifications{place-items:center;align-content:center}#modal-notifications .notification-dialog{max-height:calc(100dvh - 32px);width:100%}}
+@media(max-width:365px){.top-nav .nav-actions{grid-template-columns:repeat(4,minmax(44px,1fr))}}

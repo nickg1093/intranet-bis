@@ -29,7 +29,7 @@ function renderReports(items){
  const host=$('list');host.replaceChildren();
  const pending=items.filter(x=>x.status==='pending');
  $('status').textContent=pending.length?pending.length+' segnalazioni da verificare.':'Nessuna segnalazione in attesa.';
- for(const item of pending){const button=node('button',null,'shift-control catalog-report-choice');button.type='button';button.append(node('strong',item.turn.codice+' · '+item.turn.linea),node('span',item.turn.inizio+'–'+item.turn.fine+' · '+item.turn.ore_retribuite+' retribuite'));button.onclick=()=>{if(busy)return;selected=item.id;fill(item.turn);$('help').textContent='Verifica i dati sul prospetto aziendale. L’approvazione aggiunge soltanto un intervallo non sovrapposto e non modifica i CSV originali. I campi facoltativi possono essere lasciati vuoti se non applicabili.';$('form').scrollIntoView({block:'start'});$('linea').focus();};host.append(button);}
+ for(const item of pending){const button=node('button',null,'shift-control catalog-report-choice');button.type='button';button.dataset.reportId=String(item.id);button.append(node('strong',item.turn.codice+' · '+item.turn.linea),node('span',item.turn.inizio+'–'+item.turn.fine+' · '+item.turn.ore_retribuite+' retribuite'));button.onclick=()=>{if(busy)return;selected=item.id;fill(item.turn);$('help').textContent='Verifica i dati sul prospetto aziendale. L’approvazione aggiunge soltanto un intervallo non sovrapposto e non modifica i CSV originali. I campi facoltativi possono essere lasciati vuoti se non applicabili.';$('form').scrollIntoView({block:'start'});$('linea').focus();};host.append(button);}
 }
 async function loadReports(){
  const generation=epoch,sequence=++loadSequence;$('status').textContent='Caricamento segnalazioni…';$('list').replaceChildren();$('form').hidden=true;selected=null;
@@ -43,15 +43,20 @@ async function perform(action,button){
  try{
   await api(currentMode==='admin'?'/api/admin/catalog/reports/'+id:'/api/shifts/catalog/reports',currentMode==='admin'?{action,turn}:turn);
   if(generation!==epoch)return;
+  document.dispatchEvent(new Event('notificationrefresh'));
   if(currentMode==='admin'){await loadReports();$('status').textContent=(action==='approve'?'Turno approvato. Catalogo aggiornato. ':'Segnalazione rifiutata. ')+$('status').textContent;}
   else {busy=false;close();showNotice('Segnalazione inviata. Il catalogo non è stato modificato.');}
  }catch(e){if(generation===epoch)error(e.message);}
  finally{finish?.();busy=false;}
 }
+export async function openCatalogReports(id=null){
+ if(busy)return;start('admin');await loadReports();
+ if(id!==null){const button=[...$('list').querySelectorAll('[data-report-id]')].find(n=>Number(n.dataset.reportId)===id);if(!button){$('status').textContent='Segnalazione già gestita o non disponibile.';return;}button.click();}
+}
 export function initCatalogReports(){
  closePickers=setupShiftPickers([['catalog-report-inizio','time'],['catalog-report-fine','time'],['catalog-report-valido_dal','date'],['catalog-report-valido_al','date']]);
  $('close').addEventListener('click',close);$('dialog').addEventListener('cancel',e=>{e.preventDefault();close();});
- document.getElementById('admin-catalog-reports').addEventListener('click',()=>{if(busy)return;start('admin');void loadReports();});
+ document.getElementById('admin-catalog-reports').addEventListener('click',()=>void openCatalogReports());
  $('reload').addEventListener('click',()=>{if(!busy)void loadReports();});
  $('form').addEventListener('submit',e=>{e.preventDefault();void perform(mode==='admin'?'approve':'submit',$('submit'));});
  $('reject').addEventListener('click',()=>void perform('reject',$('reject')));
