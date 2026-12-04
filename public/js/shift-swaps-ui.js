@@ -47,11 +47,15 @@ const states={open:'Aperta',agreed:'Accordo tra colleghi',closed:'Conclusa',canc
 let data=null,consent=null,catalog=[],vacationPeriods=[],vacationReady=false,catalogReady=false,tab='board',proposal=null,editing=null,pending=null,busy=false,calendarMonth='',chosenCalendar=null,lastCalendarRequest=0,reviewAction=null;
 // Invalidate outstanding read responses when the account or consent changes.
 let accessGeneration=0;
+let draftRevision=null;
+const systemTheme=()=>matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+function applyTheme(theme){document.documentElement.dataset.theme=['light','dark'].includes(theme)?theme:systemTheme();}
+applyTheme(null);
 function clearPrivateView(){
  accessGeneration++;lastCalendarRequest++;rosterSearchVersion++;
  data=null;linkedItem=null;linkedChecked=false;rosterResult=null;rosterState=null;recoveryItems=[];
  $('main').hidden=true;$('settings').disabled=true;$('refresh').disabled=false;
- $('recovery').hidden=true;clearRosterRange();resetAutoDraft();resetHistory();closeEditor();hideModal('settings-modal');
+ $('recovery').hidden=true;$('draft-panel').hidden=true;$('draft-info').replaceChildren();draftRevision=null;clearRosterRange();resetAutoDraft();resetHistory();closeEditor();hideModal('settings-modal');
  $('roster-sharing').hidden=true;
  for(const id of ['roster-results','roster-mine','recent-list','calendar-items','review-data','review-comparison','proposal-context','search-results','code-options'])$(id).replaceChildren();
  $('form').reset();restAlternatives=[];editorOrigin=null;
@@ -136,7 +140,7 @@ async function run(fn,button=null){if(busy)return;busy=true;clearNotice();status
  finally{release?.();busy=false;}}
 function choice(){return consent.state.choice;}
 async function loadConsent(){
- const fresh=await api('/consent');if(data&&(!fresh.eligible||fresh.state.choice!=='accept'||fresh.account_scope!==consent?.account_scope))clearPrivateView();consent=fresh;
+ const fresh=await api('/consent');if(data&&(!fresh.eligible||fresh.state.choice!=='accept'||fresh.account_scope!==consent?.account_scope))clearPrivateView();consent=fresh;applyTheme(fresh.theme);$('theme').disabled=false;
  $('policy').textContent=consent.policy.text;
  $('choice-state').textContent='Versione '+consent.policy.version+' · Stato: '+({accept:'Attivo',deny:'Rifiutato',revoke:'Revocato',unset:'Da esprimere'}[choice()]||'Da esprimere')+(consent.state.created_at?' · '+formatInstant(consent.state.created_at):'');
  $('consent').hidden=choice()==='accept'&&consent.eligible;
@@ -246,6 +250,7 @@ function proposalCard(p){
 }
 function render(){
  if(!data)return;
+ renderDraft();
  $('history-controls').hidden=tab!=='mine';if(tab!=='mine')resetHistory();
  const archiveOpen=tab==='mine'&&!$('history').hidden;$('filter-toggle').hidden=archiveOpen;if(archiveOpen){$('filters').hidden=true;$('filter-toggle').setAttribute('aria-expanded','false');}
  const roster=tab==='roster';$('roster-view').hidden=!roster;$('list').hidden=roster;$('new').parentElement.hidden=roster;if(roster){$('filters').hidden=true;$('filter-toggle').setAttribute('aria-expanded','false');return;}
@@ -307,17 +312,18 @@ function formVisibility(){
  $('wanted-type-wrap').hidden=vacation;$('wanted-code-wrap').hidden=vacation||type!=='exact';$('wanted-line-wrap').hidden=vacation;
  for(const id of ['start-wrap','end-wrap'])$(id).hidden=vacation||type!=='custom';
  $('search').hidden=!!proposal||!!editing;$('search').disabled=vacation&&!vacationPeriods.length;
+ $('draft-save').hidden=!!proposal||!!editing;$('draft-help').hidden=!!proposal||!!editing;$('draft-save').disabled=vacation&&!vacationPeriods.length;
  syncMenus();updateOfferFields();
 }
 function openModal(id){closeAllMenus();$(id).hidden=false;}
 function hideModal(id){$(id).hidden=true;if(id==='review-modal')reviewAction=null;}
 let editorOrigin=null;
 function closeEditor(){
- hideModal('review-modal');hideModal('calendar-modal');closeAllMenus();$('editor').hidden=true;$('board-view').hidden=false;$('view-title').textContent='Cambi turno e ferie';pending=null;chosenCalendar=null;proposal=null;editing=null;
+ hideModal('review-modal');hideModal('calendar-modal');closeAllMenus();$('editor').hidden=true;$('board-view').hidden=false;$('view-title').textContent='Cambi turno e ferie';pending=null;chosenCalendar=null;proposal=null;editing=null;draftRevision=null;
 }
 function openEditor(r=null){
  if($('editor').hidden)editorOrigin=document.activeElement;
- proposal=r;editing=null;pending=null;chosenCalendar=null;restAlternatives=[];$('form').reset();localError('form-error','');$('editor-title').textContent=r?'Proponi un cambio':'Pubblica richiesta';$('view-title').textContent=$('editor-title').textContent;$('wanted').hidden=!!r;$('kind').disabled=!!r;
+ proposal=r;editing=null;pending=null;chosenCalendar=null;restAlternatives=[];draftRevision=null;$('form').reset();localError('form-error','');$('editor-title').textContent=r?'Proponi un cambio':'Pubblica richiesta';$('view-title').textContent=$('editor-title').textContent;$('wanted').hidden=!!r;$('kind').disabled=!!r;
  $('from').value=fmt((r?.wanted?.rest_dates||[r?.wanted?.from]).find(d=>d&&d>=tomorrow())||tomorrow());
  $('to').value=$('from').value;
  if(r)$('kind').value=r.offer.kind;
@@ -384,11 +390,41 @@ function payload(){
  if((proposal?.wanted.mode||$('mode').value)==='rest')body.rest_confirmed=$('rest-confirm').checked;
  return body;
 }
+function submissionPayload(){const body=payload();if(editing)body.revision=editing.revision;else if(!proposal&&draftRevision)body.draft_revision=draftRevision;return body;}
+function renderDraft(){const draft=data?.draft;$('draft-panel').hidden=!draft;$('draft-info').textContent=draft?'Salvata nella tua area personale · '+formatInstant(draft.updated_at)+'. Non pubblicata.':'';}
+async function savePrivateDraft(){
+ if(proposal||editing||pending?.uncertain)throw Error('Concludi o verifica l’operazione corrente prima di salvare una bozza.');
+ const body=payload(),revision=draftRevision||data?.draft?.revision||null;
+ if(!draftRevision&&revision&&!await askConfirm('Sostituire la bozza privata già salvata nell’area personale?','Sostituisci bozza'))return;
+ const result=await api('/draft','PUT',{revision,payload:body});
+ data.draft=result.draft;closeEditor();editorOrigin=null;renderDraft();$('draft-resume').focus();showNotice('Bozza privata salvata nell’area personale.');
+}
+async function resumePrivateDraft(){
+ const result=await api('/draft');if(!result.draft){await refresh();throw Error('La bozza non è più disponibile.');}
+ const d=result.draft,p=d.payload;
+ // A saved draft never carries a previous confirmation token. Check current calendar/catalog now.
+ const preview=await api('/requests/preview','POST',p),o=preview.offer,w=preview.wanted;
+ openEditor();draftRevision=d.revision;
+ $('kind').value=o.kind;$('from').value=fmt(o.from);$('to').value=fmt(o.to);$('code').value=o.code||'';restoreManual(o);$('manual-declare').checked=false;
+ $('mode').value=w.mode;$('use-calendar').checked=p.calendar===true;if(p.calendar)chosenCalendar=o;
+ $('wanted-from').value=fmt(w.from);restAlternatives=(w.rest_dates||[]).slice(1);
+ $('wanted-type').value=w.code?'exact':w.band||(w.start||w.end?'custom':'any');
+ $('start').value=w.start||'';$('end').value=w.end||'';$('wanted-line').value=w.line||'';
+ formVisibility();
+ if(o.kind==='vacation'){$('vacation-period').value=o.period_id||'';vacationOptions();$('wanted-period').value=w.period_id||'';$('vacation-assigned').checked=false;}
+ else if(w.code)$('wanted-code').value=w.code;
+ $('rest-confirm').checked=false;syncMenus();updateOfferFields();showNotice('Bozza ripresa. Ricontrolla i dati e le dichiarazioni prima di pubblicare.');
+}
+async function discardPrivateDraft(){
+ const revision=data?.draft?.revision;if(!revision)return;
+ if(!await askConfirm('Eliminare la bozza privata da tutti i dispositivi?','Elimina bozza'))return;
+ await api('/draft/discard','POST',{revision});data.draft=null;renderDraft();$('new').focus();showNotice('Bozza eliminata.');
+}
 function reviewRow(label,value){const r=node('div');r.append(node('span',label),node('strong',value));return r;}
 function showReview({title,rows,comparison=null,label='Conferma',note='Accordo fra colleghi: non sostituisce l’autorizzazione dell’azienda.',action}){ $('review-title').textContent=title;$('review-data').replaceChildren(...rows);$('review-comparison').replaceChildren();if(comparison)$('review-comparison').append(comparison);$('review-confirm').querySelector('span').textContent=label;$('review-note').textContent=note;reviewAction=action;localError('review-error','');openModal('review-modal');}
 async function submit(){
  closeAllMenus();localError('form-error','');
- const body=payload();if(editing)body.revision=editing.revision;const signature=JSON.stringify(body);
+ const body=submissionPayload();const signature=JSON.stringify(body);
  if(pending?.uncertain){if(pending.signature!==signature)throw Error('L’ultimo invio non è confermato. Ripristina i dati originali e riprova, oppure controlla I miei cambi prima di pubblicare altro.');reviewAction=commitReviewed;openModal('review-modal');localError('review-error','Esito non confermato: ripeti lo stesso invio.');return;}
  if(!pending||pending.signature!==signature)pending={signature,id:crypto.randomUUID()};
  const preview=await api(editing?'/requests/'+editing.id+'/edit-preview':proposal?.direct?'/direct/preview':proposal?'/requests/'+proposal.id+'/preview':'/requests/preview','POST',body);
@@ -403,7 +439,7 @@ async function submit(){
 }
 async function commitReviewed(){
  if(!pending?.reviewed)return;
- const body=payload();if(editing)body.revision=editing.revision;if(JSON.stringify(body)!==pending.signature){hideModal('review-modal');throw Error('La richiesta è cambiata. Controllala di nuovo.');}
+ const body=submissionPayload();if(JSON.stringify(body)!==pending.signature){hideModal('review-modal');throw Error('La richiesta è cambiata. Controllala di nuovo.');}
  const key=pending.id;
  try{const marker=await api('/operations/recovery','POST',{id:key});if(marker.id!==key)throw Error('Riferimento non valido.');}catch{throw Error('Non è stato possibile registrare il riferimento di recupero nell’area personale. Nessun nuovo invio effettuato.');}
  try{const saved=await api(editing?'/requests/'+editing.id+'/edit':proposal?.direct?'/direct':proposal?'/requests/'+proposal.id+'/proposals':'/requests',editing?'PUT':'POST',{...pending.body,id:key,review_token:pending.token});if(saved.id!==key)throw Object.assign(Error('Salvataggio non confermato. Verifica I miei cambi.'),{uncertain:true});}catch(e){if(e.uncertain||pending?.uncertain){if(pending)pending.uncertain=true;}else if(e.status&&e.status>=400&&e.status<500)await acknowledgeOperation(key);throw e;}
@@ -622,9 +658,12 @@ window.addEventListener('resize',repositionMenus);window.visualViewport?.addEven
 for(const id of ['accept','deny','revoke'])$(id).addEventListener('click',()=>run(()=>setConsent(id),$(id)));
 $('settings').addEventListener('click',()=>openModal('settings-modal'));
 $('show-policy').addEventListener('click',()=>{hideModal('settings-modal');$('consent').hidden=false;$('consent').scrollIntoView();});
-$('theme').addEventListener('click',()=>{const theme=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=theme;try{localStorage.setItem('intranet.theme',theme);}catch{}});
+$('theme').addEventListener('click',()=>run(async()=>{const theme=document.documentElement.dataset.theme==='dark'?'light':'dark';const saved=await api('/appearance','PUT',{theme});consent.theme=saved.theme;applyTheme(saved.theme);},$('theme')));
 $('recovery-mine').addEventListener('click',()=>{tab='mine';setTabs();$('tab-mine').focus();});$('recovery-roster').addEventListener('click',()=>run(async()=>{tab='roster';setTabs();$('roster-sharing').hidden=false;await loadRosterState();$('roster-manage').focus();}));$('recovery-check').addEventListener('click',()=>run(recoverOperations,$('recovery-check')));$('recovery-dismiss').addEventListener('click',()=>run(dismissRecovery,$('recovery-dismiss')));
 $('new').addEventListener('click',()=>openEditor());
+$('draft-save').addEventListener('click',()=>run(savePrivateDraft,$('draft-save')));
+$('draft-resume').addEventListener('click',()=>run(resumePrivateDraft,$('draft-resume')));
+$('draft-discard').addEventListener('click',()=>run(discardPrivateDraft,$('draft-discard')));
 $('refresh').addEventListener('click',()=>run(async()=>{await loadConsent();if(tab==='roster'&&!$('main').hidden){if(rosterResult)await searchRoster();if(!$('roster-sharing').hidden)await loadRosterState();}}));
 $('cancel-bottom').addEventListener('click',()=>run(leaveEditor));
 async function leaveEditor(){if(pending?.uncertain&&!await askConfirm('L’ultimo invio ha esito incerto. Controlla I miei cambi prima di creare una nuova richiesta.','Torna alla bacheca'))return;const origin=editorOrigin;closeEditor();editorOrigin=null;if(origin?.isConnected&&origin.getClientRects().length&&!origin.disabled)origin.focus();else (tab==='roster'?$('tab-roster'):$('new')).focus();}
@@ -694,6 +733,7 @@ async function checkAccess(){
   const fresh=await api('/consent');
   if(generation!==accessGeneration||busy||!data)return;
   const permissionsChanged=consent&&(fresh.account_scope!==consent.account_scope||fresh.qualification!==consent.qualification||fresh.calendar!==consent.calendar||fresh.roster!==consent.roster||fresh.state.created_at!==consent.state.created_at);
+  if(!permissionsChanged&&fresh.theme!==consent?.theme){consent.theme=fresh.theme;applyTheme(fresh.theme);}
   if(!fresh.eligible||fresh.state.choice!=='accept'||permissionsChanged){
    clearPrivateView();await run(loadConsent);
    if(!$('main').hidden&&permissionsChanged)status('Autorizzazioni dell’area personale aggiornate. Controlla i dati prima di proseguire.');
