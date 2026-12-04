@@ -10,7 +10,7 @@ export function displayNumber(r){
  return r.source==='comune'&&/^\d+$/.test(n)&&/^\d{2}\/\d{2}\/\d{4}$/.test(r.published||'')?n+'/'+r.published.slice(-4):n;
 }
 export function queryTerms(query){
- return normalize(query).split(/\s+/).filter(Boolean).slice(0,20);
+ return normalize(query).split(/[\s,;]+/).filter(Boolean).slice(0,20);
 }
 const searchable=s=>normalize(s).replace(/\b([a-z])\.\s*(?=[a-z]\.)/g,'$1').replace(/\b(a)\s+c\s+t\s+v\b/g,'actv').replace(/\bali\s+laguna\b/g,'alilaguna');
 export function textMatches(r,query){
@@ -36,13 +36,13 @@ const searchText=r=>{
 const order={today:0,future:1,unknown:2,past:3};
 const publishedKey=r=>/^\d{2}\/\d{2}\/\d{4}$/.test(r.published||'')?r.published.split('/').reverse().join('-'):'';
 export function selectRecords(records,{source='all',period='all',zone='all',query='',sort='priority',day=localDay()}={}){
- const words=queryTerms(query).map(searchable);
+ const groups=String(query??'').split(/[,;]|\s+OR\s+/i).slice(0,10).map(q=>queryTerms(q).map(searchable)).filter(g=>g.length);
  return records.filter(r=>{
   if(source!=='all'&&r.source!==source)return false;
   if(period!=='all'&&declaredGroup(r,day)!==period)return false;
   if(zone!=='all'&&(zone==='unknown'?zonesOf(r).length!==0:!zonesOf(r).includes(zone)))return false;
-  const hay=words.length?searchText(r):'';
-  return words.every(w=>hay.includes(w));
+  const hay=groups.length?searchText(r):'';
+  return !groups.length||groups.some(words=>words.every(w=>hay.includes(w)));
  }).sort((a,b)=>{
   const date=publishedKey(b).localeCompare(publishedKey(a));
   const stable=collator.compare(a.source,b.source)||collator.compare(b.number,a.number)||collator.compare(a.id,b.id);
