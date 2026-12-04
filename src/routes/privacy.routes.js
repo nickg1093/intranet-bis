@@ -1,4 +1,4 @@
-import { exportSwaps } from '../services/shift-swaps-privacy.service.js';
+import { exportSwaps, unlinkSwapCalendar } from '../services/shift-swaps-privacy.service.js';
 import { userPreferences } from '../services/user-preferences.js';
 import { Router } from 'express';
 import db from '../config/database.js';
@@ -20,6 +20,7 @@ router.post('/', (req,res) => {
   db.transaction(() => {
     if (choice === 'revoke') {
       if (purpose === 'calendar') {
+        unlinkSwapCalendar(req.user.id);
         db.prepare('DELETE FROM shift_recurrence_rules WHERE user_id=?').run(req.user.id);
         db.prepare('DELETE FROM personal_shifts WHERE user_id=?').run(req.user.id);
         db.prepare('DELETE FROM user_shift_colors WHERE user_id=?').run(req.user.id);

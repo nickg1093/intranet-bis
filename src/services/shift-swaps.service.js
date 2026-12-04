@@ -2,8 +2,8 @@ import db from '../config/database.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { swapConsent } from './shift-swaps-privacy.service.js';
 import { privacyState } from './privacy.js';
-import { normalizeOffer, normalizeWanted, compatibleProfiles, wantedMatches, mutualMatch, todayRome, days, workRow, calendarScreen, estimate } from './shift-matching.service.js';
-import { addDays } from './shift-math.js';
+import { normalizeOffer, normalizeWanted, compatibleProfiles, wantedMatches, mutualMatch, todayRome, days, workRow, calendarScreen, estimate, interval } from './shift-matching.service.js';
+import { addDays, minutes, validateShift } from './shift-math.js';
 import { suggestedAllowances } from './shift-allowances.service.js';
 import { shiftTemplate } from './shift-catalog.service.js';
 import { materializeRules } from '../routes/shifts.routes.js';
@@ -20,6 +20,10 @@ const event=(r,p,a,t)=>db.prepare('INSERT INTO shift_swap_events(request_id,prop
 const hash=row=>createHash('sha256').update(JSON.stringify([row.id,row.shift_date,row.code,row.kind,row.start_time,row.end_time,row.paid_minutes,row.series_id])).digest('hex');
 const rows=(id,from,to)=>db.prepare('SELECT * FROM personal_shifts WHERE user_id=? AND shift_date BETWEEN ? AND ? ORDER BY shift_date,id').all(id,from,to);
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
+const inputHash=body=>createHash('sha256').update(JSON.stringify(canonical({offer:body.offer,wanted:body.wanted,calendar:body.calendar===true}))).digest('hex');
+const matchesRow=(row,offer)=>row&&row.kind===offer.kind&&row.shift_date>=offer.from&&row.shift_date<=offer.to&&(offer.kind==='vacation'||(row.code===offer.code&&row.start_time===offer.start_time&&row.end_time===offer.end_time&&row.paid_minutes===offer.paid_minutes));
+
 const publicReq=(r,u)=>({id:r.id,owner:name(u),offer:parse(r.offer_json),wanted:parse(r.wanted_json),status:r.status,expired:parse(r.offer_json).from<=todayRome()});
 function sourceFor(id,offer,useCalendar) {
  if(!useCalendar)return [];
@@ -45,15 +49,48 @@ function pair(r,p,allowPast=false){
 function activeLocks(id,except) {
  return db.prepare("SELECT p.id,p.offer_json AS incoming,r.offer_json AS outgoing,r.owner_id FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id WHERE p.status IN ('agreed','approved') AND (r.owner_id=? OR p.proposer_id=?) AND p.id<>?").all(id,id,except||'');
 }
-const intersects=(a,b)=>a.from<=b.to&&b.from<=a.to;
+const intersects=(a,b)=>{
+ if(a.from<=b.to&&b.from<=a.to)return true;
+ if(a.kind!=='work'||b.kind!=='work')return false;
+ const x=interval(workRow(a)),y=interval(workRow(b));
+ return !!x&&!!y&&x[0]<y[1]&&y[0]<x[1];
+};
+const locked=(id,off,inc,except)=>activeLocks(id,except).some(l=>[parse(l.incoming),parse(l.outgoing)].some(o=>intersects(o,off)||intersects(o,inc)));
+
 function lockCheck(id,off,inc,except){
- if(activeLocks(id,except).some(l=>[parse(l.incoming),parse(l.outgoing)].some(o=>intersects(o,off)||intersects(o,inc))))fail('Una delle date è già coinvolta in un accordo.');
+ if(locked(id,off,inc,except))fail('Una delle date è già coinvolta in un accordo.');
+}
+function projectedRows(id,from,to,stored){
+ const out=[...stored];
+ const rules=db.prepare('SELECT * FROM shift_recurrence_rules WHERE user_id=? AND start_date<=? AND (until_date IS NULL OR until_date>=?)').all(id,to,from);
+ const excepted=db.prepare('SELECT 1 FROM shift_recurrence_exceptions WHERE series_id=? AND shift_date=?');
+ for(const rule of rules){
+  const template=parse(rule.template_json);
+  for(const date of days(from,to)){
+   if(date<rule.start_date||rule.until_date&&date>rule.until_date)continue;
+   const delta=(Date.parse(date+'T12:00:00Z')-Date.parse(rule.start_date+'T12:00:00Z'))/86400000;
+   if(delta%rule.interval_days||stored.some(r=>r.series_id===rule.series_id&&r.shift_date===date)||excepted.get(rule.series_id,date))continue;
+   let row={...template,shift_date:date,id:'projected:'+rule.series_id+':'+date};
+   if(rule.follow_catalog&&row.kind==='work'){
+    const t=shiftTemplate(row.code,date);if(!t)continue;
+    row={...row,start_time:t.inizio,end_time:t.fine,paid_minutes:minutes(t.ore_retribuite)};
+   }
+   if(validateShift(row))out.push(row);
+  }
+ }
+ return out;
 }
 function screen(id,off,inc,sources,force=false){
  if(!canCalendar(id)||(!force&&!prefs(id).calendar_check))return {status:'unknown'};
- const from=addDays([off.from,inc.from].sort()[0],-2),to=addDays([off.to,inc.to].sort()[1],2);
- // Only already stored rows are read here; missing recurrence occurrences remain unknown.
- return calendarScreen(rows(id,from,to),off,inc,sources.map(s=>s.id));
+ const from=addDays(inc.from,-2),to=addDays(inc.to,2);
+ const stored=rows(id,from,to),projected=projectedRows(id,from,to,stored);
+ const sourceIds=sources.map(s=>s.id);
+ if(!sourceIds.length){
+  const found=projected.filter(r=>matchesRow(r,off));
+  if(off.kind==='work'&&found.length===1)sourceIds.push(found[0].id);
+  if(off.kind==='vacation'&&found.length===days(off.from,off.to).length)sourceIds.push(...found.map(r=>r.id));
+ }
+ return calendarScreen(projected,off,inc,sourceIds);
 }
 function validKey(id){if(typeof id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))fail('Identificativo operazione non valido.',400);return id;}
 export function setPrefs(id,body){
@@ -63,15 +100,15 @@ export function setPrefs(id,body){
 }
 export function createRequest(id,body){
  return db.transaction(()=>{
-  const key=validKey(body.id),prior=req(key);
-  if(prior){if(prior.owner_id!==id)fail('Operazione non valida.');return {id:key};}
+  const key=validKey(body.id),prior=req(key),fingerprint=inputHash(body);
+  if(prior){if(prior.owner_id!==id||prior.input_hash!==fingerprint)fail('Identificativo già utilizzato per un’altra operazione.');return {id:key};}
   const offer=normalizeOffer(body.offer),wanted=normalizeWanted(body.wanted,offer);
   if(!offer||!wanted)fail('Controlla date, turno e preferenze.',400);
   const source=sourceFor(id,offer,body.calendar===true);
   lockCheck(id,offer,offer);
   if(db.prepare("SELECT offer_json FROM shift_swap_requests WHERE owner_id=? AND status='open'").all(id).filter(x=>parse(x.offer_json).from>todayRome()).length>=30)fail('Limite di richieste aperte raggiunto.');
   if(db.prepare("SELECT offer_json FROM shift_swap_requests WHERE owner_id=? AND status='open'").all(id).some(x=>intersects(parse(x.offer_json),offer)))fail('Esiste già una richiesta per questo periodo.');
-  db.prepare("INSERT INTO shift_swap_requests(id,owner_id,offer_json,wanted_json,source_json,status) VALUES(?,?,?,?,?,'open')").run(key,id,JSON.stringify(offer),JSON.stringify(wanted),JSON.stringify(source));
+  db.prepare("INSERT INTO shift_swap_requests(id,owner_id,offer_json,wanted_json,source_json,input_hash,status) VALUES(?,?,?,?,?,?,'open')").run(key,id,JSON.stringify(offer),JSON.stringify(wanted),JSON.stringify(source),fingerprint);
   event(key,null,id,'published');return {id:key};
  })();
 }
@@ -84,8 +121,8 @@ export function previewProposal(id,rid,body){
 }
 export function propose(id,rid,body){
  return db.transaction(()=>{
-  const key=validKey(body.id),prior=prop(key);
-  if(prior){if(prior.proposer_id!==id||prior.request_id!==rid)fail('Operazione non valida.');return {id:key};}
+  const key=validKey(body.id),prior=prop(key),fingerprint=inputHash(body);
+  if(prior){if(prior.proposer_id!==id||prior.request_id!==rid||prior.input_hash!==fingerprint)fail('Identificativo già utilizzato per un’altra operazione.');return {id:key};}
   const r=req(rid);
   if(!r||r.owner_id===id||r.status!=='open'||!compatibleProfiles(enabled(id),enabled(r.owner_id)))fail('Richiesta non disponibile.',404);
   const offer=normalizeOffer(body.offer),original=parse(r.offer_json);
@@ -95,7 +132,7 @@ export function propose(id,rid,body){
   lockCheck(id,offer,original);lockCheck(r.owner_id,original,offer);
   if(db.prepare("SELECT 1 FROM shift_swap_proposals WHERE request_id=? AND proposer_id=? AND status='pending'").get(rid,id))fail('Hai già inviato una proposta.');
   if(db.prepare("SELECT count(*) n FROM shift_swap_proposals WHERE proposer_id=? AND status='pending'").get(id).n>=30)fail('Limite di proposte raggiunto.');
-  db.prepare("INSERT INTO shift_swap_proposals(id,request_id,proposer_id,offer_json,source_json,status) VALUES(?,?,?,?,?,'pending')").run(key,rid,id,JSON.stringify(offer),JSON.stringify(source));
+  db.prepare("INSERT INTO shift_swap_proposals(id,request_id,proposer_id,offer_json,source_json,input_hash,status) VALUES(?,?,?,?,?,?,'pending')").run(key,rid,id,JSON.stringify(offer),JSON.stringify(source),fingerprint);
   event(rid,key,id,'proposed');return {id:key};
  })();
 }
@@ -176,9 +213,9 @@ export function board(id){
  const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
  const own=db.prepare('SELECT * FROM shift_swap_requests WHERE owner_id=? ORDER BY created_at DESC LIMIT 100').all(id);
  const requests=db.prepare("SELECT * FROM shift_swap_requests WHERE status='open' AND owner_id<>? ORDER BY created_at DESC LIMIT 500").all(id);
- const available=requests.filter(r=>compatibleProfiles(me,enabled(r.owner_id))&&current(r.owner_id,parse(r.offer_json),parse(r.source_json)));
- const myOpen=own.filter(r=>r.status==='open'&&current(id,parse(r.offer_json),parse(r.source_json)));
- const matches=prefs(id).matching?available.filter(r=>myOpen.some(m=>mutualMatch({offer:parse(m.offer_json),wanted:parse(m.wanted_json)},{offer:parse(r.offer_json),wanted:parse(r.wanted_json)})&&screen(id,parse(m.offer_json),parse(r.offer_json),parse(m.source_json)).status==='unknown')):[];
+ const available=requests.filter(r=>compatibleProfiles(me,enabled(r.owner_id))&&current(r.owner_id,parse(r.offer_json),parse(r.source_json))&&!locked(r.owner_id,parse(r.offer_json),parse(r.offer_json)));
+ const myOpen=own.filter(r=>r.status==='open'&&current(id,parse(r.offer_json),parse(r.source_json))&&!locked(id,parse(r.offer_json),parse(r.offer_json)));
+ const matches=prefs(id).matching?available.filter(r=>myOpen.some(m=>mutualMatch({offer:parse(m.offer_json),wanted:parse(m.wanted_json)},{offer:parse(r.offer_json),wanted:parse(r.wanted_json)})&&!locked(id,parse(m.offer_json),parse(r.offer_json))&&!locked(r.owner_id,parse(r.offer_json),parse(m.offer_json))&&screen(id,parse(m.offer_json),parse(r.offer_json),parse(m.source_json)).status==='unknown'&&screen(r.owner_id,parse(r.offer_json),parse(m.offer_json),parse(r.source_json)).status==='unknown')):[];
  const proposals=db.prepare('SELECT p.* FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id WHERE r.owner_id=? OR p.proposer_id=? ORDER BY p.created_at DESC LIMIT 200').all(id,id).flatMap(p=>{
   const r=req(p.request_id),a=enabled(r.owner_id),b=enabled(p.proposer_id);
   if(!a||!b)return [];

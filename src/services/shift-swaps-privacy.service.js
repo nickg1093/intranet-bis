@@ -39,3 +39,17 @@ export function exportSwaps(id) {
  received:db.prepare('SELECT p.id,p.request_id,p.status,p.owner_outcome,p.owner_applied,p.created_at FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id WHERE r.owner_id=?').all(id),
  events:db.prepare('SELECT request_id,proposal_id,event_type,created_at FROM shift_swap_events WHERE actor_id=?').all(id)};
 }
+
+export function unlinkSwapCalendar(id){
+ db.prepare("UPDATE shift_swap_preferences SET calendar_check=0 WHERE user_id=?").run(id);
+ const linked=db.prepare("SELECT id,status FROM shift_swap_requests WHERE owner_id=? AND source_json<>'[]'").all(id);
+ for(const r of linked){
+  db.prepare("UPDATE shift_swap_requests SET source_json='[]',status=CASE WHEN status IN ('open','agreed') THEN 'cancelled' ELSE status END WHERE id=?").run(r.id);
+  if(['open','agreed'].includes(r.status))db.prepare("UPDATE shift_swap_proposals SET status='withdrawn' WHERE request_id=? AND status IN ('pending','agreed')").run(r.id);
+ }
+ const props=db.prepare("SELECT id,request_id,status FROM shift_swap_proposals WHERE proposer_id=? AND source_json<>'[]'").all(id);
+ for(const p of props){
+  db.prepare("UPDATE shift_swap_proposals SET source_json='[]',status=CASE WHEN status IN ('pending','agreed') THEN 'withdrawn' ELSE status END WHERE id=?").run(p.id);
+  if(p.status==='agreed')db.prepare("UPDATE shift_swap_requests SET status='cancelled' WHERE id=? AND status='agreed'").run(p.request_id);
+ }
+}

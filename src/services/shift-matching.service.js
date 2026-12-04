@@ -24,9 +24,10 @@ export function normalizeWanted(input,offer) {
  const to=input.mode==='same'?offer.from:input.mode==='open'?null:input.to||from;
  if(from&&(!validDate(from)||!validDate(to)||to<from||to>addDays(from,366)||to<=todayRome()||to>addDays(todayRome(),366)))return null;
  if(input.mode==='dates'&&!from)return null;
- const start=input.start||null,end=input.end||null;
+ const start=offer.kind==='work'?(input.start||null):null,end=offer.kind==='work'?(input.end||null):null;
+ if((start&&typeof start!=='string')||(end&&typeof end!=='string'))return null;
  if((start&&minutes(start)==null)||(end&&minutes(end)==null)||(start&&end&&start>end))return null;
- const line=typeof input.line==='string'?input.line.trim():'';
+ const line=offer.kind==='work'&&typeof input.line==='string'?input.line.trim():'';
  if(line&&!shiftCatalog.some(t=>t.linea===line))return null;
  return {mode:input.mode,from,to,start:offer.kind==='work'?start:null,end:offer.kind==='work'?end:null,line:offer.kind==='work'?line:''};
 }

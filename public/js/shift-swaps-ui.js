@@ -18,8 +18,8 @@ function choice(){return consent.state.choice;}
 async function loadConsent(){
  consent=await api('/consent');
  $('policy').textContent=consent.policy.text;
- $('choice-state').textContent='Versione '+consent.policy.version+' · Stato: '+({accept:'Attivo',deny:'Rifiutato',revoke:'Revocato',unset:'Da esprimere'}[choice()]||'Da esprimere');
- $('consent').hidden=choice()==='accept';
+ $('choice-state').textContent='Versione '+consent.policy.version+' · Stato: '+({accept:'Attivo',deny:'Rifiutato',revoke:'Revocato',unset:'Da esprimere'}[choice()]||'Da esprimere')+(consent.state.created_at?' · '+new Date(consent.state.created_at.replace(' ','T')+'Z').toLocaleString('it-IT',{timeZone:'Europe/Rome',hour12:false}):'');
+ $('consent').hidden=choice()==='accept'&&consent.eligible;
  $('accept').hidden=!consent.eligible||choice()==='accept';$('deny').hidden=choice()==='accept'||consent.state.previous==='accept';$('revoke').hidden=consent.state.previous!=='accept'&&choice()!=='accept';
  $('main').hidden=choice()!=='accept'||!consent.eligible;
  if(!consent.eligible)status('BETA riservata a Comandanti e Marinai approvati.');
