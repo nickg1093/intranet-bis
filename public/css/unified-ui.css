@@ -1595,13 +1595,13 @@ details.meteo-history > summary { margin: 0px; padding: 12px 0px; }
 .color-preferences-list li > span:nth-child(2) { flex: 1 1 140px; }
 .shift-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 8px 0px 12px; }
 .app-view .shift-panes { grid-template-columns: repeat(2, minmax(0px, 1fr)); flex: 1 1 240px; margin: 0px; min-width: 0px; }
-.app-view[data-view="turni"] .shift-panes button, .shift-control, .detail-control {
+.app-view:is([data-view="turni"],[data-view="cambi"]) .shift-panes button, .shift-control, .detail-control {
   min-height:44px; min-width:44px; display:inline-flex; align-items:center; justify-content:center;
   gap:6px; padding:6px 10px; border:1px solid var(--line); border-radius:var(--r-sm);
   box-shadow:none; background:transparent; color:var(--fg); font:inherit; font-size:var(--fs-sm);
   font-weight:680; line-height:1.25; cursor:pointer;
 }
-.app-view[data-view="turni"] .shift-panes button[aria-selected="true"], .shift-control[aria-pressed="true"] {
+.app-view:is([data-view="turni"],[data-view="cambi"]) .shift-panes button[aria-selected="true"], .shift-control[aria-pressed="true"] {
   color:var(--accent); background:var(--accent-soft); border-color:var(--accent);
 }
 :is(.shift-control,.detail-control):hover { background:var(--accent-soft); }
