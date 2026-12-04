@@ -1,3 +1,4 @@
+import { withLoading } from './ui-feedback.js';
 import { formatCivilDate } from './date-format.js';
 import { futureDepartures, groupTripsByDestination, hhmm, routeStyle, secondsForService, secondsOf, veniceClock } from './schedule-motion.js';
 import { getTripAlerts, initMachineAssignments, refreshAssignmentsIfNeeded, refreshTransitAlerts } from './machine-assignments-ui.js';
@@ -257,14 +258,14 @@ async function openTripOnMap(tripId, serviceDate) {
 export function initSchedule() {
   initMachineAssignments(applyAssignments);
   document.addEventListener('transitalertschange', () => { if (active && tab === 'list') renderList(); });
-  for (const key of tabs) $(`schedule-tab-${key}`).addEventListener('click', () => selectTab(key));
+  for (const key of tabs) $(`schedule-tab-${key}`).addEventListener('click', () => key==='map'?withLoading('Caricamento mappa…',()=>selectTab(key)):selectTab(key));
   document.querySelector('.schedule-tabs').addEventListener('keydown', event => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
     const index = tabs.indexOf(tab);
     const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs.at(-1)
       : tabs[(index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
-    selectTab(next); $(`schedule-tab-${next}`).focus();
+    if(next==='map')void withLoading('Caricamento mappa…',()=>selectTab(next));else void selectTab(next); $(`schedule-tab-${next}`).focus();
   });
   $('gtfs-line-filter').addEventListener('change', () => {
     visibleCount = 35; refreshLineFilters(); updateStopNames(); renderList();
@@ -308,12 +309,12 @@ export function initSchedule() {
   $('schedule-transit-alerts').addEventListener('click', async event => {
     const button = event.target.closest('button[data-trip][data-service-date]');
     if (!button) return;
-    await openTripOnMap(button.dataset.trip, button.dataset.serviceDate);
+    await withLoading('Apertura corsa…',()=>openTripOnMap(button.dataset.trip, button.dataset.serviceDate));
   });
   $('gtfs-list').addEventListener('click', async event => {
     const button = event.target.closest('[data-trip]');
     if (!button) return;
-    await openTripOnMap(button.dataset.trip, schedule.serviceDate);
+    await withLoading('Apertura corsa…',()=>openTripOnMap(button.dataset.trip, schedule.serviceDate));
   });
 }
 

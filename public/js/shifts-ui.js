@@ -7,7 +7,7 @@ import { applyShiftColor, initShiftPalette, setShiftColorValue } from './shift-c
 import { formatDate, setupShiftPickers, toIsoDate } from './shift-pickers.js';
 import { repeatExamples } from './shift-repeat.js';
 import { MEAL_ALLOWANCE, calculateAllowances } from './shift-allowances.js';
-import { showNotice, beginAction } from './ui-feedback.js';
+import { showNotice, beginAction, withLoading } from './ui-feedback.js';
 import { routeStyle } from './schedule-motion.js';
 const el = id => document.getElementById(id);
 const dateValue = id => toIsoDate(el(id).value);
@@ -581,12 +581,12 @@ function init() {
   });
   document.querySelectorAll('[data-shift-pane]').forEach(button => button.addEventListener('click', () => {
     setPane(button.dataset.shiftPane);
-    load();
+    void withLoading('Caricamento turni…',()=>load());
   }));
   el('shift-tab-calendar').parentElement.addEventListener('keydown',event=>{
     if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();
     const name=event.key==='Home'?'calendar':event.key==='End'?'summary':event.target.dataset.shiftPane==='calendar'?'summary':'calendar';
-    setPane(name);el('shift-tab-'+name).focus();load();
+    setPane(name);el('shift-tab-'+name).focus();void withLoading('Caricamento turni…',()=>load());
   });
   void refreshCatalog(true);
   el('shift-kind').addEventListener('change', () => { toggleKind();applyTemplateFromCatalog();suggestPreferredColor(); });
@@ -608,16 +608,16 @@ function init() {
     const period = summaryPeriod === 'year' ? 'Anno' : 'Mese';
     el('shift-summary-prev').setAttribute('aria-label',`${period} precedente`);
     el('shift-summary-next').setAttribute('aria-label',`${period} successivo`);
-    load();
+    void withLoading('Caricamento riepilogo…',()=>load());
   }));
-  el('shift-today').addEventListener('click', () => { selected = todayInVenice();activeDate=selected;load(); });
+  el('shift-today').addEventListener('click', () => { selected = todayInVenice();activeDate=selected;void withLoading('Caricamento calendario…',()=>load()); });
   for (const prefix of ['shift-','shift-summary-']) {
     for (const [id, sign] of [['prev',-1],['next',1]]) el(prefix+id).addEventListener('click', () => {
       const date = dateOf(selected);
       const step = prefix === 'shift-summary-' && summaryPeriod === 'year' ? 12 : 1;
       date.setUTCMonth(date.getUTCMonth() + step * sign,1);
       if (date.getUTCFullYear()<1000 || date.getUTCFullYear()>9999) return;
-      selected=iso(date); activeDate=selected; load();
+      selected=iso(date); activeDate=selected; void withLoading('Caricamento turni…',()=>load());
     });
   }
   el('shift-summary-prev').setAttribute('aria-label','Mese precedente');

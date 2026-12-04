@@ -2,7 +2,7 @@ import {initNotifications,setNotificationUser,refreshNotifications} from './noti
 import {initCatalogReports,openCatalogReports} from './shift-catalog-reports-ui.js?v=65';
 import {initSwapActivity,setSwapActivityUser,clearSwapActivityNotice} from './shift-swap-activity.js?v=65';
 import { formatInstant } from './date-format.js';
-import { activateSwapView, deactivateSwapView, handleSwapBack, openNotificationProposal } from './shift-swaps-ui.js?v=70';
+import { activateSwapView, deactivateSwapView, handleSwapBack, openNotificationProposal } from './shift-swaps-ui.js?v=71';
 import {applyAccountTheme,fetchThemeAccount,saveAccountTheme} from './account-theme.js?v=60';
 import { tideCategory } from './tide-category.js';
 import { initUiPreferences,setPreferenceAccount } from './preferences-ui.js?v=60';
@@ -18,7 +18,7 @@ import { loadVisibility } from './visibility.js';
 import { moseEventTime } from './mose-event.js';
 import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded } from './schedule-ui.js';
 import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-ui.js';
-import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=65';
+import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=71';
 import { askConfirm, showNotice, beginAction, withLoading } from './ui-feedback.js';
 import { initOnboarding } from './onboarding.js';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';
@@ -218,7 +218,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (tideData && !document.querySelector('[data-view="marea"]').hidden) renderTideSVG();
   });
   showView(new URL(location.href).searchParams.get('view'));
-  document.getElementById('btn-admin').addEventListener('click', async () => { if(!await ensurePrivacy('administrative'))return; modalAdmin.hidden = false; await loadAdminUsers(); selectAdminTab(adminUsers.some(isPendingUser) ? 'pending' : 'users'); loadAdminUsage(); });
+  document.getElementById('btn-admin').addEventListener('click', async () => { if(!await ensurePrivacy('administrative'))return; modalAdmin.hidden = false; await withLoading('Caricamento amministrazione…',async()=>{await Promise.all([loadAdminUsers(),loadAdminUsage()]); selectAdminTab(adminUsers.some(isPendingUser) ? 'pending' : 'users');}); });
   document.getElementById('admin-download-backup').addEventListener('click', async event => {
     const finish = beginAction(event.currentTarget, 'Preparazione…'); if (!finish) return;
     try {

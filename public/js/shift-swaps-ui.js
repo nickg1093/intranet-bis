@@ -787,9 +787,9 @@ $('review-mail-link').addEventListener('click',e=>{if(!viewActive||busy||$('revi
 for(const id of ['review-close','review-cancel'])$(id).addEventListener('click',()=>hideModal('review-modal'));
 $('settings-close').addEventListener('click',()=>hideModal('settings-modal'));
 $('calendar-close').addEventListener('click',()=>hideModal('calendar-modal'));
-for(const [id,n] of [['calendar-prev',-1],['calendar-next',1]])$(id).addEventListener('click',()=>run(async()=>{calendarMonth=monthMove(calendarMonth,n);await loadCalendarMonth();}));
-$('calendar-today').addEventListener('click',()=>run(async()=>{calendarMonth=monthStart(tomorrow());await loadCalendarMonth();}));
-$('load-calendar').addEventListener('click',()=>run(openCalendar));
+for(const [id,n] of [['calendar-prev',-1],['calendar-next',1]])$(id).addEventListener('click',()=>run(async()=>{calendarMonth=monthMove(calendarMonth,n);await withLoading('Caricamento calendario…',()=>loadCalendarMonth());}));
+$('calendar-today').addEventListener('click',()=>run(async()=>{calendarMonth=monthStart(tomorrow());await withLoading('Caricamento calendario…',()=>loadCalendarMonth());}));
+$('load-calendar').addEventListener('click',()=>run(()=>withLoading('Caricamento calendario…',openCalendar)));
 $('code').addEventListener('focus',()=>showCodeOptions());
 $('code').addEventListener('input',()=>{formChange('code');showCodeOptions();});
 $('code-toggle').addEventListener('click',()=>{if($('code-options').hidden){showCodeOptions(true);$('code-options').querySelector('button')?.focus({preventScroll:true});}else closeCodeOptions();});
