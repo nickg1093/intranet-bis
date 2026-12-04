@@ -60,8 +60,10 @@ export function createPartitionReader({fetchFn=globalThis.fetch,token='',clock=D
     decodePartition(body,d.shard,{metadataOnly:d.metadataOnly});
     cachePut(path,body);return body;
    };
+   const snapshotId=createHash('sha256').update(JSON.stringify(m)).digest('hex');
+   if(options.expectedSnapshot&&options.expectedSnapshot!==snapshotId)return {conflict:true};
    const result=await searchPartitions(m,read,{...options,readAhead:4});
-   return {...result,snapshotId:createHash('sha256').update(JSON.stringify(m)).digest('hex'),archiveStatus:snapshot.status,lastSuccess:snapshot.lastSuccess,revisionCount:m.revisionCount,currentCount:m.currentCount,checks:m.checks||{}};
+   return {...result,snapshotId,archiveStatus:snapshot.status,lastSuccess:snapshot.lastSuccess,revisionCount:m.revisionCount,currentCount:m.currentCount,checks:m.checks||{}};
   }finally{active=false}
  }
  return {refresh,search,cacheStats:()=>({entries:cache.size,bytes:used})};
