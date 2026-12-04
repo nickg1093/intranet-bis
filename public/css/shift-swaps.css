@@ -161,3 +161,44 @@
 #shift-preview-swap-actions{margin-block:8px;justify-content:flex-start}
 
 .swap-page .swap-roster-rest-action{border:1px solid var(--line);border-radius:var(--r-sm);min-height:44px;width:100%;cursor:pointer;color:var(--fg)}.swap-option-choice{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px;border-bottom:1px solid var(--line)}.swap-page .swap-count{font-size:.75rem;line-height:1.2;padding:2px 5px;border-radius:var(--r-sm);background:var(--accent);color:var(--on-accent)}
+
+/* Shared flag geometry: match Calendar; keep the hit area on the label, not the input. */
+:is(.swap-page,#swap-settings-modal,#swap-review-modal) :is(.shift-extra-flag,.shift-catalog-choice){
+  display:grid;
+  grid-template-columns:18px minmax(0,1fr);
+  align-items:start;
+  align-content:center;
+  column-gap:10px;
+  min-height:44px;
+  box-sizing:border-box;
+  min-width:0;
+}
+:is(.swap-page,#swap-settings-modal,#swap-review-modal) :is(.shift-extra-flag,.shift-catalog-choice)>input:is([type=checkbox],[type=radio]){
+  box-sizing:border-box;
+  width:18px;
+  height:18px;
+  min-width:18px;
+  min-height:18px;
+  max-width:18px;
+  max-height:18px;
+  margin:1px 0 0;
+  padding:0;
+  align-self:start;
+  justify-self:start;
+  accent-color:var(--accent);
+}
+:is(.swap-page,#swap-settings-modal,#swap-review-modal) :is(.shift-extra-flag,.shift-catalog-choice)>span{
+  min-width:0;
+  line-height:1.4;
+  overflow-wrap:anywhere;
+  text-align:start;
+}
+:is(.swap-page,#swap-review-modal) .swap-allowance-fields{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:stretch;
+  gap:7px;
+}
+@media(max-width:600px){
+  :is(.swap-page,#swap-review-modal) .swap-allowance-fields{grid-template-columns:1fr}
+}
