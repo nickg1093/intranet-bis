@@ -73,6 +73,7 @@ router.post('/users/:id/reset', (req, res) => {
   if (!user) return res.status(404).json({ error: 'Account non trovato.' });
   // Le segnalazioni restano attribuite al medesimo ID per conservare la traccia.
   db.transaction(()=>{
+    db.prepare('DELETE FROM notification_admin_reads WHERE user_id=? OR item_key LIKE ?').run(id,'registration:'+id+':%');
     if(swapConsent(id).previous!=='unset')recordSwapConsent(id,'revoke',swapPolicy.version,swapPolicyHash);
     db.prepare("UPDATE users SET active = 0, verified = 0, approved_at = NULL, approved_by = NULL, role = 'member', password_hash = ? WHERE id = ?")
       .run(bcrypt.hashSync(randomBytes(32).toString('hex'), 12), id);

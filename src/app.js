@@ -1,3 +1,4 @@
+import notificationRoutes from './routes/notifications.routes.js';
 // Carica la configurazione locale prima dei moduli che leggono le variabili d'ambiente.
 import 'dotenv/config';
 import express from 'express';
@@ -142,6 +143,7 @@ app.use('/api', (req, res, next) => {
 app.use('/media', express.static(path.join(__dirname, '../public/media'), { maxAge: '30d', immutable: true }));
 app.use(express.static(path.join(__dirname, '../public')));
 
+app.use('/api/notifications', notificationRoutes);
 app.use('/api/privacy', privacyRoutes);
 app.use('/api/preferences', preferencesRoutes);
 app.use('/api/boats', requirePrivacy('operational'), boatsRoutes);

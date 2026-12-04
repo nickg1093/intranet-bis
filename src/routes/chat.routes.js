@@ -94,7 +94,8 @@ router.get('/boats', (req, res) => {
 
 router.put('/boats/:id/read', (req, res) => {
   const boatId = Number(req.params.id);
-  const { last_read_id: messageId } = req.body;
+  const { last_read_id: messageId, account_id:expected } = req.body;
+  if(expected!==undefined&&expected!==req.user.id)return res.status(409).json({error:'Account cambiato.'});
   if (!Number.isSafeInteger(boatId) || boatId < 1 || !Number.isSafeInteger(messageId) || messageId < 1 ||
       !db.prepare('SELECT 1 FROM boat_chat_messages WHERE id=? AND boat_id=?').get(messageId, boatId))
     return res.status(400).json({ error: 'Messaggio non valido per questa discussione.' });

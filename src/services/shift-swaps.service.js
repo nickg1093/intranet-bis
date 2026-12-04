@@ -952,7 +952,7 @@ export function history(id,query={}){
  return {type,kind,state,page,hasNext:all.length>size,items:all.slice(0,size).flatMap(p=>publicProposal(id,me,p).map(v=>({...v,created_at:p.created_at})))};
 }
 // Account-scoped summary, without colleague identity, email or turn data.
-export function swapActivity(id){
+export function swapActivity(id,{allEvents=false}={}){
  const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
  const today=todayRome(),calendar=canCalendar(id),visible=new Map();
  const peers=prepare("SELECT p.*,r.owner_id,r.offer_json AS original,r.wanted_json FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id WHERE (r.owner_id=? OR p.proposer_id=?) AND json_extract(r.offer_json,'$.kind')='work' AND json_extract(p.offer_json,'$.kind')='work' AND p.status IN ('pending','agreed','approved')").all(id,id);
@@ -966,8 +966,9 @@ export function swapActivity(id){
   if(mail.sent_declared)return future&&calendar&&!(owner?p.owner_applied:p.proposer_applied);
    return future&&(owner===mail.sender_is_owner||!mail.cc_allowed);
  });
- const events=prepare("SELECT e.id,e.event_type,p.status,r.owner_id,p.proposer_id,EXISTS(SELECT 1 FROM shift_swap_activity_reads ar WHERE ar.user_id=? AND ar.event_id=e.id) AS is_read FROM shift_swap_events e JOIN shift_swap_proposals p ON p.id=e.proposal_id JOIN shift_swap_requests r ON r.id=p.request_id WHERE (r.owner_id=? OR p.proposer_id=?) AND e.actor_id<>? AND json_extract(r.offer_json,'$.kind')='work' AND json_extract(p.offer_json,'$.kind')='work' AND e.event_type IN ('proposed','direct_proposed','accept','reject','withdraw','company_yes','company_no','cancel_agreement','calendar_applied','mail_cc_allow','mail_sent_declared') ORDER BY e.id DESC LIMIT 100").all(id,id,id,id).filter(peerAllowed);
- return {account_id:id,actions:actionable.length,unread:events.filter(e=>!e.is_read).length,events:events.map(e=>({id:e.id,type:e.event_type==='company_yes'&&e.status==='approved'?'approved':e.event_type,read:!!e.is_read}))};
+ const events=prepare("SELECT e.id,e.event_type,e.proposal_id,e.created_at,p.status,r.owner_id,p.proposer_id,r.offer_json AS original,p.offer_json AS incoming,EXISTS(SELECT 1 FROM shift_swap_activity_reads ar WHERE ar.user_id=? AND ar.event_id=e.id) AS is_read FROM shift_swap_events e JOIN shift_swap_proposals p ON p.id=e.proposal_id JOIN shift_swap_requests r ON r.id=p.request_id WHERE (r.owner_id=? OR p.proposer_id=?) AND e.actor_id<>? AND json_extract(r.offer_json,'$.kind')='work' AND json_extract(p.offer_json,'$.kind')='work' AND e.event_type IN ('proposed','direct_proposed','accept','reject','withdraw','company_yes','company_no','cancel_agreement','calendar_applied','mail_cc_allow','mail_sent_declared') ORDER BY e.id DESC").all(id,id,id,id).filter(peerAllowed);
+ const shown=allEvents?events.filter((e,i)=>!e.is_read||i<100):events.slice(0,100);
+ return {account_id:id,actions:actionable.length,unread:shown.filter(e=>!e.is_read).length,events:shown.map(e=>({id:e.id,type:e.event_type==='company_yes'&&e.status==='approved'?'approved':e.event_type,read:!!e.is_read,...(allEvents?{proposal_id:e.proposal_id,created_at:e.created_at,date:parse(e.owner_id===id?e.original:e.incoming).from,code:parse(e.owner_id===id?e.original:e.incoming).code}:{})}))};
 }
 export function acknowledgeSwapActivity(id,body){
  if(body?.account_id!==id||!Array.isArray(body.ids)||body.ids.length>100||body.ids.some(x=>!Number.isSafeInteger(x)||x<=0))fail('Richiesta non valida per questo account.',400);
@@ -977,6 +978,12 @@ export function acknowledgeSwapActivity(id,body){
   for(const eventId of new Set(body.ids))if(allowed.has(eventId))insert.run(id,eventId);
   return swapActivity(id);
  })();
+}
+export function notificationProposal(id,pid){
+ const me=enabled(id),p=prop(pid),r=p&&req(p.request_id);
+ if(!me||!r||![r.owner_id,p.proposer_id].includes(id)||!compatibleProfiles(me,enabled(r.owner_id===id?p.proposer_id:r.owner_id)))fail('Pratica non disponibile.',404);
+ const proposal=publicProposal(id,me,p)[0];if(!proposal)fail('Pratica non disponibile.',404);
+ return {proposal,request:proposal.isOwner&&!proposal.direct?{...publicReq(r,me),editable:r.status==='open'&&!hasProposals(r.id)}:null};
 }
 export function board(id){
  const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);

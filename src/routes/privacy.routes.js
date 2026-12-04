@@ -18,6 +18,7 @@ router.post('/', (req,res) => {
   if (purpose === 'discussion' && choice !== 'revoke' && !['captain','inspector'].includes(req.user.professional_role)) return res.status(403).json({ error:'Discussioni non disponibili per questa qualifica.' });
   if (purpose === 'administrative' && req.user.role !== 'admin') return res.status(403).json({ error:'Funzione riservata agli amministratori.' });
   db.transaction(() => {
+    if (purpose==='administrative'&&choice==='revoke')db.prepare('DELETE FROM notification_admin_reads WHERE user_id=?').run(req.user.id);
     if (choice === 'revoke') {
       if (purpose === 'calendar') {
         unlinkSwapCalendar(req.user.id);
@@ -46,6 +47,7 @@ router.get('/export', (req,res) => {
     account:db.prepare('SELECT matricola,nome,cognome,email,professional_role FROM users WHERE id=?').get(req.user.id),
     assignment_history:db.prepare('SELECT service_date,machine_code,old_boat_id,new_boat_id,source,created_at FROM machine_assignment_events WHERE changed_by=? ORDER BY id').all(req.user.id),
     reminders:db.prepare('SELECT notice_id,version FROM user_notice_preferences WHERE user_id=?').all(req.user.id),
+    notification_admin_reads:db.prepare('SELECT item_key,read_at FROM notification_admin_reads WHERE user_id=?').all(req.user.id),
     discussion_reads:db.prepare('SELECT boat_id,last_read_id FROM user_discussion_reads WHERE user_id=?').all(req.user.id),
     catalog_reports:db.prepare('SELECT id,payload_json,status,created_at,reviewed_at FROM shift_catalog_reports WHERE user_id=?').all(req.user.id),
     calendar:db.prepare('SELECT * FROM personal_shifts WHERE user_id=?').all(req.user.id),
