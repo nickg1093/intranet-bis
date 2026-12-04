@@ -105,3 +105,5 @@
 @media(max-width:350px){.swap-page .swap-times-grid{gap:5px}.swap-page .swap-times-grid .field label{font-size:.76rem}.swap-page .swap-times-grid input{padding-inline:3px}.swap-page .shift-form-actions .btn{padding-inline:8px}}
 
 .swap-page .swap-copy-text{display:block;width:100%;min-height:110px;box-sizing:border-box;margin-top:8px;padding:8px;font:inherit;color:var(--fg);background:var(--surface-2);border:1px solid var(--line-strong);border-radius:var(--r-sm);resize:vertical}
+
+.swap-page #swap-vacation-period-wrap .shift-catalog-choice{align-items:flex-start;margin-top:8px}.swap-page #swap-vacation-period-wrap .shift-form-help{margin:4px 0}.swap-page #swap-vacation-status{margin:4px 0}

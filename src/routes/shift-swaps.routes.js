@@ -1,5 +1,8 @@
 import { Router } from 'express';
 import { swapPolicy,swapPolicyHash,swapConsent,recordSwapConsent,exportSwaps } from '../services/shift-swaps-privacy.service.js';
+import { vacationCatalog } from '../services/vacation-periods.service.js';
+import { todayRome } from '../services/shift-matching.service.js';
+import { addDays } from '../services/shift-math.js';
 import { shiftCatalog } from '../services/shift-catalog.service.js';
 import { board,createRequest,previewRequest,calendarChoices,previewProposal,propose,cancelRequest,proposalAction,previewCalendar,applyCalendar,setPrefs } from '../services/shift-swaps.service.js';
 const router=Router();
@@ -15,6 +18,7 @@ router.use((req,res,next)=>{
  if(swapConsent(req.user.id).choice!=='accept'||!['captain','sailor'].includes(req.user.professional_role))return res.status(403).json({error:'Attiva il consenso dedicato.'});
  next();
 });
+router.get('/vacation-periods',(_req,res)=>{const today=todayRome();res.json(vacationCatalog().filter(p=>p.from>today&&p.to<=addDays(today,366)));});
 router.get('/catalog',(_req,res)=>res.json(shiftCatalog.map(t=>({code:t.codice,line:t.linea,from:t.valido_dal,to:t.valido_al,start:t.inizio,end:t.fine,paid:t.ore_retribuite,pontile:t.pontile_cambio,cavana:t.cavana}))));
 const call=fn=>(req,res,next)=>{try{res.json(fn(req));}catch(e){if(e.swapStatus)return res.status(e.swapStatus).json({error:e.message});next(e);}};
 router.get('/',call(req=>board(req.user.id)));

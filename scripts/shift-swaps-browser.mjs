@@ -9,7 +9,7 @@ import bcrypt from 'bcryptjs';
 const date=new Date('2026-12-04T10:00:00Z').valueOf();
 const NativeDate=Date;globalThis.Date=class extends NativeDate{constructor(...a){super(...(a.length?a:[date]));}static now(){return date;}};
 const dir=await mkdtemp(path.join(os.tmpdir(),'swap-browser-'));
-process.env.DB_PATH=path.join(dir,'test.db');process.env.NODE_ENV='test';process.env.GITHUB_TOKEN='';process.env.GITHUB_DATA_REPO='';
+process.env.DB_PATH=path.join(dir,'test.db');process.env.NODE_ENV='test';process.env.SWAP_TEST_VACATION_PERIODS='1';process.env.GITHUB_TOKEN='';process.env.GITHUB_DATA_REPO='';
 const {default:db}=await import('../src/config/database.js');
 const {default:app}=await import('../src/app.js');
 const {policies,policyHash}=await import('../src/services/privacy.js');
@@ -54,7 +54,7 @@ try{
   await page.locator('#swap-start-wrap .shift-picker-trigger').click();await page.locator('#picker-swap-start').getByRole('button',{name:'06',exact:true}).first().click();await page.locator('#picker-swap-start').getByRole('button',{name:'Imposta 06:00'}).click();assert.equal(await page.locator('#swap-start').inputValue(),'06:00');
   await page.locator('#swap-load-calendar').click();await page.locator('#swap-calendar-items button').first().waitFor();
   assert.ok((await page.locator('#swap-calendar-items').innerText()).includes('08/12/2026'));
-  assert.ok((await page.locator('#swap-calendar-items').innerText()).includes('14/12/2026 – 15/12/2026'));
+  assert.ok(!(await page.locator('#swap-calendar-items').innerText()).includes('Ferie'));
   assert.ok(!(await page.locator('#swap-calendar-items').innerText()).includes('Nota privata'));
   await audit('calendar');
   await page.locator('#swap-calendar-next').click();await page.locator('#swap-calendar-items button').filter({hasText:'08/01/2027'}).waitFor();
@@ -101,10 +101,12 @@ try{
   } else {await page.locator('#swap-cancel-bottom').click();}
   await page.locator('#swap-filter-toggle').click();await page.locator('#swap-filter-month-trigger').click();await page.locator('#swap-filter-month-options [role=option]').filter({hasText:'gennaio 2027'}).click();assert.equal(await page.locator('#swap-filter-month').inputValue(),'01/2027');await page.locator('#swap-filter-kind-trigger').click();await page.locator('#swap-filter-kind-options [role=option]').filter({hasText:'Ferie'}).click();await audit('filters');await page.locator('#swap-clear-filters').click();
   await page.locator('#swap-settings').click();await page.locator('#swap-settings-modal').waitFor({state:'visible'});await page.locator('#swap-matching').check();await page.locator('#swap-calendar-check').check();await audit('settings');await page.locator('#swap-save-prefs').click();await page.locator('#swap-settings-modal').waitFor({state:'hidden'});
-  await page.locator('#swap-new').click();await page.locator('#swap-load-calendar').click();await page.locator('#swap-calendar-items button').filter({hasText:'14/12/2026'}).click();
-  assert.equal(await page.locator('#swap-kind').inputValue(),'vacation');assert.equal(await page.locator('#swap-to').inputValue(),'15/12/2026');
-  await page.locator('#swap-mode-trigger').click();await page.locator('#swap-mode-options [role=option]').filter({hasText:'Ricerca aperta'}).click();
-  await page.locator('#swap-submit').click();await page.locator('#swap-review-modal').waitFor({state:'visible'});assert.match(await page.locator('#swap-review-data').innerText(),/Giorni di calendario/);await audit('vacation');
+  await page.locator('#swap-new').click();await page.locator('#swap-kind-trigger').click();await page.locator('#swap-kind-options [role=option]').filter({hasText:'Periodo ferie aziendale'}).click();
+  assert.ok(await page.locator('#swap-load-calendar').isHidden());assert.ok(await page.locator('#swap-from').isHidden());assert.ok(await page.locator('#swap-to').isHidden());
+  await page.locator('#swap-vacation-period-trigger').click();await page.locator('#swap-vacation-period-options [role=option]').filter({hasText:'Periodo test P1'}).click();
+  await page.locator('#swap-submit').click();await page.locator('#swap-form-error').waitFor({state:'visible'});
+  await page.locator('#swap-vacation-assigned').check();await page.locator('#swap-wanted-period-trigger').click();await page.locator('#swap-wanted-period-options [role=option]').filter({hasText:'Periodo test P2'}).click();
+  await page.locator('#swap-submit').click();await page.locator('#swap-review-modal').waitFor({state:'visible'});assert.match(await page.locator('#swap-review-data').innerText(),/Periodo test P1/);assert.match(await page.locator('#swap-review-data').innerText(),/Periodo test P2/);await audit('vacation');
   assert.deepEqual(errors,[],'uncaught browser errors');
   await context.close();
   // Remove only test-generated requests between viewport runs.

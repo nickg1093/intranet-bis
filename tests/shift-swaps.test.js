@@ -11,7 +11,7 @@ import { addDays } from '../src/services/shift-math.js';
 test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e revoca',async(t)=>{
  t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-04T10:00:00Z')});
  const dir=await mkdtemp(path.join(os.tmpdir(),'swaps-test-'));
- process.env.DB_PATH=path.join(dir,'test.db');process.env.NODE_ENV='test';process.env.GITHUB_TOKEN='';process.env.GITHUB_DATA_REPO='';
+ process.env.DB_PATH=path.join(dir,'test.db');process.env.NODE_ENV='test';process.env.SWAP_TEST_VACATION_PERIODS='1';process.env.GITHUB_TOKEN='';process.env.GITHUB_DATA_REPO='';
  const {default:db}=await import('../src/config/database.js');
  const {default:app}=await import('../src/app.js');
  const {swapPolicy,swapPolicyHash}=await import('../src/services/shift-swaps-privacy.service.js');
@@ -31,8 +31,17 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   const home=await (await call('A','/')).text();assert.doesNotMatch(home,/shift-swaps|\/cambi/);
   const login=await readFile(new URL('../public/login.html',import.meta.url),'utf8');assert.doesNotMatch(login,/shift-swaps|\/cambi/);
   for(const who of ['A','B','C','D'])assert.equal((await consent(who,'accept')).status,200);
-  const today=todayRome(),offer={kind:'vacation',from:addDays(today,10),to:addDays(today,13)},other={kind:'vacation',from:addDays(today,20),to:addDays(today,23)};
+  const today=todayRome(),offer={kind:'vacation',from:addDays(today,10),to:addDays(today,13),period_id:'P1',assigned:true},other={kind:'vacation',from:addDays(today,20),to:addDays(today,23),period_id:'P2',assigned:true};
   const rid=randomUUID(),pid=randomUUID(),body={id:rid,offer,wanted:{mode:'open'}};
+  const periods=await (await call('A',p+'/vacation-periods')).json();assert.equal(periods.length,6);
+  for(const bad of [{...offer,period_id:undefined},{...offer,assigned:false},{...offer,to:addDays(offer.to,-1)},{...offer,period_id:'FAKE'}]){
+   assert.equal((await call('A',p+'/requests/preview','POST',{offer:bad,wanted:{mode:'open'}})).status,400);
+   assert.equal((await call('A',p+'/requests','POST',{id:randomUUID(),offer:bad,wanted:{mode:'open'}})).status,400);
+  }
+  assert.equal((await call('A',p+'/requests/preview','POST',{offer,wanted:{mode:'open'},calendar:true})).status,400);
+  assert.equal((await call('A',p+'/requests/preview','POST',{offer,wanted:{mode:'dates',from:other.from,to:other.to}})).status,400);
+  const desired=await (await call('A',p+'/requests/preview','POST',{offer,wanted:{mode:'dates',period_id:'P2'}})).json();assert.equal(desired.wanted.period_id,'P2');
+  assert.equal((await call('A',p+'/requests/preview','POST',{offer,wanted:{mode:'dates',period_id:'M1'}})).status,400);
   assert.equal((await call('A',p+'/requests','POST',body)).status,200);assert.equal((await call('A',p+'/requests','POST',body)).status,200);
   assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_requests').get().n,1);
   assert.equal((await call('A',p+'/requests','POST',{...body,wanted:{mode:'dates',from:addDays(today,20),to:addDays(today,23)}})).status,409);
@@ -143,8 +152,8 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   const vacationStart=addDays(today,55);
   for(const date of [vacationStart,addDays(vacationStart,1)])assert.equal((await call('B','/api/shifts','POST',{shift_date:date,kind:'vacation'})).status,201);
   const vacationChoices=await (await call('B',p+'/calendar?from='+vacationStart+'&to='+addDays(vacationStart,3))).json();
-  assert.equal(vacationChoices.items.length,1);assert.equal(vacationChoices.items[0].to,addDays(vacationStart,1));
-  assert.equal((await call('B',p+'/requests/preview','POST',{offer:{kind:'vacation',from:vacationStart,to:addDays(vacationStart,2)},wanted:{mode:'open'},calendar:true})).status,409);
+  assert.ok(vacationChoices.items.every(x=>x.kind==='work'));assert.ok(!vacationChoices.items.some(x=>x.kind==='vacation'));
+  assert.equal((await call('B',p+'/requests/preview','POST',{offer:{kind:'vacation',from:vacationStart,to:addDays(vacationStart,2)},wanted:{mode:'open'},calendar:true})).status,400);
   // A second occurrence added after publication makes a linked offer stale.
   db.prepare("INSERT INTO personal_shifts(user_id,shift_date,code,kind,start_time,end_time,paid_minutes) VALUES(?,?,'Riposo','rest','00:00','00:00',0)").run(aUser,actualDate);
   const staleBoard=await (await call('A',p)).json();
@@ -152,16 +161,16 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.ok(!(await (await call('B',p)).json()).board.some(r=>r.id===aid));
   assert.equal((await call('A',p+'/requests/'+aid+'/cancel','POST',{})).status,200);
   // Before any company outcome either party may withdraw an agreed exchange.
-  const rd=randomUUID(),pd=randomUUID(),f1=addDays(today,70),f2=addDays(today,72);
-  assert.equal((await call('A',p+'/requests','POST',{id:rd,offer:{kind:'vacation',from:f1,to:f1},wanted:{mode:'open'}})).status,200);
-  assert.equal((await call('B',p+'/requests/'+rd+'/proposals','POST',{id:pd,offer:{kind:'vacation',from:f2,to:f2}})).status,200);
+  const rd=randomUUID(),pd=randomUUID(),f1=addDays(today,70),f2=addDays(today,77);
+  assert.equal((await call('A',p+'/requests','POST',{id:rd,offer:{kind:'vacation',from:f1,to:addDays(f1,3),period_id:'P3',assigned:true},wanted:{mode:'open'}})).status,200);
+  assert.equal((await call('B',p+'/requests/'+rd+'/proposals','POST',{id:pd,offer:{kind:'vacation',from:f2,to:addDays(f2,3),period_id:'P4',assigned:true}})).status,200);
   const cd=(who,action)=>call(who,p+'/proposals/'+pd+'/action','POST',{action});
   assert.equal((await cd('A','accept')).status,200);
   assert.equal((await cd('D','cancel_agreement')).status,404);
   assert.equal((await cd('B','cancel_agreement')).status,200);
   assert.equal((await cd('B','cancel_agreement')).status,200);
   assert.equal((await cd('A','company_yes')).status,409);
-  assert.equal((await call('A',p+'/requests','POST',{id:randomUUID(),offer:{kind:'vacation',from:f1,to:f1},wanted:{mode:'open'}})).status,200);
+  assert.equal((await call('A',p+'/requests','POST',{id:randomUUID(),offer:{kind:'vacation',from:f1,to:addDays(f1,3),period_id:'P3',assigned:true},wanted:{mode:'open'}})).status,200);
 
  }finally{await new Promise(r=>server.close(r));db.close();await rm(dir,{recursive:true,force:true});}
 });

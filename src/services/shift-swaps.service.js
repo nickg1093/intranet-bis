@@ -54,15 +54,17 @@ export function calendarChoices(id,from,to){
    const offer=calendarOffer(row);
    items.push({kind:'work',from:date,to:date,code:offer?.code||row.code,start_time:row.start_time,end_time:row.end_time,paid_minutes:row.paid_minutes,line:offer?.line||'',eligible:!!offer&&entries.length===1,reason:entries.length!==1?'Più voci nella giornata: verifica il calendario.':!offer?'Codice non presente nel prospetto valido per questa data.':'',actual:!!offer?.calendar_actual});
   }
-  if(entries.length===1&&entries[0].kind==='vacation'){
-   const prev=items.at(-1);
-   if(prev?.kind==='vacation'&&addDays(prev.to,1)===date&&date<=addDays(prev.from,30))prev.to=date;
-   else items.push({kind:'vacation',from:date,to:date,eligible:true});
-  }
+  // Ordinary vacation entries are never a source of company-assigned periods.
  }
  return {items,from:start,to,unavailable_catalog_dates:stats.unavailable};
 }
 function resolveOffer(id,body){
+ if(body.offer?.kind==='vacation'){
+  if(body.calendar===true)fail('Le ferie ordinarie del calendario non sono scambiabili. Scegli un periodo aziendale assegnato.',400);
+  const offer=normalizeOffer(body.offer);
+  if(!offer)fail('Scegli un intero periodo aziendale disponibile e dichiara che ti è stato assegnato.',400);
+  return offer;
+ }
  if(body.calendar!==true||body.offer?.kind!=='work')return normalizeOffer(body.offer);
  if(!canCalendar(id))fail('Attiva prima il calendario personale.',403);
  const original=normalizeOffer(body.offer);
@@ -258,6 +260,7 @@ export function proposalAction(id,pid,action){
    // Record the declared real-world outcome even if the personal calendar
    // has meanwhile been edited. Calendar application remains independently checked.
    if(value==='yes'&&(!enabled(r.owner_id)||!enabled(p.proposer_id)))fail('Partecipante non più abilitato.');
+   if(value==='yes'&&parse(r.offer_json).kind==='vacation'&&!wantedMatches(parse(r.offer_json),parse(r.wanted_json),parse(p.offer_json)))fail('Accordo ferie precedente o periodo non più valido: verifica con l’ufficio, non registrare un nuovo esito nella BETA.');
    db.prepare('UPDATE shift_swap_proposals SET '+field+'=? WHERE id=?').run(value,pid);
    const latest=prop(pid);
    if(value==='no'||(latest.owner_outcome==='yes'&&latest.proposer_outcome==='yes')){
@@ -338,7 +341,7 @@ export function board(id){
   const r=req(p.request_id),a=enabled(r.owner_id),b=enabled(p.proposer_id);
   if(!a||!b)return [];
   const isOwner=r.owner_id===id,off=parse(isOwner?r.offer_json:p.offer_json),inc=parse(isOwner?p.offer_json:r.offer_json);
-  return [{id:p.id,request_id:r.id,isOwner,owner:name(a),proposer:name(b),offered:off,incoming:inc,status:p.status,own_outcome:isOwner?p.owner_outcome:p.proposer_outcome,other_outcome:isOwner?p.proposer_outcome:p.owner_outcome,applied:!!(isOwner?p.owner_applied:p.proposer_applied),comparison:{offered:estimate(off,me.professional_role),incoming:estimate(inc,me.professional_role)},expired:expiredRequest(r)||inc.from<=todayRome()||off.from<=todayRome(),stale:p.status==='pending'&&!livePending(p)}];
+  return [{id:p.id,request_id:r.id,isOwner,owner:name(a),proposer:name(b),offered:off,incoming:inc,status:p.status,own_outcome:isOwner?p.owner_outcome:p.proposer_outcome,other_outcome:isOwner?p.proposer_outcome:p.owner_outcome,applied:!!(isOwner?p.owner_applied:p.proposer_applied),comparison:{offered:estimate(off,me.professional_role),incoming:estimate(inc,me.professional_role)},expired:expiredRequest(r)||inc.from<=todayRome()||off.from<=todayRome(),stale:p.status==='pending'&&!livePending(p),legacyVacation:off.kind==='vacation'&&(!off.period_id||!inc.period_id)}];
  });
  return {board:available.map(r=>publicReq(r,enabled(r.owner_id))),compatible:matches.map(r=>publicReq(r,enabled(r.owner_id))),mine:own.map(r=>publicReq(r,me)),proposals,preferences:prefs(id),calendar:canCalendar(id)};
 }
