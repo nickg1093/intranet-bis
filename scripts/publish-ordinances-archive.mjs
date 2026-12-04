@@ -13,7 +13,7 @@ const rejected=[];
 for(const input of inputs){
  try{
   const raw=await readFile(input,'utf8');
-  if(Buffer.byteLength(raw)>4*1024*1024)throw Error('Lotto troppo grande');
+  if(Buffer.byteLength(raw)>8*1024*1024)throw Error('Lotto troppo grande');
   const batch=JSON.parse(raw);
   if(!['laguna','comune','capitaneria'].includes(batch.source)||batch.partial!==true||batch.diagnosticOnly||!Array.isArray(batch.records)||!batch.records.length)throw Error('Lotto non verificato');
   archive=mergeArchive(archive,batch);success++;
