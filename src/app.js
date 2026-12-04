@@ -134,7 +134,7 @@ app.use('/api/gtfs', requirePrivacy('operational'), gtfsRoutes);
 app.use('/api/tide', requirePrivacy('operational'), tideRoutes);
 app.use('/api/mose', requirePrivacy('operational'), moseRoutes);
 app.get('/api/ordinances', requirePrivacy('operational'), async (_req,res)=>{
-  try { const {ordinancesCollector}=await import('./services/ordinances.service.js'); const {combineOrdinances}=await import('./services/ordinances-snapshot.js'); res.json(await combineOrdinances(await ordinancesCollector.refresh())); }
+  try { const {ordinancesCollector}=await import('./services/ordinances.service.js'); const {combineOrdinances}=await import('./services/ordinances-snapshot.js'); const remoteModule=await import('./services/ordinances-remote.js'); const remote=remoteModule.configuredRemoteArchive(); const remoteFlight=!process.env.ORDINANCES_ARCHIVE_PATH&&remote?remote.refresh():null; const snapshot=await ordinancesCollector.refresh(); res.json(await combineOrdinances(snapshot,undefined,remoteFlight?{refresh:()=>remoteFlight}:remote)); }
   catch { res.status(503).json({error:'Ordinanze temporaneamente non disponibili.'}); }
 });
 app.use('/api/visibility', requirePrivacy('operational'), visibilityRoutes);
