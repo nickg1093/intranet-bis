@@ -1,52 +1,97 @@
 import { setupShiftPickers, toIsoDate, formatDate } from './shift-pickers.js';
+import { askConfirm, beginAction, showNotice } from './ui-feedback.js';
+import { initDialogFocus } from './dialog-focus.js';
+import { formatInstant } from './date-format.js';
 const $=id=>document.getElementById('swap-'+id);
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
-const btn=(text,action,primary=false)=>{const b=node('button',text,'btn '+(primary?'btn-primary':'btn-secondary'));b.type='button';b.addEventListener('click',()=>run(action));return b;};
+const svg=id=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('class','ic sm');s.setAttribute('aria-hidden','true');const u=document.createElementNS(s.namespaceURI,'use');u.setAttribute('href','/icons/sprite.svg#i-'+id);s.append(u);return s;};
+const btn=(text,action,primary=false,icon='check')=>{const b=node('button',null,'btn '+(primary?'btn-primary':'btn-secondary'));b.type='button';b.append(svg(icon),node('span',text));b.addEventListener('click',()=>run(action,b));return b;};
+const dayAdd=(date,n)=>{const d=new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
+const today=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('it-IT',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return [p.year,p.month,p.day].join('-');};
+const tomorrow=()=>dayAdd(today(),1);
+const monthStart=d=>d.slice(0,7)+'-01';
+const monthMove=(m,n)=>{const d=new Date(m+'T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);return d.toISOString().slice(0,10);};
+const menus=[];
+function positionOptions(options,anchor){const rect=anchor.getBoundingClientRect(),v=window.visualViewport?.height||innerHeight;const below=v-rect.bottom-12,above=rect.top-12;const up=below<190&&above>below;options.classList.toggle('opens-up',up);options.style.maxHeight=Math.max(110,Math.min(340,up?above:below))+'px';}
+function setupMenu(id){
+ const select=$(id),parent=select.parentElement,label=parent.querySelector('label');
+ const wrap=node('div',null,'swap-menu'),trigger=node('button',null,'swap-menu-trigger'),options=node('div',null,'swap-menu-options');
+ trigger.type='button';trigger.id=select.id+'-trigger';trigger.setAttribute('aria-haspopup','listbox');trigger.setAttribute('aria-controls',select.id+'-options');trigger.setAttribute('aria-expanded','false');
+ options.id=select.id+'-options';options.setAttribute('role','listbox');options.hidden=true;
+ if(label){label.htmlFor=trigger.id;label.id=select.id+'-label';trigger.setAttribute('aria-labelledby',label.id+' '+trigger.id+'-value');options.setAttribute('aria-labelledby',label.id);}
+ const value=node('span');value.id=trigger.id+'-value';trigger.append(value,svg('chevron-down'));select.hidden=true;select.tabIndex=-1;wrap.append(trigger,options);parent.append(wrap);
+ const close=(focus=false)=>{options.hidden=true;trigger.setAttribute('aria-expanded','false');if(focus)trigger.focus();};
+ const sync=()=>{value.textContent=select.selectedOptions[0]?.textContent||'Seleziona';trigger.disabled=select.disabled;};
+ const open=()=>{if(trigger.disabled)return;closeAllMenus();options.replaceChildren();
+  for(const opt of select.options){const b=node('button',null,'swap-menu-option');b.type='button';b.setAttribute('role','option');b.setAttribute('aria-selected',String(opt.selected));b.disabled=opt.disabled;b.append(node('span',opt.textContent));if(opt.selected)b.append(svg('check'));b.addEventListener('click',()=>{select.value=opt.value;sync();close(true);select.dispatchEvent(new Event('change',{bubbles:true}));});options.append(b);}
+  options.hidden=false;trigger.setAttribute('aria-expanded','true');positionOptions(options,trigger);const selected=options.querySelector('[aria-selected=true]:not(:disabled)')||options.querySelector('button:not(:disabled)');selected?.focus({preventScroll:true});if(selected)options.scrollTop=Math.max(0,selected.offsetTop-options.clientHeight/2);};
+ trigger.addEventListener('click',()=>options.hidden?open():close(true));
+ trigger.addEventListener('keydown',e=>{if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();open();}});
+ options.addEventListener('keydown',e=>{const a=[...options.querySelectorAll('button:not(:disabled)')],i=a.indexOf(document.activeElement);if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(true);}else if(e.key==='Tab'){close();}else if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();a[e.key==='Home'?0:e.key==='End'?a.length-1:(i+(e.key==='ArrowDown'?1:-1)+a.length)%a.length]?.focus();}});
+ select.addEventListener('change',sync);menus.push({wrap,close,sync,options,trigger});sync();
+}
+function closeAllMenus(){for(const m of menus)m.close();closeCodeOptions();}
+function syncMenus(){for(const m of menus)m.sync();}
 const fmt=v=>formatDate(v)||'';
 const role=v=>v==='captain'?'Comandante':'Marinaio';
 const min=v=>v==null?'—':Math.floor(v/60)+'h '+String(v%60).padStart(2,'0')+'m';
+const outcome=v=>v==='yes'?'positivo':v==='no'?'negativo':'in attesa';
 const states={open:'Aperta',agreed:'Accordo tra colleghi',closed:'Conclusa',cancelled:'Annullata',pending:'Proposta in attesa',rejected:'Rifiutata',withdrawn:'Ritirata',approved:'Esito positivo dichiarato da entrambi',refused:'Esito negativo dichiarato'};
-let data=null,consent=null,catalog=[],tab='board',proposal=null,pending=null,busy=false;
+let data=null,consent=null,catalog=[],catalogReady=false,tab='board',proposal=null,pending=null,busy=false,calendarMonth='',chosenCalendar=null,lastCalendarRequest=0,reviewAction=null;
 async function api(path='',method='GET',body){
  const r=await fetch('/api/shift-swaps'+path,{method,cache:'no-store',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});
  if(r.status===401){location.replace('/login.html');throw Error('Sessione scaduta.');}
  const j=await r.json();if(!r.ok){const e=Error(j.error||'Operazione non riuscita.');e.status=r.status;throw e;}return j;
 }
 function status(s){$('status').textContent=s;}
-async function run(fn){if(busy)return;busy=true;status('');try{await fn();}catch(e){status(e.message||'Operazione non riuscita.');}finally{busy=false;}}
+function localError(id,message){const el=$(id);el.textContent=message||'';el.hidden=!message;}
+async function run(fn,button=null){if(busy)return;busy=true;status('');let release=null;
+ if(button)release=beginAction(button,'Attendi…');
+ try{await fn();}catch(e){const msg=e.message||'Operazione non riuscita.';if(!$('review-modal').hidden)localError('review-error',msg);else if(!$('editor').hidden)localError('form-error',msg);else status(msg);showNotice(msg,'error');}
+ finally{release?.();busy=false;}}
 function choice(){return consent.state.choice;}
 async function loadConsent(){
  consent=await api('/consent');
  $('policy').textContent=consent.policy.text;
- $('choice-state').textContent='Versione '+consent.policy.version+' · Stato: '+({accept:'Attivo',deny:'Rifiutato',revoke:'Revocato',unset:'Da esprimere'}[choice()]||'Da esprimere')+(consent.state.created_at?' · '+new Date(consent.state.created_at.replace(' ','T')+'Z').toLocaleString('it-IT',{timeZone:'Europe/Rome',hour12:false}):'');
+ $('choice-state').textContent='Versione '+consent.policy.version+' · Stato: '+({accept:'Attivo',deny:'Rifiutato',revoke:'Revocato',unset:'Da esprimere'}[choice()]||'Da esprimere')+(consent.state.created_at?' · '+formatInstant(consent.state.created_at):'');
  $('consent').hidden=choice()==='accept'&&consent.eligible;
- $('accept').hidden=!consent.eligible||choice()==='accept';$('deny').hidden=choice()==='accept'||consent.state.previous==='accept';$('revoke').hidden=consent.state.previous!=='accept'&&choice()!=='accept';
+ $('accept').hidden=!consent.eligible||choice()==='accept';$('deny').hidden=choice()==='accept'||consent.state.previous==='accept';$('revoke').hidden=consent.state.previous!=='accept'&&choice()!=='accept';$('consent-close').hidden=choice()!=='accept'||!consent.eligible;
  $('main').hidden=choice()!=='accept'||!consent.eligible;
  if(!consent.eligible)status('BETA riservata a Comandanti e Marinai approvati.');
- if(!$('main').hidden){catalog=await api('/catalog');fillLines();await refresh();}
+ $('settings').disabled=$('main').hidden;$('refresh').disabled=$('main').hidden;
+ if(!$('main').hidden){$('new').disabled=true;await Promise.all([refresh(),loadCatalog()]);$('new').disabled=false;}else status(consent.eligible?'':'BETA riservata a Comandanti e Marinai approvati.');
 }
 async function setConsent(c){
- if(c==='revoke'&&!confirm('Revocare il consenso? Richieste, proposte e storico collegati verranno rimossi anche dalla vista degli altri partecipanti. Il calendario personale non sarà modificato.'))return;
- await api('/consent','PUT',{choice:c,version:consent.policy.version,hash:consent.hash});data=null;$('list').replaceChildren();$('editor').hidden=true;await loadConsent();
+ if(c==='revoke'&&!await askConfirm('Revocare il consenso? Richieste, proposte e storico collegati verranno rimossi anche dalla vista degli altri partecipanti. Il calendario personale non sarà modificato.'))return;
+ await api('/consent','PUT',{choice:c,version:consent.policy.version,hash:consent.hash});data=null;$('list').replaceChildren();closeEditor();hideModal('settings-modal');await loadConsent();
+}
+let catalogLoading=null;
+async function loadCatalog(){
+ if(catalogLoading)return catalogLoading;
+ catalogLoading=(async()=>{try{const result=await api('/catalog');if(!Array.isArray(result))throw Error('Risposta catalogo non valida.');catalog=result;catalogReady=true;fillLines();if(!$('editor').hidden){updateOfferFields();if(!$('code-options').hidden)showCodeOptions();}}catch(e){catalogReady=false;status('Catalogo non disponibile: usa Aggiorna per riprovare.');if(!$('editor').hidden)updateOfferFields();}})();
+ try{await catalogLoading;}finally{catalogLoading=null;}
 }
 function fillLines(){
  const lines=[...new Set(catalog.map(x=>x.line))].sort();
  for(const id of ['filter-line','wanted-line']){const el=$(id),old=el.value;el.replaceChildren(new Option(id==='filter-line'?'Tutte':'Qualsiasi',''),...lines.map(x=>new Option(x,x)));el.value=old;}
+ syncMenus();
 }
 async function refresh(){
  data=await api();$('matching').checked=!!data.preferences.matching;$('calendar-check').checked=!!data.preferences.calendar_check;
  $('calendar-check').disabled=!data.calendar||!$('matching').checked;$('load-calendar').disabled=!data.calendar;$('use-calendar').disabled=!data.calendar;
+ $('calendar-hint').textContent=data.calendar?'':'Calendario personale non attivo. Puoi usare il catalogo.';
+ $('calendar-link-wrap').hidden=!data.calendar;
  render();
 }
 function offerText(o){return o.kind==='vacation'?'Ferie '+fmt(o.from)+' – '+fmt(o.to):o.code+' · '+fmt(o.from)+' · '+o.start_time+'–'+o.end_time+(o.end_time<=o.start_time?' (+1 giorno)':'')+' · '+o.line;}
 function wantedText(w){return (w.mode==='same'?'Stessa giornata':w.mode==='open'?'Ricerca aperta':fmt(w.from)+' – '+fmt(w.to))+(w.start?' · dalle '+w.start:'')+(w.end?' · entro '+w.end:'')+(w.line?' · '+w.line:'');}
-function pairText(a,b){const wrap=node('div',null,'swap-pair');for(const [label,text] of [['Offre',a],['Cerca / riceve',b]]){const box=node('div');box.append(node('strong',label),node('p',text));wrap.append(box);}return wrap;}
+function pairText(a,b){const wrap=node('div',null,'swap-pair');for(const [label,text] of [['Offre',a],['Cerca / riceve',b]]){const box=node('div');const heading=node('strong');heading.append(svg(label==='Offre'?'calendar':'repeat'),node('span',label));box.append(heading,node('p',text));wrap.append(box);}return wrap;}
 function compare(c){
- const wrap=node('div');wrap.append(node('h3','Confronto indicativo'));
- const t=node('table',null,'swap-preview-table'),h=node('tr');for(const v of ['Voce','Attuale','Proposto'])h.append(node('th',v));t.append(h);
+ const wrap=node('div',null,'swap-comparison');wrap.append(node('h4','Confronto indicativo'));
+ const t=node('table',null,'swap-preview-table'),h=node('tr');for(const v of ['Voce','Attuale','Proposto']){const th=node('th',v);th.scope='col';h.append(th);}const thead=node('thead');thead.append(h);t.append(thead);const tbody=node('tbody');t.append(tbody);
  const a=c.offered,b=c.incoming;
  const rs=a.kind==='vacation'? [['Giorni di calendario',a.calendar_days,b.calendar_days]]:[['Presenza',min(a.presence_minutes),min(b.presence_minutes)],['Ore retribuite',min(a.paid_minutes),min(b.paid_minutes)],['Eccedenza',min(a.overtime),min(b.overtime)],['Carenza',min(a.shortfall),min(b.shortfall)],['Notturno',min(a.night),min(b.night)],['Indennità suggerite',a.allowances.join(', ')||'Nessuna',b.allowances.join(', ')||'Nessuna']];
- for(const r of rs){const row=node('tr');for(const v of r)row.append(node('td',v));t.append(row);}
+ for(const r of rs){const row=node('tr');for(const [i,v] of r.entries()){const cell=node(i===0?'th':'td',v);if(i===0)cell.scope='row';row.append(cell);}tbody.append(row);}
  wrap.append(t);
  if(a.kind==='work'){const diff=b.paid_minutes-a.paid_minutes;wrap.append(node('p','Differenza ore retribuite: '+(diff>=0?'+':'−')+min(Math.abs(diff))));}
  wrap.append(node('p',a.kind==='vacation'?'Non sono calcolate le ferie contrattuali effettivamente scalate.':'Stime del singolo turno, non importi economici o conteggio mensile definitivo.','muted'));
@@ -62,32 +107,29 @@ function filtered(r){
 }
 function reqCard(r,mine){
  const card=node('article',null,'surface swap-item');
- card.append(node('h3',r.offer.kind==='vacation'?'Ferie programmate':r.offer.code+' · '+r.offer.line),node('p',r.owner.name+' · '+role(r.owner.qualification)),pairText(offerText(r.offer),wantedText(r.wanted)));
+ const head=node('header'),h=node('h3');h.append(svg(r.offer.kind==='vacation'?'calendar':'clock'),node('span',r.offer.kind==='vacation'?'Ferie programmate':r.offer.code+' · '+r.offer.line));head.append(h);card.append(head);const meta=node('p',null,'swap-meta');meta.append(svg('user'),node('span',r.owner.name+' · '+role(r.owner.qualification)));card.append(meta,pairText(offerText(r.offer),wantedText(r.wanted)));
  if(r.offer.kind==='work')card.append(node('p',[r.offer.pontile&&'Cambio: '+r.offer.pontile,r.offer.cavana&&'Cavana: '+r.offer.cavana].filter(Boolean).join(' · '),'muted'));
  const a=node('div',null,'swap-actions');
- if(mine){a.append(node('strong',r.expired&&r.status==='open'?'Scaduta':states[r.status]));if(r.status==='open')a.append(btn('Annulla',async()=>{if(confirm('Annullare questa richiesta?')){await api('/requests/'+r.id+'/cancel','POST',{});await refresh();}}));}
- else a.append(btn('Proponi cambio',()=>openEditor(r),true));
+ if(mine){a.append(node('strong',r.expired&&r.status==='open'?'Scaduta':states[r.status]));if(r.status==='open')a.append(btn('Annulla',async()=>{if(await askConfirm('Annullare questa richiesta?','Annulla richiesta')){await api('/requests/'+r.id+'/cancel','POST',{});await refresh();}},false,'trash'));}
+ else a.append(btn('Proponi cambio',()=>openEditor(r),true,'repeat'));
  card.append(a);return card;
 }
 function proposalCard(p){
- const c=node('article',null,'surface swap-item');c.append(node('h3',states[p.status]||p.status),node('p','Con '+(p.isOwner?p.proposer.name:p.owner.name)),pairText(offerText(p.offered),offerText(p.incoming)),compare(p.comparison));
+ const c=node('article',null,'surface swap-item');const title=node('h3');title.append(svg('repeat'),node('span',states[p.status]||p.status));c.append(title,node('p','Con '+(p.isOwner?p.proposer.name:p.owner.name),'swap-meta'),pairText(offerText(p.offered),offerText(p.incoming)));const details=node('details'),summary=node('summary');summary.append(svg('chart'),node('span','Confronto ore e indennità'),svg('chevron-down'));details.append(summary,compare(p.comparison));c.append(details);
  const a=node('div',null,'swap-actions');
  const act=async action=>{await api('/proposals/'+p.id+'/action','POST',{action});await refresh();};
- if(p.status==='pending'){if(p.isOwner){a.append(btn('Conferma accordo',async()=>{if(confirm('Accettare la proposta? Non costituisce autorizzazione aziendale.'))await act('accept');},true),btn('Rifiuta',()=>act('reject')));}else a.append(btn('Ritira',()=>act('withdraw')));}
+ if(p.status==='pending'){if(p.expired)c.append(node('p','Date trascorse: non è più possibile confermare lo scambio.','muted'));if(p.isOwner){if(!p.expired)a.append(btn('Controlla proposta',()=>showReview({title:'Controlla il cambio',rows:[reviewRow('Offri',offerText(p.offered)),reviewRow('Ricevi',offerText(p.incoming))],comparison:compare(p.comparison),label:'Conferma accordo',action:async()=>{await act('accept');hideModal('review-modal');showNotice('Accordo confermato.');}}),true));a.append(btn('Rifiuta',async()=>{if(await askConfirm('Rifiutare la proposta?','Rifiuta'))await act('reject');},false,'close'));}else a.append(btn('Ritira',async()=>{if(await askConfirm('Ritirare la proposta?','Ritira'))await act('withdraw');},false,'close'));}
  if(['agreed','approved','refused'].includes(p.status)){
   const s='Richiesta di cambio '+(p.offered.kind==='vacation'?'ferie programmate':'turno')+'\n'+p.owner.name+' e '+p.proposer.name+'\n'+(p.isOwner?p.owner.name:p.proposer.name)+' offre: '+offerText(p.offered)+'\n'+(p.isOwner?p.proposer.name:p.owner.name)+' offre: '+offerText(p.incoming)+'\nAccordo tra colleghi; si chiede verifica e autorizzazione dell’ufficio competente.';
-  a.append(btn('Copia riepilogo',async()=>{if(navigator.clipboard){await navigator.clipboard.writeText(s);status('Riepilogo copiato.');}else{const area=node('textarea');area.value=s;c.append(area);area.select();status('Seleziona e copia il riepilogo.');}}));
+  a.append(btn('Copia riepilogo',async()=>{try{if(!navigator.clipboard)throw Error('Clipboard non disponibile');await navigator.clipboard.writeText(s);showNotice('Riepilogo copiato.');}catch{let area=c.querySelector('textarea');if(!area){area=node('textarea',null,'swap-copy-text');area.setAttribute('aria-label','Riepilogo dello scambio da copiare');area.readOnly=true;area.value=s;c.append(area);}area.focus();area.select();status('Seleziona e copia il riepilogo.');}},false,'copy'));
  }
- if(p.status==='agreed'){c.append(node('p','Esito personale: '+(p.own_outcome||'in attesa')+' · collega: '+(p.other_outcome||'in attesa')));if(!p.own_outcome)a.append(btn('Autorizzazione ricevuta',async()=>{if(confirm('Dichiari di aver ricevuto la conferma aziendale effettiva?'))await act('company_yes');},true),btn('Esito negativo',async()=>{if(confirm('Registrare esito negativo?'))await act('company_no');}));}
+ if(p.status==='agreed'){c.append(node('p','Esito personale: '+outcome(p.own_outcome)+' · collega: '+outcome(p.other_outcome)));if(!p.own_outcome)a.append(btn('Autorizzazione ricevuta',async()=>{if(await askConfirm('Dichiari di aver ricevuto la conferma aziendale effettiva?','Registra esito'))await act('company_yes');},true),btn('Esito negativo',async()=>{if(await askConfirm('Registrare esito negativo?','Registra esito'))await act('company_no');}));}
  if(p.status==='approved'){
   if(p.applied)c.append(node('p','Calendario personale aggiornato.'));
   else if(data.calendar&&p.offered.kind==='work'&&!p.expired)a.append(btn('Verifica aggiornamento calendario',async()=>{
    const preview=await api('/proposals/'+p.id+'/calendar-preview','POST',{});
    if(preview.already){await refresh();return;}
-   const review=preview.changes.map(x=>fmt(x.date)+': '+x.from+' → '+x.to+(x.start?' ('+x.start+'–'+x.end+')':'')).join('\n');
-   if(confirm('Confermi queste modifiche al solo calendario personale, corrispondenti al prospetto autorizzato?\n\n'+review+'\n\nLe serie future e le note delle date non cambiano.')){
-    await api('/proposals/'+p.id+'/calendar','POST',{token:preview.token});await refresh();
-   }
+   showReview({title:'Controlla il calendario',rows:preview.changes.map(x=>reviewRow(fmt(x.date),x.from+' → '+x.to+(x.start?' ('+x.start+'–'+x.end+')':''))),label:'Aggiorna',note:'Le modifiche devono corrispondere al prospetto autorizzato. Le serie future e le note delle date non cambiano.',action:async()=>{await api('/proposals/'+p.id+'/calendar','POST',{token:preview.token});hideModal('review-modal');await refresh();showNotice('Calendario personale aggiornato.');}});
   },true));
   else c.append(node('p','Per periodi di ferie o date trascorse verifica il nuovo prospetto e aggiorna manualmente il tuo calendario personale.','muted'));
  }
@@ -97,88 +139,185 @@ function render(){
  if(!data)return;
  const list=$('list');list.replaceChildren();
  const matching=tab==='compatible';
- if(matching&&!data.preferences.matching)list.append(node('p','Attiva il matching nelle preferenze per vedere le corrispondenze.'));
+ if(matching&&!data.preferences.matching){const empty=node('div',null,'swap-empty');empty.append(svg('repeat'),node('p','Attiva il matching automatico nelle preferenze per vedere le corrispondenze.'),btn('Apri preferenze',()=>openModal('settings-modal'),false,'settings'));list.append(empty);return;}
  const items=(tab==='mine'?data.mine:matching?data.compatible:data.board).filter(filtered);
- if(!items.length)list.append(node('p','Nessuna richiesta per i filtri selezionati.'));
+ if(!items.length){const empty=node('div',null,'swap-empty');empty.append(svg(matching?'repeat':'list'),node('p',tab==='mine'?(data.mine.length?'Nessuna richiesta per i filtri selezionati.':'Non hai ancora pubblicato richieste.'):matching?'Nessuna corrispondenza per i filtri selezionati.':'Nessuna richiesta per i filtri selezionati.'));list.append(empty);}
  for(const r of items)list.append(reqCard(r,tab==='mine'));
  if(tab==='mine'){list.append(node('h2','Proposte e accordi'));if(!data.proposals.length)list.append(node('p','Nessuna proposta.'));for(const p of data.proposals)list.append(proposalCard(p));}
 }
-function codes(){
- const date=toIsoDate($('from').value),old=$('code').value,items=catalog.filter(t=>date&&(!t.from||t.from<=date)&&(!t.to||t.to>=date));
- $('code').replaceChildren(new Option('Seleziona turno',''),...items.map(t=>new Option(t.code+' · '+t.line+' · '+t.start+'–'+t.end,t.code)));if(items.some(x=>x.code===old))$('code').value=old;
+
+const catalogFor=date=>catalog.filter(t=>date&&(!t.from||t.from<=date)&&(!t.to||t.to>=date));
+function closeCodeOptions(){const el=$('code-options');if(!el)return;el.hidden=true;$('code').setAttribute('aria-expanded','false');$('code-toggle').setAttribute('aria-expanded','false');}
+function updateOfferFields(){
+ const vacation=$('kind').value==='vacation',date=toIsoDate($('from').value),code=$('code').value.trim().toUpperCase();
+ const found=catalogFor(date).find(t=>t.code===code),selected=chosenCalendar?.kind==='work'&&chosenCalendar.from===date&&chosenCalendar.code===code&&$('use-calendar').checked?chosenCalendar:null;
+ $('offer-start').value=vacation?'':selected?.start_time||found?.start||'';
+ $('offer-end').value=vacation?'':selected?.end_time||found?.end||'';
+ $('offer-paid').value=vacation?'':selected?String(Math.floor(selected.paid_minutes/60)).padStart(2,'0')+':'+String(selected.paid_minutes%60).padStart(2,'0'):found?.paid||'';
+ $('code-status').textContent=vacation?'':!catalogReady?'Catalogo non disponibile. Riprova con Aggiorna.':!date?'Inserisci una data valida.':!catalogFor(date).length?'Nessun prospetto disponibile per questa data.':found?found.line+[found.pontile&&'Cambio: '+found.pontile,found.cavana&&'Cavana: '+found.cavana].filter(Boolean).map(x=>' · '+x).join(''):code?'Scegli un codice presente nel prospetto.':'Scegli fra '+catalogFor(date).length+' turni disponibili.';
+ $('source-info').textContent=chosenCalendar&&$('use-calendar').checked?(chosenCalendar.actual?'Selezionato dal calendario: orari e ore retribuite personali, diversi dal prospetto.':'Selezionato dal calendario personale. Le note rimangono private.'):$('use-calendar').checked?'Il server verificherà la corrispondenza con il calendario.':'';
+}
+function showCodeOptions(all=false){
+ if($('kind').value!=='work')return;
+ for(const m of menus)m.close();
+ const host=$('code-options'),date=toIsoDate($('from').value),q=all?'':$('code').value.trim().toUpperCase();
+ const list=catalogFor(date).filter(t=>t.code.includes(q)||t.line.toUpperCase().includes(q)).sort((a,b)=>a.code.localeCompare(b.code,'it',{numeric:true}));
+ host.replaceChildren();
+ for(const t of list){
+  const b=node('button',null,'shift-code-option');b.type='button';b.setAttribute('role','option');b.setAttribute('aria-selected',String(t.code===$('code').value));b.append(node('strong',t.code),node('span',t.start+'–'+t.end),node('small',t.line+(t.pontile?' · '+t.pontile:'')));
+  b.addEventListener('click',()=>{chosenCalendar=null;$('use-calendar').checked=false;$('code').value=t.code;updateOfferFields();$('code').focus({preventScroll:true});closeCodeOptions();});
+  host.append(b);
+ }
+ if(!list.length){const message=node('p',!catalogReady?'Catalogo non disponibile.':!date?'Inserisci una data valida.':!catalogFor(date).length?'Nessun prospetto valido per questa data.':'Nessun turno trovato.','muted');host.append(message);}
+ host.hidden=false;$('code').setAttribute('aria-expanded','true');$('code-toggle').setAttribute('aria-expanded','true');positionOptions(host,$('code'));
 }
 function formVisibility(){
  const vacation=$('kind').value==='vacation';
- $('to-wrap').hidden=!vacation;$('code-wrap').hidden=vacation;$('to').required=vacation;$('code').required=!vacation;
+ $('to-wrap').hidden=!vacation;for(const id of ['code','offer-start','offer-end','offer-paid'])$(id+'-wrap').hidden=vacation;
  const same=$('mode').querySelector('[value=same]');same.disabled=vacation;if(vacation&&$('mode').value==='same')$('mode').value='dates';
  const dates=$('mode').value==='dates'&&!proposal;
- $('wanted-from-wrap').hidden=!dates;$('wanted-to-wrap').hidden=!dates;$('wanted-from').required=dates;
+ $('wanted-from-wrap').hidden=!dates;$('wanted-to-wrap').hidden=!dates;
  for(const id of ['wanted-line-wrap','start-wrap','end-wrap'])$(id).hidden=vacation;
- for(const id of ['wanted-from','wanted-to','start','end','wanted-line'])$(id).disabled=!!proposal;
- codes();
+ syncMenus();updateOfferFields();
+}
+function openModal(id){closeAllMenus();$(id).hidden=false;}
+function hideModal(id){$(id).hidden=true;if(id==='review-modal')reviewAction=null;}
+function closeEditor(){
+ hideModal('review-modal');hideModal('calendar-modal');closeAllMenus();$('editor').hidden=true;$('board-view').hidden=false;$('view-title').textContent='Cambi turno e ferie';pending=null;chosenCalendar=null;proposal=null;
 }
 function openEditor(r=null){
- proposal=r;pending=null;$('form').reset();$('preview').hidden=true;$('preview').replaceChildren();$('editor-title').textContent=r?'Proponi un cambio':'Pubblica richiesta';$('wanted').hidden=!!r;$('kind').disabled=!!r;
+ proposal=r;pending=null;chosenCalendar=null;$('form').reset();localError('form-error','');$('editor-title').textContent=r?'Proponi un cambio':'Pubblica richiesta';$('view-title').textContent=$('editor-title').textContent;$('wanted').hidden=!!r;$('kind').disabled=!!r;
+ $('from').value=fmt(r?.wanted?.from&&r.wanted.from>=tomorrow()?r.wanted.from:tomorrow());
+ $('to').value=$('from').value;
  if(r)$('kind').value=r.offer.kind;
- $('submit').textContent=r?'Verifica proposta':'Pubblica';$('calendar-items').hidden=true;
- $('editor').hidden=false;formVisibility();$('editor').scrollIntoView({block:'start'});$('from').focus();
+ $('submit').querySelector('span').textContent='Controlla';
+ $('proposal-context').hidden=!r;$('proposal-context').replaceChildren();
+ if(r)$('proposal-context').append(node('h3','Richiesta del collega'),pairText(offerText(r.offer),wantedText(r.wanted)));
+ $('board-view').hidden=true;$('editor').hidden=false;formVisibility();window.scrollTo(0,0);$('from').focus({preventScroll:true});
+ if(!catalogReady)void loadCatalog();
+}
+function dateInput(id,required=false){
+ const raw=$(id).value.trim(),d=toIsoDate(raw);if((required||raw)&&!d)throw Error('Inserisci una data valida nel formato GG/MM/AAAA.');return d;
 }
 function payload(){
- const kind=$('kind').value,from=toIsoDate($('from').value),to=kind==='vacation'?toIsoDate($('to').value):from;
- if(!from||!to)throw Error('Inserisci date valide.');
- const offer={kind,from,to,code:$('code').value};
- const body={offer,calendar:$('use-calendar').checked};
- if(!proposal){const mode=$('mode').value;body.wanted={mode,from:toIsoDate($('wanted-from').value),to:toIsoDate($('wanted-to').value),line:$('wanted-line').value,start:$('start').value,end:$('end').value};}
+ const kind=$('kind').value,from=dateInput('from',true),to=kind==='vacation'?dateInput('to',true):from,code=$('code').value.trim().toUpperCase();
+ if(from<tomorrow()||to<from)throw Error('Scegli date future e un periodo valido.');
+ if(kind==='work'&&!catalogFor(from).some(t=>t.code===code))throw Error('Scegli un codice turno valido per la data indicata.');
+ const body={offer:{kind,from,to,code:kind==='work'?code:''},calendar:$('use-calendar').checked};
+ if(!proposal){const mode=$('mode').value;body.wanted={mode,from:mode==='dates'?dateInput('wanted-from',true):'',to:mode==='dates'?dateInput('wanted-to'):'',line:kind==='work'?$('wanted-line').value:'',start:kind==='work'?$('start').value.trim():'',end:kind==='work'?$('end').value.trim():''};}
  return body;
 }
+function reviewRow(label,value){const r=node('div');r.append(node('span',label),node('strong',value));return r;}
+function showReview({title,rows,comparison=null,label='Conferma',note='Accordo fra colleghi: non sostituisce l’autorizzazione dell’azienda.',action}){ $('review-title').textContent=title;$('review-data').replaceChildren(...rows);$('review-comparison').replaceChildren();if(comparison)$('review-comparison').append(comparison);$('review-confirm').querySelector('span').textContent=label;$('review-note').textContent=note;reviewAction=action;localError('review-error','');openModal('review-modal');}
 async function submit(){
+ closeAllMenus();localError('form-error','');
  const body=payload(),signature=JSON.stringify(body);
- if(!pending||pending.signature!==signature){pending={signature,id:crypto.randomUUID(),reviewed:false};}
- if(proposal&&!pending.reviewed){
-  const c=await api('/requests/'+proposal.id+'/preview','POST',body);
-  $('preview').replaceChildren(compare(c));$('preview').hidden=false;pending.reviewed=true;$('submit').textContent='Invia e conferma proposta';return;
- }
- if(!confirm(proposal?'Confermi la disponibilità allo scambio proposto, subordinato all’autorizzazione aziendale?':'Pubblicare la richiesta visibile ai colleghi compatibili?'))return;
- await api(proposal?'/requests/'+proposal.id+'/proposals':'/requests','POST',{...body,id:pending.id});
- $('editor').hidden=true;pending=null;tab='mine';setTabs();await refresh();status('Operazione confermata.');
+ if(!pending||pending.signature!==signature)pending={signature,id:crypto.randomUUID()};
+ const preview=await api(proposal?'/requests/'+proposal.id+'/preview':'/requests/preview','POST',body);
+ const offered=preview.offer;
+ const reviewRows=[reviewRow('Offri',offerText(offered)),reviewRow('Cerchi',proposal?offerText(proposal.offer):wantedText(preview.wanted)),reviewRow('Origine',body.calendar?'Calendario personale':'Catalogo turni / inserimento manuale')];
+ if(offered.kind==='work')reviewRows.push(reviewRow('Ore retribuite',min(preview.offered.paid_minutes)));
+ if(!proposal&&offered.kind==='work')reviewRows.push(reviewRow('Indennità suggerite',preview.offered.allowances.join(', ')||'Nessuna'));
+ if(!proposal&&offered.kind==='vacation')reviewRows.push(reviewRow('Giorni di calendario',String(preview.offered.calendar_days)));
+ pending.body=body;pending.reviewed=true;pending.token=preview.review_token;
+ showReview({title:proposal?'Controlla la proposta':'Controlla la richiesta',rows:reviewRows,comparison:proposal?compare(preview):null,action:commitReviewed});
 }
-function setTabs(){for(const b of document.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',String(b.dataset.tab===tab));render();}
+async function commitReviewed(){
+ if(!pending?.reviewed)return;
+ const body=payload();if(JSON.stringify(body)!==pending.signature){hideModal('review-modal');throw Error('La richiesta è cambiata. Controllala di nuovo.');}
+ await api(proposal?'/requests/'+proposal.id+'/proposals':'/requests','POST',{...pending.body,id:pending.id,review_token:pending.token});
+ closeEditor();tab='mine';setTabs();await refresh();showNotice('Operazione confermata.');
+}
+async function confirmReview(){
+ if(!reviewAction)return;
+ localError('review-error','');
+ const release=beginAction($('review-confirm'),'Salvataggio…',[$('review-cancel'),$('review-close')]);if(!release)return;
+ try{await reviewAction();}finally{release();}
+}
+function setTabs(){for(const b of document.querySelectorAll('[data-tab]')){const active=b.dataset.tab===tab;b.setAttribute('aria-pressed',String(active));b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;}$('list').setAttribute('aria-labelledby','swap-tab-'+tab);render();}
+async function loadCalendarMonth(){
+ const request=++lastCalendarRequest,from=calendarMonth,to=dayAdd(monthMove(from,1),-1);
+ $('calendar-period').textContent=new Intl.DateTimeFormat('it-IT',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(from+'T12:00:00Z'));
+ $('calendar-prev').disabled=from<=monthStart(tomorrow());$('calendar-next').disabled=monthMove(from,1)>monthStart(dayAdd(today(),366));
+ $('calendar-status').textContent='Caricamento turni personali…';$('calendar-items').replaceChildren();
+ const end=to>dayAdd(today(),366)?dayAdd(today(),366):to;
+ try{
+  const result=await api('/calendar?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(end));
+  if(request!==lastCalendarRequest||$('calendar-modal').hidden)return;
+  const items=result.items.filter(x=>!proposal||x.kind===proposal.offer.kind);
+  $('calendar-status').textContent=(items.length?items.length+' voci di lavoro o ferie':'Nessun turno di lavoro o periodo di ferie futuro in questo mese.')+(result.unavailable_catalog_dates?' '+result.unavailable_catalog_dates+' date ricorrenti prive di prospetto: orari non inventati.':'');
+  for(const item of items){
+   const b=node('button',null,'shift-control shift-preview-choice');b.type='button';b.disabled=!item.eligible;const detail=node('span');
+   detail.append(node('strong',item.kind==='work'?fmt(item.from)+' · '+item.code:fmt(item.from)+(item.to!==item.from?' – '+fmt(item.to):'')+' · Ferie'),node('small',item.kind==='work'?item.start_time+'–'+item.end_time+' · '+min(item.paid_minutes)+(item.line?' · '+item.line:'')+(item.actual?' · Orari personali':''):'Ferie programmate'));
+   if(item.reason)detail.append(node('small',item.reason));
+   b.append(detail,svg('chevron-right'));b.addEventListener('click',()=>chooseCalendar(item));$('calendar-items').append(b);
+  }
+ }catch(e){if(request===lastCalendarRequest)$('calendar-status').textContent=e.message;}
+}
+function chooseCalendar(item){
+ if(!item.eligible)return;
+ chosenCalendar=item;$('kind').value=item.kind;$('from').value=fmt(item.from);$('to').value=fmt(item.to);$('code').value=item.code||'';$('use-calendar').checked=true;
+ formVisibility();hideModal('calendar-modal');$('load-calendar').focus();localError('form-error','');
+}
+function openCalendar(){
+ calendarMonth=monthStart(toIsoDate($('from').value)&&toIsoDate($('from').value)>=tomorrow()?toIsoDate($('from').value):tomorrow());
+ openModal('calendar-modal');return loadCalendarMonth();
+}
+function clearFilters(){for(const id of ['filter-date','filter-month','filter-kind','filter-line','filter-time'])$(id).value='';syncMenus();render();}
+function formChange(id){
+ if(id==='from'&&chosenCalendar?.from===toIsoDate($('from').value))return;
+ if(['kind','from','code'].includes(id)){chosenCalendar=null;$('use-calendar').checked=false;}
+ if(id==='from'){closeCodeOptions();const date=toIsoDate($('from').value);if(date&&(!toIsoDate($('to').value)||toIsoDate($('to').value)<date))$('to').value=fmt(date);}
+ pending=null;localError('form-error','');formVisibility();
+}
+initDialogFocus();
 setupShiftPickers([['swap-filter-date','date'],['swap-from','date'],['swap-to','date'],['swap-wanted-from','date'],['swap-wanted-to','date'],['swap-start','time'],['swap-end','time']]);
-for(const id of ['accept','deny','revoke'])$(id).addEventListener('click',()=>run(()=>setConsent(id)));
-$('show-policy').addEventListener('click',()=>{$('consent').hidden=false;$('consent').scrollIntoView();});
+for(let m=monthStart(tomorrow());m<=monthStart(dayAdd(today(),366));m=monthMove(m,1)){const label=new Intl.DateTimeFormat('it-IT',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'T12:00:00Z'));$('filter-month').append(new Option(label,m.slice(5,7)+'/'+m.slice(0,4)));}
+for(const id of ['filter-month','filter-kind','filter-line','filter-time','kind','mode','wanted-line'])setupMenu(id);
+document.addEventListener('click',e=>{if(!e.target.closest('.shift-code-search'))closeCodeOptions();for(const m of menus)if(!m.wrap.contains(e.target))m.close();});
+function repositionMenus(){for(const m of menus)if(!m.options.hidden)positionOptions(m.options,m.trigger);if(!$('code-options').hidden)positionOptions($('code-options'),$('code'));}
+window.addEventListener('resize',repositionMenus);window.visualViewport?.addEventListener('resize',repositionMenus);
+for(const id of ['accept','deny','revoke'])$(id).addEventListener('click',()=>run(()=>setConsent(id),$(id)));
+$('settings').addEventListener('click',()=>openModal('settings-modal'));
+$('show-policy').addEventListener('click',()=>{hideModal('settings-modal');$('consent').hidden=false;$('consent').scrollIntoView();});
+$('theme').addEventListener('click',()=>{const theme=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=theme;try{localStorage.setItem('intranet.theme',theme);}catch{}});
 $('new').addEventListener('click',()=>openEditor());
-$('refresh').addEventListener('click',()=>run(refresh));
-$('cancel-editor').addEventListener('click',()=>{$('editor').hidden=true;pending=null;});
-$('form').addEventListener('submit',e=>{e.preventDefault();run(submit);});
-for(const id of ['kind','mode','from'])$(id).addEventListener('change',formVisibility);
-for(const id of ['filter-date','filter-month','filter-kind','filter-line','filter-time'])$(id).addEventListener('input',render);
-$('filter-date').addEventListener('change',render);
-for(const b of document.querySelectorAll('[data-tab]'))b.addEventListener('click',()=>{tab=b.dataset.tab;setTabs();});
+$('refresh').addEventListener('click',()=>run(async()=>{await refresh();await loadCatalog();},$('refresh')));
+$('cancel-bottom').addEventListener('click',()=>{closeEditor();$('new').focus();});
+$('back').addEventListener('click',e=>{if(!$('editor').hidden){e.preventDefault();closeEditor();$('new').focus();}});
+$('consent-close').addEventListener('click',()=>{$('consent').hidden=true;$('settings').focus();});
+$('filter-toggle').addEventListener('click',()=>{$('filters').hidden=!$('filters').hidden;$('filter-toggle').setAttribute('aria-expanded',String(!$('filters').hidden));});
+$('clear-filters').addEventListener('click',clearFilters);
+$('form').addEventListener('submit',e=>{e.preventDefault();run(submit,$('submit'));});
+$('review-confirm').addEventListener('click',()=>run(confirmReview));
+for(const id of ['review-close','review-cancel'])$(id).addEventListener('click',()=>hideModal('review-modal'));
+$('settings-close').addEventListener('click',()=>hideModal('settings-modal'));
+$('calendar-close').addEventListener('click',()=>hideModal('calendar-modal'));
+for(const [id,n] of [['calendar-prev',-1],['calendar-next',1]])$(id).addEventListener('click',()=>run(async()=>{calendarMonth=monthMove(calendarMonth,n);await loadCalendarMonth();}));
+$('calendar-today').addEventListener('click',()=>run(async()=>{calendarMonth=monthStart(tomorrow());await loadCalendarMonth();}));
+$('load-calendar').addEventListener('click',()=>run(openCalendar));
+$('code').addEventListener('focus',()=>showCodeOptions());
+$('code').addEventListener('input',()=>{formChange('code');showCodeOptions();});
+$('code-toggle').addEventListener('click',()=>{$('code-options').hidden?showCodeOptions(true):closeCodeOptions();});
+$('code').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeCodeOptions();}else if(e.key==='ArrowDown'){e.preventDefault();showCodeOptions();$('code-options').querySelector('button')?.focus();}});
+$('code-options').addEventListener('keydown',e=>{const a=[...$('code-options').querySelectorAll('button')],i=a.indexOf(document.activeElement);if(e.key==='Escape'){e.preventDefault();$('code').focus();closeCodeOptions();}else if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)&&a.length){e.preventDefault();a[e.key==='Home'?0:e.key==='End'?a.length-1:(i+(e.key==='ArrowDown'?1:-1)+a.length)%a.length].focus();}});
+for(const id of ['kind','mode','from','to','wanted-from','wanted-to','start','end','wanted-line','use-calendar'])$(id).addEventListener('change',()=>formChange(id));
+$('from').addEventListener('input',()=>formChange('from'));
+for(const id of ['filter-date','filter-month','filter-kind','filter-line','filter-time']){ $(id).addEventListener('input',render);$(id).addEventListener('change',render); }
+const tabs=[...document.querySelectorAll('[data-tab]')];for(const b of tabs)b.addEventListener('click',()=>{tab=b.dataset.tab;setTabs();});
+tabs[0].parentElement.addEventListener('keydown',e=>{const i=tabs.indexOf(document.activeElement);if(i<0||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const next=tabs[e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length];tab=next.dataset.tab;setTabs();next.focus();});
 $('matching').addEventListener('change',()=>{$('calendar-check').disabled=!data?.calendar||!$('matching').checked;if(!$('matching').checked)$('calendar-check').checked=false;});
-$('save-prefs').addEventListener('click',()=>run(async()=>{await api('/preferences','PUT',{matching:$('matching').checked,calendar_check:$('calendar-check').checked});await refresh();status('Preferenze salvate.');}));
-$('load-calendar').addEventListener('click',()=>run(async()=>{
- const from=toIsoDate($('from').value);if(!from)throw Error('Indica la data iniziale da cercare nel calendario.');
- const to=$('kind').value==='vacation'?toIsoDate($('to').value)||from:from;
- const r=await fetch('/api/shifts?from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to),{cache:'no-store'});
- if(!r.ok)throw Error('Calendario non disponibile.');
- const j=await r.json(),items=j.items.filter(x=>['work','vacation'].includes(x.kind)&&(!proposal||x.kind===proposal.offer.kind));
- $('calendar-items').replaceChildren(new Option('Seleziona voce',''),...items.map(x=>new Option(fmt(x.shift_date)+' · '+x.code,JSON.stringify({kind:x.kind,from:x.shift_date,code:x.code}))));
- $('calendar-items').hidden=false;if(!items.length)status('Nessuna voce di lavoro o ferie in queste date.');
-}));
-$('calendar-items').addEventListener('change',()=>{
- if(!$('calendar-items').value)return;const item=JSON.parse($('calendar-items').value);
- $('kind').value=item.kind;$('from').value=fmt(item.from);if(item.kind==='vacation'&&!toIsoDate($('to').value))$('to').value=fmt(item.from);
- formVisibility();if(item.kind==='work')$('code').value=item.code;$('use-calendar').checked=true;
-});
+$('save-prefs').addEventListener('click',()=>run(async()=>{await api('/preferences','PUT',{matching:$('matching').checked,calendar_check:$('calendar-check').checked});hideModal('settings-modal');await refresh();showNotice('Preferenze salvate.');},$('save-prefs')));
+document.addEventListener('keydown',e=>{if(e.key!=='Escape'||e.defaultPrevented||busy)return;for(const id of ['review-modal','calendar-modal','settings-modal'])if(!$(id).hidden){hideModal(id);return;}});
 run(loadConsent);
-// Only the dedicated page refreshes its lists; no global badge, polling or
-// service worker change. Do not replace form inputs or unsaved preferences.
+let passiveRefresh=false;
+const canAutoRefresh=()=>!document.hidden&&!busy&&data&&$('editor').hidden&&!$('main').hidden&&$('settings-modal').hidden&&$('review-modal').hidden&&$('consent').hidden&&!$('list').contains(document.activeElement);
 async function autoRefresh(){
- if(document.hidden||busy||!data||!$('editor').hidden||$('main').hidden)return;
- busy=true;
- try{data=await api();render();}
- catch(e){if(e.status===403){data=null;$('list').replaceChildren();$('editor').hidden=true;await loadConsent();}}
- finally{busy=false;}
+ if(passiveRefresh||!canAutoRefresh())return;
+ passiveRefresh=true;const previous=data;
+ try{const next=await api();if(canAutoRefresh()&&data===previous&&JSON.stringify(next)!==JSON.stringify(data)){data=next;render();}}
+ catch(e){if(e.status===403&&canAutoRefresh()&&data===previous){data=null;$('list').replaceChildren();closeEditor();await run(loadConsent);}}
+ finally{passiveRefresh=false;}
 }
 setInterval(()=>void autoRefresh(),45000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void autoRefresh();});

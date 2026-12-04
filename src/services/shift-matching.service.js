@@ -36,7 +36,7 @@ export function wantedMatches(offer,wanted,other) {
  if(!offer||!wanted||!other||offer.kind!==other.kind)return false;
  if(wanted.from&&(other.from<wanted.from||other.to>wanted.to))return false;
  if(offer.kind==='vacation')return (offer.to<other.from||other.to<offer.from)&&days(offer.from,offer.to).length===days(other.from,other.to).length;
- if(offer.from===other.from&&offer.code===other.code)return false;
+ if(offer.from===other.from&&offer.code===other.code&&offer.start_time===other.start_time&&offer.end_time===other.end_time)return false;
  if(wanted.line&&wanted.line!==other.line)return false;
  if(wanted.start&&other.start_time<wanted.start)return false;
  if(wanted.end&&(other.end_time<=other.start_time||other.end_time>wanted.end))return false;
