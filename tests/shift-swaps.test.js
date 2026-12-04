@@ -145,5 +145,23 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   const vacationChoices=await (await call('B',p+'/calendar?from='+vacationStart+'&to='+addDays(vacationStart,3))).json();
   assert.equal(vacationChoices.items.length,1);assert.equal(vacationChoices.items[0].to,addDays(vacationStart,1));
   assert.equal((await call('B',p+'/requests/preview','POST',{offer:{kind:'vacation',from:vacationStart,to:addDays(vacationStart,2)},wanted:{mode:'open'},calendar:true})).status,409);
+  // A second occurrence added after publication makes a linked offer stale.
+  db.prepare("INSERT INTO personal_shifts(user_id,shift_date,code,kind,start_time,end_time,paid_minutes) VALUES(?,?,'Riposo','rest','00:00','00:00',0)").run(aUser,actualDate);
+  const staleBoard=await (await call('A',p)).json();
+  assert.equal(staleBoard.mine.find(r=>r.id===aid).stale,true);
+  assert.ok(!(await (await call('B',p)).json()).board.some(r=>r.id===aid));
+  assert.equal((await call('A',p+'/requests/'+aid+'/cancel','POST',{})).status,200);
+  // Before any company outcome either party may withdraw an agreed exchange.
+  const rd=randomUUID(),pd=randomUUID(),f1=addDays(today,70),f2=addDays(today,72);
+  assert.equal((await call('A',p+'/requests','POST',{id:rd,offer:{kind:'vacation',from:f1,to:f1},wanted:{mode:'open'}})).status,200);
+  assert.equal((await call('B',p+'/requests/'+rd+'/proposals','POST',{id:pd,offer:{kind:'vacation',from:f2,to:f2}})).status,200);
+  const cd=(who,action)=>call(who,p+'/proposals/'+pd+'/action','POST',{action});
+  assert.equal((await cd('A','accept')).status,200);
+  assert.equal((await cd('D','cancel_agreement')).status,404);
+  assert.equal((await cd('B','cancel_agreement')).status,200);
+  assert.equal((await cd('B','cancel_agreement')).status,200);
+  assert.equal((await cd('A','company_yes')).status,409);
+  assert.equal((await call('A',p+'/requests','POST',{id:randomUUID(),offer:{kind:'vacation',from:f1,to:f1},wanted:{mode:'open'}})).status,200);
+
  }finally{await new Promise(r=>server.close(r));db.close();await rm(dir,{recursive:true,force:true});}
 });

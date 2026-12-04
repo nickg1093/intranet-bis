@@ -29,14 +29,14 @@ insertShift.run(u,'2026-12-15','Ferie','vacation','00:00','00:00',0,'');
 insertShift.run(u,'2027-01-08','LAA3','work','18:00','00:20',380,'');
 const server=createServer(app);await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+server.address().port;
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,...(process.env.SWAP_BROWSER_CHANNEL?{channel:process.env.SWAP_BROWSER_CHANNEL}:{})});
 const output=path.resolve('work/shift-swaps-browser');await mkdir(output,{recursive:true});
 try{
  for(const [width,theme] of [[320,'light'],[320,'dark'],[390,'light'],[430,'light'],[430,'dark'],[1280,'light'],[1280,'dark'],[390,'dark']]){
   const context=await browser.newContext({viewport:{width,height:844},deviceScaleFactor:1,colorScheme:theme,isMobile:width<500,hasTouch:width<500});
   await context.addInitScript(({date,theme})=>{const Native=Date;globalThis.Date=class extends Native{constructor(...a){super(...(a.length?a:[date]));}static now(){return date;}};localStorage.setItem('intranet.theme',theme);},{date,theme});
   const response=await context.request.post(base+'/api/auth/login',{data:{matricola:'SWBROWSER',password:'Password!8'}});assert.equal(response.status(),200);
-  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const page=await context.newPage(),errors=[];page.setDefaultTimeout(12000);console.log('Viewport',width,theme);page.on('pageerror',e=>errors.push(e.message));
   const audit=async label=>{
    const layout=await page.evaluate(()=>({w:innerWidth,scroll:document.documentElement.scrollWidth,unnamed:[...document.querySelectorAll('button,input:not([type=hidden]),select')].filter(n=>n.getClientRects().length&&!n.disabled&&!n.getAttribute('aria-label')&&!n.getAttribute('aria-labelledby')&&!n.textContent.trim()&&!n.labels?.length).map(n=>n.id),icons:document.querySelectorAll('svg use').length}));
    assert.ok(layout.scroll<=layout.w+1,label+' horizontal overflow '+JSON.stringify(layout));assert.deepEqual(layout.unnamed,[],label+' unnamed controls');assert.ok(layout.icons>10);
@@ -64,7 +64,17 @@ try{
   assert.match(await page.locator('#swap-review-data').innerText(),/06:15–12:45/);await audit('review');
   await page.locator('#swap-review-cancel').click();assert.equal(await page.locator('#swap-code').inputValue(),'LAA1');
   if(width===390&&theme==='dark'){
-   await page.locator('#swap-submit').click();await page.locator('#swap-review-confirm').click();await page.locator('#swap-board-view').waitFor({state:'visible'});await page.locator('#swap-list').getByText('LAA1 · Arancio',{exact:true}).waitFor();await audit('published');
+   await page.locator('#swap-submit').click();
+   // Simulate a response lost after the server committed the request.
+   await page.route('**/api/shift-swaps/requests',async route=>{
+    if(route.request().method()!=='POST')return route.continue();
+    const response=await route.fetch();assert.equal(response.status(),200);
+    await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Simulated persistence response loss'})});
+   },{times:1});
+   await page.locator('#swap-review-confirm').click();
+   await page.locator('#swap-review-error').getByText(/Salvataggio non confermato/).waitFor();
+   await page.locator('#swap-review-confirm').click();await page.locator('#swap-board-view').waitFor({state:'visible'});
+   assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_requests WHERE owner_id=?').get(u).n,1);await page.locator('#swap-list').getByText('LAA1 · Arancio',{exact:true}).waitFor();await audit('published');
    const peer=await browser.newContext({viewport:{width:390,height:844},colorScheme:'dark'});
    await peer.addInitScript(({date})=>{const Native=Date;globalThis.Date=class extends Native{constructor(...a){super(...(a.length?a:[date]));}static now(){return date;}};localStorage.setItem('intranet.theme','dark');},{date});
    assert.equal((await peer.request.post(base+'/api/auth/login',{data:{matricola:'SWOTHER',password:'Password!8'}})).status(),200);
@@ -77,7 +87,7 @@ try{
    await p2.locator('#swap-list').getByText('Proposta in attesa',{exact:true}).waitFor();
    await page.locator('#swap-refresh').click();await page.getByRole('button',{name:'Controlla proposta',exact:true}).click();
    await page.locator('#swap-review-modal').waitFor({state:'visible'});assert.match(await page.locator('#swap-review-comparison').innerText(),/Ore retribuite/);await audit('acceptance');
-   await page.locator('#swap-review-confirm').click();await page.locator('#swap-list').getByText('Accordo tra colleghi',{exact:true}).waitFor();
+   await page.locator('#swap-review-confirm').click();await page.locator('#swap-list').getByText('Accordo tra colleghi',{exact:true}).first().waitFor();
    await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:base});
    await page.bringToFront();await page.getByRole('button',{name:'Copia riepilogo',exact:true}).click();
    await page.waitForFunction(()=>[...document.querySelectorAll('.ui-notice')].some(n=>n.textContent.includes('Riepilogo copiato'))||document.querySelector('.swap-copy-text'));
