@@ -13,7 +13,7 @@ export const sources=Object.freeze([
 function plain(html){
   return html.replace(/<[^>]*>/g,' ').replace(/&(?:nbsp|#160);/gi,' ').replace(/&amp;/gi,'&').replace(/&(?:rsquo|#8217|apos);/gi,"'").replace(/&quot;/gi,'"').replace(/\s+/g,' ').trim();
 }
-export function parseLaguna(html){
+export function parseLaguna(html,{includeCandidates=false}={}){
   if(typeof html!=='string'||html.length>LIMIT)throw Error('Dimensione indice non valida');
   const records=[],seen=new Set();
   // Restrict parsing to the public list and official PDF attachments.
@@ -30,16 +30,17 @@ export function parseLaguna(html){
     if(matches.length!==1)continue;
     const m=matches[0], description=label.slice(m.index).slice(0,1200);
     found++;
-    if(!AREAS.test(description)&&!LINE.test(description))continue;
+    const area=AREAS.test(description),line=LINE.test(description);
+    if(!includeCandidates&&!area&&!line)continue;
     const id='laguna:'+m[1]+':'+url.pathname;
     if(seen.has(id))continue;seen.add(id);
-    records.push({id,source:'laguna',number:m[1],description,url:url.href, relevance:LINE.test(description)?'riferimento alla linea':'area di possibile interesse',validity:'da verificare'});
+    records.push({id,source:'laguna',number:m[1],description,url:url.href, relevance:line?'riferimento alla linea':area?'area di possibile interesse':'testo integrale da analizzare',validity:'da verificare'});
     if(records.length>=100)break;
   }
   if(!found)throw Error('Nessun allegato riconosciuto: struttura da verificare');
   return records;
 }
-async function limitedHtml(fetchFn){
+export async function limitedHtml(fetchFn=globalThis.fetch){
   const res=await fetchFn(INDEX,{redirect:'error',signal:AbortSignal.timeout(8000),headers:{Accept:'text/html'}});
   if(!res.ok||!res.headers.get('content-type')?.toLowerCase().includes('text/html'))throw Error('Indice non disponibile');
   const declared=Number(res.headers.get('content-length'));if(declared>LIMIT){await res.body?.cancel();throw Error('Indice troppo grande')}
