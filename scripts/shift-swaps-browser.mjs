@@ -1,0 +1,78 @@
+// Real browser checks on disposable data only. No connection to the deployed app.
+import assert from 'node:assert/strict';
+import { mkdir,rm,mkdtemp } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { createServer } from 'node:http';
+import { chromium } from 'playwright';
+import bcrypt from 'bcryptjs';
+const date=new Date('2026-12-04T10:00:00Z').valueOf();
+const NativeDate=Date;globalThis.Date=class extends NativeDate{constructor(...a){super(...(a.length?a:[date]));}static now(){return date;}};
+const dir=await mkdtemp(path.join(os.tmpdir(),'swap-browser-'));
+process.env.DB_PATH=path.join(dir,'test.db');process.env.NODE_ENV='test';process.env.GITHUB_TOKEN='';process.env.GITHUB_DATA_REPO='';
+const {default:db}=await import('../src/config/database.js');
+const {default:app}=await import('../src/app.js');
+const {policies,policyHash}=await import('../src/services/privacy.js');
+const {swapPolicy,swapPolicyHash,recordSwapConsent}=await import('../src/services/shift-swaps-privacy.service.js');
+const insert=db.prepare("INSERT INTO users(matricola,nome,cognome,email,password_hash,verified,approved_at,professional_role,group_name) VALUES(?,?,?,?,?,1,CURRENT_TIMESTAMP,'captain','Test')");
+const u=insert.run('SWBROWSER','Utente','Test','swap-browser@example.invalid',bcrypt.hashSync('Password!8',4)).lastInsertRowid;
+const other=insert.run('SWOTHER','Collega','Test','swap-other@example.invalid',bcrypt.hashSync('Password!8',4)).lastInsertRowid;
+for(const id of [u,other]){
+ db.prepare('INSERT INTO privacy_events(user_id,purpose,choice,version,policy_hash,policy_text) VALUES(?,?,?,?,?,?)').run(id,'calendar','accept',policies.calendar.version,policyHash('calendar'),JSON.stringify(policies.calendar));
+ recordSwapConsent(id,'accept',swapPolicy.version,swapPolicyHash);
+}
+const insertShift=db.prepare("INSERT INTO personal_shifts(user_id,shift_date,code,kind,start_time,end_time,paid_minutes,note) VALUES(?,?,?,?,?,?,?,?)");
+insertShift.run(u,'2026-12-08','LAA1','work','06:15','12:45',390,'Nota privata da non mostrare');
+insertShift.run(u,'2026-12-11','LAA2','work','10:15','18:10',445,'');
+insertShift.run(u,'2026-12-14','Ferie','vacation','00:00','00:00',0,'');
+insertShift.run(u,'2026-12-15','Ferie','vacation','00:00','00:00',0,'');
+insertShift.run(u,'2027-01-08','LAA3','work','18:00','00:20',380,'');
+const server=createServer(app);await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const base='http://127.0.0.1:'+server.address().port;
+const browser=await chromium.launch({headless:true});
+const output=path.resolve('work/shift-swaps-browser');await mkdir(output,{recursive:true});
+try{
+ for(const [width,theme] of [[320,'light'],[390,'dark'],[430,'light'],[1280,'dark']]){
+  const context=await browser.newContext({viewport:{width,height:844},deviceScaleFactor:1,colorScheme:theme,isMobile:width<500,hasTouch:width<500});
+  await context.addInitScript(({date,theme})=>{const Native=Date;globalThis.Date=class extends Native{constructor(...a){super(...(a.length?a:[date]));}static now(){return date;}};localStorage.setItem('intranet.theme',theme);},{date,theme});
+  const response=await context.request.post(base+'/api/auth/login',{data:{matricola:'SWBROWSER',password:'Password!8'}});assert.equal(response.status(),200);
+  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const audit=async label=>{
+   const layout=await page.evaluate(()=>({w:innerWidth,scroll:document.documentElement.scrollWidth,unnamed:[...document.querySelectorAll('button,input:not([type=hidden]),select')].filter(n=>n.getClientRects().length&&!n.disabled&&!n.getAttribute('aria-label')&&!n.getAttribute('aria-labelledby')&&!n.textContent.trim()&&!n.labels?.length).map(n=>n.id),icons:document.querySelectorAll('svg use').length}));
+   assert.ok(layout.scroll<=layout.w+1,label+' horizontal overflow '+JSON.stringify(layout));assert.deepEqual(layout.unnamed,[],label+' unnamed controls');assert.ok(layout.icons>10);
+   await page.screenshot({path:path.join(output,width+'-'+theme+'-'+label+'.png'),fullPage:true});
+  };
+  await page.goto(base+'/cambi');await page.locator('#swap-main').waitFor({state:'visible'});await page.locator('#swap-new').click();
+  assert.equal(await page.locator('#swap-from').inputValue(),'05/12/2026');
+  await page.locator('#swap-code-toggle').click();await page.locator('#swap-code-options [role=option]').first().waitFor();
+  assert.ok(await page.locator('#swap-code-options [role=option]').count()>10);
+  await audit('catalog');
+  await page.locator('#swap-code').fill('LAA2');await page.locator('#swap-code-options [role=option]').filter({hasText:'LAA2'}).click();
+  assert.equal(await page.locator('#swap-offer-start').inputValue(),'10:15');assert.equal(await page.locator('#swap-offer-paid').inputValue(),'07:25');
+  await audit('manual');
+  await page.locator('#swap-load-calendar').click();await page.locator('#swap-calendar-items button').first().waitFor();
+  assert.ok((await page.locator('#swap-calendar-items').innerText()).includes('08/12/2026'));
+  assert.ok((await page.locator('#swap-calendar-items').innerText()).includes('14/12/2026 – 15/12/2026'));
+  assert.ok(!(await page.locator('#swap-calendar-items').innerText()).includes('Nota privata'));
+  await audit('calendar');
+  await page.locator('#swap-calendar-next').click();await page.locator('#swap-calendar-items button').filter({hasText:'08/01/2027'}).waitFor();
+  await page.locator('#swap-calendar-prev').click();await page.locator('#swap-calendar-items button').filter({hasText:'08/12/2026'}).click();
+  assert.equal(await page.locator('#swap-from').inputValue(),'08/12/2026');assert.equal(await page.locator('#swap-code').inputValue(),'LAA1');assert.equal(await page.locator('#swap-offer-start').inputValue(),'06:15');assert.equal(await page.locator('#swap-use-calendar').isChecked(),true);
+  await page.locator('#swap-submit').click();await page.locator('#swap-review-modal').waitFor({state:'visible'});
+  assert.match(await page.locator('#swap-review-data').innerText(),/06:15–12:45/);await audit('review');
+  await page.locator('#swap-review-cancel').click();assert.equal(await page.locator('#swap-code').inputValue(),'LAA1');
+  if(width===390){await page.locator('#swap-submit').click();await page.locator('#swap-review-confirm').click();await page.locator('#swap-board-view').waitFor({state:'visible'});await page.locator('#swap-list').getByText('LAA1 · Arancio',{exact:true}).waitFor();await audit('published');}
+  else {await page.locator('#swap-cancel-bottom').click();}
+  await page.locator('#swap-filter-toggle').click();await page.locator('#swap-filter-kind-trigger').click();await page.locator('#swap-filter-kind-options [role=option]').filter({hasText:'Ferie'}).click();await audit('filters');await page.locator('#swap-clear-filters').click();
+  await page.locator('#swap-settings').click();await page.locator('#swap-settings-modal').waitFor({state:'visible'});await audit('settings');await page.locator('#swap-settings-close').click();
+  await page.locator('#swap-new').click();await page.locator('#swap-load-calendar').click();await page.locator('#swap-calendar-items button').filter({hasText:'14/12/2026'}).click();
+  assert.equal(await page.locator('#swap-kind').inputValue(),'vacation');assert.equal(await page.locator('#swap-to').inputValue(),'15/12/2026');
+  await page.locator('#swap-mode-trigger').click();await page.locator('#swap-mode-options [role=option]').filter({hasText:'Ricerca aperta'}).click();
+  await page.locator('#swap-submit').click();await page.locator('#swap-review-modal').waitFor({state:'visible'});assert.match(await page.locator('#swap-review-data').innerText(),/Giorni di calendario/);await audit('vacation');
+  assert.deepEqual(errors,[],'uncaught browser errors');
+  await context.close();
+  // Remove only test-generated requests between viewport runs.
+  db.prepare('DELETE FROM shift_swap_requests').run();
+ }
+ console.log('SWAP_BROWSER_OK: 4 viewports, calendar, catalog, forms, dialogs, publication, vacation, menus; screenshots saved.');
+}finally{await browser.close();await new Promise(r=>server.close(r));db.close();await rm(dir,{recursive:true,force:true});}
