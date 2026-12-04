@@ -455,12 +455,18 @@ export function applyCalendar(id,pid,token){
 const shared=id=>typeof id==='string'?prepare('SELECT * FROM shift_swap_roster WHERE id=?').get(id):null;
 const rosterEnabled=id=>!!enabled(id)&&canCalendar(id)&&rosterConsent(id).choice==='accept';
 const validRosterDate=date=>validDate(date)&&date>todayRome()&&date<=addDays(todayRome(),366);
+// Compensatory rest is display-only, never an exchangeable ordinary rest.
+function rosterOffer(row,date){
+ if(row.kind==='rest')return {kind:'rest',from:date,to:date,code:'Riposo'};
+ if(row.kind==='comp_rest')return {kind:'comp_rest',from:date,to:date,code:'Riposo compensativo'};
+ return row.kind==='work'?calendarOffer(row):null;
+}
 function sharedCurrent(s){
  if(!s||!rosterEnabled(s.user_id)||!validRosterDate(s.shift_date))return false;
  const offer=parse(s.offer_json),sources=parse(s.source_json);
  if(offer.kind==='work')return current(s.user_id,offer,sources);
  const all=projectedRows(s.user_id,s.shift_date,s.shift_date,rows(s.user_id,s.shift_date,s.shift_date));
- return offer.kind==='rest'&&all.length===1&&all[0].kind==='rest'&&sources.length===1&&sources[0].id===all[0].id&&sources[0].hash===hash(all[0]);
+ return ['rest','comp_rest'].includes(offer.kind)&&all.length===1&&all[0].kind===offer.kind&&sources.length===1&&sources[0].id===all[0].id&&sources[0].hash===hash(all[0]);
 }
 const publicShare=s=>({id:s.id,date:s.shift_date,offer:parse(s.offer_json)});
 export function rosterState(id){return {policy:rosterPolicy,hash:rosterPolicyHash,state:rosterConsent(id),calendar:canCalendar(id),mine:prepare('SELECT * FROM shift_swap_roster WHERE user_id=? AND shift_date>? ORDER BY shift_date LIMIT 366').all(id,todayRome()).map(s=>({...publicShare(s),current:sharedCurrent(s)}))};}
@@ -480,8 +486,8 @@ export function shareRoster(id,body){
   const date=body.date;
   materializeRules(user(id),date,date);
   const list=rows(id,date,date);
-  if(list.length!==1||!['work','rest'].includes(list[0].kind))fail('Condivisibile soltanto un turno o un riposo ordinario univoco. Le assenze restano private.');
-  const row=list[0],offer=row.kind==='rest'?{kind:'rest',from:date,to:date,code:'Riposo'}:calendarOffer(row);
+  if(list.length!==1||!['work','rest','comp_rest'].includes(list[0].kind))fail('Condivisibile soltanto un turno, un riposo ordinario o un riposo compensativo univoco. Le altre assenze restano private.');
+  const row=list[0],offer=rosterOffer(row,date);
   if(!offer)fail('Il codice turno non è nel prospetto valido.');
   const previous=prepare('SELECT * FROM shift_swap_roster WHERE user_id=? AND shift_date=?').get(id,date);
   if(previous&&sharedCurrent(previous))return publicShare(previous);
@@ -504,7 +510,7 @@ function rangeCandidates(id,from,to){
  for(const date of days(from,to)){
   const list=byDate.get(date)||[];
   if(list.length!==1)continue;
-  const row=list[0],offer=row.kind==='rest'?{kind:'rest',from:date,to:date,code:'Riposo'}:row.kind==='work'?calendarOffer(row):null;
+  const row=list[0],offer=rosterOffer(row,date);
   if(!offer)continue;
   const previous=prepare('SELECT * FROM shift_swap_roster WHERE user_id=? AND shift_date=?').get(id,date);
   result.push({date,offer,already:!!previous&&sharedCurrent(previous),fingerprint:hash(row)});

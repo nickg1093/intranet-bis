@@ -337,7 +337,7 @@ async function confirmReview(){
  try{await reviewAction();}finally{release();}
 }
 let rosterState=null,rosterResult=null,rosterRange=null,rosterSearchVersion=0;
-const sharedText=s=>s.offer.kind==='rest'?'Riposo ordinario':offerText(s.offer);
+const sharedText=s=>s.offer.kind==='rest'?'Riposo ordinario':s.offer.kind==='comp_rest'?'Riposo compensativo':offerText(s.offer);
 function directDraft(r){const selected=r.second||r.first;return {direct:true,target_share:selected.id,target_rest_share:r.second?r.first.id:null,offer:selected.offer,wanted:{mode:r.second?'rest':'same',from:r.first.date,to:r.first.date},owner:r.owner};}
 function renderRoster(){
  const host=$('roster-results');host.replaceChildren();
@@ -371,7 +371,7 @@ function renderRosterPeriod(host){
  const result=rosterResult,dates=[];
  for(let d=result.from;d<=result.to;d=dayAdd(d,1))dates.push(d);
  const filtered=result.items.filter(r=>r.entries.some(s=>rosterFilter(s.offer)));
- host.append(node('p',fmt(result.from)+' – '+fmt(result.to)+' · '+filtered.length+' colleghi in questa pagina. Il trattino indica un dato non condiviso, non un riposo.','muted'));
+ host.append(node('p',fmt(result.from)+' – '+fmt(result.to)+' · '+filtered.length+' colleghi in questa pagina. RC = riposo compensativo (solo consultazione). Il trattino indica un dato non condiviso, non un riposo.','muted'));
  const scroll=node('div',null,'swap-roster-scroll');scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label','Prospetto turni scorrevole orizzontalmente');
  const table=node('table',null,'swap-roster-table'),caption=node('caption','Turni e riposi condivisi','swap-visually-hidden'),thead=node('thead'),header=node('tr');
  const col=node('th','Collega');col.scope='col';header.append(col);
@@ -383,7 +383,8 @@ function renderRosterPeriod(host){
    const td=node('td'),entry=r.entries.find(s=>s.date===d);
    if(!entry)td.append(node('span','—','muted'));
    else if(entry.offer.kind==='rest')td.append(node('span','Riposo','swap-roster-rest'));
-   else{
+   else if(entry.offer.kind==='comp_rest'){const mark=node('span','RC','swap-roster-comp');mark.title='Riposo compensativo';mark.setAttribute('aria-label','Riposo compensativo');td.append(mark);}
+   else if(entry.offer.kind==='work'){
     const b=node('button',null,'swap-roster-cell');b.type='button';b.append(node('strong',entry.offer.code),node('span',entry.offer.start_time+'–'+entry.offer.end_time));
     b.setAttribute('aria-label','Proponi cambio con '+r.owner.name+' il '+fmt(d)+', '+entry.offer.code+', '+entry.offer.start_time+' – '+entry.offer.end_time);
     b.addEventListener('click',()=>openEditor(directDraft({first:entry,owner:r.owner})));td.append(b);
@@ -525,7 +526,7 @@ for(const field of ['roster-range-from','roster-range-to'])$(field).addEventList
 $('roster-range-preview').addEventListener('click',()=>run(previewRosterRange,$('roster-range-preview')));
 $('roster-range-confirm').addEventListener('click',()=>run(confirmRosterRange,$('roster-range-confirm')));
 for(const [id,checked] of [['roster-range-all',true],['roster-range-none',false]])$(id).addEventListener('click',()=>{for(const e of $('roster-range-items').querySelectorAll('input:not(:disabled)'))e.checked=checked;updateRosterRangeSelection();});
-$('roster-accept').addEventListener('click',()=>run(()=>chooseRosterConsent('accept'),$('roster-accept')));$('roster-revoke').addEventListener('click',()=>run(()=>chooseRosterConsent('revoke'),$('roster-revoke')));$('roster-share').addEventListener('click',()=>run(async()=>{const date=dateInput('roster-share-date',true);const preview=await api('/roster/range-preview','POST',{from:date,to:date});if(!preview.items.length)throw Error('Nessun turno o riposo ordinario univoco condivisibile in questa giornata.');if(!await askConfirm('Condividere con i colleghi della stessa qualifica?\n'+fmt(date)+' · '+sharedText(preview.items[0]),'Condividi'))return;await api('/roster/range-share','POST',{from:date,to:date,dates:[date],token:preview.token});await loadRosterState();showNotice('Giornata condivisa.');},$('roster-share')));
+$('roster-accept').addEventListener('click',()=>run(()=>chooseRosterConsent('accept'),$('roster-accept')));$('roster-revoke').addEventListener('click',()=>run(()=>chooseRosterConsent('revoke'),$('roster-revoke')));$('roster-share').addEventListener('click',()=>run(async()=>{const date=dateInput('roster-share-date',true);const preview=await api('/roster/range-preview','POST',{from:date,to:date});if(!preview.items.length)throw Error('Nessun turno o riposo univoco condivisibile in questa giornata.');if(!await askConfirm('Condividere con i colleghi della stessa qualifica?\n'+fmt(date)+' · '+sharedText(preview.items[0]),'Condividi'))return;await api('/roster/range-share','POST',{from:date,to:date,dates:[date],token:preview.token});await loadRosterState();showNotice('Giornata condivisa.');},$('roster-share')));
 $('rest-extra-add').addEventListener('click',()=>run(()=>{const d=dateInput('rest-extra-date',true),primary=dateInput('wanted-from',true);if(d===primary||d===dateInput('from',true)||d<tomorrow()||d>dayAdd(today(),366)||restAlternatives.includes(d)||restAlternatives.length>=6)throw Error('Scegli un altro riposo futuro, non ancora inserito.');restAlternatives.push(d);restAlternatives.sort();$('rest-extra-date').value='';formChange('rest-extra');}));
 $('search').addEventListener('click',()=>run(async()=>{const draft=payload(),result=await api('/search','POST',draft);const host=$('search-results');host.replaceChildren(node('h3','Richieste compatibili'));host.hidden=false;if(!result.items.length&&!result.roster?.length)host.append(node('p','Nessun cambio trovato nelle richieste o giornate condivise. Puoi comunque pubblicare la tua ricerca.','muted'));for(const r of result.items){const c=reqCard(r,false);const action=c.querySelector('.swap-actions button');if(action){action.replaceWith(btn('Proponi il mio turno',()=>{openEditor(r);$('from').value=fmt(draft.offer.from);$('code').value=draft.offer.code||'';$('use-calendar').checked=draft.calendar===true;$('rest-confirm').checked=draft.rest_confirmed===true;if(draft.offer.kind==='vacation'){$('vacation-period').value=draft.offer.period_id;$('vacation-assigned').checked=true;}formVisibility();},true,'repeat'));}host.append(c);}if(result.roster?.length){host.append(node('h3','Colleghi dal prospetto condiviso'));for(const r of result.roster){const c=node('article',null,'surface swap-item');c.append(node('h3',r.owner.name),reviewRow(fmt(r.first.date),sharedText(r.first)));if(r.second)c.append(reviewRow(fmt(r.second.date),sharedText(r.second)));c.append(btn('Proponi cambio privato',()=>{openEditor(directDraft(r));$('from').value=fmt(draft.offer.from);$('code').value=draft.offer.code||'';$('use-calendar').checked=draft.calendar===true;$('rest-confirm').checked=draft.rest_confirmed===true;formVisibility();},true,'repeat'));host.append(c);}}},$('search')));
 $('form').addEventListener('submit',e=>{e.preventDefault();run(submit,$('submit'));});
