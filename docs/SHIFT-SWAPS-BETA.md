@@ -72,3 +72,6 @@ I risultati della ricerca permettono di passare direttamente al riepilogo della 
 
 ### Storico e conservazione
 I miei cambi contiene il riepilogo recente e un archivio server paginato (20 elementi, filtri per registro, tipologia e stato). Le richieste private non compaiono nel registro delle pubblicazioni. Le proposte sono accessibili soltanto ai partecipanti ancora abilitati; le vecchie pagine non espongono soggetti revocati. Gli accordi senza esito restano gestibili anche dopo la data. Il riepilogo privilegia le operazioni in corso. Esportazione personale già esistente resa accessibile. Nessuna nuova cancellazione automatica: durata e conservazione sono da definire prima di uscire dalla BETA; revoca e bonifica restano distinte.
+
+### Accessibilità e navigazione
+Archivio con controlli coerenti con il design system e tab panel raggiungibile da tastiera; tasti Home/End/frecce nei tab, chiusura dei selettori con Escape e Tab con ripristino del focus, chiusura dell'editor verso il controllo di origine ove presente. Dopo pubblicazione il focus passa a I miei cambi. Il browser collauda questi percorsi in otto combinazioni viewport/tema, con dati sintetici. Il controllo non equivale a certificazione WCAG.

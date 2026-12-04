@@ -82,11 +82,24 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await (await call('A',p)).json()).proposals[0].status,'agreed');
   assert.equal((await action('B','company_yes')).status,200);
   assert.equal((await (await call('B',p)).json()).proposals[0].status,'approved');
+  const hp=await (await call('B',p+'/history?type=proposals&state=all&kind=vacation')).json();assert.equal(hp.items.length,1);assert.equal(hp.items[0].id,pid);assert.equal(hp.items[0].status,'approved');assert.doesNotMatch(JSON.stringify(hp),/source_json|input_hash|email/);
+  assert.equal((await (await call('C',p+'/history?type=proposals')).json()).items.length,0);
+  assert.equal((await (await call('A',p+'/history?type=proposals&state=active')).json()).items.length,1);
+  // Old requests beyond the recent-view cap remain reachable; use disposable historical records.
+  const ownerId=db.prepare("SELECT id FROM users WHERE matricola='SWA'").get().id;
+  const seed=db.prepare("INSERT INTO shift_swap_requests(id,owner_id,offer_json,wanted_json,source_json,input_hash,status,created_at) VALUES(?,?,?,?,'[]','synthetic','cancelled',?)");
+  const oldKeys=[];
+  for(let i=0;i<105;i++){const key=randomUUID();oldKeys.push(key);seed.run(key,ownerId,JSON.stringify(offer),JSON.stringify({mode:'open'}),'2026-01-01 00:00:00');}
+  const keys=[];for(let page=1;page<=6;page++){const res=await (await call('A',p+'/history?type=requests&state=archive&page='+page)).json();keys.push(...res.items.map(x=>x.id));assert.equal(res.hasNext,page<6);}
+  assert.equal(new Set(keys).size,106);assert.ok(oldKeys.every(x=>keys.includes(x)));
+  for(const key of oldKeys)db.prepare('DELETE FROM shift_swap_requests WHERE id=?').run(key);
   assert.equal((await call('A',p+'/proposals/'+pid+'/calendar','POST',{})).status,409);
   assert.equal((await consent('B','revoke')).status,200);assert.equal((await call('B',p)).status,403);
   assert.equal(db.prepare('SELECT count(*) n FROM shift_swap_proposals').get().n,0);
   assert.equal(db.prepare("SELECT count(*) n FROM privacy_erasure_jobs WHERE purpose='shift_swaps'").get().n,1);
   assert.equal((await (await call('A',p)).json()).proposals.length,0);
+  assert.equal((await (await call('A',p+'/history?type=proposals')).json()).items.length,0);
+  assert.equal((await call('B',p+'/history')).status,403);
   assert.equal((await consent('B','accept')).status,200);
   const {policies,policyHash}=await import('../src/services/privacy.js');
   const calendarConsent=who=>call(who,'/api/privacy','POST',{purpose:'calendar',choice:'accept',version:policies.calendar.version,policy_hash:policyHash('calendar')});
