@@ -52,3 +52,12 @@ test('municipal archive keeps uncertain documents and preserves declared dates',
   assert.equal(result.records[0].analysis.references[0].number,'12/2026');
  }finally{await rm(dir,{recursive:true,force:true})}
 });
+
+test('unchanged municipal index retains verified detail dates, changed title does not',()=>{
+ const base={source:'comune',id:'comune:1',number:'1',title:'Traffico acqueo Murano',url:'https://www.comune.venezia.it/it/content/ordinanza?idPratica=1',published:'04/12/2026',ambito:'Traffico acqueo',luogo:'Murano'};
+ const detail={...base,declaredStart:'04/12/2026',declaredEnd:'10/12/2026',detailCheckedAt:at};
+ const b=records=>({source:'comune',checkedAt:later,records});
+ const first=mergeArchive(emptyArchive(),{...b([detail]),checkedAt:at});
+ const next=mergeArchive(first,b([base]));assert.equal(next.records[0].declaredEnd,'10/12/2026');assert.equal(next.records[0].detailCheckedAt,at);assert.equal(next.records[0].lastSeen,later);
+ const changed=mergeArchive(next,b([{...base,title:'Modifica traffico acqueo Murano'}]));assert.equal(changed.records[0].declaredEnd,null);
+});
