@@ -41,9 +41,9 @@ export function analyzeOrdinance({source,title='',pages=[],ambito='',luogo='',co
  const full=normalize([title,...safePages].join(' '));
  const zones=ZONES.filter(([,re])=>re.test(full)).map(([name])=>name);
  const explicit=LINE.test(full);
- const scope=source!=='comune'||(normalize(ambito)==='traffico acqueo'&&normalize(luogo)==='venezia citta storica');
+ const scope=source!=='comune'?true:!normalize(ambito)||!normalize(luogo)?null:(normalize(ambito)==='traffico acqueo'&&normalize(luogo)==='venezia citta storica');
  const readable=complete===true&&safePages.length>0&&safePages.every(p=>normalize(p).length>=40)&&Array.isArray(pages)&&pages.length<=100&&pages.every(p=>typeof p==='string'&&p.length<=30000);
- const relevance=!scope?'fuori ambito':explicit?'riferimento alla linea':!readable?'da verificare':source==='comune'?'nessun riferimento esplicito':zones.length?'area di possibile interesse':'area non riconosciuta';
+ const relevance=scope===null?'ambito da verificare':scope===false?'fuori ambito':explicit?'riferimento alla linea':!readable?'da verificare':source==='comune'?'nessun riferimento esplicito':zones.length?'area di possibile interesse':'area non riconosciuta';
  const evidence=[];
  for(const [index,page] of safePages.entries()){
   // Keep the whole paragraph or nearby context instead of isolated keywords.
