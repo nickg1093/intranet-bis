@@ -9,14 +9,34 @@ export function displayNumber(r){
  const n=String(r.number??'');
  return r.source==='comune'&&/^\d+$/.test(n)&&/^\d{2}\/\d{2}\/\d{4}$/.test(r.published||'')?n+'/'+r.published.slice(-4):n;
 }
+export function queryTerms(query){
+ return normalize(query).split(/\s+/).filter(Boolean).slice(0,20);
+}
+const searchable=s=>normalize(s).replace(/\b([a-z])\.\s*(?=[a-z]\.)/g,'$1').replace(/\b(a)\s+c\s+t\s+v\b/g,'actv').replace(/\bali\s+laguna\b/g,'alilaguna');
+export function textMatches(r,query){
+ const words=queryTerms(query),pages=r.textPages?.length?r.textPages:r.previousTextPages||[];
+ if(!words.length)return [];
+ const results=[];
+ for(const p of pages){
+  const n=searchable(p.text);const hit=words.find(w=>n.includes(searchable(w)));
+  if(!hit)continue;
+  const i=n.indexOf(searchable(hit));
+  results.push({page:p.page,text:p.text.slice(Math.max(0,i-90),i+170),previous:!r.textPages?.length});
+  if(results.length>=5)break;
+ }
+ return results;
+}
+export function searchCoverage(records){
+ return {indexed:records.filter(r=>r.textStatus==='testo indicizzato').length,partial:records.filter(r=>r.textStatus==='testo parziale o scansione'||r.previousTextPages?.length).length,total:records.length};
+}
 const searchText=r=>{
  const a=analysisOf(r);
- return normalize([displayNumber(r),r.number,r.description,r.relevance,r.source,r.luogo,r.ambito,r.published,r.declaredStart,r.declaredEnd,...zonesOf(r),...(a.evidence||[]).map(e=>e.text),...(a.references||[]).map(e=>e.number+' '+e.text),...(a.hours||[]).map(e=>e.start+' '+e.end+' '+e.text)].join(' '));
+ return searchable([...(r.textPages?.length?r.textPages:r.previousTextPages||[]).map(p=>p.text),displayNumber(r),r.number,r.description,r.relevance,r.source,r.luogo,r.ambito,r.published,r.declaredStart,r.declaredEnd,...zonesOf(r),...(a.evidence||[]).map(e=>e.text),...(a.references||[]).map(e=>e.number+' '+e.text),...(a.hours||[]).map(e=>e.start+' '+e.end+' '+e.text)].join(' '));
 };
 const order={today:0,future:1,unknown:2,past:3};
 const publishedKey=r=>/^\d{2}\/\d{2}\/\d{4}$/.test(r.published||'')?r.published.split('/').reverse().join('-'):'';
 export function selectRecords(records,{source='all',period='all',zone='all',query='',sort='priority',day=localDay()}={}){
- const words=normalize(query).split(/\s+/).filter(Boolean).slice(0,20);
+ const words=queryTerms(query).map(searchable);
  return records.filter(r=>{
   if(source!=='all'&&r.source!==source)return false;
   if(period!=='all'&&declaredGroup(r,day)!==period)return false;
