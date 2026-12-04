@@ -37,3 +37,14 @@ test('municipal scope is not satisfied by non-line public transport',()=>{
  const r=analyzeOrdinance({source:'comune',ambito:'Traffico acqueo',luogo:'Venezia Città Storica',title:'Servizio pubblico non di linea',pages:['Disciplina del servizio taxi e delle unità di noleggio con conducente.'],complete:true});
  assert.equal(r.relevance,'nessun riferimento esplicito');
 });
+
+test('maritime preamble citing Venetian regulations does not establish operational geography',()=>{
+ const r=analyzeOrdinance({source:'capitaneria',title:'Interdizione di uno specchio acqueo a Chioggia',pages:['VISTO il regolamento per la navigazione nella Laguna di Venezia e nel Canale Scomenzera.\n\nORDINA\nArt. 1 - È vietato il transito nelle acque di Chioggia.'],complete:true});
+ assert.equal(r.relevance,'area non riconosciuta');
+ assert.deepEqual(r.zones,[]);
+});
+test('maritime operative text can establish local geography absent from the title',()=>{
+ const r=analyzeOrdinance({source:'capitaneria',title:'Interdizione temporanea',pages:['VISTO il regolamento di sicurezza.\n\nORDINA\nArt. 1 - È vietato il transito nel canale Scomenzera durante i lavori.'],complete:true});
+ assert.equal(r.relevance,'area di possibile interesse');
+ assert.ok(r.zones.includes('Scomenzera'));
+});
