@@ -32,7 +32,7 @@ nativeDb.pragma('foreign_keys = ON');
 nativeDb.pragma('secure_delete = ON');
 nativeDb.pragma('cache_size = -8192');
 const requiredSchemaObjects = new Set([
-  ...swapSchemaObjects,
+  ...swapSchemaObjects, 'shift_catalog_reports', 'idx_catalog_reports_status',
   'users', 'otps', 'boats', 'reports', 'report_updates', 'boat_favorites', 'user_notifications', 'tide_observations', 'app_settings',
   'machine_boats', 'meteo_observations', 'user_discussion_reads',
   'idx_reports_boat_created', 'idx_updates_report_created', 'idx_notifications_user_created'
@@ -384,6 +384,17 @@ CREATE TABLE IF NOT EXISTS user_shift_colors (
   updated_at TEXT NOT NULL, PRIMARY KEY(user_id,preference_key)
 )`);
 nativeDb.exec(swapSchema);
+nativeDb.exec(`
+CREATE TABLE IF NOT EXISTS shift_catalog_reports (
+ id INTEGER PRIMARY KEY,
+ user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+ payload_json TEXT NOT NULL,
+ status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ reviewed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_catalog_reports_status ON shift_catalog_reports(status,id);
+`);
 let dirtyVersion = !existingSchemaObjects.has('tide_sensor_observations') || boatAttributesAdded || !existingSchemaObjects.has('user_ui_preferences') || !existingSchemaObjects.has('user_shift_colors') || !existingSchemaObjects.has('user_notice_preferences') || !existingSchemaObjects.has('privacy_notice_documents') || absenceMigrated || schemaNeedsMigration || boatSchemaNeedsMigration || boatFieldsAdded || userSchemaNeedsMigration || adminBootstrapped ||
   !existingSchemaObjects.has('privacy_erasure_jobs') || !existingSchemaObjects.has('privacy_events') || !existingSchemaObjects.has('personal_shifts') || shiftKindAdded || shiftExtrasAdded || shiftColorAdded || chatRepliesAdded || !existingSchemaObjects.has('boat_chat_messages') || !existingSchemaObjects.has('shift_recurrence_rules') || chatImported ||
   assignmentHistoryMissing ? 1 : 0;

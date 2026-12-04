@@ -1,3 +1,4 @@
+import {listCatalogReports,reviewCatalogReport,approvedCatalogCsv} from '../services/shift-catalog-reports.service.js';
 import { purgeSwaps,recordSwapConsent,swapConsent,swapPolicy,swapPolicyHash } from '../services/shift-swaps-privacy.service.js';
 import { Router } from 'express';
 import { randomBytes } from 'node:crypto';
@@ -13,6 +14,9 @@ router.use(requirePrivacy('administrative'));
 router.get('/privacy-erasures', (req,res) => {
   res.set('Cache-Control','no-store').json(db.prepare('SELECT id,user_id,purpose,state,created_at,updated_at FROM privacy_erasure_jobs ORDER BY id DESC LIMIT 100').all());
 });
+router.get('/catalog/reports',(_req,res)=>res.set('Cache-Control','no-store, private').json(listCatalogReports()));
+router.post('/catalog/reports/:id',(req,res,next)=>{try{res.json(reviewCatalogReport(Number(req.params.id),req.body));}catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}});
+router.get('/catalog/approved.csv',(_req,res)=>res.set('Cache-Control','no-store, private').type('text/csv').attachment('shift-catalog-contributi.csv').send(approvedCatalogCsv()));
 router.get('/usage', (req, res) => res.set('Cache-Control', 'no-store, private').json(usageSnapshot()));
 
 router.get('/backup', async (req, res) => {

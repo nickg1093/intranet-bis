@@ -1,3 +1,4 @@
+import {submitCatalogReport} from '../services/shift-catalog-reports.service.js';
 import { syncAutoRosterAfterCalendar } from '../services/shift-swaps.service.js';
 import { rememberShiftColor } from '../services/user-preferences.js';
 import { Router } from 'express';
@@ -16,12 +17,13 @@ router.use((req,res,next) => {
   next();
 });
 // Il catalogo e versionato nel codice; nessun nominativo del prospetto viene importato.
-const catalogPeriods = [...new Set(shiftCatalog.map(item => item.valido_dal + '/' + item.valido_al))].sort().map(period => {
+const catalogPeriods = () => [...new Set(shiftCatalog.map(item => item.valido_dal + '/' + item.valido_al))].sort().map(period => {
   const [from,to]=period.split('/');return {from,to};
 });
-router.get('/catalog', (_req, res) => res.json({ items: shiftCatalog, allowances: allowanceRules, allowanceItems, periods:catalogPeriods,
+router.get('/catalog', (_req, res) => res.json({ items: shiftCatalog, allowances: allowanceRules, allowanceItems, periods:catalogPeriods(),
   validity: 'Le date di validità sono lette dai CSV. Orari, mezzi e cambi si riferiscono al prospetto valido per la data scelta.',
   unmatchedTrips: shiftCatalogWarnings.length }));
+router.post('/catalog/reports',(req,res,next)=>{try{res.json(submitCatalogReport(req.user,req.body));}catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}});
 router.get('/detail', (req, res) => {
   const code = String(req.query.code || ''), date = String(req.query.date || '');
   if (!validDate(date) || !/^[A-Z0-9]{1,32}$/.test(code)) return res.status(400).json({ error: 'Turno o data non validi.' });

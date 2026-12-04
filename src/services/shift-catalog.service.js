@@ -6,7 +6,7 @@ import { tripHandovers } from '../../public/js/schedule-motion.js';
 
 const resource = name => new URL(`../../resources/${name}`, import.meta.url);
 const feed = JSON.parse(readFileSync(resource('gtfs/alilaguna.json'), 'utf8'));
-const catalogFields = ['linea', 'codice', 'inizio', 'fine', 'ore_retribuite',
+export const catalogFields = ['linea', 'codice', 'inizio', 'fine', 'ore_retribuite',
   'turno_macchina', 'pontile_cambio', 'cavana', 'attivita', 'valido_dal', 'valido_al', 'fonte'];
 const linkFields = ['linea', 'codice', 'trip_id', 'da_ora', 'a_ora', 'stato', 'nota',
   'valido_dal', 'valido_al', 'fonte'];
@@ -51,6 +51,18 @@ export const shiftCatalog=[
   ...archivedRows('shift-catalog',catalogFields,['mezzo_riferimento']),
   ...readRows('shift-catalog.csv',catalogFields,['mezzo_riferimento'])
 ];
+// CSVs remain authoritative for their validity intervals. Additions are
+// supplied by the authenticated application, never by the validation CLI.
+const baseCatalog=shiftCatalog.slice();
+export function setCatalogAdditions(rows){
+ const accepted=[];
+ for(const row of rows){
+  if([...baseCatalog,...accepted].some(x=>x.codice===row.codice&&periodsOverlap(x,row)))continue;
+  accepted.push(row);
+ }
+ shiftCatalog.splice(0,shiftCatalog.length,...baseCatalog,...accepted);
+ return accepted;
+}
 const configuredLinks=[
   ...archivedRows('shift-trips',linkFields),
   ...readRows('shift-trips.csv',linkFields)
