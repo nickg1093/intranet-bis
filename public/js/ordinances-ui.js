@@ -41,11 +41,11 @@ function render(){
   if(!records.length)list.append(node('p','Nessun documento corrispondente nell’indice parziale. Non significa che non esistano ordinanze pertinenti.','muted'));
   const sources=el('ordinances-sources');sources.replaceChildren();
   for(const s of data.sources){
-    const li=node('li');li.append(link(s.name,s.url),node('span',' · '+s.status,'measurement-meta'));sources.append(li);
+    const li=node('li');li.append(link(s.name,s.url),node('span',' · '+s.status+(data.pending?.[s.id]?' · '+data.pending[s.id]+' candidati da verificare':''),'measurement-meta'));sources.append(li);
   }
   const last=data.lastSuccess===null?'Nessuna acquisizione riuscita.':'Ultima acquisizione indice Laguna: '+fmt.format(new Date(data.lastSuccess));
   el('ordinances-status').textContent=last+' · Copertura parziale.'+(data.archiveStatus?' · '+data.archiveStatus+'.':'');
-  el('home-ordinances').textContent=data.lastSuccess===null?'Fonti parzialmente disponibili':data.records.length+' documenti da verificare · indice parziale';
+  el('home-ordinances').textContent=data.records.length?data.records.length+' documenti da verificare · copertura parziale':data.lastSuccess===null?'Fonti parzialmente disponibili':'Nessun risultato acquisito · copertura parziale';
 }
 async function load(){
   if(flight)return flight;
