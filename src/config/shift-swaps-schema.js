@@ -1,4 +1,4 @@
-export const swapSchemaObjects = ['shift_swap_requests','shift_swap_proposals','shift_swap_events','shift_swap_preferences','shift_swap_consents','idx_swap_consents_user','idx_swap_requests_owner','idx_swap_proposals_request','idx_swap_proposals_user','shift_swap_roster_consents','shift_swap_roster','shift_swap_direct','idx_swap_roster_date','shift_swap_edits','shift_swap_roster_auto','shift_swap_roster_exclusions','shift_swap_recovery','idx_swap_recovery_user','shift_swap_roster_receipts','idx_swap_roster_receipts_time','shift_swap_drafts','shift_swap_appearance'];
+export const swapSchemaObjects = ['shift_swap_requests','shift_swap_proposals','shift_swap_events','shift_swap_preferences','shift_swap_consents','idx_swap_consents_user','idx_swap_requests_owner','idx_swap_proposals_request','idx_swap_proposals_user','shift_swap_roster_consents','shift_swap_roster','shift_swap_direct','idx_swap_roster_date','shift_swap_edits','shift_swap_roster_auto','shift_swap_roster_exclusions','shift_swap_recovery','idx_swap_recovery_user','shift_swap_roster_receipts','idx_swap_roster_receipts_time','shift_swap_drafts','shift_swap_appearance','idx_swap_roster_consents_user'];
 export const swapSchema = `
 CREATE TABLE IF NOT EXISTS shift_swap_consents (
  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -88,6 +88,7 @@ CREATE INDEX IF NOT EXISTS idx_swap_roster_receipts_time ON shift_swap_roster_re
 CREATE INDEX IF NOT EXISTS idx_swap_recovery_user ON shift_swap_recovery(user_id,created_at);
 CREATE INDEX IF NOT EXISTS idx_swap_roster_date ON shift_swap_roster(shift_date,user_id);
 CREATE INDEX IF NOT EXISTS idx_swap_consents_user ON shift_swap_consents(user_id,id DESC);
+CREATE INDEX IF NOT EXISTS idx_swap_roster_consents_user ON shift_swap_roster_consents(user_id,id DESC);
 CREATE INDEX IF NOT EXISTS idx_swap_requests_owner ON shift_swap_requests(owner_id,status);
 CREATE INDEX IF NOT EXISTS idx_swap_proposals_request ON shift_swap_proposals(request_id,status);
 CREATE INDEX IF NOT EXISTS idx_swap_proposals_user ON shift_swap_proposals(proposer_id,status);
