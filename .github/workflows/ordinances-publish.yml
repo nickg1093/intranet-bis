@@ -9,6 +9,7 @@ on:
       - '.github/workflows/ordinances-publish.yml'
       - 'scripts/publish-ordinances-archive.mjs'
       - 'scripts/probe-ordinances-comune.mjs'
+      - 'scripts/probe-ordinances-capitaneria.mjs'
 permissions:
   contents: read
 concurrency:
@@ -37,7 +38,7 @@ jobs:
           ORDINANCES_INDEX_ONLY: '1'
         run: |
           mkdir -p "$RUNNER_TEMP/ordinances-batches"
-          for source in comune laguna; do
+          for source in comune laguna capitaneria; do
             if timeout 180s node "scripts/probe-ordinances-${source}.mjs" > "$RUNNER_TEMP/ordinances-batches/$source.tmp"; then
               mv "$RUNNER_TEMP/ordinances-batches/$source.tmp" "$RUNNER_TEMP/ordinances-batches/$source.json"
             else
