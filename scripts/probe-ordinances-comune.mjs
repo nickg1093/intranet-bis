@@ -66,7 +66,7 @@ export function prioritizeComuneCandidates(candidates,known={}){
 // Select only options actually present in the official page, never guess form parameter values.
 async function applyComuneFilters(page){
  const statuses={};
- for(const [field,label] of [['ambito','Traffico acqueo'],['luogo','Venezia Città Storica']]){
+ for(const [field,label] of [['ambito','Traffico acqueo']]){
   try{
    const matches=await page.locator('select').evaluateAll((nodes,target)=>{
     const norm=s=>String(s??'').normalize('NFD').replace(/\p{M}/gu,'').trim().toLowerCase();
@@ -119,7 +119,7 @@ export async function collectComuneOffline({browser,limit=10,maxPages=3,known={}
     await page.waitForFunction(()=>document.body.innerText.includes('Numero Repertorio')&&document.body.innerText.includes('Data Repertorio'),null,{timeout:8000});
     const record=parseComuneDetail(await page.content(),candidate.practiceId);
     records.push(...await inspectComuneAttachments(record));
-   }catch{failed.push({practiceId:candidate.practiceId,status:'scheda non acquisita'})}
+   }catch{failed.push({practiceId:candidate.practiceId,status:'scheda non acquisita'});records.push({...candidate,id:'comune:'+candidate.practiceId,source:'comune',description:candidate.title,analysis:analyzeOrdinance({source:'comune',...candidate}),extraction:'soli metadati indice; scheda non acquisita',validity:'da verificare'})}
   }
   return {source:'comune',checkedAt:new Date().toISOString(),partial:true,rowsFound:candidates.rowsFound,candidates:candidates.records.length,pagesRead,paginationStatus,filterStatus,unknown,processed:records.length,failed,records};
  }finally{await context.close()}
@@ -130,7 +130,7 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
  let browser;
  try{
   const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
-  browser=await chromium.launch({headless:true});
+  browser=await chromium.launch({headless:true,...(process.env.ORDINANCES_BROWSER_CHANNEL?{channel:process.env.ORDINANCES_BROWSER_CHANNEL}:{})});
   console.log(JSON.stringify(await collectComuneOffline({browser}),null,2));
  }catch(e){console.error('Acquisizione comunale non riuscita:',e.message);process.exitCode=1}
  finally{await browser?.close()}
