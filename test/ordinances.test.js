@@ -14,9 +14,9 @@ test('cache coalesces requests, retains previous records on failure',async()=>{
   let calls=0,now=1000,fail=false;
   const c=createOrdinancesCollector({clock:()=>now,fetchFn:async()=>{calls++;if(fail)throw Error('offline');return response()}});
   const [a,b]=await Promise.all([c.refresh(),c.refresh()]);
-  assert.equal(calls,1);assert.equal(a.records.length,1);assert.equal(b.lastSuccess,1000);
+  assert.equal(calls,1);assert.equal(a.records.length,2);assert.equal(b.lastSuccess,1000);
   await c.refresh();assert.equal(calls,1);
-  now+=16*60_000;fail=true;const stale=await c.refresh();assert.equal(stale.records.length,1);assert.equal(stale.lastSuccess,1000);assert.equal(stale.sources[0].status,'dati precedenti');
+  now+=16*60_000;fail=true;const stale=await c.refresh();assert.equal(stale.records.length,2);assert.equal(stale.lastSuccess,1000);assert.equal(stale.sources[0].status,'dati precedenti');
   await c.refresh();assert.equal(calls,2);
 });
 test('first failure is explicit, never a successful empty index',async()=>{
