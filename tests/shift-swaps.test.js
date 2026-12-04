@@ -284,13 +284,13 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
    assert.equal((await call(who,'/api/shifts','POST',{...body,shift_date:date,repeat_forever:false,interval_days:0})).status,201);
   }
   const bUserId=db.prepare("SELECT id FROM users WHERE matricola='SWB'").get().id;
-  const seed=db.prepare("INSERT INTO personal_shifts(user_id,shift_date,code,kind,start_time,end_time,paid_minutes,note) VALUES(?,?,?,?,?,?,?,?)");
-  seed.run(bUserId,privateDate,'Malattia','sickness','00:00','00:00',0,'Private synthetic absence');
-  seed.run(bUserId,addDays(second,3),'Ferie','vacation','00:00','00:00',0,'Private synthetic vacation');
-  seed.run(bUserId,addDays(second,4),'Private work code','work','06:00','12:30',390,'Private code');
+  const seedRoster=db.prepare("INSERT INTO personal_shifts(user_id,shift_date,code,kind,start_time,end_time,paid_minutes,note) VALUES(?,?,?,?,?,?,?,?)");
+  seedRoster.run(bUserId,privateDate,'Malattia','sickness','00:00','00:00',0,'Private synthetic absence');
+  seedRoster.run(bUserId,addDays(second,3),'Ferie','vacation','00:00','00:00',0,'Private synthetic vacation');
+  seedRoster.run(bUserId,addDays(second,4),'Private work code','work','06:00','12:30',390,'Private code');
   const far=addDays(today,366),beyond=addDays(today,367);
-  seed.run(bUserId,far,'Riposo','rest','00:00','00:00',0,'Private note');
-  seed.run(bUserId,beyond,'Riposo','rest','00:00','00:00',0,'Private note');
+  seedRoster.run(bUserId,far,'Riposo','rest','00:00','00:00',0,'Private note');
+  seedRoster.run(bUserId,beyond,'Riposo','rest','00:00','00:00',0,'Private note');
   assert.equal((await rConsent('D','accept')).status,403);
   assert.equal((await (await call('A',p+'/roster?date='+second)).json()).items.length,0);
   // A pre-upgrade consent cannot publish anything, even after calendar writes.
