@@ -36,6 +36,13 @@ test('ferie: solo periodi aziendali interi e assegnati, distinti, niente misto, 
  assert.equal(normalizeWanted({mode:'same'},a),null);
  assert.equal(calendarScreen([{kind:'work',shift_date:b.from}],a,b).status,'unknown');
  assert.equal(calendarScreen([{kind:'absence',shift_date:b.from}],a,b).status,'conflict');
+ const previous={kind:'work',shift_date:'2027-01-31',start_time:'22:00',end_time:'04:30'};
+ assert.equal(calendarScreen([previous],a,b).status,'conflict');
+ assert.equal(calendarScreen([{...previous,kind:'missed_rest'}],a,b).status,'conflict');
+ assert.equal(calendarScreen([{...previous,end_time:'00:00'}],a,b).status,'unknown');
+ assert.equal(calendarScreen([{...previous,end_time:'23:59'}],a,b).status,'unknown');
+ assert.equal(calendarScreen([{...previous,id:7}],a,b,[7]).status,'unknown');
+ assert.equal(calendarScreen([{...previous,end_time:'invalid'}],a,b).status,'rest_warning');
  assert.equal(normalizeOffer({kind:'vacation',from:'2026-12-01',to:'2026-12-02'},'2026-12-01'),null);
  delete process.env.SWAP_TEST_VACATION_PERIODS;assert.deepEqual(validateVacationCatalog([]),[]);assert.throws(()=>validateVacationCatalog([{id:'P',label:'Periodo',campaign:'X',from:'2027-01-01',to:'2027-01-01',source:'Prospetto'}]));assert.throws(()=>validateVacationCatalog([{id:'P',label:'Periodo',campaign:'X',from:'2027-01-01',to:'2028-01-02',source:'Prospetto'}]));assert.ok(vacationCatalog().every(p=>p.source!=='SOLO TEST – NON AZIENDALE'),'test periods must never leak to the production catalog');
 });

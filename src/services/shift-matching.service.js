@@ -123,7 +123,19 @@ export function calendarScreen(rows,offered,incoming,sourceIds=[]) {
  // Unknown days are never evidence of availability.
  // A requested vacation replaces planned ordinary work/rest, subject to the
  // employer's approval; existing other leave or absence is a real conflict.
- if(incoming.kind==='vacation')return {status:others.some(r=>r.shift_date>=incoming.from&&r.shift_date<=incoming.to&&!['work','rest'].includes(r.kind))?'conflict':'unknown'};
+ if(incoming.kind==='vacation'){
+  if(others.some(r=>r.shift_date>=incoming.from&&r.shift_date<=incoming.to&&!['work','rest'].includes(r.kind)))return {status:'conflict'};
+  const start=romeInstants(incoming.from,'00:00')[0];
+  // Work scheduled within the vacation is intended to be replaced. A shift
+  // starting before it, however, may extend into the first day.
+  for(const row of others){
+   if(row.shift_date>=incoming.from||row.shift_date<addDays(incoming.from,-1)||!['work','missed_rest'].includes(row.kind))continue;
+   const actual=safetyInterval(row);
+   if(!actual)return {status:'rest_warning'};
+   if(actual[1]>start)return {status:'conflict'};
+  }
+  return {status:'unknown'};
+ }
  const next=safetyInterval(workRow(incoming));
  if(!next)return {status:'rest_warning'};
  for(const row of others){

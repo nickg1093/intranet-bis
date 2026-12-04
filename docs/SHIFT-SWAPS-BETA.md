@@ -77,3 +77,6 @@ I miei cambi contiene il riepilogo recente e un archivio server paginato (20 ele
 Archivio con controlli coerenti con il design system e tab panel raggiungibile da tastiera; tasti Home/End/frecce nei tab, chiusura dei selettori con Escape e Tab con ripristino del focus, chiusura dell'editor verso il controllo di origine ove presente. Dopo pubblicazione il focus passa a I miei cambi. Il browser collauda questi percorsi in otto combinazioni viewport/tema, con dati sintetici. Il controllo non equivale a certificazione WCAG.
 
 Il controllo browser campiona inoltre il contrasto di titoli, tab, selettori e celle interattive con colori opachi risolvibili, soglia conservativa 4,5:1. Elementi con sfondi complessi/trasparenze richiedono una verifica manuale; non è una scansione WCAG esaustiva.
+
+### Regressioni operative
+Per i periodi ferie il controllo facoltativo del calendario considera anche il servizio notturno iniziato nella giornata precedente; se prosegue dopo la mezzanotte di inizio periodo, segnala conflitto. Un servizio che termina esattamente a mezzanotte non si sovrappone. Un orario non interpretabile genera avvertenza prudenziale. Lo storico mostra stime ricalcolate, non conteggi retributivi storici certificati. Modificare i filtri durante una consultazione avvia una nuova richiesta: solo la risposta più recente viene mostrata.
