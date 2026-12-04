@@ -36,3 +36,19 @@ test('read-only API fallback retains live snapshot on malformed archive',async()
   assert.equal((await combineOrdinances(snapshot,'')).archiveStatus,'non configurato');
  }finally{await rm(dir,{recursive:true,force:true})}
 });
+
+test('municipal archive only exposes explicit service references and preserves declared dates',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'ordinance-municipal-'));
+ try{
+  const path=join(dir,'archive.json'),base={source:'comune',id:'comune:3585251',number:'452',url:'https://www.comune.venezia.it/it/content/ordinanza?idPratica=3585251',title:'Lavori',published:'12/06/2026',declaredStart:'12/06/2026',declaredEnd:'17/06/2026',attachmentNames:['Riva_CadiDio2026_signed.pdf']};
+  const b={source:'comune',checkedAt:at,records:[{...base,analysis:{relevance:'riferimento alla linea',hours:[{start:'22:30',end:'05:30',page:1,text:'Dalle 22:30 alle 05:30'}],references:[{number:'12/2026',action:'proroga',page:1,text:'Proroga ordinanza n. 12/2026'}]}},{...base,id:'comune:3585252',analysis:{relevance:'da verificare'},declaredEnd:'31/02/2026'}]};
+  const a=mergeArchive(emptyArchive(),b);
+  assert.equal(a.records[1].declaredEnd,null);
+  await writeFile(path,JSON.stringify(a));
+  const result=await combineOrdinances({records:[]},path);
+  assert.equal(result.records.length,1);assert.equal(result.pending.comune,1);
+  assert.equal(result.records[0].declaredEnd,'17/06/2026');
+  assert.equal(result.records[0].analysis.hours[0].overnight,true);
+  assert.equal(result.records[0].analysis.references[0].number,'12/2026');
+ }finally{await rm(dir,{recursive:true,force:true})}
+});
