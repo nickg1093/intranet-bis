@@ -4,7 +4,7 @@ import { vacationCatalog } from '../services/vacation-periods.service.js';
 import { todayRome } from '../services/shift-matching.service.js';
 import { addDays } from '../services/shift-math.js';
 import { shiftCatalog } from '../services/shift-catalog.service.js';
-import { previewAutoRoster,activateAutoRoster,syncAutoRoster,stopAutoRoster,editRequestState,previewEdit,editRequest,operationsStatus,linkedRequest,rosterState,rosterChoice,previewRosterRange,shareRosterRange,shareRoster,unshareRoster,listRoster,rosterPeriod,refreshRosterPreview,refreshRosterShare,previewDirect,createDirect,searchRequests,history,board,createRequest,previewRequest,calendarChoices,previewProposal,propose,cancelRequest,proposalAction,previewCalendar,applyCalendar,setPrefs } from '../services/shift-swaps.service.js';
+import { previewAutoRoster,activateAutoRoster,syncAutoRoster,stopAutoRoster,editRequestState,previewEdit,editRequest,operationsStatus,accountRecovery,registerRecovery,acknowledgeRecovery,linkedRequest,rosterState,rosterChoice,previewRosterRange,shareRosterRange,shareRoster,unshareRoster,listRoster,rosterPeriod,refreshRosterPreview,refreshRosterShare,previewDirect,createDirect,searchRequests,history,board,createRequest,previewRequest,calendarChoices,previewProposal,propose,cancelRequest,proposalAction,previewCalendar,applyCalendar,setPrefs } from '../services/shift-swaps.service.js';
 const router=Router();
 router.use((_req,res,next)=>{res.set('Cache-Control','no-store, private');next();});
 router.get('/consent',(req,res)=>res.json({policy:swapPolicy,hash:swapPolicyHash,state:swapConsent(req.user.id),eligible:['captain','sailor'].includes(req.user.professional_role)}));
@@ -41,6 +41,9 @@ router.post('/roster/:id/unshare',call(req=>unshareRoster(req.user.id,req.params
 router.post('/direct/preview',call(req=>previewDirect(req.user.id,req.body)));
 router.post('/direct',call(req=>createDirect(req.user.id,req.body)));
 router.post('/operations/status',call(req=>operationsStatus(req.user.id,req.body)));
+router.get('/operations/recovery',call(req=>accountRecovery(req.user.id)));
+router.post('/operations/recovery',call(req=>registerRecovery(req.user.id,req.body)));
+router.post('/operations/recovery/ack',call(req=>acknowledgeRecovery(req.user.id,req.body)));
 router.post('/search',call(req=>searchRequests(req.user.id,req.body)));
 router.post('/requests/preview',call(req=>previewRequest(req.user.id,req.body)));
 router.put('/preferences',call(req=>setPrefs(req.user.id,req.body)));
