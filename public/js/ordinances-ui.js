@@ -1,5 +1,5 @@
 import {declaredGroup,groupLabels,localDay} from './ordinances-periods.js';
-import {selectRecords,availableZones,zonesOf,resultCounts,analysisOf} from './ordinances-consultation.js';
+import {selectRecords,availableZones,zonesOf,resultCounts,analysisOf,displayNumber} from './ordinances-consultation.js';
 let initialized=false,flight=null,data=null,visibleLimit=20,loadState='idle';
 const expanded=new Set();
 const el=id=>document.getElementById(id);
@@ -46,7 +46,7 @@ function render(){
   const list=el('ordinances-list');list.replaceChildren();
   for(const r of records.slice(0,visibleLimit)){
     const row=node('article',null,'surface ordinances-item');
-    const heading=node('h3');heading.append(svg('list'),node('span','Ordinanza '+r.number));
+    const heading=node('h3');heading.append(svg('list'),node('span','Ordinanza '+displayNumber(r)));
     row.append(heading,meta(names[r.source]||r.source,'shield'),node('p',r.description));
     if(r.coverage==='da verificare')row.append(meta('Pertinenza geografica o tematica da verificare','alert'));
     if(r.relevance==='riferimento alla linea')row.append(meta('Riferimento al servizio di linea rilevato','ship'));
@@ -57,7 +57,7 @@ function render(){
     if(r.published)row.append(node('p','Pubblicazione: '+r.published,'measurement-meta'));
     if(r.declaredStart||r.declaredEnd)row.append(node('p','Date dichiarate nella scheda: '+(r.declaredStart||'inizio non indicato')+' – '+(r.declaredEnd||'fine non indicata'),'measurement-meta'));
     if(r.attachmentStatus)row.append(node('p',r.attachmentStatus,'measurement-meta'));
-    if(r.archived)row.append(node('p','Documento conservato nell’archivio. Presenza nell’indice attuale non confermata.','measurement-meta'));
+    if(r.archived){const checked=Date.parse(r.lastSeen);row.append(meta('Ultimo riscontro nell’archivio'+(Number.isFinite(checked)?': '+fmt.format(new Date(checked)):'')+' · presenza attuale da verificare','clock'));}
     const original=link(r.source==='laguna'?'Apri PDF ufficiale':'Apri scheda ufficiale',r.url);original.className='btn btn-secondary btn-sm ordinances-original';original.prepend(svg('external'));const actions=node('div',null,'ordinances-actions');actions.append(original);row.append(actions);
     renderEvidence(row,r);
     list.append(row);
