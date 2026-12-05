@@ -68,7 +68,8 @@ async function notification(page,body,id,{slow=false,fail=false}={}){
   if(slow||fail){await loading.waitFor({state:'visible'});assert.equal(await page.locator('#ui-loading:not([hidden])').count(),1);}
   if(fail){await page.locator('#notification-status').filter({hasText:'Lettura non registrata'}).waitFor();await loading.waitFor({state:'hidden'});assert.equal(await page.locator('#modal-notifications').isVisible(),true);assert.equal(await item.isVisible(),true);await page.locator('#notification-close').click();}
   else{await page.locator('#discussion-log .discussion-message').filter({hasText:body}).waitFor();await loading.waitFor({state:'hidden'});assert.equal(await page.locator('#discussion-boat').inputValue(),String(id));assert.equal(await page.locator('#modal-notifications').isHidden(),true);await page.locator('.discussion-history .report-watermark').waitFor({state:'visible'});}
-  results.push({label:'notification-'+(fail?'read-error':slow?'slow':'normal'),elapsedMs:Date.now()-start,synthetic:true,passed:true});
+  const result={label:'notification-'+(fail?'read-error':slow?'slow':'normal'),elapsedMs:Date.now()-start,synthetic:true,passed:true};
+  results.push(result);console.log('UX_NOTIFICATION_OK '+JSON.stringify(result));
  }finally{await page.unroute('**/api/notifications/read',handler);}
 }
 try{
@@ -145,11 +146,40 @@ try{
  }finally{await a.context.close();await b.context.close();}
  for(const [account,allowed] of [['DEMO2',false],['DEMO4',true]]){
   const {page,context}=await session(account);try{
-   await ready(page,account);await open(page,'flotta');
-   assert.equal(await page.locator('#fleet-tab-reports').isVisible(),allowed);
+   await ready(page,account);
+   console.log('UX_ROLE_START '+account);
    assert.equal((await context.request.get(base+'/api/chat/boats')).status(),allowed?200:403);
    assert.equal(await page.locator('#btn-admin').isHidden(),true);
    assert.equal((await context.request.get(base+'/api/admin/users')).status(),403);
+   if(allowed){
+    // The earlier synthetic captain messages are unread by this inspector.
+    // The Home panel intentionally opens the unread-discussions chooser first.
+    const unread=page.locator('#home-discussion-unread');
+    await unread.waitFor({state:'visible'});
+    await page.locator('[data-open-view="flotta"]').click();
+    const chooser=page.getByRole('dialog',{name:'Discussioni non lette',exact:true});
+    await chooser.waitFor({state:'visible'});
+    await page.screenshot({path:path.join(output,'390-light-E05-inspector-unread-chooser.png')});
+    await chooser.locator('.unread-discussions-list button').first().click();
+    await chooser.waitFor({state:'hidden'});
+    await page.locator('.app-view[data-view="flotta"]').waitFor({state:'visible'});
+    await page.locator('#discussion-log .discussion-message').filter({hasText:'QA synthetic notification failure'}).waitFor();
+    await page.locator('.discussion-history .report-watermark').waitFor({state:'visible'});
+    await page.locator('#ui-loading').waitFor({state:'hidden'});
+    await capture(page,'E05-inspector-authorized-discussion',390,'light');
+   }else{
+    assert.equal(await page.locator('#home-discussion-unread').isHidden(),true);
+    await open(page,'flotta');
+    assert.equal(await page.locator('.discussion-surface').count(),0);
+    await capture(page,'E05-sailor-discussion-denied',390,'light');
+   }
+   assert.equal(await page.locator('#fleet-tab-reports').isVisible(),allowed);
+   results.push({label:'E05-E14-role-'+account,discussionAllowed:allowed,adminAllowed:false,passed:true});
+   console.log('UX_ROLE_OK '+account);
+  }catch(error){
+   await page.screenshot({path:path.join(output,'role-'+account+'-failure.png')}).catch(()=>{});
+   console.error('UX_ROLE_FAILURE '+account+' '+JSON.stringify(await page.evaluate(()=>({url:location.href,visibleView:[...document.querySelectorAll('.app-view')].find(e=>!e.hidden)?.dataset.view,dialogs:[...document.querySelectorAll('[role=dialog]')].filter(e=>e.getClientRects().length).map(e=>e.getAttribute('aria-labelledby')),unread:document.getElementById('home-discussion-unread')?.textContent})).catch(()=>null)));
+   throw error;
   }finally{await context.close();}
  }
  assert.deepEqual(errors,[],'Browser page errors');console.log('UX_AUDIT_BROWSER_OK');
