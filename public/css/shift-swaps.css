@@ -469,3 +469,10 @@
 .swap-page .swap-export-wrap{display:flex;justify-content:flex-end;margin-top:12px;padding-top:8px;border-top:1px solid var(--line)}
 .swap-page .swap-export-wrap .shift-control{min-height:44px;min-width:44px;max-width:100%;gap:6px}
 @media(max-width:360px){.swap-page .swap-navigation .shift-panes.swap-tabs{gap:4px}.swap-page .swap-navigation .shift-panes.swap-tabs [role=tab]{font-size:var(--fs-xs)}}
+
+/* Offer reply hierarchy and quantitative differences use the shared theme tokens. */
+.swap-reply-status{display:block;color:var(--muted);font-size:var(--fs-xs);font-weight:400;white-space:normal;overflow-wrap:anywhere}
+.swap-delta-up{color:var(--ok);font-weight:650}
+.swap-delta-down{color:var(--late);font-weight:650}
+.swap-delta-zero{color:var(--muted)}
+.swap-bundle-comparison .swap-preview-table{width:100%;font-variant-numeric:tabular-nums}

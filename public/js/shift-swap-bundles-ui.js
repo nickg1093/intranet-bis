@@ -21,15 +21,27 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
   return c;
  }
  const signed=(n,minutes=false)=>{if(!Number.isFinite(n))return '—';const value=minutes?min(Math.abs(n)):String(Math.abs(n));return n===0?'0':(n>0?'+':'−')+value;};
+ const deltaClass=n=>n>0?'swap-delta-up':n<0?'swap-delta-down':'swap-delta-zero';
+ const absolute=(n,minutes)=>Number.isFinite(n)?(n<0?'−':'')+(minutes?min(Math.abs(n)):String(Math.abs(n))):'—';
  function comparison(c,items=[],expanded=false){
   const wrap=node('section',null,'swap-form-section swap-bundle-comparison');wrap.append(title('Confronto del mio calendario'));
   if(!c){wrap.append(node('p','Il riepilogo sarà disponibile dopo che il collega avrà indicato i turni mancanti.','muted'));return wrap;}
-  const grid=node('div',null,'swap-bundle-totals');
-  const metrics=[['worked_actual','Presenza',true],['paid_total','Ore retribuite',true],['night','Notturno',true],['overtime_gross','Straordinario lordo',true],['shortfall','Ore mancanti',true],...items.map(i=>[i.id,i.label,false])];
-  for(const [key,label,minutes] of metrics){const delta=c.impact?.delta?.[key];if(!Number.isFinite(delta))continue;const row=node('div',null,'swap-bundle-total');row.append(node('span',label),node('strong',signed(delta,minutes)));grid.append(row);}
-  wrap.append(grid);
-  if(c.months?.length){const monthly=()=>{const d=node('div',null,'swap-list');for(const m of c.months){const section=node('section',null,'swap-sheet-section');section.append(node('h4',monthLabel(m.month+'-01',true)),node('p',signed(m.delta.paid_total,true)+' retribuite · '+signed(m.delta.worked_actual,true)+' presenza'));d.append(section);}return d;};if(expanded)wrap.append(monthly());else wrap.append(sheetButton('Riepiloghi mensili',monthly,'calendar'));}
-  wrap.append(node('p','Differenze calcolate con il motore del Calendario. Le indennità automatiche sono suggerite, non costituiscono liquidazione.','muted'));return wrap;
+  const metrics=[['worked_actual','Presenza',true],['paid_total','Ore retribuite',true],['night','Notturno',true],['overtime_gross','Straordinario lordo',true],['shortfall','Carenza',true],['compensatory','Recupero compensativo',true],['overtime_ferial','Saldo straordinario feriale',true],['overtime_festive','Straordinario festivo',true],['overtime','Saldo straordinario complessivo',true],['night_ferial','Notturno feriale',true],['festive_night','Notturno festivo',true],['festive_work','Lavoro festivo ordinario',true],['festive_work_days','Giornate festive lavorate',false],['holiday_not_enjoyed','Festività non godute',false],['sunday_work_days','Domeniche lavorate',false],['rests','Riposi ordinari',false],['comp_rests','Riposi compensativi',false],...items.map(i=>[i.id,i.label,false])];
+  const table=impact=>{
+   const t=node('table',null,'swap-preview-table'),head=node('thead'),header=node('tr'),body=node('tbody');
+   for(const name of ['Voce','Attuale','Proposto','Δ']){const th=node('th',name);th.scope='col';header.append(th);}head.append(header);t.append(head,body);
+   for(const [key,label,minutes] of metrics){const delta=impact?.delta?.[key];if(!Number.isFinite(delta))continue;const row=node('tr'),th=node('th',label);th.scope='row';row.append(th,node('td',absolute(impact.current?.[key],minutes)),node('td',absolute(impact.proposed?.[key],minutes)),node('td',signed(delta,minutes),deltaClass(delta)));body.append(row);}
+   return t;
+  };
+  if(expanded){
+   wrap.append(table(c.impact));
+   for(const m of c.months||[]){const section=node('section',null,'swap-sheet-section');section.append(node('h4',monthLabel(m.month+'-01',true)),table(m));wrap.append(section);}
+  }else{
+   const grid=node('div',null,'swap-bundle-totals');
+   for(const [key,label,minutes] of metrics.filter(([key],i)=>i<5||items.some(x=>x.id===key))){const delta=c.impact?.delta?.[key];if(!Number.isFinite(delta))continue;const row=node('div',null,'swap-bundle-total');row.append(node('span',label),node('strong',signed(delta,minutes),deltaClass(delta)));grid.append(row);}
+   wrap.append(grid,sheetButton('Dettaglio ore e indennità',()=>comparison(c,items,true),'chart'));
+  }
+  wrap.append(node('p','Verde: incremento. Rosso: diminuzione. Grigio: invariato. Il segno indica una variazione quantitativa, non un vantaggio economico.','muted'),node('p','Differenze calcolate con il motore del Calendario. Le indennità automatiche sono suggerite, non costituiscono liquidazione.','muted'));return wrap;
  }
  function choiceField(label,value,choices,onChange){
   const field=node('div',null,'field swap-bundle-field'),caption=node('label',label),button=node('button',null,'shift-control swap-bundle-choice');
@@ -154,7 +166,7 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
  }
  function card(t,openCounter){
   const c=node('article',null,'surface swap-item swap-bundle-card');c.dataset.proposalId=t.id;c.dataset.practiceId=t.id;
-  const head=node('header',null,'swap-bundle-header');head.append(title(t.peer.name),node('span',t.exchanges.length+' '+(t.exchanges.length===1?'scambio':'scambi'),'muted'));c.append(head,node('p',label(t),'swap-meta'));
+  const head=node('header',null,'swap-bundle-header');head.append(title(t.peer.name),node('span',t.exchanges.length+' '+(t.exchanges.length===1?'scambio':'scambi'),'muted'));c.append(head,node('p',label(t),'swap-meta'));if(t.offer_id)c.append(node('p',t.sender?'Risposta alla tua offerta':'Risposta a un’offerta in Bacheca','swap-meta'));
   const pairs=node('div',null,'swap-bundle-summary');for(const x of t.exchanges.slice(0,2)){const row=node('p',null,'swap-bundle-summary-row');row.append(node('span',x.own_date===x.other_date?fmt(x.own_date):fmt(x.own_date)+' – '+fmt(x.other_date),'muted'),node('strong',(x.own?.code||'Da concordare')+' ↔ '+(x.other?.code||'Da concordare')));pairs.append(row);}c.append(pairs,sheetButton('Tutti gli scambi ('+t.exchanges.length+')',()=>{const list=node('div',null,'swap-bundle-list');for(const [i,x] of t.exchanges.entries())list.append(pairCard(x,i));return list;},'exchange'));
   if(t.comparison)c.append(sheetButton('Confronto ore e indennità',()=>comparison(t.comparison,t.allowance_items||[],true),'chart'));
   const next=node('p',null,'swap-next-action'),actions=node('div',null,'swap-actions');let text='';
@@ -180,5 +192,5 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
   if(actions.childElementCount){secondaryActions(actions,{preferFirst:true});c.append(actions);}
   return c;
  }
- return {start,clear,card,active:()=>!!model,uncertain:()=>!!model?.pending?.uncertain};
+ return {start,clear,card,label,active:()=>!!model,uncertain:()=>!!model?.pending?.uncertain};
 }

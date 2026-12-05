@@ -1,4 +1,4 @@
-import {createBundleUI} from './shift-swap-bundles-ui.js?v=3';
+import {createBundleUI} from './shift-swap-bundles-ui.js?v=4';
 import {createSwapSheets} from './shift-swap-sheets.js?v=2';
 import {applyShiftColor} from './shift-colors.js';
 import {legacyBounds,validBounds,matchesTime} from './shift-swap-time.js?v=47';
@@ -669,6 +669,27 @@ function renderPractices(){
  if(!items.length){const empty=node('div',null,'swap-empty');empty.append(svg('inbox'),node('p',bucket==='todo'?'Nessuna pratica da gestire.':bucket==='active'?'Nessuna pratica in corso.':'Nessuna pratica conclusa.'));host.append(empty);return;}
  for(const item of items){
   if(item.bundle){host.append(bundleUI.card(item.bundle,t=>beginBundle({peer:t.peer,original:t})));continue;}
+  if(item.request&&item.bundles?.length){
+   const card=reqCard(item.request,true),threads=item.bundles,legacy=item.proposals||[];
+   card.dataset.practiceId=item.id;
+   card.querySelector('h3 span').prepend(document.createTextNode('La tua offerta · '));
+   const count=new Set(threads.map(t=>t.peer.key)).size,pending=threads.filter(t=>t.bucket==='todo').length;
+   const trigger=sheetButton(count+' '+(count===1?'collega interessato':'colleghi interessati'),()=>{
+    const list=node('div',null,'swap-list');
+    for(const t of [...threads].sort((a,b)=>({todo:0,active:1,closed:2}[a.bucket]-{todo:0,active:1,closed:2}[b.bucket]))){
+     const entry=sheetButton(t.peer.name,()=>bundleUI.card(t,x=>beginBundle({peer:x.peer,original:x})),'user');
+     entry.dataset.relatedId=t.id;
+     entry.querySelector('span').append(node('small',bundleUI.label(t)+' · '+t.exchanges.length+' '+(t.exchanges.length===1?'scambio':'scambi'),'swap-reply-status'));
+     list.append(entry);
+    }
+    for(const p of legacy)list.append(proposalCard(p));
+    return list;
+   },'inbox');
+   trigger.dataset.relatedTrigger='true';
+   card.dataset.relatedProposals=[...threads,...legacy].map(t=>t.id).join(',');
+   if(pending)card.append(node('p',pending+' '+(pending===1?'trattativa da gestire':'trattative da gestire'),'swap-meta'));
+   card.append(trigger);host.append(card);continue;
+  }
   const related=item.proposals,main=related.find(p=>['agreed','approved','refused'].includes(p.status));
   let card;
   if(item.request&&main){card=proposalCard(main);card.querySelector('h3 span').prepend(document.createTextNode('Annuncio · '));}
@@ -872,7 +893,7 @@ export function deactivateSwapView(){
 export async function openNotificationProposal(id){
  if(!viewActive||!data||$('main').hidden)throw Error('Area cambi non disponibile.');
  if(busy||!$('editor').hidden)throw Error('Completa l’operazione aperta, poi riapri la notifica.');
- const epoch=viewEpoch;let result;try{const bundle=await api('/bundles/'+encodeURIComponent(id));if(bundle){for(const key of ['filter-date','filter-month','filter-kind','filter-line','filter-start','filter-start-before','filter-end'])$(key).value='';syncMenus();resetHistory();tab='mine';setTabs(false);await loadPractices({focus:id});const card=[...$('recent-list').querySelectorAll('[data-proposal-id]')].find(n=>n.dataset.proposalId===id);if(!card)throw Error('Pratica non disponibile.');practiceExplicit=true;card.tabIndex=-1;card.focus({preventScroll:true});card.scrollIntoView({block:'center'});return;}}catch(e){if(e.status!==404)throw e;}result=await api('/proposals/'+encodeURIComponent(id));
+ const epoch=viewEpoch;let result;try{const bundle=await api('/bundles/'+encodeURIComponent(id));if(bundle){for(const key of ['filter-date','filter-month','filter-kind','filter-line','filter-start','filter-start-before','filter-end'])$(key).value='';syncMenus();resetHistory();tab='mine';setTabs(false);await loadPractices({focus:id});const card=[...$('recent-list').querySelectorAll('[data-proposal-id]')].find(n=>n.dataset.proposalId===id);practiceExplicit=true;if(!card){const parent=[...$('recent-list').querySelectorAll('[data-related-proposals]')].find(n=>n.dataset.relatedProposals.split(',').includes(id));if(!parent)throw Error('Pratica non disponibile.');parent.querySelector('[data-related-trigger]')?.click();[...document.querySelectorAll('[data-related-id]')].find(n=>n.dataset.relatedId===id)?.click();return;}card.tabIndex=-1;card.focus({preventScroll:true});card.scrollIntoView({block:'center'});return;}}catch(e){if(e.status!==404)throw e;}result=await api('/proposals/'+encodeURIComponent(id));
  if(epoch!==viewEpoch||!viewActive)return;
  if(!result.proposal)throw Error('Pratica non disponibile.');
  data.proposals=[result.proposal,...data.proposals.filter(p=>p.id!==id)];
@@ -880,7 +901,7 @@ export async function openNotificationProposal(id){
  for(const key of ['filter-date','filter-month','filter-kind','filter-line','filter-start','filter-start-before','filter-end'])$(key).value='';
  syncMenus();resetHistory();tab='mine';setTabs(false);await loadPractices({focus:id});
  const card=[...$('recent-list').querySelectorAll('[data-proposal-id]')].find(n=>n.dataset.proposalId===id);
- if(!card){const parent=[...$('recent-list').querySelectorAll('[data-related-proposals]')].find(n=>n.dataset.relatedProposals.split(',').includes(id));if(!parent)throw Error('Pratica non disponibile.');parent.querySelector('.swap-sheet-trigger:last-child')?.click();return;}practiceExplicit=true;
+ if(!card){const parent=[...$('recent-list').querySelectorAll('[data-related-proposals]')].find(n=>n.dataset.relatedProposals.split(',').includes(id));if(!parent)throw Error('Pratica non disponibile.');practiceExplicit=true;(parent.querySelector('[data-related-trigger]')||parent.querySelector('.swap-sheet-trigger:last-child'))?.click();return;}practiceExplicit=true;
  card.tabIndex=-1;card.focus({preventScroll:true});card.scrollIntoView({block:'center'});
 }
 export async function activateSwapView(requestId=null,context=null){

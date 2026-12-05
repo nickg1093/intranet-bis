@@ -998,7 +998,7 @@ export function personalPractices(id,query={}){
  if(!['auto',...buckets].includes(selected)||!Number.isSafeInteger(page)||page<1||page>100000)fail('Pagina non valida.',400);
  const calendar=canCalendar(id),today=todayRome(),groups=new Map(),peers=new Map();
  const own=prepare("SELECT * FROM shift_swap_requests WHERE owner_id=? AND json_extract(offer_json,'$.kind')='work' AND NOT EXISTS(SELECT 1 FROM shift_swap_direct d WHERE d.request_id=shift_swap_requests.id) ORDER BY created_at DESC,id").all(id);
- for(const row of own){if(prepare("SELECT 1 FROM shift_swap_threads WHERE offer_id=? AND status IN ('agreed','approved','completed') LIMIT 1").get(row.id))continue;groups.set(row.id,{id:row.id,row,own:true,proposals:[],created_at:row.created_at});}
+ for(const row of own)groups.set(row.id,{id:row.id,row,own:true,proposals:[],bundles:[],created_at:row.created_at});
  const proposals=prepare("SELECT p.* FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id WHERE (r.owner_id=? OR p.proposer_id=?) AND json_extract(r.offer_json,'$.kind')='work' AND json_extract(p.offer_json,'$.kind')='work' ORDER BY p.created_at DESC,p.id").all(id,id);
  for(const p of proposals){
   const row=groups.get(p.request_id)?.row||req(p.request_id),owner=row.owner_id===id,peer=owner?p.proposer_id:row.owner_id;
@@ -1017,26 +1017,30 @@ export function personalPractices(id,query={}){
  }
  const lists={todo:[],active:[],closed:[]};
  const date=String(query.date||''),month=String(query.month||''),kind=String(query.kind||''),line=String(query.line||'');
+ const bundleMatches=bundle=>{
+  const dates=bundle.exchanges.flatMap(x=>[x.own_date,x.other_date]);
+  return !(date&&!dates.includes(date)||month&&!dates.some(d=>d.startsWith(month))||kind&&!bundle.exchanges.some(x=>(x.own_date===x.other_date?'same':'rest')===kind)||line&&!bundle.exchanges.some(x=>x.own?.line===line)||!bundle.exchanges.some(x=>x.own&&matchesTime(x.own,query)));
+ };
+ for(const bundle of bundleEngine.list(id)){
+  const group=bundle.offer_id&&groups.get(bundle.offer_id);
+  if(group?.own){group.bundles.push(bundle);if(bundle.created_at>group.created_at)group.created_at=bundle.created_at;}
+  else if(bundleMatches(bundle))lists[bundle.bucket].push({id:bundle.id,bundle,proposals:[],created_at:bundle.created_at});
+ }
  for(const g of groups.values()){
   const offer=g.own?parse(g.row.offer_json):parse(g.row.owner_id===id?g.row.offer_json:g.proposals[0].p.offer_json),wanted=parse(g.row.wanted_json);
-  if(date&&(date<offer.from||date>offer.to)||month&&(offer.from.slice(0,7)>month||offer.to.slice(0,7)<month)||kind&&wanted.mode!==kind||line&&offer.line!==line||!matchesTime(offer,query))continue;
+  if((date&&(date<offer.from||date>offer.to)||month&&(offer.from.slice(0,7)>month||offer.to.slice(0,7)<month)||kind&&wanted.mode!==kind||line&&offer.line!==line||!matchesTime(offer,query))&&!g.bundles?.some(bundleMatches))continue;
   const request=g.own?publicReq(g.row,me):null;
   g.request=request;const open=request?.status==='open'&&!request.expired;
-  const bucket=g.proposals.some(x=>x.todo)||open&&request.stale?'todo':g.proposals.some(x=>x.active)||open?'active':'closed';
+  const bucket=g.bundles?.some(x=>x.bucket==='todo')||g.proposals.some(x=>x.todo)||open&&request.stale?'todo':g.bundles?.some(x=>x.bucket==='active')||g.proposals.some(x=>x.active)||open?'active':'closed';
   lists[bucket].push(g);
- }
- for(const bundle of bundleEngine.list(id)){
-  const dates=bundle.exchanges.flatMap(x=>[x.own_date,x.other_date]);
-  if(date&&!dates.includes(date)||month&&!dates.some(d=>d.startsWith(month))||kind&&!bundle.exchanges.some(x=>(x.own_date===x.other_date?'same':'rest')===kind)||line&&!bundle.exchanges.some(x=>x.own?.line===line)||!bundle.exchanges.some(x=>x.own&&matchesTime(x.own,query)))continue;
-  lists[bundle.bucket].push({id:bundle.id,bundle,proposals:[],created_at:bundle.created_at});
  }
  for(const values of Object.values(lists))values.sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.id.localeCompare(a.id));
  const counts=Object.fromEntries(buckets.map(k=>[k,lists[k].length]));
  const focus=typeof query.focus==='string'?query.focus:'';
- const found=focus?buckets.flatMap(k=>lists[k].map((g,i)=>({k,g,i}))).find(x=>x.g.id===focus||x.g.proposals.some(v=>v.p.id===focus)):null;
+ const found=focus?buckets.flatMap(k=>lists[k].map((g,i)=>({k,g,i}))).find(x=>x.g.id===focus||x.g.proposals.some(v=>v.p.id===focus)||x.g.bundles?.some(v=>v.id===focus)):null;
  const bucket=found?.k||(selected==='auto'?(buckets.find(k=>counts[k])||'todo'):selected);
  const size=20,actualPage=found?Math.floor(found.i/size)+1:Math.min(page,Math.max(1,Math.ceil(counts[bucket]/size)));
- const items=lists[bucket].slice((actualPage-1)*size,actualPage*size).map(g=>g.bundle?({id:g.id,bundle:g.bundle,request:null,proposals:[]}):({id:g.id,request:g.request?{...g.request,editable:g.row.status==='open'&&!g.request.expired&&!hasProposals(g.row.id)}:null,proposals:g.proposals.flatMap(({p})=>publicProposal(id,me,p))}));
+ const items=lists[bucket].slice((actualPage-1)*size,actualPage*size).map(g=>g.bundle?({id:g.id,bundle:g.bundle,request:null,proposals:[]}):({id:g.id,request:g.request?{...g.request,editable:g.row.status==='open'&&!g.request.expired&&!hasProposals(g.row.id)}:null,proposals:g.proposals.flatMap(({p})=>publicProposal(id,me,p)),bundles:g.bundles||[]}));
  return {bucket,page:actualPage,counts,hasNext:actualPage*size<counts[bucket],items};
 }
 export function board(id){
