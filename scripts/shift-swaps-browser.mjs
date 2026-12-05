@@ -176,7 +176,13 @@ try{
    if(geometry.count){assert.ok(geometry.rows.every(r=>r.h>=44&&r.left>=geometry.box[0]&&r.right<=geometry.box[1]+1&&r.scroll<=r.client+1),label+' row clipping '+JSON.stringify(geometry));assert.ok(geometry.rows.every(r=>Math.abs(r.width-geometry.rows[0].width)<2),label+' row alignment');}
    await page.screenshot({path:path.join(output,width+'-'+theme+'-'+label+'.png')});
   }
+  async function auditViewport(label){
+   const geometry=await page.evaluate(expected=>({expected,inner:innerWidth,client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,visual:visualViewport?.width,scale:visualViewport?.scale,overflow:[...document.querySelectorAll('body *')].filter(e=>!e.closest('.swap-roster-scroll')&&e.getClientRects().length&&e.getBoundingClientRect().right>expected+1).slice(0,12).map(e=>({id:e.id,tag:e.tagName,cls:typeof e.className==='string'?e.className:'',right:Math.round(e.getBoundingClientRect().right)}))}),width);
+   console.log('VIEWPORT_GEOMETRY '+label+' '+JSON.stringify(geometry));
+   assert.ok(Math.abs(geometry.inner-width)<=1&&geometry.client<=width+1&&geometry.scroll<=width+1&&Math.abs((geometry.visual??width)-width)<=1&&Math.abs((geometry.scale??1)-1)<.01,label+' expanded mobile viewport '+JSON.stringify(geometry));
+  }
   const audit=async label=>{
+   await auditViewport(label);
    const nav=page.locator('.swap-navigation');
    if(await nav.isVisible()){
     const n=await nav.evaluate(e=>{const b=[...e.querySelectorAll('[role=tab]')].map(x=>{const r=x.getBoundingClientRect();return {top:r.top,bottom:r.bottom,width:r.width,height:r.height};});return b;});
@@ -238,6 +244,7 @@ try{
   await audit('roster-week');assert.match(await page.locator('#swap-roster-state').innerText(),/^Attivo$/);assert.match(await page.locator('#swap-roster-summary').innerText(),/giornat[ae] condivis[ae]/);assert.equal(await page.locator('#swap-roster-revoke').isHidden(),true);await page.locator('#swap-roster-policy-open').click();await page.getByRole('dialog',{name:'Calendario condiviso',exact:true}).waitFor();assert.equal(await page.locator('#swap-roster-revoke').isVisible(),true);await page.keyboard.press('Escape');await page.locator('.swap-sheet-overlay').waitFor({state:'hidden'});await page.locator('#swap-roster-help-open').click();await page.locator('.swap-sheet-overlay').getByRole('dialog',{name:'Come leggere il prospetto'}).waitFor();await page.keyboard.press('Escape');await page.locator('#swap-roster-filters-open').click();await page.locator('.swap-sheet-overlay').waitFor();await page.locator('#swap-roster-code').fill('LAA1');
   const filterReset=page.locator('#swap-roster-clear-filters');
   await filterReset.scrollIntoViewIfNeeded();
+  await auditViewport('roster-filter-sheet');
   const filterGeometry=await filterReset.evaluate(button=>{
    const rect=button.getBoundingClientRect(),dialog=button.closest('.swap-sheet-dialog'),scroll=dialog.querySelector('.swap-sheet-content'),footer=dialog.querySelector('.swap-sheet-footer'),bodyRect=scroll.getBoundingClientRect(),footerRect=footer.getBoundingClientRect();
    const hit=document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
@@ -258,7 +265,9 @@ try{
    assert.ok(pg.every(b=>b.height>=44&&b.center<=1.5&&b.textHeight<=b.line+1&&b.scroll<=b.client+1)&&pg[0].iconBefore&&pg[1].iconAfter,'Pager alignment '+JSON.stringify(pg));await page.unroute(pattern,fake);
    await page.locator('[data-roster-mode=month]').click();await page.locator('.swap-roster-table thead th').nth(7).waitFor();assert.equal(await page.locator('#swap-roster-results .swap-pagination').count(),0);
   }
+  await auditViewport('roster-before-scroll');
   const geo=await page.locator('.swap-roster-scroll').evaluate(e=>{const t=e.querySelector('tbody th'),before=t.getBoundingClientRect().left;e.scrollLeft=e.scrollWidth;const after=t.getBoundingClientRect().left;const style=getComputedStyle(t);return {before,after,background:style.backgroundColor,z:Number(style.zIndex),scroll:e.scrollLeft};});
+  await auditViewport('roster-after-scroll');
   assert.ok(Math.abs(geo.before-geo.after)<2&&geo.z>=4,'Sticky colleague geometry '+JSON.stringify(geo));
   await page.locator('.swap-roster-peer').filter({hasText:'Collega Test'}).click();
   await page.locator('[data-pair-index="0"]').waitFor();assert.equal(await entry.locator('[data-pair-index]').count(),1);

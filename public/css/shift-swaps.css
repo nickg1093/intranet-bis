@@ -515,3 +515,13 @@
 .swap-page .swap-sheet-footer-actions>:is(button,.btn){box-sizing:border-box;min-width:0;width:100%;min-height:44px;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
 .swap-page .swap-sheet-footer-actions>.shift-control{padding:8px 6px}
 .swap-page .swap-sheet-footer-actions>.btn{padding:8px 6px}
+
+/* E13: the wide roster table must not contribute its intrinsic width to
+   the parent grid or enlarge the mobile layout viewport. Only its own
+   scroll region may overflow horizontally. Do not clip the page root. */
+.swap-page :is(#swap-main,#swap-board-view,#swap-roster-view,#swap-roster-results){box-sizing:border-box;min-width:0;max-width:100%}
+.swap-page #swap-roster-view>.swap-form-section,.swap-page #swap-roster-results{grid-template-columns:minmax(0,1fr)}
+.swap-page #swap-roster-results{width:100%;min-width:0}
+.swap-page #swap-roster-results>*{min-width:0;max-width:100%}
+.swap-page .swap-roster-scroll{box-sizing:border-box;width:100%;min-width:0;max-width:100%;contain:inline-size;overflow:auto}
+.swap-page .swap-roster-scroll .swap-roster-table{width:max-content;min-width:100%}
