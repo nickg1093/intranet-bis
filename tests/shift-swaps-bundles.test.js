@@ -39,6 +39,10 @@ test('Unico cambio: multi-scambio, revisioni, privacy, autorizzazione e aggiorna
  add('B','2026-12-25','CODICE PERSONALE SEGRETO','10:00','16:00',360,'NOTA PRIVATA');
  add('C','2026-12-08','LAA2','10:15','18:10',445);
  add('D','2026-12-08','LAA2','10:15','18:10',445);
+ // An independent public offer after the existing multi-calendar transaction.
+ add('A','2026-12-28','LAA1','06:15','12:45',390);
+ add('B','2026-12-28','LAA2','10:15','18:10',445);
+ add('D','2026-12-28','LAA2','10:15','18:10',445);
  const server=createServer(app);await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const base='http://127.0.0.1:'+server.address().port;
  const call=async(who,url,method='GET',body,headers={})=>{const res=await fetch(base+url,{method,headers:{'Content-Type':'application/json',Cookie:cookies[who]||'',...headers},body:body===undefined?undefined:JSON.stringify(body)});return {status:res.status,data:await res.json()};};
@@ -114,6 +118,36 @@ test('Unico cambio: multi-scambio, revisioni, privacy, autorizzazione e aggiorna
    const month=await read(who,'/api/shifts?from=2026-12-01&to=2026-12-31&detail=1'),annual=await read(who,'/api/shifts/annual?year=2026');assert.deepEqual(annual.months.find(x=>x.date==='2026-12-01').totals,month.totals);
   }
   const exportA=await read('A',p+'/export');assert.equal(exportA.trattative[0].revisions.length,2);assert.doesNotMatch(JSON.stringify(exportA.trattative),/NOTA PRIVATA B|SEGRETO|@example|stamp/);
+  // Board replies remain separate negotiations inside a single owner practice.
+  const offerId=randomUUID(),publicDraft={id:offerId,offer:{kind:'work',from:'2026-12-28',code:'LAA1'},wanted:{mode:'same'},calendar:true};
+  const publicPreview=await check(mutation('A','/requests/preview',publicDraft));
+  await check(mutation('A','/requests',{...publicDraft,review_token:publicPreview.review_token}));
+  const replies=[];
+  for(const who of ['B','D']){
+   const reply=await submit(who,{id:randomUUID(),offer_id:offerId,peer:bundleEngine.contactKey(ids.A),exchanges:[{own_date:'2026-12-28',other_date:'2026-12-28'}]});
+   assert.equal(reply.saved.offer_id,offerId);assert.equal(reply.saved.origin,'board');assert.equal(reply.saved.sender,false);assert.equal(reply.saved.complete,true);
+   replies.push(reply.saved.id);
+   const privateList=await read(who,p+'/practices?bucket=active');
+   assert.ok(privateList.items.some(x=>x.bundle?.id===reply.saved.id),'Responder sees own practice');
+   assert.ok(!privateList.items.some(x=>x.request?.id===offerId),'Responder must not see the owner grouping');
+  }
+  const grouped=await read('A',p+'/practices?bucket=todo&date=2026-12-28');
+  assert.equal(grouped.items.length,1);const group=grouped.items[0];
+  assert.equal(group.id,offerId);assert.equal(group.request.id,offerId);
+  assert.deepEqual(group.bundles.map(x=>x.id).sort(),[...replies].sort());
+  assert.equal(new Set(group.bundles.map(x=>x.peer.key)).size,2);
+  assert.ok(group.bundles.every(x=>x.sender&&x.bucket==='todo'&&x.offer_id===offerId));
+  for(const replyId of replies){
+   const focused=await read('A',p+'/practices?focus='+replyId);
+   assert.equal(focused.bucket,'todo');assert.ok(focused.items.some(x=>x.id===offerId&&x.bundles.some(b=>b.id===replyId)));
+  }
+  const agreedBoard=await check(action('A',replies[1],1,'accept'));
+  assert.equal(agreedBoard.status,'agreed');
+  assert.equal((await read('B',p+'/bundles/'+replies[0])).status,'cancelled');
+  const afterBoard=await read('A',p+'/practices?focus='+replies[1]);
+  assert.ok(afterBoard.items.some(x=>x.id===offerId&&x.bundles.some(b=>b.id===replies[1])),'The original offer remains visible after acceptance');
+  assert.deepEqual(getRows(),after,'Accepting a board negotiation must not change calendars');
+  console.log('BOARD_GROUP_OK: two colleagues, one owner group, focus, separate replies and cancellation on acceptance');
   await contact('B','revoke');assert.equal((await read('A',p+'/bundles/peers')).length,0);assert.equal((await read('A',p+'/bundles/'+tid)).status,'completed');
   // A roster-visible colleague can be selected without a direct-directory opt-in.
   rosterChoice(ids.B,{choice:'accept',version:privacy.rosterPolicy.version,hash:privacy.rosterPolicyHash});
