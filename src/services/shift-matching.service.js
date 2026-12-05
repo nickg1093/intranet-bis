@@ -27,6 +27,7 @@ export const restDates=w=>w?.mode==='rest'?(w.rest_dates||[w.from]):[];
 export const isRestKind=kind=>kind==='rest'||kind==='comp_rest';
 export const restKindAt=(wanted,date)=>wanted?.comp_rest_dates?.includes(date)?'comp_rest':'rest';
 export function normalizeWanted(input,offer,today=todayRome()) {
+ if(input?.target_date!==undefined){if(!validDate(input.target_date)||!offer)return null;const mode=input.target_date===offer.from?'same':'rest';if(mode==='same'&&input.rest_dates?.length)return null;const {target_date,...rest}=input;input={...rest,mode,from:mode==='same'?offer.from:(rest.rest_dates?.length?[...rest.rest_dates].sort()[0]:target_date)};if(mode==='rest'&&rest.rest_dates?.length&&!rest.rest_dates.includes(target_date))return null;}
  if(!input||!['same','rest'].includes(input.mode)||offer?.kind!=='work')return null;
  let alternatives=[];
  if(input.mode==='rest'){

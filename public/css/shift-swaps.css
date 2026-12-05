@@ -332,3 +332,41 @@
 .swap-page .swap-form-section .swap-calendar-choice:disabled{opacity:.55}
 @media(max-width:360px){.swap-page .swap-goal{grid-template-columns:16px minmax(0,1fr);padding:7px;gap:5px}.swap-page .swap-goal-arrow{display:none}.swap-page .swap-goal strong{font-size:var(--fs-xs)}.swap-page .swap-goal small{font-size:.75rem}}
 @media(min-width:700px){.swap-page .swap-toolbar{grid-template-columns:minmax(0,1fr) auto;gap:10px}.swap-page .swap-goals{grid-column:1;max-width:640px}.swap-page .swap-toolbar #swap-filter-toggle{grid-column:2}.swap-page .swap-calendar-choice{width:auto;justify-self:start}}
+
+/* Unified swap editor. All colors and typography inherit the PWA design tokens. */
+.swap-page .swap-toolbar{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+.swap-page .swap-goals{display:block;grid-column:1;min-width:0;max-width:none}
+.swap-page #swap-new{min-height:44px;width:100%;margin:0}
+.swap-page .swap-toolbar #swap-filter-toggle{grid-column:2;min-height:44px}
+.swap-page .swap-bundle-panel,.swap-page .swap-bundle-list,.swap-page .swap-bundle-peer-list{display:grid;gap:8px;min-width:0}
+.swap-page .swap-bundle-panel[hidden],.swap-page .swap-bundle-choice-list[hidden],.swap-page #swap-form[hidden]{display:none}
+.swap-page .swap-bundle-panel>h3,.swap-page .swap-bundle-panel>p,.swap-page .swap-bundle-heading{margin:0;min-width:0;overflow-wrap:anywhere}
+.swap-page .swap-entry-choice{display:grid;grid-template-columns:24px minmax(0,1fr) 18px;align-items:center;min-height:60px;gap:8px;padding:8px;text-align:start;white-space:normal;width:100%;background:var(--surface-2)}
+.swap-page .swap-entry-choice>span{display:grid;gap:4px;line-height:1.25;min-width:0;overflow-wrap:anywhere}
+.swap-page .swap-entry-choice small{font-size:var(--fs-xs);color:var(--muted);font-weight:400}
+.swap-page .swap-entry-choice .ic{color:var(--accent)}
+.swap-page .swap-bundle-header{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;flex-wrap:wrap}
+.swap-page .swap-bundle-header>*{min-width:0;overflow-wrap:anywhere}
+.swap-page .swap-bundle-card{min-width:0;max-width:100%;margin:0}
+.swap-page .swap-bundle-card .swap-bundle-card{padding:8px;background:var(--surface-2)}
+.swap-page .swap-bundle-card .swap-pair{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;min-width:0;margin:0}
+.swap-page .swap-bundle-card .swap-pair>div{min-width:0;overflow-wrap:anywhere}
+.swap-page .swap-bundle-card .swap-pair-time,.swap-page .swap-bundle-total strong{font-variant-numeric:tabular-nums}
+.swap-page .swap-bundle-remove{display:grid;place-items:center;min-width:44px;width:44px;min-height:44px;padding:0;flex:none}
+.swap-page .swap-bundle-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start}
+.swap-page .swap-bundle-field{min-width:0;position:relative}
+.swap-page .swap-bundle-field label{min-width:0;overflow-wrap:anywhere}
+.swap-page .swap-bundle-choice{display:flex;align-items:center;justify-content:space-between;gap:4px;text-align:start;width:100%;min-height:44px;padding:8px;white-space:normal;overflow-wrap:anywhere}
+.swap-page .swap-bundle-choice>span{min-width:0;flex:1}
+.swap-page .swap-bundle-choice>.ic{flex:none}
+.swap-page .swap-bundle-choice-list{display:grid;gap:4px;max-width:100%;padding:6px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface)}
+.swap-page .swap-bundle-choices{display:grid;gap:3px;max-height:240px;overflow:auto;min-width:0}
+.swap-page .swap-bundle-choices button,.swap-page .swap-bundle-peer-list button{white-space:normal;overflow-wrap:anywhere;text-align:start;min-height:44px;min-width:44px;justify-content:flex-start}
+.swap-page .swap-bundle-totals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.swap-page .swap-bundle-total{display:flex;flex-direction:column;justify-content:space-between;gap:4px;padding:6px;background:var(--surface-2);border-radius:var(--r-sm);min-width:0;overflow-wrap:anywhere}
+.swap-page .swap-bundle-panel input,.swap-page .swap-bundle-panel button:not(.swap-bundle-remove){min-height:44px}
+.swap-page .swap-roster-peer{min-height:44px;min-width:44px;width:100%;padding:4px;border:0;background:transparent;color:var(--accent);white-space:normal;text-align:start;overflow-wrap:anywhere;justify-content:flex-start}
+.swap-page .swap-roster-peer .ic{display:none}
+.swap-page .swap-roster-peer span{min-width:0;overflow-wrap:anywhere}
+@media(max-width:480px){.swap-page .swap-bundle-fields{grid-template-columns:minmax(0,1fr)}.swap-page .swap-bundle-panel .swap-actions{display:grid;grid-template-columns:minmax(0,1fr)}}
+@media(max-width:360px){.swap-page .swap-bundle-card .swap-pair>div{padding:6px}.swap-page .swap-entry-choice{grid-template-columns:18px minmax(0,1fr) 14px;gap:6px}.swap-page .swap-bundle-total{font-size:var(--fs-xs)}}

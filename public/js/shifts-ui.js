@@ -405,9 +405,8 @@ function showPreviewItem(item) {
   bindShiftDeletion(item,remove,el('shift-preview-confirmation'));
   const today=todayInVenice();
   el('shift-preview-swap-actions').hidden=!(['captain','sailor'].includes(professionalRole)&&['work','rest','comp_rest'].includes(item.kind)&&item.shift_date>today&&items.filter(x=>x.shift_date===item.shift_date).length===1);
-  el('shift-preview-swap-search').querySelector('span').textContent=item.kind==='work'?'Trova un cambio':'Sposta riposo';
-  el('shift-preview-swap-offer').querySelector('span').textContent=item.kind==='work'?'Offri questo turno':'Offri cambio riposo';
-  for(const action of ['search','offer'])el('shift-preview-swap-'+action).onclick=()=>{closePreview(false);document.dispatchEvent(new CustomEvent('calendar-swap-start',{detail:{date:item.shift_date,kind:item.kind,action}}));};
+  el('shift-preview-swap-start').querySelector('span').textContent='Proponi un cambio';
+  el('shift-preview-swap-start').onclick=()=>{closePreview(false);document.dispatchEvent(new CustomEvent('calendar-swap-start',{detail:{date:item.shift_date,kind:item.kind,action:'start'}}));};
   const code=String(item.code||'').trim().toUpperCase();
   const report=el('shift-report-missing');report.hidden=!(catalogLoaded&&['captain','sailor'].includes(professionalRole)&&item.kind==='work'&&/^[A-Z0-9]{1,32}$/.test(code)&&!catalog.some(t=>t.codice===code&&catalogValid(t,item.shift_date)));
   report.onclick=()=>{closePreview();openCatalogContribution({codice:code,inizio:item.start_time,fine:item.end_time,ore_retribuite:pad(Math.floor(item.paid_minutes/60))+':'+pad(item.paid_minutes%60)},item.shift_date);};

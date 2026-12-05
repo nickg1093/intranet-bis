@@ -1,8 +1,9 @@
+import { makeBundleEngine } from './shift-swap-bundles.service.js';
 import { matchesTime } from '../../public/js/shift-swap-time.js';
 import { preferredShiftColor } from './user-preferences.js';
 import db from '../config/database.js';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
-import { swapConsent, swapPolicy, swapPolicyHash, rosterConsent, rosterPolicy, rosterPolicyHash, recordRosterConsent } from './shift-swaps-privacy.service.js';
+import { swapConsent, swapPolicy, swapPolicyHash, rosterConsent, rosterPolicy, rosterPolicyHash, recordRosterConsent, contactPolicyHash } from './shift-swaps-privacy.service.js';
 import { hasPrivacyConsent, policyHash } from './privacy.js';
 import { getJwtSecret } from '../config/security.js';
 import { normalizeOffer, normalizeWanted, restDates, isRestKind, restKindAt, exchangeComparison, compatibleProfiles, wantedMatches, mutualMatch, todayRome, days, workRow, calendarScreen, estimate, interval, safetyInterval, romeInstants } from './shift-matching.service.js';
@@ -55,7 +56,7 @@ function activeWanted(r,offer,lockReader=locked){
 const wantedCurrent=(r,offer)=>!!activeWanted(r,offer);
 const expiredRequest=r=>{const offer=parse(r.offer_json),wanted=parse(r.wanted_json),today=todayRome();return offer.from<=today||!!wanted.to&&wanted.to<=today;};
 const requestRevision=r=>reviewToken({id:r.id,offer:r.offer_json,wanted:r.wanted_json,source:r.source_json,status:r.status,event:prepare("SELECT max(id) n FROM shift_swap_events WHERE request_id=? AND event_type IN ('published','edited')").get(r.id).n});
-const hasProposals=id=>!!prepare('SELECT 1 FROM shift_swap_proposals WHERE request_id=? LIMIT 1').get(id);
+const hasProposals=id=>!!prepare('SELECT 1 FROM shift_swap_proposals WHERE request_id=? LIMIT 1').get(id)||!!prepare('SELECT 1 FROM shift_swap_threads WHERE offer_id=? LIMIT 1').get(id);
 const publicReq=(r,u)=>({id:r.id,owner:name(u),offer:parse(r.offer_json),wanted:r.status==='open'?(activeWanted(r,parse(r.offer_json))||parse(r.wanted_json)):parse(r.wanted_json),status:r.status,expired:expiredRequest(r),stale:r.status==='open'&&!expiredRequest(r)&&(!current(r.owner_id,parse(r.offer_json),parse(r.source_json))||!wantedCurrent(r,parse(r.offer_json)))});
 // Calendar offers come exclusively from the authenticated user's rows. The
 // preview lists projections without materialising or modifying private data.
@@ -204,7 +205,7 @@ const intersects=(a,b)=>{
 };
 const lockOffers=locks=>locks.flatMap(l=>[parse(l.incoming),parse(l.outgoing)]);
 const overlapsLock=(offers,off,inc)=>offers.some(o=>intersects(o,off)||intersects(o,inc));
-const locked=(id,off,inc,except)=>overlapsLock(lockOffers(activeLocks(id,except)),off,inc);
+const locked=(id,off,inc,except)=>overlapsLock(lockOffers(activeLocks(id,except)),off,inc)||bundleEngine.locked(id,off,inc,except);
 
 function lockCheck(id,off,inc,except){
  if(locked(id,off,inc,except))fail('Una delle date è già coinvolta in un accordo.');
@@ -221,7 +222,7 @@ function projectedRows(id,from,to,stored,stats=null){
    if(date<rule.start_date||rule.until_date&&date>rule.until_date)continue;
    const delta=(Date.parse(date+'T12:00:00Z')-Date.parse(rule.start_date+'T12:00:00Z'))/86400000;
    if(delta%rule.interval_days||storedKeys.has(rule.series_id+'|'+date)||excepted.has(date))continue;
-   let row={...template,shift_date:date,id:'projected:'+rule.series_id+':'+date};
+   let row={...template,shift_date:date,series_id:rule.series_id,id:'projected:'+rule.series_id+':'+date};
    if(rule.follow_catalog&&row.kind==='work'){
     const t=shiftTemplate(row.code,date);if(!t){if(stats)stats.unavailable++;continue;}
     row={...row,start_time:t.inizio,end_time:t.fine,paid_minutes:minutes(t.ore_retribuite)};
@@ -432,6 +433,9 @@ export function cancelRequest(id,rid){
   if(r.status!=='open')fail('Non puoi annullare una richiesta già concordata.');
   prepare("UPDATE shift_swap_requests SET status='cancelled' WHERE id=?").run(rid);
   prepare("UPDATE shift_swap_proposals SET status='withdrawn' WHERE request_id=? AND status='pending'").run(rid);
+  const pendingBundles=prepare("SELECT id,revision FROM shift_swap_threads WHERE offer_id=? AND status='pending'").all(rid);
+  prepare("UPDATE shift_swap_threads SET status='cancelled',updated_at=CURRENT_TIMESTAMP WHERE offer_id=? AND status='pending'").run(rid);
+  for(const t of pendingBundles)prepare('INSERT INTO shift_swap_thread_events(thread_id,revision,actor_id,event_type) VALUES(?,?,?,?)').run(t.id,t.revision,id,'cancel');
   event(rid,null,id,'cancelled');return {ok:true};
  })();
 }
@@ -841,14 +845,16 @@ const calendarPolicyHash=policyHash('calendar');
 // Monotonic consent row IDs distinguish revoke/reaccept even within one second.
 // Expose only an opaque account-bound stamp, never internal row identifiers.
 export function accessRevision(id,qualification){
- const rows=prepare("SELECT (SELECT id FROM shift_swap_consents WHERE user_id=? ORDER BY id DESC LIMIT 1) AS bacheca, (SELECT id FROM shift_swap_roster_consents WHERE user_id=? ORDER BY id DESC LIMIT 1) AS roster, (SELECT id FROM privacy_events WHERE user_id=? AND purpose='calendar' ORDER BY id DESC LIMIT 1) AS calendar").get(id,id,id);
- return createHmac('sha256',getJwtSecret()).update(JSON.stringify(['shift-swaps/access/v1',id,qualification,rows,swapPolicyHash,rosterPolicyHash,calendarPolicyHash])).digest('hex');
+ const rows=prepare("SELECT (SELECT id FROM shift_swap_consents WHERE user_id=? ORDER BY id DESC LIMIT 1) AS bacheca, (SELECT id FROM shift_swap_roster_consents WHERE user_id=? ORDER BY id DESC LIMIT 1) AS roster, (SELECT id FROM privacy_events WHERE user_id=? AND purpose='calendar' ORDER BY id DESC LIMIT 1) AS calendar, (SELECT id FROM shift_swap_contact_consents WHERE user_id=? ORDER BY id DESC LIMIT 1) AS contact").get(id,id,id,id);
+ return createHmac('sha256',getJwtSecret()).update(JSON.stringify(['shift-swaps/access/v1',id,qualification,rows,swapPolicyHash,rosterPolicyHash,calendarPolicyHash,contactPolicyHash])).digest('hex');
 }
 export function operationsStatus(id,body){
  if(!enabled(id))fail('Accesso non disponibile.',403);
  if(!Array.isArray(body.ids)||!body.ids.length||body.ids.length>20)fail('Elenco operazioni non valido.',400);
  const ids=[...new Set(body.ids.map(validKey))];
  return {items:ids.map(key=>{
+  const bundle=prepare('SELECT thread_id FROM shift_swap_thread_revisions WHERE operation_id=? AND author_id=?').get(key,id);
+  if(bundle){try{const t=bundleEngine.thread(id,bundle.thread_id);return {id:key,recorded:true,type:'bundle',status:t.status};}catch(e){if(!e.swapStatus)throw e;}}
   const receipt=rosterReceipt(id,key);
   if(receipt)return {id:key,recorded:receipt.result_json!==null,type:'roster',kind:receipt.kind,...(receipt.result_json!==null?{status:'recorded'}:{})};
   const p=prop(key),r=req(key),e=editOperation(key);
@@ -992,7 +998,7 @@ export function personalPractices(id,query={}){
  if(!['auto',...buckets].includes(selected)||!Number.isSafeInteger(page)||page<1||page>100000)fail('Pagina non valida.',400);
  const calendar=canCalendar(id),today=todayRome(),groups=new Map(),peers=new Map();
  const own=prepare("SELECT * FROM shift_swap_requests WHERE owner_id=? AND json_extract(offer_json,'$.kind')='work' AND NOT EXISTS(SELECT 1 FROM shift_swap_direct d WHERE d.request_id=shift_swap_requests.id) ORDER BY created_at DESC,id").all(id);
- for(const row of own)groups.set(row.id,{id:row.id,row,own:true,proposals:[],created_at:row.created_at});
+ for(const row of own){if(prepare("SELECT 1 FROM shift_swap_threads WHERE offer_id=? AND status IN ('agreed','approved','completed') LIMIT 1").get(row.id))continue;groups.set(row.id,{id:row.id,row,own:true,proposals:[],created_at:row.created_at});}
  const proposals=prepare("SELECT p.* FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id WHERE (r.owner_id=? OR p.proposer_id=?) AND json_extract(r.offer_json,'$.kind')='work' AND json_extract(p.offer_json,'$.kind')='work' ORDER BY p.created_at DESC,p.id").all(id,id);
  for(const p of proposals){
   const row=groups.get(p.request_id)?.row||req(p.request_id),owner=row.owner_id===id,peer=owner?p.proposer_id:row.owner_id;
@@ -1019,13 +1025,18 @@ export function personalPractices(id,query={}){
   const bucket=g.proposals.some(x=>x.todo)||open&&request.stale?'todo':g.proposals.some(x=>x.active)||open?'active':'closed';
   lists[bucket].push(g);
  }
+ for(const bundle of bundleEngine.list(id)){
+  const dates=bundle.exchanges.flatMap(x=>[x.own_date,x.other_date]);
+  if(date&&!dates.includes(date)||month&&!dates.some(d=>d.startsWith(month))||kind&&!bundle.exchanges.some(x=>(x.own_date===x.other_date?'same':'rest')===kind)||line&&!bundle.exchanges.some(x=>x.own?.line===line)||!bundle.exchanges.some(x=>x.own&&matchesTime(x.own,query)))continue;
+  lists[bundle.bucket].push({id:bundle.id,bundle,proposals:[],created_at:bundle.created_at});
+ }
  for(const values of Object.values(lists))values.sort((a,b)=>b.created_at.localeCompare(a.created_at)||b.id.localeCompare(a.id));
  const counts=Object.fromEntries(buckets.map(k=>[k,lists[k].length]));
  const focus=typeof query.focus==='string'?query.focus:'';
  const found=focus?buckets.flatMap(k=>lists[k].map((g,i)=>({k,g,i}))).find(x=>x.g.id===focus||x.g.proposals.some(v=>v.p.id===focus)):null;
  const bucket=found?.k||(selected==='auto'?(buckets.find(k=>counts[k])||'todo'):selected);
  const size=20,actualPage=found?Math.floor(found.i/size)+1:Math.min(page,Math.max(1,Math.ceil(counts[bucket]/size)));
- const items=lists[bucket].slice((actualPage-1)*size,actualPage*size).map(g=>({id:g.id,request:g.request?{...g.request,editable:g.row.status==='open'&&!g.request.expired&&!hasProposals(g.row.id)}:null,proposals:g.proposals.flatMap(({p})=>publicProposal(id,me,p))}));
+ const items=lists[bucket].slice((actualPage-1)*size,actualPage*size).map(g=>g.bundle?({id:g.id,bundle:g.bundle,request:null,proposals:[]}):({id:g.id,request:g.request?{...g.request,editable:g.row.status==='open'&&!g.request.expired&&!hasProposals(g.row.id)}:null,proposals:g.proposals.flatMap(({p})=>publicProposal(id,me,p))}));
  return {bucket,page:actualPage,counts,hasNext:actualPage*size<counts[bucket],items};
 }
 export function board(id){
@@ -1051,5 +1062,8 @@ export function board(id){
  const myItems=own.map(r=>evaluate(r,me)),myOpen=myItems.filter(m=>m.available);
  const matches=preferences.matching?available.filter(a=>myOpen.some(m=>mutualMatch(m,a)&&!isLocked(id,m.offer,a.offer)&&!isLocked(a.r.owner_id,a.offer,m.offer)&&screen(id,m.offer,a.offer,m.sources).status==='unknown'&&screen(a.r.owner_id,a.offer,m.offer,a.sources).status==='unknown')):[];
  const proposals=prepare("SELECT p.* FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id WHERE (r.owner_id=? OR p.proposer_id=?) AND json_extract(r.offer_json,'$.kind')='work' AND json_extract(p.offer_json,'$.kind')='work' ORDER BY CASE WHEN p.status IN ('pending','agreed') THEN 0 ELSE 1 END,p.created_at DESC,p.id LIMIT 200").all(id,id).flatMap(p=>publicProposal(id,me,p));
- return {operation_scope:operationScope(id),draft:accountDraftSummary(id),board:available.map(a=>a.view),compatible:matches.map(a=>a.view),mine:myItems.map(m=>({...m.view,editable:m.r.status==='open'&&!m.view.expired&&!hasProposals(m.r.id)})),proposals,preferences,calendar:canCalendar(id)};
+ return {operation_scope:operationScope(id),bundle_actions:bundleEngine.activity(id).actions,draft:accountDraftSummary(id),board:available.map(a=>a.view),compatible:matches.map(a=>a.view),mine:myItems.map(m=>({...m.view,editable:m.r.status==='open'&&!m.view.expired&&!hasProposals(m.r.id)})),proposals,preferences,calendar:canCalendar(id)};
 }
+
+// All new negotiations use these same validation, recurrence and allowance engines.
+export const bundleEngine=makeBundleEngine({prepare,fail,enabled,canCalendar,user,name,rows,projectedRows,calendarOffer,rosterOffer,sharedCurrent,shared,activeWanted,req,lockCheck,intersects,reviewToken,validKey,materializeRules,syncAutoRosterAfterCalendar,rosterEnabled,currentSharesInRange,directMarker,current});

@@ -4,7 +4,7 @@ import { hasPrivacyConsent } from '../services/privacy.js';
 import { todayRome } from '../services/shift-matching.service.js';
 import { addDays } from '../services/shift-math.js';
 import { shiftCatalog } from '../services/shift-catalog.service.js';
-import { syncAutoRoster,editRequestState,previewEdit,editRequest,operationScope,accessRevision,accountTheme,setAccountTheme,getDraft,saveDraft,discardDraft,operationsStatus,accountRecovery,registerRecovery,acknowledgeRecovery,recordRosterOperation,linkedRequest,rosterState,rosterChoice,listRoster,rosterPeriod,rosterOptions,previewDirect,createDirect,searchRequests,history,board,personalPractices,notificationProposal,swapActivity,acknowledgeSwapActivity,createRequest,previewRequest,calendarChoices,previewProposal,propose,cancelRequest,proposalAction,swapMailChoice,swapMailDraft,swapMailSent,previewCalendar,applyCalendar,setPrefs } from '../services/shift-swaps.service.js';
+import { syncAutoRoster,editRequestState,previewEdit,editRequest,operationScope,accessRevision,accountTheme,setAccountTheme,getDraft,saveDraft,discardDraft,operationsStatus,accountRecovery,registerRecovery,acknowledgeRecovery,recordRosterOperation,linkedRequest,rosterState,rosterChoice,listRoster,rosterPeriod,rosterOptions,previewDirect,createDirect,searchRequests,history,board,personalPractices,notificationProposal,swapActivity,acknowledgeSwapActivity,createRequest,previewRequest,calendarChoices,previewProposal,propose,cancelRequest,proposalAction,swapMailChoice,swapMailDraft,swapMailSent,previewCalendar,applyCalendar,setPrefs,bundleEngine } from '../services/shift-swaps.service.js';
 const router=Router();
 router.use((req,res,next)=>{
  res.set('Cache-Control','no-store, private');
@@ -31,6 +31,18 @@ router.get('/vacation-periods',(_req,res)=>res.status(410).json({error:'Cambio f
 router.get('/catalog',(_req,res)=>res.json(shiftCatalog.map(t=>({code:t.codice,line:t.linea,from:t.valido_dal,to:t.valido_al,start:t.inizio,end:t.fine,paid:t.ore_retribuite,pontile:t.pontile_cambio,cavana:t.cavana}))));
 const call=fn=>(req,res,next)=>{try{res.json(fn(req));}catch(e){if(e.swapStatus)return res.status(e.swapStatus).json({error:e.message});next(e);}};
 router.get('/',call(req=>board(req.user.id)));
+router.use('/bundles',(req,res,next)=>{if(req.method!=='GET'&&(!req.get('X-Shift-Swap-Account')||!req.get('X-Shift-Swap-Access')))return res.status(409).json({error:'Verifica account e autorizzazioni prima di continuare.',code:'SWAP_ACCESS_CHANGED'});next();});
+router.get('/bundles/peers',call(req=>bundleEngine.visiblePeers(req.user.id,req.query)));
+router.get('/bundles/calendar',call(req=>bundleEngine.ownRows(req.user.id)));
+router.get('/bundles/peer/:key',call(req=>bundleEngine.peerRows(req.user.id,req.params.key,req.query.thread||null,req.query.offer||null)));
+router.get('/bundles',call(req=>bundleEngine.list(req.user.id)));
+router.post('/bundles/preview',call(req=>bundleEngine.preview(req.user.id,req.body)));
+router.post('/bundles',call(req=>bundleEngine.save(req.user.id,req.body)));
+router.get('/bundles/:id',call(req=>bundleEngine.view(req.user.id,bundleEngine.thread(req.user.id,req.params.id))));
+router.post('/bundles/:id/action',call(req=>bundleEngine.action(req.user.id,req.params.id,req.body)));
+router.get('/bundles/:id/mail',call(req=>bundleEngine.mail(req.user.id,req.params.id)));
+router.post('/bundles/:id/calendar-preview',call(req=>bundleEngine.calendarPreview(req.user.id,req.params.id,req.body)));
+router.post('/bundles/:id/calendar',call(req=>bundleEngine.apply(req.user.id,req.params.id,req.body)));
 router.get('/proposals/:id',call(req=>notificationProposal(req.user.id,req.params.id)));
 router.get('/activity',call(req=>swapActivity(req.user.id)));
 router.post('/activity/read',call(req=>acknowledgeSwapActivity(req.user.id,req.body)));
@@ -48,6 +60,11 @@ router.put('/roster/consent',call(req=>({...rosterChoice(req.user.id,req.body),a
 router.get('/roster/period',call(req=>rosterPeriod(req.user.id,String(req.query.from||''),String(req.query.to||''),Number(req.query.page||1))));
 router.get('/roster/:id/options',call(req=>rosterOptions(req.user.id,req.params.id)));
 router.get('/roster',call(req=>listRoster(req.user.id,String(req.query.date||''),String(req.query.second||''))));
+// Legacy mutation routes are retained only for isolated v1 regression fixtures.
+// A cached old client cannot create or apply a v1 agreement in production.
+const legacyGate=(_req,res,next)=>{if(process.env.NODE_ENV==='test'&&process.env.SWAP_TEST_LEGACY_API==='1')return next();return res.status(410).json({error:'Procedura precedente disattivata. Aggiorna ALI Utility e usa Nuovo cambio.'});};
+router.post(['/direct/preview','/direct','/requests/:id/preview','/requests/:id/proposals','/proposals/:id/action','/proposals/:id/mail-sent','/proposals/:id/calendar-preview','/proposals/:id/calendar'],legacyGate);
+router.get('/proposals/:id/mail-draft',legacyGate);router.put('/proposals/:id/mail-cc',legacyGate);
 router.post('/direct/preview',call(req=>previewDirect(req.user.id,req.body)));
 router.post('/direct',call(req=>createDirect(req.user.id,req.body)));
 router.post('/operations/status',call(req=>operationsStatus(req.user.id,req.body)));

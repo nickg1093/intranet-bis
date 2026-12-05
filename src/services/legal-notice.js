@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 export const legalNotice = Object.freeze({
-  version: '2026-12-05.1',
+  version: '2026-12-05.2',
   html: readFileSync(new URL('../../public/legal.html', import.meta.url), 'utf8').replace(/\r\n/g,'\n')
 });
 export const legalNoticeHash = createHash('sha256').update(legalNotice.html).digest('hex');

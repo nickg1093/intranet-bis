@@ -1,4 +1,4 @@
-const CACHE_NAME = 'intranet-nav-v103';
+const CACHE_NAME = 'intranet-nav-v104';
 const STATIC_ASSETS = [
   '/login.html',
   '/legal.html',

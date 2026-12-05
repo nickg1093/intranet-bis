@@ -4,8 +4,9 @@ import {discussionNotificationSummary} from './discussion-notification-summary.j
 import {publishedNotices} from './notification-notices.js';
 import {hasPrivacyConsent} from './privacy.js';
 import {swapConsent} from './shift-swaps-privacy.service.js';
-import {swapActivity} from './shift-swaps.service.js';
+import {swapActivity,bundleEngine} from './shift-swaps.service.js';
 const labels=Object.freeze({proposed:'Proposta di cambio ricevuta',direct_proposed:'Proposta diretta ricevuta',accept:'Proposta accettata',reject:'Proposta rifiutata',withdraw:'Proposta ritirata',company_yes:'Autorizzazione registrata (storico)',approved:'Cambio autorizzato (storico)',company_no:'Esito negativo (storico)',cancel_agreement:'Accordo ritirato',calendar_applied:'Calendario del collega aggiornato',mail_cc_allow:'Consenso Cc ricevuto',mail_sent_declared:'Mail inviata'});
+const bundleLabels={proposed:'Proposta di cambio ricevuta',counter:'Controproposta ricevuta',accept:'Pacchetto accettato',reject:'Proposta rifiutata',cancel:'Cambio annullato',cc_allow:'Consenso Cc ricevuto',cc_revoke:'Consenso Cc revocato',mail_sent:'Richiesta inviata',company_yes:'Esito positivo dichiarato',company_no:'Esito negativo dichiarato',calendar_ready:'Calendario verificato dal collega',calendar_changed:'Calendari da verificare di nuovo',calendar_applied:'Calendari aggiornati'};
 const canSwap=u=>['captain','sailor'].includes(u.professional_role)&&swapConsent(u.id).choice==='accept';
 const canDiscuss=u=>['captain','inspector'].includes(u.professional_role)&&hasPrivacyConsent(u.id,'discussion');
 const canAdmin=u=>u.role==='admin'&&hasPrivacyConsent(u.id,'administrative');
@@ -13,7 +14,8 @@ export function notificationSnapshot(user){
  const id=user.id,items=[],categories=[],tasks={swaps:0,discussion:0,registration:0,catalog:0};
  let swaps=null,discussions=[];
  if(canSwap(user)){
-  categories.push('swaps');swaps=swapActivity(id,{allEvents:true});tasks.swaps=swaps.actions;
+  categories.push('swaps');swaps=swapActivity(id,{allEvents:true});tasks.swaps=swaps.actions;const bundles=bundleEngine.activity(id);tasks.swaps+=bundles.actions;
+  for(const e of bundles.events)if(Object.hasOwn(bundleLabels,e.type))items.push({key:'bundle:'+e.id,category:'swaps',title:bundleLabels[e.type],detail:e.detail,created_at:e.created_at,read:e.read,target:{kind:'swap',id:e.thread_id}});
   for(const e of swaps.events)if(Object.hasOwn(labels,e.type))items.push({key:'swap:'+e.id,category:'swaps',title:labels[e.type],detail:e.code+' · '+e.date,created_at:e.created_at,read:e.read,target:{kind:'swap',id:e.proposal_id}});
  }
  if(canDiscuss(user)){
@@ -45,13 +47,14 @@ export function readNotifications(user,body){
  return db.transaction(()=>{
   const snapshot=notificationSnapshot(user),allowed=new Map(snapshot.items.map(i=>[i.key,i]));
   const swapRead=db.prepare('INSERT OR IGNORE INTO shift_swap_activity_reads(user_id,event_id) VALUES(?,?)');
+  const bundleRead=db.prepare('INSERT OR IGNORE INTO shift_swap_thread_reads(user_id,event_id) VALUES(?,?)');
   const discussionRead=db.prepare('INSERT INTO user_discussion_reads(user_id,boat_id,last_read_id) VALUES(?,?,?) ON CONFLICT(user_id,boat_id) DO UPDATE SET last_read_id=excluded.last_read_id WHERE excluded.last_read_id>user_discussion_reads.last_read_id');
   const adminRead=db.prepare('INSERT OR IGNORE INTO notification_admin_reads(user_id,item_key) VALUES(?,?)');
   const noticeRead=db.prepare('INSERT OR IGNORE INTO notification_notice_reads(user_id,notice_id) VALUES(?,?)');
   for(const key of new Set(body.keys)){
    const item=allowed.get(key);
    if(item?.read)continue;
-   if(item?.category==='swaps')swapRead.run(user.id,Number(key.split(':')[1]));
+   if(item?.category==='swaps'){if(key.startsWith('bundle:'))bundleRead.run(user.id,Number(key.split(':')[1]));else swapRead.run(user.id,Number(key.split(':')[1]));}
    if(item?.category==='admin')adminRead.run(user.id,key);
    if(item?.target.kind==='notice')noticeRead.run(user.id,key.slice(7));
    // A newer message arriving between refresh and click must remain unread.

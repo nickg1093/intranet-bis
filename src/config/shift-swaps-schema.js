@@ -1,4 +1,4 @@
-export const swapSchemaObjects = ['shift_swap_requests','shift_swap_proposals','shift_swap_events','shift_swap_preferences','shift_swap_consents','idx_swap_consents_user','idx_swap_requests_owner','idx_swap_proposals_request','idx_swap_proposals_user','shift_swap_roster_consents','shift_swap_roster','shift_swap_direct','idx_swap_roster_date','shift_swap_edits','shift_swap_roster_auto','shift_swap_roster_exclusions','shift_swap_recovery','idx_swap_recovery_user','shift_swap_roster_receipts','idx_swap_roster_receipts_time','shift_swap_drafts','shift_swap_appearance','idx_swap_roster_consents_user','shift_swap_rest_terms','shift_swap_activity_reads'];
+export const swapSchemaObjects = ['shift_swap_requests','shift_swap_proposals','shift_swap_events','shift_swap_preferences','shift_swap_consents','idx_swap_consents_user','idx_swap_requests_owner','idx_swap_proposals_request','idx_swap_proposals_user','shift_swap_roster_consents','shift_swap_roster','shift_swap_direct','idx_swap_roster_date','shift_swap_edits','shift_swap_roster_auto','shift_swap_roster_exclusions','shift_swap_recovery','idx_swap_recovery_user','shift_swap_roster_receipts','idx_swap_roster_receipts_time','shift_swap_drafts','shift_swap_appearance','idx_swap_roster_consents_user','shift_swap_rest_terms','shift_swap_activity_reads','shift_swap_threads','shift_swap_thread_revisions','shift_swap_thread_events','shift_swap_thread_reads','shift_swap_contact_consents','idx_swap_threads_a','idx_swap_threads_b','idx_swap_threads_offer','idx_swap_thread_events_thread','idx_swap_contact_user'];
 export const swapSchema = `
 CREATE TABLE IF NOT EXISTS shift_swap_consents (
  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -105,4 +105,57 @@ CREATE INDEX IF NOT EXISTS idx_swap_roster_consents_user ON shift_swap_roster_co
 CREATE INDEX IF NOT EXISTS idx_swap_requests_owner ON shift_swap_requests(owner_id,status);
 CREATE INDEX IF NOT EXISTS idx_swap_proposals_request ON shift_swap_proposals(request_id,status);
 CREATE INDEX IF NOT EXISTS idx_swap_proposals_user ON shift_swap_proposals(proposer_id,status);
+-- v2: negotiated packages. v1 rows remain readable; no destructive migration.
+CREATE TABLE IF NOT EXISTS shift_swap_contact_consents (
+ id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ choice TEXT NOT NULL CHECK(choice IN ('accept','revoke')),
+ version TEXT NOT NULL, policy_hash TEXT NOT NULL, policy_text TEXT NOT NULL,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS shift_swap_threads (
+ id TEXT PRIMARY KEY,
+ a_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ b_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ offer_id TEXT REFERENCES shift_swap_requests(id) ON DELETE SET NULL,
+ origin TEXT NOT NULL CHECK(origin IN ('board','roster','direct')),
+ revision INTEGER NOT NULL CHECK(revision>=1),
+ author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ sender_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ status TEXT NOT NULL CHECK(status IN ('pending','agreed','approved','completed','rejected','cancelled','refused')),
+ exchanges_json TEXT NOT NULL CHECK(json_valid(exchanges_json)),
+ cc_allowed INTEGER NOT NULL DEFAULT 0 CHECK(cc_allowed IN (0,1)),
+ mail_sent INTEGER NOT NULL DEFAULT 0 CHECK(mail_sent IN (0,1)),
+ outcome_a TEXT CHECK(outcome_a IN ('yes','no')),
+ outcome_b TEXT CHECK(outcome_b IN ('yes','no')),
+ confirm_a TEXT CHECK(confirm_a IS NULL OR json_valid(confirm_a)),
+ confirm_b TEXT CHECK(confirm_b IS NULL OR json_valid(confirm_b)),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CHECK(a_id<>b_id AND author_id IN (a_id,b_id) AND sender_id IN (a_id,b_id))
+);
+CREATE TABLE IF NOT EXISTS shift_swap_thread_revisions (
+ thread_id TEXT NOT NULL REFERENCES shift_swap_threads(id) ON DELETE CASCADE,
+ revision INTEGER NOT NULL CHECK(revision>=1),
+ author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ operation_id TEXT NOT NULL UNIQUE,
+ input_hash TEXT NOT NULL,
+ exchanges_json TEXT NOT NULL CHECK(json_valid(exchanges_json)),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(thread_id,revision)
+);
+CREATE TABLE IF NOT EXISTS shift_swap_thread_events (
+ id INTEGER PRIMARY KEY, thread_id TEXT NOT NULL REFERENCES shift_swap_threads(id) ON DELETE CASCADE,
+ revision INTEGER NOT NULL, actor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ event_type TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS shift_swap_thread_reads (
+ user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ event_id INTEGER NOT NULL REFERENCES shift_swap_thread_events(id) ON DELETE CASCADE,
+ PRIMARY KEY(user_id,event_id)
+);
+CREATE INDEX IF NOT EXISTS idx_swap_threads_a ON shift_swap_threads(a_id,status);
+CREATE INDEX IF NOT EXISTS idx_swap_threads_b ON shift_swap_threads(b_id,status);
+CREATE INDEX IF NOT EXISTS idx_swap_threads_offer ON shift_swap_threads(offer_id,status);
+CREATE INDEX IF NOT EXISTS idx_swap_thread_events_thread ON shift_swap_thread_events(thread_id,id);
+CREATE INDEX IF NOT EXISTS idx_swap_contact_user ON shift_swap_contact_consents(user_id,id DESC);
 `;

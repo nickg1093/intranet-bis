@@ -12,7 +12,7 @@ import jwt from 'jsonwebtoken';
 test('BETA load: 100 colleagues, selective roster, concurrent proposals and single agreement',async t=>{
  t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-04T10:00:00Z')});
  const dir=await mkdtemp(path.join(os.tmpdir(),'swaps-load-'));
- process.env.DB_PATH=path.join(dir,'test.sqlite');process.env.NODE_ENV='test';process.env.GITHUB_TOKEN='';process.env.GITHUB_DATA_REPO='';
+ process.env.DB_PATH=path.join(dir,'test.sqlite');process.env.NODE_ENV='test';process.env.SWAP_TEST_LEGACY_API='1';process.env.GITHUB_TOKEN='';process.env.GITHUB_DATA_REPO='';
  const {default:db}=await import('../src/config/database.js');
  const {default:app}=await import('../src/app.js');
  const {getJwtSecret}=await import('../src/config/security.js');

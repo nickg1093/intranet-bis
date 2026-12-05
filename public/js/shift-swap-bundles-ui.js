@@ -1,0 +1,185 @@
+export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showReview,reviewRow,hideModal,showNotice,finish,root,panel,error,formatMailDraft,buildMailDraftLink}){
+ let model=null,sequence=0,controller=null;
+ const host=()=>panel;
+ const clear=()=>{sequence++;model=null;controller?.abort();controller=null;host().replaceChildren();host().hidden=true;};
+ const work=o=>o?.kind==='work';
+ const describe=o=>!o?'Da indicare dal collega':work(o)?o.code+' · '+o.start_time+'–'+o.end_time+' · '+min(o.paid_minutes):o.kind==='comp_rest'?'Riposo compensativo':'Riposo';
+ const title=(v)=>node('h3',v,'swap-bundle-heading');
+ function pairCard(x,index,{remove=null}={}){
+  const c=node('article',null,'surface swap-item swap-bundle-card'),h=node('header',null,'swap-bundle-header');
+  h.append(node('strong',x.own_date===x.other_date?fmt(x.own_date):fmt(x.own_date)+' ↔ '+fmt(x.other_date)));
+  if(remove){const b=btn('Rimuovi scambio '+(index+1),remove,false,'trash');b.className='shift-control swap-bundle-remove';b.setAttribute('aria-label','Rimuovi scambio '+(index+1));b.querySelector('span').className='swap-visually-hidden';h.append(b);}
+  const pair=node('div',null,'swap-pair swap-pair-structured');
+  for(const [label,o,date,rest] of [['Cedi',x.own,x.own_date,x.own_rest],['Ricevi',x.other,x.other_date,x.other_rest]]){
+   const b=node('div',null,'swap-pair-side');b.append(node('span',label+' · '+fmt(date),'muted'),node('strong',o?.code||'Da concordare','swap-pair-code'));
+   if(work(o))b.append(node('span',o.start_time+'–'+o.end_time,'swap-pair-time'),node('small',min(o.paid_minutes)+' retribuite','muted'));
+   if(rest)b.append(node('small',describe(rest),'muted'));
+   pair.append(b);
+  }
+  c.append(h,pair);
+  if(x.own_date!==x.other_date)c.append(node('p','Il tuo tipo di riposo rimane personale; si sposta alla data del turno ceduto.','muted'));
+  return c;
+ }
+ const signed=(n,minutes=false)=>{if(!Number.isFinite(n))return '—';const value=minutes?min(Math.abs(n)):String(Math.abs(n));return n===0?'0':(n>0?'+':'−')+value;};
+ function comparison(c,items=[]){
+  const wrap=node('section',null,'swap-form-section swap-bundle-comparison');wrap.append(title('Confronto del mio calendario'));
+  if(!c){wrap.append(node('p','Il riepilogo sarà disponibile dopo che il collega avrà indicato i turni mancanti.','muted'));return wrap;}
+  const grid=node('div',null,'swap-bundle-totals');
+  const metrics=[['worked_actual','Presenza',true],['paid_total','Ore retribuite',true],['night','Notturno',true],['overtime_gross','Straordinario lordo',true],['shortfall','Ore mancanti',true],...items.map(i=>[i.id,i.label,false])];
+  for(const [key,label,minutes] of metrics){const delta=c.impact?.delta?.[key];if(!Number.isFinite(delta))continue;const row=node('div',null,'swap-bundle-total');row.append(node('span',label),node('strong',signed(delta,minutes)));grid.append(row);}
+  wrap.append(grid);
+  if(c.months?.length){const d=node('details'),summary=node('summary','Riepiloghi mensili');d.append(summary);for(const m of c.months){const line=node('p',m.month.slice(5)+'/'+m.month.slice(0,4)+' · '+signed(m.delta.paid_total,true)+' retribuite · '+signed(m.delta.worked_actual,true)+' presenza');d.append(line);}wrap.append(d);}
+  wrap.append(node('p','Differenze calcolate con il motore del Calendario. Le indennità automatiche sono suggerite, non costituiscono liquidazione.','muted'));return wrap;
+ }
+ function choiceField(label,value,choices,onChange){
+  const field=node('div',null,'field swap-bundle-field'),caption=node('label',label),button=node('button',null,'shift-control swap-bundle-choice'),options=node('div',null,'swap-bundle-choice-list');
+  const id='swap-bundle-choice-'+(++sequence);caption.htmlFor=id;button.id=id;button.type='button';button.setAttribute('aria-expanded','false');button.setAttribute('aria-controls',id+'-options');options.id=id+'-options';options.hidden=true;
+  const current=choices.find(c=>c.value===value);
+  button.append(node('span',current?.label||'Scegli una giornata'),svg('chevron-down'));
+  const close=()=>{options.hidden=true;button.setAttribute('aria-expanded','false');};
+  button.addEventListener('click',()=>{const open=options.hidden;for(const list of host().querySelectorAll('.swap-bundle-choice-list')){list.hidden=true;list.previousElementSibling?.setAttribute('aria-expanded','false');}options.hidden=!open;button.setAttribute('aria-expanded',String(open));if(open)options.querySelector('input')?.focus();});
+  const filter=node('input');filter.type='search';filter.placeholder='Cerca data o codice';filter.setAttribute('aria-label','Cerca '+label.toLowerCase());const list=node('div',null,'swap-bundle-choices');
+  const paint=()=>{const q=filter.value.trim().toLocaleLowerCase('it');list.replaceChildren();for(const item of choices.filter(c=>c.label.toLocaleLowerCase('it').includes(q))){const b=node('button',item.label,'shift-control');b.type='button';b.setAttribute('aria-pressed',String(item.value===value));b.addEventListener('click',()=>{close();onChange(item.value);host().querySelector('#'+id)?.focus();});list.append(b);}if(!list.childElementCount)list.append(node('p','Nessuna corrispondenza.','muted'));};
+  filter.addEventListener('input',paint);options.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();button.focus();}});options.append(filter,list);paint();field.append(caption,button,options);return field;
+ }
+ const ownAt=date=>model?.own.find(x=>x.from===date);
+ const peerAt=date=>model?.shared.find(x=>x.from===date)||model?.original?.exchanges.flatMap(x=>[x.other,x.other_rest]).find(x=>x?.from===date)||model?.publicOffer?.from===date&&model.publicOffer||null;
+ function draftChoices(){
+  if(!model)return [];
+  return model.pairs.map(p=>({own_date:p.own_date,other_date:p.other_date,own:ownAt(p.own_date)||null,other:peerAt(p.other_date),own_rest:p.own_date!==p.other_date?ownAt(p.other_date)||null:null,other_rest:p.own_date!==p.other_date?peerAt(p.own_date):null}));
+ }
+ function ownChoices(){return model.own.filter(work).map(o=>({value:o.from,label:fmt(o.from)+' · '+describe(o)}));}
+ function peerChoices(ownDate){
+  const dates=new Map();
+  for(const o of model.shared.filter(work))if(o.from===ownDate||['rest','comp_rest'].includes(ownAt(o.from)?.kind))dates.set(o.from,{value:o.from,label:fmt(o.from)+' · '+describe(o)});
+  for(const o of [model.publicOffer,...(model.original?.exchanges.map(x=>x.other)||[])].filter(work))if(o.from===ownDate||['rest','comp_rest'].includes(ownAt(o.from)?.kind))dates.set(o.from,{value:o.from,label:fmt(o.from)+' · '+describe(o)});
+  if(ownDate&&!dates.has(ownDate))dates.set(ownDate,{value:ownDate,label:fmt(ownDate)+' · turno da indicare'});
+  for(const o of model.own.filter(x=>['rest','comp_rest'].includes(x.kind)))if(!dates.has(o.from))dates.set(o.from,{value:o.from,label:fmt(o.from)+' · turno da indicare'});
+  return [...dates.values()].sort((a,b)=>a.value.localeCompare(b.value));
+ }
+ const invalidate=()=>{if(model?.pending?.uncertain)throw Error('Esito non confermato. Riprova lo stesso invio o controlla I miei cambi.');if(model)model.pending=null;};
+ function change(i,key,value){try{invalidate();const p=model.pairs[i];p[key]=value;if(key==='own_date'&&!peerChoices(value).some(x=>x.value===p.other_date))p.other_date=value;render();host().querySelector('[data-pair-index="'+i+'"] button')?.focus({preventScroll:true});}catch(e){error(e.message);}}
+ function render(){
+  const m=model;if(!m)return;host().replaceChildren();host().hidden=false;
+  host().append(title(m.original?'Controproposta':'Proposta di cambio'),node('p',m.peer.name+' · '+(m.peer.qualification==='captain'?'Comandante':'Marinaio'),'swap-meta'));
+  const count=node('p',m.pairs.length+' '+(m.pairs.length===1?'scambio':'scambi')+' · Seleziona le giornate. Il tipo di scambio è riconosciuto automaticamente.','muted');host().append(count);
+  if(!m.own.length){host().append(node('p','Non risultano giornate ammissibili. Inserisci prima i turni nel Calendario personale.','muted'));host().append(btn('Torna ai cambi',()=>finish(),false,'close'));return;}
+  const list=node('div',null,'swap-bundle-list');
+  for(const [i,p] of m.pairs.entries()){
+   const article=node('article',null,'surface swap-item swap-bundle-card');article.dataset.pairIndex=String(i);
+   const header=node('header',null,'swap-bundle-header');header.append(node('strong','Scambio '+(i+1)));
+   if(m.pairs.length>1){const b=btn('Rimuovi scambio '+(i+1),()=>{invalidate();m.pairs.splice(i,1);render();},false,'trash');b.className='shift-control swap-bundle-remove';b.setAttribute('aria-label','Rimuovi scambio '+(i+1));b.querySelector('span').className='swap-visually-hidden';header.append(b);}
+   article.append(header);
+   const grid=node('div',null,'swap-bundle-fields');
+   grid.append(choiceField('Mio turno',p.own_date,ownChoices(),v=>change(i,'own_date',v)),choiceField('Turno che desidero',p.other_date,peerChoices(p.own_date),v=>change(i,'other_date',v)));
+   article.append(grid);
+   if(p.own_date&&p.other_date&&p.own_date!==p.other_date){const rest=ownAt(p.other_date);article.append(node('p',rest?'Sposti il tuo '+(rest.kind==='comp_rest'?'riposo compensativo':'riposo')+' dal '+fmt(p.other_date)+' al '+fmt(p.own_date)+'.':'Per due date deve risultare un tuo riposo nella giornata che ricevi.','muted'));}
+   if(p.other_date&&!peerAt(p.other_date))article.append(node('p','Turno del collega non condiviso: sarà il destinatario a indicarlo.','muted'));
+   list.append(article);
+  }
+  host().append(list);
+  const add=btn('Aggiungi un altro turno',()=>{invalidate();if(m.pairs.length>=20)throw Error('Massimo 20 scambi per trattativa.');m.pairs.push({own_date:'',other_date:''});render();host().querySelector('[data-pair-index="'+(m.pairs.length-1)+'"] button')?.focus();},false,'plus');add.disabled=m.pairs.length>=20;host().append(add);
+  const actions=node('div',null,'swap-actions');actions.append(btn('Verifica proposta',preview,true,'check'),btn('Annulla',async()=>{if(m.pending?.uncertain&&!await askConfirm('Esito non confermato. Controlla I miei cambi prima di inviare di nuovo.','Torna ai cambi'))return;await finish();},false,'close'));host().append(actions);
+ }
+ async function start({peer,original=null,offer=null,share=null,ownDate='',otherDate='',ownKind=null}){
+  const stamp=++sequence,context=original?'?thread='+encodeURIComponent(original.id):offer?'?offer='+encodeURIComponent(offer.id):'';
+  const [own,shared]=await Promise.all([api('/bundles/calendar'),api('/bundles/peer/'+encodeURIComponent(peer.key)+context)]);
+  if(stamp!==sequence)return;
+  model={peer,original,offer_id:offer?.id||original?.offer_id||null,publicOffer:offer?.offer||null,share_id:share?.id||null,own,shared,pairs:[],pending:null};
+  if(original)model.pairs=original.exchanges.map(x=>({own_date:x.own_date,other_date:x.other_date}));
+  else {
+   const incoming=otherDate||offer?.offer?.from||(share?.offer?.kind==='work'?share.date:'')||'';
+   let ownSelected=ownKind==='rest'||ownKind==='comp_rest'?'':ownDate;
+   const ownWork=own.find(x=>x.from===incoming&&work(x));
+   if(!ownSelected&&ownWork&&ownKind!=='rest'&&ownKind!=='comp_rest')ownSelected=incoming;
+   model.pairs=[{own_date:ownSelected||'',other_date:incoming||ownSelected||''}];
+  }
+  render();host().querySelector('button')?.focus({preventScroll:true});
+ }
+ function body(m){return {id:m.original?.id||m.pending?.id||crypto.randomUUID(),...(m.original?{thread_id:m.original.id,revision:m.original.revision}:{}),peer:m.peer.key,...(m.offer_id?{offer_id:m.offer_id}:{}),...(m.share_id?{share_id:m.share_id}:{}),exchanges:m.pairs.map(x=>({...x}))};}
+ async function preview(){
+  const m=model;if(!m)return;
+  if(m.pairs.some(x=>!x.own_date||!x.other_date))throw Error('Completa le due giornate di ogni scambio.');
+  if(m.pending?.uncertain){review(m,m.pending.result);return;}
+  const request=body(m);m.pending={id:request.id,operation_id:crypto.randomUUID(),request};
+  const result=await api('/bundles/preview','POST',request);
+  if(model!==m)return;
+  m.pending.result=result;review(m,result);
+ }
+ function review(m,result){
+  const details=node('div',null,'swap-bundle-list');
+  for(const [i,x] of result.exchanges.entries())details.append(pairCard(x,i));
+  details.append(comparison(result.comparison,result.allowance_items||[]));
+  showReview({title:'Controlla la proposta',rows:[reviewRow('Collega',m.peer.name),reviewRow('Scambi',String(result.exchanges.length))],comparison:details,label:'Invia proposta',note:result.complete?'Il collega potrà accettare o modificare l’intero pacchetto.':'Il collega dovrà completare i turni mancanti. Nessun calendario viene modificato.',action:async()=>{
+   const p=m.pending;if(model!==m||!p?.result)throw Error('Riapri la verifica.');
+   try{await api('/operations/recovery','POST',{id:p.operation_id});}catch(e){throw Error('Non è stato possibile registrare il riferimento di recupero. Nessuna nuova proposta inviata.');}
+   try{await api('/bundles','POST',{...p.request,operation_id:p.operation_id,review_token:p.result.review_token});}
+   catch(e){if(e.uncertain)p.uncertain=true;else try{await api('/operations/recovery/ack','POST',{ids:[p.operation_id]});}catch{}throw e;}
+   try{await api('/operations/recovery/ack','POST',{ids:[p.operation_id]});}catch{}
+   hideModal('review-modal');await finish(p.request.id);showNotice('Proposta inviata.');
+  }});
+ }
+ async function act(t,action){
+  const result=await api('/bundles/'+encodeURIComponent(t.id)+'/action','POST',{revision:t.revision,action});await finish(t.id);return result;
+ }
+ function label(t){
+  if(t.status==='pending')return t.mine_author?'In attesa del collega':t.complete?'Proposta ricevuta':'Completa la proposta';
+  if(t.status==='agreed')return !t.mail_sent?'Accordo tra colleghi':'In attesa dell’esito aziendale';
+  if(t.status==='approved')return 'Autorizzazione dichiarata da entrambi';
+  return ({completed:'Calendari aggiornati',refused:'Esito negativo',cancelled:'Annullata',rejected:'Rifiutata',expired:'Scaduta'})[t.status]||t.status;
+ }
+ async function mail(t){
+  const d=await api('/bundles/'+t.id+'/mail'),content=node('div',null,'swap-form-section'),area=node('textarea',null,'swap-copy-text');area.readOnly=true;area.rows=9;area.value=d.body;area.setAttribute('aria-label','Testo della richiesta email');
+  content.append(area,btn('Copia email completa',async()=>{try{await navigator.clipboard.writeText(formatMailDraft(d));showNotice('Email copiata.');}catch{area.value=formatMailDraft(d);area.focus();area.select();}},false,'copy'));
+  showReview({title:'Richiesta via email',rows:[reviewRow('A',d.to),reviewRow('Cc',d.cc||'Non autorizzata'),reviewRow('Oggetto',d.subject)],comparison:content,note:'Invia la bozza nella tua app di posta. L’apertura non dimostra l’invio.',action:null});
+  const link=document.getElementById('swap-review-mail-link');link.href=buildMailDraftLink(d);link.hidden=false;document.getElementById('swap-review-confirm').hidden=true;document.getElementById('swap-review-cancel').querySelector('span').textContent='Chiudi';link.focus({preventScroll:true});
+ }
+ async function calendarReview(t,options={}){
+  const path='/bundles/'+t.id,body={revision:t.revision,options},p=await api(path+'/calendar-preview','POST',body);
+  const content=node('div',null,'swap-bundle-list');
+  for(const row of p.changes.filter(x=>x.kind==='work')){
+   const field=node('fieldset',null,'swap-form-section');field.append(node('legend',fmt(row.date)+' · '+row.to));
+   const automatic=node('input');automatic.type='checkbox';automatic.checked=row.extras.__auto===1;const l=node('label',null,'shift-extra-flag');l.append(automatic,node('span','Indennità automatiche'));field.append(l);
+   const checks=[];
+   for(const a of p.allowance_items){const check=node('input');check.type='checkbox';check.checked=!!row.extras[a.id];check.disabled=automatic.checked;const l=node('label',null,'shift-extra-flag');l.append(check,node('span',a.label));field.append(l);checks.push([a.id,check]);}
+   const update=()=>{for(const [,check] of checks)check.disabled=automatic.checked;options[row.date]={extras_auto:automatic.checked,extras:Object.fromEntries(checks.map(([id,c])=>[id,Number(c.checked)]))};dirty=true;document.getElementById('swap-review-confirm').disabled=true;};
+   automatic.addEventListener('change',update);for(const [,check] of checks)check.addEventListener('change',update);content.append(field);
+  }
+  let dirty=false;const totals=comparison(p,p.allowance_items);content.append(totals,btn('Aggiorna riepilogo',()=>calendarReview(t,options),false,'refresh'));
+  showReview({title:'Controlla il mio calendario',rows:p.changes.map(x=>reviewRow(fmt(x.date),x.from+' → '+x.to+(x.kind==='work'?' · '+x.start+'–'+x.end:''))),comparison:content,label:'Conferma calendario',note:'Le scelte sulle indennità sono private. Entrambi devono confermare: il server aggiornerà tutti i turni dei due calendari insieme.',action:async()=>{
+   if(dirty)throw Error('Aggiorna prima il riepilogo.');
+   const result=await api(path+'/calendar','POST',{revision:t.revision,token:p.token,options});
+   hideModal('review-modal');await finish(t.id);if(result.status==='completed'){document.dispatchEvent(new Event('personalshiftschange'));showNotice('Entrambi i calendari aggiornati.');}
+   else if(result.review_required)showNotice('I dati sono cambiati. Entrambi devono confermare di nuovo.','warning');else showNotice('Conferma registrata. In attesa del collega.');
+  }});
+ }
+ function card(t,openCounter){
+  const c=node('article',null,'surface swap-item swap-bundle-card');c.dataset.proposalId=t.id;c.dataset.practiceId=t.id;
+  const head=node('header',null,'swap-bundle-header');head.append(title(t.peer.name),node('span',t.exchanges.length+' '+(t.exchanges.length===1?'scambio':'scambi'),'muted'));c.append(head,node('p',label(t),'swap-meta'));
+  for(const [i,x] of t.exchanges.entries())c.append(pairCard(x,i));
+  if(t.comparison){const d=node('details'),s=node('summary','Confronto ore e indennità');d.append(s,comparison(t.comparison,t.allowance_items||[]));c.append(d);}
+  const next=node('p',null,'swap-next-action'),actions=node('div',null,'swap-actions');let text='';
+  const action=(l,a,primary=false,icon='check')=>actions.append(btn(l,async()=>{if(['reject','cancel','company_no'].includes(a)&&!await askConfirm(l+'? '+(a==='company_no'?'Il pacchetto non verrà applicato ai calendari.':''),l))return;await act(t,a);},primary,icon));
+  if(t.status==='pending'){
+   if(!t.mine_author){
+    text=t.complete?'Controlla tutto il pacchetto.':'Completa le giornate mancanti con una controproposta.';
+    if(t.complete)actions.append(btn('Controlla e accetta',()=>showReview({title:'Accetta l’intero pacchetto',rows:[reviewRow('Collega',t.peer.name),reviewRow('Scambi',String(t.exchanges.length))],comparison:comparison(t.comparison,t.allowance_items||[]),label:'Accetta tutti gli scambi',action:async()=>{await act(t,'accept');hideModal('review-modal');}}),true,'check'));
+    actions.append(btn(t.complete?'Controproponi':'Completa proposta',()=>openCounter(t),!t.complete,'exchange'));action('Rifiuta','reject',false,'close');
+   }else{text='Attendi la risposta del collega.';actions.append(btn('Modifica proposta',()=>openCounter(t),false,'edit'));action('Ritira','cancel',false,'close');}
+  }else if(t.status==='agreed'){
+   if(!t.mail_sent){
+    if(t.sender){text='Prepara la richiesta unica all’ufficio, poi registra l’invio.';actions.append(btn('Prepara email',()=>mail(t),true,'mail'));action('Mail inviata','mail_sent');}
+    else{text='Attendi l’invio da parte del collega. L’indirizzo in Cc è facoltativo.';action(t.cc_allowed?'Revoca Cc':'Autorizza Cc',t.cc_allowed?'cc_revoke':'cc_allow',false,'mail');}
+    action('Ritira accordo','cancel',false,'close');
+   }else if(!t.outcome){text='Registra l’esito effettivo comunicato dall’ufficio.';action('Autorizzazione ricevuta','company_yes',true);action('Esito negativo','company_no',false,'close');}
+   else text='Esito positivo registrato. Attendi la conferma del collega.';
+  }else if(t.status==='approved'){
+   if(!t.confirmed){text='Verifica le giornate e le tue indennità. Il salvataggio avviene solo dopo entrambe le conferme.';actions.append(btn('Controlla e conferma calendario',()=>calendarReview(t),true,'calendar'));}
+   else{text='Hai confermato. Attendi la verifica del collega.';actions.append(btn('Rivedi conferma',()=>calendarReview(t),false,'calendar'));}
+  }
+  if(text){next.textContent=text;c.append(next);}
+  if(actions.childElementCount)c.append(actions);
+  return c;
+ }
+ return {start,clear,card,active:()=>!!model,uncertain:()=>!!model?.pending?.uncertain};
+}
