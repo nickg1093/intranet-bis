@@ -48,7 +48,7 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   assert.equal((await call('A',p+'/operations/recovery','POST',{id:rid})).status,200);
   const secondLogin=await call('A2','/api/auth/login','POST',{matricola:'SWA',password:'Password!8'});assert.equal(secondLogin.status,200);cookies.A2=secondLogin.headers.get('set-cookie').split(';')[0];
   assert.deepEqual((await (await call('A2',p+'/operations/recovery')).json()).items,[{id:rid,recorded:false}]);
-  const consentInfo=await (await call('A',p+'/consent')).json();assert.equal(consentInfo.hash,swapPolicyHash);assert.equal(consentInfo.state.choice,'accept');assert.match(consentInfo.mail_notice.text,/cambioturno@alilaguna\.it/);assert.match(consentInfo.mail_notice.text,/non è richiesta una nuova accettazione generale/);
+  const consentInfo=await (await call('A',p+'/consent')).json();assert.equal(consentInfo.hash,swapPolicyHash);assert.equal(consentInfo.state.choice,'accept');assert.match(consentInfo.mail_notice.text,/ufficio competente/);assert.match(consentInfo.mail_notice.text,/solo con la sua autorizzazione/);assert.match(consentInfo.mail_notice.text,/Non occorre una nuova accettazione generale/);assert.doesNotMatch(consentInfo.mail_notice.text,/alilaguna/i);
   const aScope=consentInfo.account_scope,bScope=(await (await call('B',p+'/consent')).json()).account_scope;
   assert.equal((await (await call('A2',p+'/consent')).json()).account_scope,aScope);assert.notEqual(aScope,bScope);
   const mismatch=await call('B',p+'/operations/recovery','POST',{id:rid},{'X-Shift-Swap-Account':aScope});

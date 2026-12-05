@@ -29,7 +29,7 @@ test('Centro notifiche: account, ruoli, letture concorrenti, nuovi messaggi e at
   const {publishedNotices}=await import('../src/services/notification-notices.js');
   const noticeKey='notice:crew-calendar-privacy-2026-12-05';
   assert.ok(!publishedNotices(new Date('2026-12-04T23:59:59Z')).some(n=>'notice:'+n.id===noticeKey));
-  const notice=admin.items.filter(i=>i.key===noticeKey);assert.equal(notice.length,1);assert.equal(notice[0].target.section,'crew-calendar');assert.equal(notice[0].read,false);assert.equal(notice[0].home_shown,false);assert.match(notice[0].detail,/5 dicembre 2026/);
+  const notice=admin.items.filter(i=>i.key===noticeKey);assert.equal(notice.length,1);assert.equal(notice[0].target.section,'crew-calendar');assert.equal(notice[0].read,false);assert.equal(notice[0].home_shown,false);assert.match(notice[0].detail,/autorizzazione facoltativa/);assert.match(notice[0].detail,/abilitazione del servizio/);assert.match(notice[0].detail,/Calendario resta disponibile/);
   const claim=(who,account_id=ids.NADMIN,key=noticeKey)=>call(who,'/api/notifications/home-presentation','POST',{account_id,key});
   assert.equal((await claim('NCAP')).status,400);assert.equal((await claim('NONE')).status,401);assert.equal((await claim('NADMIN',ids.NADMIN,'notice:unknown')).data.item,null);
   const claimed=await Promise.all([claim('NADMIN'),claim('SECOND')]);assert.ok(claimed.every(x=>x.status===200));assert.equal(claimed.filter(x=>x.data.item).length,1);
