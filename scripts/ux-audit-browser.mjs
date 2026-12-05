@@ -104,6 +104,9 @@ try{
    await capture(page,'E08-profilo',width,theme);await page.locator('.modal-close-prof').click();
    await page.locator('#nav-more summary').click();assert.equal(await page.locator('#nav-more-actions [data-app-update]').count(),1);
    await capture(page,'E07-menu',width,theme);
+   // Viewport capture may change the header's overflow layout. Reopen only
+   // if actually closed, then keep the real click and authorization checks.
+   if(!await page.locator('#nav-more').evaluate(e=>e.open))await page.locator('#nav-more summary').click();
    await page.locator('#btn-admin').click();await page.locator('#admin-users .admin-user').first().waitFor();await page.locator('#ui-loading').waitFor({state:'hidden'});
    assert.equal(await page.locator('.admin-service-tools').evaluate(e=>e.open),false);
    const row=page.locator('.admin-user').filter({hasText:'DEMO2@example.invalid'});await row.waitFor();const group=row.locator('[data-field=group]'),original=await group.inputValue();

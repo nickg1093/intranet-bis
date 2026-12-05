@@ -18,9 +18,12 @@ export function initHeaderNavigation(root=document.querySelector('.top-nav')){
    const active=document.activeElement,focused=buttons.includes(active);
    if(next){for(const b of [...buttons].reverse())menu.prepend(b);}
    else{for(const b of buttons)actions.insertBefore(b,more);}
-   compact=next;root.dataset.compact=String(next);more.open=false;
+   compact=next;root.dataset.compact=String(next);
+   // A resize (including viewport screenshot capture) must not dismiss an
+   // already opened menu containing permanent actions.
    more.hidden=!permanentMenu&&!next;
-   if(focused)(next?summary:active).focus({preventScroll:true});
+   if(more.hidden)more.open=false;
+   if(focused)(next&&!more.open?summary:active).focus({preventScroll:true});
   }
   if(notice){
    const badge=menu.querySelector('#notification-count:not([hidden])');

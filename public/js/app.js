@@ -1,4 +1,4 @@
-import {initHeaderNavigation} from './header-navigation.js';
+import {initHeaderNavigation} from './header-navigation.js?v=2';
 import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=70';
 import {initCatalogReports,openCatalogReports} from './shift-catalog-reports-ui.js?v=65';
 import {initSwapActivity,setSwapActivityUser,clearSwapActivityNotice} from './shift-swap-activity.js?v=66';

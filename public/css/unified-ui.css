@@ -1918,3 +1918,9 @@ details.meteo-history > summary { margin: 0px; padding: 12px 0px; }
 .tide-card .tide-detail-trigger{flex-wrap:wrap}
 .tide-card .mose-status{flex-wrap:wrap}
 .tide-interval{flex-wrap:wrap;max-width:100%}
+/* Legend entries are independent: never force both onto one line at large text. */
+.tide-card .tide-chart-legend{flex-wrap:wrap;min-width:0;max-width:100%;gap:8px 18px}
+.tide-card .tide-chart-legend>span{min-width:0;max-width:100%;white-space:normal}
+.tide-card .tide-chart-legend i{flex:none}
+.tide-card :is(.tide-chart-footer,.tide-chart-markers,.tide-chart-heading,.tide-chart-container){min-width:0;max-width:100%}
+.tide-card .tide-interval select{max-width:100%;min-width:0}
