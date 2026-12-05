@@ -1,4 +1,4 @@
-import {createBundleUI} from './shift-swap-bundles-ui.js?v=5';
+import {createBundleUI} from './shift-swap-bundles-ui.js?v=6';
 import {createSwapSheets} from './shift-swap-sheets.js?v=2';
 import {applyShiftColor} from './shift-colors.js';
 import {legacyBounds,validBounds,matchesTime} from './shift-swap-time.js?v=47';

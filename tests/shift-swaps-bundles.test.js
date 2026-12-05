@@ -91,6 +91,16 @@ test('Unico cambio: multi-scambio, revisioni, privacy, autorizzazione e aggiorna
   const pa=await check(mutation('A','/bundles/'+tid+'/calendar-preview',{revision:2,options:optsA}));
   const pb=await check(mutation('B','/bundles/'+tid+'/calendar-preview',{revision:2}));
   const aFirst=await check(mutation('A','/bundles/'+tid+'/calendar',{revision:2,token:pa.token,options:optsA}));assert.equal(aFirst.confirmed,true);assert.equal(aFirst.status,'approved');assert.deepEqual(getRows(),before);
+  const reopened=await check(mutation('A','/bundles/'+tid+'/calendar-preview',{revision:2}));
+  assert.deepEqual(reopened.options,optsA);
+  assert.deepEqual(reopened.impact,pa.impact);
+  assert.deepEqual(reopened.months,pa.months);
+  assert.equal(reopened.token,pa.token);
+  assert.deepEqual(aFirst.comparison.impact,pa.impact);
+  assert.deepEqual(aFirst.comparison.months,pa.months);
+  const peerReopened=await check(mutation('B','/bundles/'+tid+'/calendar-preview',{revision:2}));
+  assert.deepEqual(peerReopened.options,{});
+  assert.deepEqual(peerReopened.impact,pb.impact);
   db.exec('CREATE TRIGGER bundle_test_failure BEFORE UPDATE ON personal_shifts WHEN OLD.user_id='+ids.B+" AND OLD.shift_date='2026-12-11' BEGIN SELECT RAISE(ABORT,'fixture atomic failure'); END");
   assert.notEqual((await mutation('B','/bundles/'+tid+'/calendar',{revision:2,token:pb.token})).status,200);
   assert.deepEqual(getRows(),before,'Failure on the second calendar must roll back every row');

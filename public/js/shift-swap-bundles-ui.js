@@ -200,18 +200,23 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
   showReview({title:'Richiesta via email',rows:[reviewRow('A',d.to),reviewRow('Cc',d.cc||'Non autorizzata'),reviewRow('Oggetto',d.subject)],comparison:content,note:'Invia la bozza nella tua app di posta. L’apertura non dimostra l’invio.',action:null});
   const link=document.getElementById('swap-review-mail-link');link.href=buildMailDraftLink(d);link.hidden=false;document.getElementById('swap-review-confirm').hidden=true;document.getElementById('swap-review-cancel').querySelector('span').textContent='Chiudi';link.focus({preventScroll:true});
  }
- async function calendarReview(t,options={}){
-  const path='/bundles/'+t.id,body={revision:t.revision,options},p=await api(path+'/calendar-preview','POST',body);
+ async function calendarReview(t,options){
+  const path='/bundles/'+t.id,body={revision:t.revision,...(options===undefined?{}:{options})},p=await api(path+'/calendar-preview','POST',body);
+  options=structuredClone(p.options||{});
   const content=node('div',null,'swap-bundle-list'),allowances=node('div',null,'swap-bundle-list');
+  const stale=node('p','Indennità modificate. Aggiorna il riepilogo prima di confermare.','muted');stale.hidden=true;stale.setAttribute('role','status');
+  const totals=comparison(p,p.allowance_items);
+  let dirty=false;
+  const recalculate=btn('Aggiorna riepilogo',()=>calendarReview(t,options),false,'refresh');recalculate.disabled=true;
   for(const row of p.changes.filter(x=>x.kind==='work')){
    const field=node('fieldset',null,'swap-form-section');field.append(node('legend',fmt(row.date)+' · '+row.to));
    const automatic=node('input');automatic.type='checkbox';automatic.checked=row.extras.__auto===1;const l=node('label',null,'shift-extra-flag');l.append(automatic,node('span','Indennità automatiche'));field.append(l);
    const checks=[];
    for(const a of p.allowance_items){const check=node('input');check.type='checkbox';check.checked=!!row.extras[a.id];check.disabled=automatic.checked;const l=node('label',null,'shift-extra-flag');l.append(check,node('span',a.label));field.append(l);checks.push([a.id,check]);}
-   const update=()=>{for(const [,check] of checks)check.disabled=automatic.checked;options[row.date]={extras_auto:automatic.checked,extras:Object.fromEntries(checks.map(([id,c])=>[id,Number(c.checked)]))};dirty=true;document.getElementById('swap-review-confirm').disabled=true;};
+   const update=()=>{for(const [,check] of checks)check.disabled=automatic.checked;options[row.date]={extras_auto:automatic.checked,extras:Object.fromEntries(checks.map(([id,c])=>[id,Number(c.checked)]))};dirty=true;totals.hidden=true;stale.hidden=false;recalculate.disabled=false;document.getElementById('swap-review-confirm').disabled=true;};
    automatic.addEventListener('change',update);for(const [,check] of checks)check.addEventListener('change',update);allowances.append(field);
   }
-  let dirty=false;const totals=comparison(p,p.allowance_items);content.append(totals,sheetButton('Modifica indennità',()=>allowances,'edit'),btn('Aggiorna riepilogo',()=>calendarReview(t,options),false,'refresh'));
+  content.append(totals,stale,sheetButton('Modifica indennità',()=>allowances,'edit'),recalculate);
   showReview({title:'Controlla il mio calendario',rows:p.changes.map(x=>reviewRow(fmt(x.date),x.from+' → '+x.to+(x.kind==='work'?' · '+x.start+'–'+x.end:''))),comparison:content,label:'Conferma calendario',note:'Le scelte sulle indennità sono private. Entrambi devono confermare: il server aggiornerà tutti i turni dei due calendari insieme.',action:async()=>{
    if(dirty)throw Error('Aggiorna prima il riepilogo.');
    const result=await api(path+'/calendar','POST',{revision:t.revision,token:p.token,options});
