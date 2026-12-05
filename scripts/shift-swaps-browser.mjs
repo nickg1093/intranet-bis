@@ -231,7 +231,7 @@ try{
   await page.locator('#swap-wanted-from').fill('19/12/2026');await page.locator('#swap-wanted-from').dispatchEvent('change');assert.equal(await page.locator('#swap-mode').inputValue(),'rest');await audit('offer-auto-type');await page.locator('#swap-wanted-advanced-open').click();await page.locator('.swap-sheet-overlay').waitFor();assert.equal(await page.locator('#swap-view').evaluate(e=>e.inert),true);await page.locator('#swap-start').fill('06:00');await page.locator('#swap-start').dispatchEvent('change');await page.locator('.swap-sheet-overlay .swap-icon-action').click();await page.locator('.swap-sheet-overlay').waitFor({state:'hidden'});assert.equal(await page.locator('#swap-wanted-advanced').isHidden(),true);assert.equal(await page.locator('#swap-wanted-count').textContent(),'1');assert.equal(await page.locator('#swap-start').inputValue(),'06:00');await page.locator('#swap-more-editor').click();await page.locator('.swap-sheet-overlay').getByRole('button',{name:'Salva bozza privata',exact:true}).waitFor();await page.keyboard.press('Escape');
   await page.locator('#swap-cancel-bottom').click();
   await page.locator('#swap-tab-roster').click();await page.locator('[data-roster-mode=week]').click();
-  await page.locator('#swap-roster-period-open').click();if(width<=390){await page.locator('#swap-roster-period-fields .shift-picker-trigger').click();const day=page.locator('.swap-sheet-overlay .swap-picker-list .shift-picker-day').first();await day.waitFor();const bounds=await day.boundingBox();assert.ok(bounds.width>=44&&bounds.height>=44);await page.keyboard.press('Escape');}await page.locator('#swap-roster-date').fill('08/12/2026');await page.locator('#swap-roster-date').dispatchEvent('change');await page.locator('.swap-sheet-footer button').click();
+  await page.locator('#swap-roster-period-open').click();if(width<=390){await page.locator('#swap-roster-period-fields .shift-picker-trigger').click();const day=page.locator('.swap-sheet-overlay .swap-picker-list .shift-picker-day').first();await day.waitFor();const bounds=await day.boundingBox();assert.ok(bounds.width>=44&&bounds.height>=44);await page.keyboard.press('Escape');}await page.locator('#swap-roster-date').fill('08/12/2026');await page.locator('#swap-roster-date').dispatchEvent('change');await page.locator('.swap-sheet-footer').getByRole('button',{name:'Chiudi',exact:true}).click();
   await page.locator('.swap-roster-table').waitFor();
   await page.locator('.swap-roster-peer').filter({hasText:'Collega Test'}).waitFor();
   assert.doesNotMatch(await page.locator('.swap-roster-table').innerText(),/Nota|Malattia/);
@@ -239,15 +239,17 @@ try{
   const filterReset=page.locator('#swap-roster-clear-filters');
   await filterReset.scrollIntoViewIfNeeded();
   const filterGeometry=await filterReset.evaluate(button=>{
-   const rect=button.getBoundingClientRect(),scroll=button.closest('.swap-sheet-content'),footer=button.closest('.swap-sheet-dialog').querySelector('.swap-sheet-footer'),bodyRect=scroll.getBoundingClientRect(),footerRect=footer.getBoundingClientRect();
+   const rect=button.getBoundingClientRect(),dialog=button.closest('.swap-sheet-dialog'),scroll=dialog.querySelector('.swap-sheet-content'),footer=dialog.querySelector('.swap-sheet-footer'),bodyRect=scroll.getBoundingClientRect(),footerRect=footer.getBoundingClientRect();
    const hit=document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
-   return {hit:hit===button||button.contains(hit),inside:rect.top>=bodyRect.top-1&&rect.bottom<=bodyRect.bottom+1,noOverlap:bodyRect.bottom<=footerRect.top+1,rows:[...button.parentElement.querySelectorAll('.field')].map(e=>{const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom};}),buttonTop:rect.top,scrollHeight:scroll.scrollHeight,clientHeight:scroll.clientHeight};
+   return {hit:hit===button||button.contains(hit),inside:rect.top>=footerRect.top-1&&rect.bottom<=footerRect.bottom+1,visible:rect.top>=0&&rect.bottom<=innerHeight+1,independent:footer.contains(button)&&!scroll.contains(button),noOverlap:bodyRect.bottom<=footerRect.top+1,rect:{x:rect.x,y:rect.y,w:rect.width,h:rect.height},viewport:{width:innerWidth,height:innerHeight,scale:visualViewport?.scale}};
   });
   await page.screenshot({path:path.join(output,width+'-'+theme+'-E13-roster-filters.png')});
-  assert.ok(filterGeometry.hit&&filterGeometry.inside&&filterGeometry.noOverlap&&filterGeometry.rows.every(r=>r.bottom<=filterGeometry.buttonTop+1),'Roster filter click geometry '+JSON.stringify(filterGeometry));
+  assert.ok(filterGeometry.hit&&filterGeometry.inside&&filterGeometry.visible&&filterGeometry.independent&&filterGeometry.noOverlap,'Roster filter click geometry '+JSON.stringify(filterGeometry));
+  console.log('E13_FILTER_GEOMETRY '+width+' '+theme+' '+JSON.stringify(filterGeometry));
   await filterReset.click();
   assert.equal(await page.locator('#swap-roster-code').inputValue(),'');
-  await page.locator('.swap-sheet-footer button').click();
+  await page.locator('.swap-sheet-footer').getByRole('button',{name:'Chiudi',exact:true}).click();
+  assert.equal(await page.locator('#swap-roster-filters #swap-roster-clear-filters').count(),1,'Reset restored to original filter container');
   await page.locator('[data-roster-mode=month]').click();await page.locator('.swap-roster-table thead th').nth(7).waitFor();await audit('roster-month');assert.equal(await page.locator('#swap-roster-period-label').innerText(),'Dicembre 2026');assert.equal(await page.locator('#swap-roster-results .swap-pagination').count(),0);console.log('SWAP_ALIGNMENT_OK',width,theme);
   if(width===390&&theme==='dark'){
    const pattern='**/api/shift-swaps/roster/period?*';const fake=async route=>{const response=await route.fetch(),payload=await response.json();await route.fulfill({response,json:{...payload,hasNext:true}});};

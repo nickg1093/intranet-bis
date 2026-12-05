@@ -25,3 +25,6 @@ Baseline for this commit: 12bf6993331e8cfc4be25727f95ca7d65b910f44. No productio
 
 ## Follow-up to the first v111 CI run
 Application verification, Hub reserve regression and Ordinances browser passed. Changes browser failed in 320px/light: the roster filter reset was intercepted by another control/the overlay (run 47558122232). The secondary sheet now has an explicitly bounded overlay, nonshrinking content, independent scrolling and a footer outside the scroll region. The browser regression retains a real click and additionally records E13 geometry and a screenshot before it. This is a proposed fix pending the next CI result, not a certified visual result.
+
+## Follow-up v112 → v113
+The second browser run (47558520826) passed the new geometric assertions but still timed out on a real click on the roster reset at 320px/light. Move the actual reset control, without cloning it, into the non-scrolling footer of each filter dialog, and restore it on close. The real click, input reset, hit-test, and DOM restoration remain mandatory. No change to filters, data, or permissions. Await CI before marking this fixed.

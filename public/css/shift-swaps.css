@@ -509,3 +509,9 @@
 @media(max-width:360px){:is(.swap-page,#swap-review-modal) .swap-bundle-card .swap-pair-structured{grid-template-columns:minmax(0,1fr)}}
 .swap-page .swap-roster-key{margin:4px 0 8px;line-height:1.45}
 .swap-page .swap-roster-reset-period{min-height:44px;justify-self:start}
+
+/* Secondary filter actions stay outside the scrollable field area. */
+.swap-page .swap-sheet-dialog>.swap-sheet-footer-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:8px;min-width:0}
+.swap-page .swap-sheet-footer-actions>:is(button,.btn){box-sizing:border-box;min-width:0;width:100%;min-height:44px;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+.swap-page .swap-sheet-footer-actions>.shift-control{padding:8px 6px}
+.swap-page .swap-sheet-footer-actions>.btn{padding:8px 6px}
