@@ -523,5 +523,9 @@
 .swap-page #swap-roster-view>.swap-form-section,.swap-page #swap-roster-results{grid-template-columns:minmax(0,1fr)}
 .swap-page #swap-roster-results{width:100%;min-width:0}
 .swap-page #swap-roster-results>*{min-width:0;max-width:100%}
-.swap-page .swap-roster-scroll{box-sizing:border-box;width:100%;min-width:0;max-width:100%;contain:inline-size;overflow:auto}
+.swap-page .swap-roster-scroll{box-sizing:border-box;position:relative;width:100%;min-width:0;max-width:100%;contain:inline-size layout paint;overflow:auto;overscroll-behavior-x:contain}
+/* Keep accessible absolute-positioned text within its own table cell,
+   including the unshared dates at the far end of a long period. */
+.swap-page .swap-roster-table td{position:relative}
+.swap-page .swap-roster-table .swap-visually-hidden{inset:0 auto auto 0}
 .swap-page .swap-roster-scroll .swap-roster-table{width:max-content;min-width:100%}

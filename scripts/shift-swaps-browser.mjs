@@ -179,6 +179,20 @@ try{
   async function auditViewport(label){
    const geometry=await page.evaluate(expected=>({expected,inner:innerWidth,client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,visual:visualViewport?.width,scale:visualViewport?.scale,overflow:[...document.querySelectorAll('body *')].filter(e=>!e.closest('.swap-roster-scroll')&&e.getClientRects().length&&e.getBoundingClientRect().right>expected+1).slice(0,12).map(e=>({id:e.id,tag:e.tagName,cls:typeof e.className==='string'?e.className:'',right:Math.round(e.getBoundingClientRect().right)}))}),width);
    console.log('VIEWPORT_GEOMETRY '+label+' '+JSON.stringify(geometry));
+   if(geometry.scroll>width+1){
+    const diagnostics=await page.evaluate(()=>{
+     const host=document.querySelector('.swap-roster-scroll'),root=document.documentElement;
+     if(!host)return null;
+     const describe=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return {tag:e.tagName,id:e.id,cls:typeof e.className==='string'?e.className:'',left:r.left,right:r.right,width:r.width,client:e.clientWidth,scroll:e.scrollWidth,position:s.position,overflowX:s.overflowX,contain:s.contain,offsetParent:e.offsetParent?.className||e.offsetParent?.tagName||null};};
+     const hidden=[...host.querySelectorAll('.swap-visually-hidden')],previous=hidden.map(e=>e.getAttribute('style'));
+     const result={host:describe(host),table:describe(host.querySelector('table')),ancestors:[],hidden:hidden.slice(-4).map(describe),widthBefore:root.scrollWidth};
+     for(let e=host.parentElement;e;e=e.parentElement)result.ancestors.push(describe(e));
+     try{hidden.forEach(e=>e.style.setProperty('display','none','important'));result.widthWithoutHiddenText=root.scrollWidth;}
+     finally{hidden.forEach((e,i)=>previous[i]===null?e.removeAttribute('style'):e.setAttribute('style',previous[i]));}
+     return result;
+    });
+    console.log('ROSTER_OVERFLOW_DIAGNOSTICS '+JSON.stringify(diagnostics));
+   }
    assert.ok(Math.abs(geometry.inner-width)<=1&&geometry.client<=width+1&&geometry.scroll<=width+1&&Math.abs((geometry.visual??width)-width)<=1&&Math.abs((geometry.scale??1)-1)<.01,label+' expanded mobile viewport '+JSON.stringify(geometry));
   }
   const audit=async label=>{
@@ -241,6 +255,9 @@ try{
   await page.locator('.swap-roster-table').waitFor();
   await page.locator('.swap-roster-peer').filter({hasText:'Collega Test'}).waitFor();
   assert.doesNotMatch(await page.locator('.swap-roster-table').innerText(),/Nota|Malattia/);
+  const rosterContainment=await page.locator('.swap-roster-scroll').evaluate(host=>({width:host.clientWidth,scroll:host.scrollWidth,position:getComputedStyle(host).position,contain:getComputedStyle(host).contain,missing:[...host.querySelectorAll('td .swap-visually-hidden')].map(e=>({label:e.textContent,local:e.offsetParent===e.closest('td')}))}));
+  if(width<=430)assert.ok(rosterContainment.scroll>rosterContainment.width,'Week must remain locally horizontally scrollable at '+width+'px');
+  assert.ok(rosterContainment.missing.length&&rosterContainment.missing.every(e=>e.local&&e.label==='Dato non condiviso'),'Accessible missing-day text must be anchored to its cell');
   await audit('roster-week');assert.match(await page.locator('#swap-roster-state').innerText(),/^Attivo$/);assert.match(await page.locator('#swap-roster-summary').innerText(),/giornat[ae] condivis[ae]/);assert.equal(await page.locator('#swap-roster-revoke').isHidden(),true);await page.locator('#swap-roster-policy-open').click();await page.getByRole('dialog',{name:'Calendario condiviso',exact:true}).waitFor();assert.equal(await page.locator('#swap-roster-revoke').isVisible(),true);await page.keyboard.press('Escape');await page.locator('.swap-sheet-overlay').waitFor({state:'hidden'});await page.locator('#swap-roster-help-open').click();await page.locator('.swap-sheet-overlay').getByRole('dialog',{name:'Come leggere il prospetto'}).waitFor();await page.keyboard.press('Escape');await page.locator('#swap-roster-filters-open').click();await page.locator('.swap-sheet-overlay').waitFor();await page.locator('#swap-roster-code').fill('LAA1');
   const filterReset=page.locator('#swap-roster-clear-filters');
   await filterReset.scrollIntoViewIfNeeded();
