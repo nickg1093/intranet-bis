@@ -11,7 +11,7 @@ async function visit(c){const p=await c.newPage();p.setDefaultTimeout(10000);p.o
 const row=p=>p.locator('#notification-items button[data-notification-key="'+key+'"]');
 async function bell(p){const b=p.locator('#btn-notifications');if(!await b.isVisible())await p.locator('#nav-more summary').click();await b.click();await row(p).waitFor();assert.equal(await row(p).count(),1);}
 async function snap(c){return (await c.request.get(base+'/api/notifications')).json();}
-async function privacy(p){const win=p.locator('#crew-privacy-dialog');await win.waitFor();await win.locator('#crew-privacy-content strong').first().waitFor();assert.match(await win.innerText(),/5 dicembre 2026/);assert.match(await win.innerText(),/non ufficiale/);assert.equal(await win.locator('input').count(),0);assert.equal(await p.locator('dialog[open]').count(),1);return win;}
+async function privacy(p){const win=p.locator('#crew-privacy-dialog');await win.waitFor();await win.locator('#crew-privacy-content strong').first().waitFor();assert.match(await win.innerText(),/5 dicembre 2026/);assert.match(await win.innerText(),/Non è un servizio ufficiale e non conferma la presenza a bordo o la mansione svolta\./);assert.equal(await win.locator('input').count(),0);assert.equal(await p.locator('dialog[open]').count(),1);return win;}
 try{
  const a=await context(),p=await visit(a);
  const home=p.locator('#home-notification-notice');await home.waitFor();assert.match(await home.innerText(),/Equipaggio da calendario/);assert.match(await home.innerText(),/5 dicembre 2026/);assert.equal(await p.locator('dialog[open]').count(),0);
