@@ -353,14 +353,18 @@
 @media(max-width:360px){.swap-page .swap-bundle-card .swap-pair>div{padding:6px}.swap-page .swap-entry-choice{grid-template-columns:18px minmax(0,1fr) 14px;gap:6px}.swap-page .swap-bundle-total{font-size:var(--fs-xs)}}
 
 /* Unified secondary windows, compact cards, and touch targets. */
-.swap-page.swap-sheet-overlay{padding:max(10px,env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) max(10px,env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px))}
-.swap-page .swap-sheet-dialog{display:flex;flex-direction:column;gap:10px;width:min(100%,560px);max-height:calc(100dvh - 20px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow:hidden;padding:var(--ui-pad);min-width:0}
+.swap-page.swap-sheet-overlay{box-sizing:border-box;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);padding:max(10px,env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) max(10px,env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px))}
+.swap-page .swap-sheet-dialog{box-sizing:border-box;display:flex;flex-direction:column;gap:10px;width:min(100%,560px);max-height:100%;overflow:hidden;padding:var(--ui-pad);min-width:0;min-height:0}
 .swap-page .swap-sheet-dialog .modal-header{margin:0;gap:8px;align-items:center;flex:none}
 .swap-page .swap-sheet-dialog h2{color:var(--accent);font-size:var(--fs-lg);line-height:1.3;min-width:0;overflow-wrap:anywhere}
-.swap-page .swap-sheet-content{overflow:auto;min-height:0;min-width:0;overscroll-behavior:contain;padding:2px;display:grid;gap:8px}
+.swap-page .swap-sheet-content{flex:0 1 auto;overflow-y:auto;overflow-x:hidden;min-height:0;min-width:0;overscroll-behavior:contain;padding:2px;display:flex;flex-direction:column;align-items:stretch;gap:8px}
+.swap-page .swap-sheet-content>*{flex:0 0 auto}
+.swap-page .swap-sheet-content #swap-roster-filters{display:flex;flex-direction:column;align-items:stretch;gap:12px}
+.swap-page .swap-sheet-content #swap-roster-filters>.swap-roster-filter-grid{flex:0 0 auto;align-content:start;grid-auto-rows:max-content}
+.swap-page .swap-sheet-content #swap-roster-clear-filters{flex:0 0 auto;min-height:44px;align-self:start;max-width:100%;white-space:normal}
 .swap-page .swap-sheet-content>*,.swap-page .swap-sheet-content .field{min-width:0;max-width:100%}
 .swap-page .swap-sheet-content p{margin:4px 0;line-height:1.45}
-.swap-page .swap-sheet-footer{position:static;flex:none;margin:0;padding:8px 0 0}
+.swap-page .swap-sheet-dialog>.swap-sheet-footer{position:static;flex:0 0 auto;margin:0;padding:8px 0 0;z-index:auto}
 .swap-page .swap-sheet-footer .btn{min-height:44px;width:100%}
 .swap-page .swap-icon-action,.swap-page .swap-sheet-dialog .ibtn,#swap-review-modal .ibtn,#swap-calendar-modal .ibtn{width:44px;min-width:44px;height:44px;min-height:44px;flex:none;padding:0;display:grid;place-items:center}
 .swap-page .swap-sheet-trigger,:is(#swap-review-modal,#swap-calendar-modal) .swap-sheet-trigger{display:flex;align-items:center;justify-content:flex-start;gap:7px;min-height:44px;min-width:44px;max-width:100%;padding:8px 10px;text-align:start;white-space:normal;line-height:1.25;color:var(--accent)}
