@@ -61,7 +61,7 @@ export function setupShiftPickers(fields = [['shift-date', 'date'], ['shift-unti
       popup.replaceChildren();
       if (kind === 'date') {
         const header = document.createElement('div'); header.className = 'shift-picker-head';
-        const title = document.createElement('strong'); title.textContent = formatMonthPeriod(iso(shown));
+        const title = document.createElement('strong'); title.textContent = id.startsWith('swap-')?new Intl.DateTimeFormat('it-IT',{month:'long',year:'numeric',timeZone:'UTC'}).format(shown).toLocaleLowerCase('it-IT'):formatMonthPeriod(iso(shown));
         const move = delta => { shown.setUTCDate(1); shown.setUTCMonth(shown.getUTCMonth() + delta); render(); };
         const previous = button('', () => move(-1), 'shift-picker-arrow');
         const next = button('', () => move(1), 'shift-picker-arrow');
@@ -69,15 +69,17 @@ export function setupShiftPickers(fields = [['shift-date', 'date'], ['shift-unti
         previous.setAttribute('aria-label', 'Mese precedente'); next.setAttribute('aria-label', 'Mese successivo');
         header.append(previous, title, next);
         popup.append(header);
-        const grid = document.createElement('div'); grid.className = 'shift-picker-calendar';
-        for (const name of ['L', 'M', 'M', 'G', 'V', 'S', 'D']) { const label = document.createElement('span'); label.textContent = name; grid.append(label); }
+        const compact=id.startsWith('swap-')&&matchMedia('(max-width: 390px)').matches;
+        const grid = document.createElement('div'); grid.className = 'shift-picker-calendar'+(compact?' swap-picker-list':'');
+        if(!compact)for (const name of ['L', 'M', 'M', 'G', 'V', 'S', 'D']) { const label = document.createElement('span'); label.textContent = name; grid.append(label); }
         const first = new Date(Date.UTC(shown.getUTCFullYear(), shown.getUTCMonth(), 1, 12));
         const offset = (first.getUTCDay() + 6) % 7;
-        for (let i = 0; i < offset; i++) grid.append(document.createElement('span'));
+        if(!compact)for (let i = 0; i < offset; i++) grid.append(document.createElement('span'));
         const days = new Date(Date.UTC(shown.getUTCFullYear(), shown.getUTCMonth() + 1, 0, 12)).getUTCDate();
         for (let day = 1; day <= days; day++) {
           const value = `${shown.getUTCFullYear()}-${pad(shown.getUTCMonth() + 1)}-${pad(day)}`;
-          const cell = button(String(day), () => commit(value), 'shift-picker-day');
+          const label=compact?new Intl.DateTimeFormat('it-IT',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(value+'T12:00:00Z')).toLocaleLowerCase('it-IT'):String(day);
+          const cell = button(label, () => commit(value), 'shift-picker-day');
           cell.setAttribute('aria-label', formatDate(value));
           if (toIsoDate(input.value) === value) cell.setAttribute('aria-current', 'date');
           grid.append(cell);

@@ -190,13 +190,13 @@ try{
    assert.deepEqual(issues,[],label+' low contrast on sampled controls');
    await page.screenshot({path:path.join(output,width+'-'+theme+'-'+label+'.png'),fullPage:!(await page.locator('.modal-overlay:not([hidden])').count())});
   };
-  await page.goto(base+'/cambi');await page.locator('#swap-main').waitFor({state:'visible'});await page.locator('#swap-new').waitFor({state:'visible'});assert.equal(await page.locator('.swap-section-actions').count(),0);assert.equal(await page.locator('#swap-refresh').isHidden(),true);assert.equal(await page.locator('#swap-settings').isVisible(),true);await audit('board');
+  await page.goto(base+'/cambi');await page.locator('#swap-main').waitFor({state:'visible'});await page.locator('#swap-new').waitFor({state:'visible'});assert.equal(await page.locator('.swap-section-actions').count(),0);assert.equal(await page.locator('#swap-refresh').isHidden(),true);assert.equal(await page.locator('#swap-settings').isVisible(),true);await audit('board');assert.equal(await page.locator('#swap-view details').count(),0);await page.locator('#swap-filter-toggle').click();const filterSheet=page.locator('.swap-sheet-overlay');await filterSheet.waitFor();assert.equal(await filterSheet.getByRole('dialog',{name:'Filtri',exact:true}).count(),1);await page.keyboard.press('Escape');await filterSheet.waitFor({state:'hidden'});await page.waitForFunction(()=>document.activeElement?.id==='swap-filter-toggle');assert.equal(await page.locator('#swap-view').evaluate(e=>e.inert),false);
   const privacyPanel=await openPrivacy();
   for(const key of ['calendar','shift_swaps','shift_swap_roster','shift_swap_contact'])assert.equal(await privacyPanel.locator('[data-privacy-purpose="'+key+'"]').count(),1);
   assert.match(await privacyPanel.locator('[data-privacy-purpose="shift_swaps"]').innerText(),/Attivo/);
   assert.equal(await privacyPanel.locator('[data-privacy-swap-preferences]').count(),1);
   await auditPrivacy(privacyPanel,'privacy-central');await privacyPanel.locator('[data-privacy-purpose="shift_swaps"]').click();
-  const consentPanel=page.locator('.privacy-screen [role=dialog]');await consentPanel.waitFor();assert.match(await consentPanel.innerText(),/Cambio turno/);assert.equal(await consentPanel.getByRole('button',{name:'Revoca e cancella i dati della funzione',exact:true}).count(),1);await consentPanel.getByRole('button',{name:'Chiudi',exact:true}).click();
+  const consentPanel=page.locator('.privacy-screen [role=dialog]');await consentPanel.waitFor();assert.match(await consentPanel.innerText(),/Cambio turno/);await consentPanel.getByRole('button',{name:'Leggi l’informativa completa',exact:true}).click();const notice=page.getByRole('dialog',{name:'Informativa completa',exact:true});await notice.waitFor();await page.keyboard.press('Escape');await notice.waitFor({state:'hidden'});assert.equal(await consentPanel.getByRole('button',{name:'Revoca e cancella i dati della funzione',exact:true}).count(),1);await consentPanel.getByRole('button',{name:'Chiudi',exact:true}).click();
   console.log('PRIVACY_LAYOUT_OK',width,theme);
 
   assert.equal(await page.locator('#swap-goals button').count(),1);
@@ -216,14 +216,14 @@ try{
   assert.equal(await page.locator('#swap-wanted-from-wrap').isVisible(),true);
   await page.locator('#swap-load-calendar').click();await page.locator('#swap-calendar-items button').filter({hasText:'08/12/2026'}).click();
   assert.equal(await page.locator('#swap-from').inputValue(),'08/12/2026');assert.equal(await page.locator('#swap-wanted-from').inputValue(),'08/12/2026');assert.equal(await page.locator('#swap-mode').inputValue(),'same');
-  await page.locator('#swap-wanted-from').fill('19/12/2026');await page.locator('#swap-wanted-from').dispatchEvent('change');assert.equal(await page.locator('#swap-mode').inputValue(),'rest');await audit('offer-auto-type');
+  await page.locator('#swap-wanted-from').fill('19/12/2026');await page.locator('#swap-wanted-from').dispatchEvent('change');assert.equal(await page.locator('#swap-mode').inputValue(),'rest');await audit('offer-auto-type');await page.locator('#swap-wanted-advanced-open').click();await page.locator('.swap-sheet-overlay').waitFor();assert.equal(await page.locator('#swap-view').evaluate(e=>e.inert),true);await page.locator('#swap-start').fill('06:00');await page.locator('#swap-start').dispatchEvent('change');await page.locator('.swap-sheet-overlay .swap-icon-action').click();await page.locator('.swap-sheet-overlay').waitFor({state:'hidden'});assert.equal(await page.locator('#swap-wanted-advanced').isHidden(),true);assert.equal(await page.locator('#swap-wanted-count').textContent(),'1');assert.equal(await page.locator('#swap-start').inputValue(),'06:00');await page.locator('#swap-more-editor').click();await page.locator('.swap-sheet-overlay').getByRole('button',{name:'Salva bozza privata',exact:true}).waitFor();await page.keyboard.press('Escape');
   await page.locator('#swap-cancel-bottom').click();
   await page.locator('#swap-tab-roster').click();await page.locator('[data-roster-mode=week]').click();
-  await page.locator('#swap-roster-date').fill('08/12/2026');await page.locator('#swap-roster-date').dispatchEvent('change');
+  await page.locator('#swap-roster-period-open').click();if(width<=390){await page.locator('#swap-roster-period-fields .shift-picker-trigger').click();const day=page.locator('.swap-sheet-overlay .swap-picker-list .shift-picker-day').first();await day.waitFor();const bounds=await day.boundingBox();assert.ok(bounds.width>=44&&bounds.height>=44);await page.keyboard.press('Escape');}await page.locator('#swap-roster-date').fill('08/12/2026');await page.locator('#swap-roster-date').dispatchEvent('change');await page.locator('.swap-sheet-footer button').click();
   await page.locator('.swap-roster-table').waitFor();
   await page.locator('.swap-roster-peer').filter({hasText:'Collega Test'}).waitFor();
   assert.doesNotMatch(await page.locator('.swap-roster-table').innerText(),/Nota|Malattia/);
-  await audit('roster-week');
+  await audit('roster-week');await page.locator('#swap-roster-help-open').click();await page.locator('.swap-sheet-overlay').getByRole('dialog',{name:'Come leggere il prospetto'}).waitFor();await page.keyboard.press('Escape');await page.locator('#swap-roster-filters-open').click();await page.locator('.swap-sheet-overlay').waitFor();await page.locator('#swap-roster-code').fill('LAA1');await page.locator('#swap-roster-clear-filters').click();await page.locator('.swap-sheet-footer button').click();
   await page.locator('[data-roster-mode=month]').click();await page.locator('.swap-roster-table thead th').nth(7).waitFor();await audit('roster-month');
   const geo=await page.locator('.swap-roster-scroll').evaluate(e=>{const t=e.querySelector('tbody th'),before=t.getBoundingClientRect().left;e.scrollLeft=e.scrollWidth;const after=t.getBoundingClientRect().left;const style=getComputedStyle(t);return {before,after,background:style.backgroundColor,z:Number(style.zIndex),scroll:e.scrollLeft};});
   assert.ok(Math.abs(geo.before-geo.after)<2&&geo.z>=4,'Sticky colleague geometry '+JSON.stringify(geo));
@@ -231,19 +231,19 @@ try{
   await page.locator('[data-pair-index="0"]').waitFor();assert.equal(await entry.locator('[data-pair-index]').count(),1);
   const choose=async(target,index,side,date)=>{
    const field=target.locator('[data-pair-index="'+index+'"] .swap-bundle-field').nth(side);
-   await field.locator('.swap-bundle-choice').click();await field.locator('.swap-bundle-choices button').filter({hasText:date}).click();
+   await field.locator('.swap-bundle-choice').click();await target.locator('.swap-sheet-overlay .swap-bundle-choices button').filter({hasText:date}).click();
   };
   await choose(page,0,0,'08/12/2026');await choose(page,0,1,'08/12/2026');
   await entry.getByRole('button',{name:'Aggiungi un altro turno',exact:true}).click();
   await choose(page,1,0,'11/12/2026');await choose(page,1,1,'11/12/2026');
   assert.equal(await entry.locator('[data-pair-index]').count(),2);
   const remove=entry.getByRole('button',{name:'Rimuovi scambio 2',exact:true}),removeBox=await remove.boundingBox();assert.ok(removeBox.width>=44&&removeBox.height>=44);
-  await audit('bundle-editor');
+  await audit('bundle-editor');await page.locator('[data-pair-index="0"] .swap-bundle-choice').first().click();await page.locator('.swap-sheet-overlay').waitFor();const sheetGeo=await page.locator('.swap-sheet-dialog').evaluate(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,w:innerWidth,scroll:e.scrollWidth,client:e.clientWidth};});assert.ok(sheetGeo.left>=0&&sheetGeo.right<=sheetGeo.w+1&&sheetGeo.scroll<=sheetGeo.client+1);await page.keyboard.press('Escape');await page.locator('.swap-sheet-overlay').waitFor({state:'hidden'});
   await remove.click();assert.equal(await entry.locator('[data-pair-index]').count(),1);
   await entry.getByRole('button',{name:'Aggiungi un altro turno',exact:true}).click();
   await choose(page,1,0,'11/12/2026');await choose(page,1,1,'11/12/2026');
   await entry.getByRole('button',{name:'Verifica proposta',exact:true}).click();
-  await page.locator('#swap-review-modal').waitFor();
+  await page.locator('#swap-review-modal').waitFor();assert.equal(await page.locator('#swap-review-modal details').count(),0);
   assert.equal(await page.locator('#swap-review-comparison .swap-bundle-card').count(),2);
   assert.match(await page.locator('#swap-review-comparison').innerText(),/Ore retribuite/);
   assert.doesNotMatch(await page.locator('#swap-review-comparison').innerText(),/Nota privata|Nota collega/);
@@ -259,14 +259,14 @@ try{
     const p2=await peer.newPage();p2.setDefaultTimeout(12000);p2.on('pageerror',e=>errors.push(e.message));
     await p2.goto(base+'/cambi');await p2.locator('#swap-main').waitFor();await p2.locator('#swap-tab-mine').click();
     const card2=p2.locator('[data-proposal-id="'+tid+'"]');await card2.waitFor();
-    await card2.getByRole('button',{name:'Controproponi',exact:true}).click();await p2.locator('[data-pair-index="1"]').waitFor();
+    await card2.getByRole('button',{name:'Altre azioni',exact:true}).click();await p2.locator('.swap-sheet-overlay').getByRole('button',{name:'Controproponi',exact:true}).click();await p2.locator('[data-pair-index="1"]').waitFor();
     await p2.getByRole('button',{name:'Verifica proposta',exact:true}).click();await p2.locator('#swap-review-modal').waitFor();await p2.locator('#swap-review-confirm').click();await p2.locator('#swap-editor').waitFor({state:'hidden'});
     await refreshFromFocus(page);await page.locator('[data-practice=todo]').click();
     await card.getByRole('button',{name:'Controlla e accetta',exact:true}).click();await page.locator('#swap-review-confirm').click();await page.locator('#swap-review-modal').waitFor({state:'hidden'});
     assert.deepEqual(db.prepare('SELECT user_id,shift_date,code,paid_minutes FROM personal_shifts WHERE user_id IN (?,?) ORDER BY user_id,shift_date').all(u,other),before);
     await card.getByRole('button',{name:'Prepara email',exact:true}).click();await page.locator('#swap-review-modal').waitFor();
     assert.match(await page.locator('#swap-review-comparison textarea').inputValue(),/08\/12\/2026/);assert.match(await page.locator('#swap-review-comparison textarea').inputValue(),/11\/12\/2026/);
-    await page.locator('#swap-review-cancel').click();await card.getByRole('button',{name:'Mail inviata',exact:true}).click();
+    await page.locator('#swap-review-cancel').click();await card.getByRole('button',{name:'Altre azioni',exact:true}).click();await page.locator('.swap-sheet-overlay').getByRole('button',{name:'Mail inviata',exact:true}).click();
     await card.getByRole('button',{name:'Autorizzazione ricevuta',exact:true}).click();
     await refreshFromFocus(p2);await p2.locator('[data-practice=todo]').click();await card2.getByRole('button',{name:'Autorizzazione ricevuta',exact:true}).click();
     await refreshFromFocus(page);await page.locator('[data-practice=todo]').click();await card.getByRole('button',{name:'Controlla e conferma calendario',exact:true}).click();await page.locator('#swap-review-modal').waitFor();await page.locator('#swap-review-confirm').click();await page.locator('#swap-review-modal').waitFor({state:'hidden'});
@@ -287,7 +287,7 @@ try{
    await entry.waitFor();assert.match(await entry.innerText(),/08\/12\/2026/);await audit('calendar-entry');
   }
   assert.deepEqual(errors,[],'uncaught browser errors');
-  console.log('BUNDLE_GEOMETRY_OK',width,theme);
+  console.log('SWAP_SHEETS_OK',width,theme);console.log('BUNDLE_GEOMETRY_OK',width,theme);
   await context.close();
  }
  console.log('SWAP_BROWSER_OK: 8 viewport/theme combinations, privacy, shared roster, single calendar action, three entry modes, multiple exchanges, revised acceptance and two-calendar transaction');

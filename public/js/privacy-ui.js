@@ -35,26 +35,24 @@ async function choose(key, managing = false) {
     for (const ref of policy.references || []) {
       const item=element('li'), anchor=element('a',ref.label); anchor.href=ref.url; anchor.target='_blank'; anchor.rel='noopener noreferrer'; item.append(anchor); references.append(item);
     }
-    const full = element('details','','privacy-full-notice');
-    full.append(element('summary','Leggi qui l’informativa completa prima di scegliere'));
-    const fullText = element('div','','privacy-notice-content'); full.append(fullText);
-    let noticeLoaded = false;
-    full.addEventListener('toggle', async () => {
-      if (!full.open || noticeLoaded) return;
-      noticeLoaded=true; fullText.textContent='Caricamento informativa…';
-      try {
-        const response=await originalFetch('/api/privacy/notice',{cache:'no-store'});
-        const notice=await response.json();
-        if (!response.ok || notice.hash!==policy.notice_hash) throw Error('L’informativa è cambiata: chiudi e riapri Privacy prima di scegliere.');
-        const documentCopy=new DOMParser().parseFromString(notice.html,'text/html');
-        const main=documentCopy.querySelector('main'); if (!main) throw Error('Informativa non disponibile. Usa il collegamento alla pagina completa.');
-        // Il documento è una risorsa locale versionata. Anche qui escludiamo
-        // elementi attivi: il pannello mostra soltanto testo e collegamenti.
+    const full=element('button','Leggi l’informativa completa','btn btn-secondary privacy-notice-open');full.type='button';full.setAttribute('aria-haspopup','dialog');
+    let noticeWindow=null;
+    const closeNotice=(restore=true)=>{if(!noticeWindow)return;noticeWindow.remove();noticeWindow=null;overlay.inert=false;if(restore)full.focus({preventScroll:true});};
+    full.addEventListener('click',async()=>{
+      if(noticeWindow)return;
+      const window=element('div','','privacy-screen'),panel=element('section','','privacy-dialog surface privacy-notice-window'),header=element('div','','modal-header'),heading=element('h2','Informativa completa'),close=element('button','','ibtn'),done=element('button','Chiudi','btn btn-primary'),content=element('div','Caricamento informativa…','privacy-notice-content');
+      heading.id='privacy-full-title';heading.tabIndex=-1;panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-labelledby',heading.id);close.type=done.type='button';close.setAttribute('aria-label','Chiudi informativa');close.innerHTML='<svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg>';header.append(heading,close);panel.append(header,content,done);window.append(panel);noticeWindow=window;overlay.inert=true;document.body.append(window);heading.focus({preventScroll:true});
+      close.addEventListener('click',()=>closeNotice());done.addEventListener('click',()=>closeNotice());
+      window.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeNotice();}else if(e.key==='Tab'){const items=[...panel.querySelectorAll('a[href],button:not(:disabled)')].filter(n=>n.getClientRects().length),index=items.indexOf(document.activeElement);if(e.shiftKey&&index<=0){e.preventDefault();items.at(-1)?.focus();}else if(!e.shiftKey&&(index<0||index===items.length-1)){e.preventDefault();items[0]?.focus();}}});
+      try{
+        const response=await originalFetch('/api/privacy/notice',{cache:'no-store'}),notice=await response.json();
+        if(!response.ok||notice.hash!==policy.notice_hash)throw Error('L’informativa è cambiata: chiudi e riapri Privacy prima di scegliere.');
+        const documentCopy=new DOMParser().parseFromString(notice.html,'text/html'),main=documentCopy.querySelector('main');if(!main)throw Error('Informativa non disponibile. Usa il collegamento alla pagina completa.');
         main.querySelectorAll('script,style,iframe,form,input,button,nav,a.btn').forEach(n=>n.remove());
-        for (const n of main.querySelectorAll('*')) for (const attr of [...n.attributes]) if (!['href','target','rel'].includes(attr.name)) n.removeAttribute(attr.name);
-        for (const a of main.querySelectorAll('a[href^="#"]')) a.href='/legal.html'+a.getAttribute('href');
-        fullText.replaceChildren(...main.childNodes);
-      } catch(error) { noticeLoaded=false; fullText.textContent=error.message; }
+        for(const n of main.querySelectorAll('*'))for(const attr of [...n.attributes])if(!['href','target','rel'].includes(attr.name))n.removeAttribute(attr.name);
+        for(const a of main.querySelectorAll('a[href^="#"]'))a.href='/legal.html'+a.getAttribute('href');
+        if(noticeWindow===window)content.replaceChildren(...main.childNodes);
+      }catch(error){if(noticeWindow===window)content.textContent=error.message;}
     });
     const warning=element('p','La cifratura protegge l’archivio remoto, ma il servizio deve decifrarlo per funzionare. Non equivale ad anonimato o accesso impossibile agli operatori tecnici.','legal-notice');
     const actions=element('div','','privacy-actions');
@@ -62,7 +60,7 @@ async function choose(key, managing = false) {
     const reject=element('button','Non attivare questa funzione','btn btn-secondary');reject.type='button';
     const cancel=element('button','Chiudi','btn btn-secondary');cancel.type='button';
     const status=element('p','','muted');status.setAttribute('role','status');
-    const finish=value=>{overlay.remove();active=null;previous?.focus?.();resolve(value);};
+    const finish=value=>{closeNotice(false);overlay.remove();active=null;if(previous?.isConnected&&previous.getClientRects().length)previous.focus();else document.querySelector('[aria-label="Privacy e consensi"]')?.focus();resolve(value);};
     let saving = false;
     const save=async (choice, button)=>{
       if (saving) return;
@@ -107,9 +105,9 @@ async function choose(key, managing = false) {
 async function chooseSwapPreferences(){
  try{
   await refresh();
-  const host=element('div','','privacy-screen'),dialog=element('section','','privacy-dialog surface');dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-label','Preferenze cambi turno e riposo');
+  const host=element('div','','privacy-screen'),dialog=element('section','','privacy-dialog surface');dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-label','Preferenze cambio turno');
   const pref=data.swap_preferences,access=data.swap_access;
-  const title=element('h2','Preferenze cambi turno e riposo'),hint=element('p',pref.available?'Queste scelte sono facoltative e non autorizzano la condivisione del calendario.':'Attiva prima il consenso Cambi turno e riposo.','muted');
+  const title=element('h2','Preferenze cambio turno'),hint=element('p',pref.available?'Queste scelte sono facoltative e non autorizzano la condivisione del calendario.':'Attiva prima il consenso Cambio turno.','muted');
   const make=(label,checked)=>{const row=element('label','','shift-extra-flag'),check=element('input');check.type='checkbox';check.checked=checked;row.append(check,element('span',label));return {row,check};};
   const matching=make('Trova automaticamente cambi compatibili',pref.matching),calendar=make('Controlla possibili conflitti nel mio calendario',pref.calendar_check);
   matching.check.disabled=!pref.available;
@@ -138,7 +136,7 @@ export function initPrivacy() {
     try{
       await refresh();
       const host=element('div','','privacy-screen'),dialog=element('section','','privacy-dialog surface');dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-label','Privacy e consensi');
-      dialog.append(element('h2','Privacy e consensi'));
+      const heading=element('h2','Privacy e consensi');heading.tabIndex=-1;dialog.append(heading);
       if(data.erasures?.length) for(const job of data.erasures) dialog.append(element('p',`${job.purpose}: ${job.state==='provider_cleanup_required'?'Archivio attivo ripulito e cronologia del ramo dati distaccata. Oggetti storici GitHub e copie esterne richiedono ancora bonifica verificata.':'Cancellazione attiva registrata; bonifica storica in attesa di conferma.'}`,'legal-notice'));
       for(const [key,p]of Object.entries(data.policies)){
         const state=data.state[key];
@@ -148,9 +146,9 @@ export function initPrivacy() {
         b.append(element('strong',p.title),element('small',label+(state.available===false&&state.reason?' · '+state.reason:'')));
         b.addEventListener('click',()=>{host.remove();choose(key,true);});dialog.append(b);
       }
-      const prefs=element('button','Preferenze dei cambi turno e riposo','btn btn-secondary privacy-purpose-row');prefs.type='button';prefs.dataset.privacySwapPreferences='';prefs.addEventListener('click',()=>{host.remove();void chooseSwapPreferences();});dialog.append(prefs);
+      const prefs=element('button','Preferenze cambio turno','btn btn-secondary privacy-purpose-row');prefs.type='button';prefs.dataset.privacySwapPreferences='';prefs.addEventListener('click',()=>{host.remove();void chooseSwapPreferences();});dialog.append(prefs);
       const download=element('a','Scarica i miei dati','btn btn-secondary');download.href='/api/privacy/export';dialog.append(download);
-      const close=element('button','Chiudi','btn btn-primary');close.type='button';close.addEventListener('click',()=>host.remove());dialog.append(close);host.append(dialog);document.body.append(host);close.focus();
+      const close=element('button','Chiudi','btn btn-primary');close.type='button';const finish=()=>{host.remove();if(button.getClientRects().length)button.focus({preventScroll:true});else document.getElementById('swap-settings')?.focus({preventScroll:true});};close.addEventListener('click',finish);dialog.append(close);host.append(dialog);document.body.append(host);heading.focus({preventScroll:true});host.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();finish();}else if(e.key==='Tab'){const items=[...dialog.querySelectorAll('button:not(:disabled),a[href]')].filter(n=>n.getClientRects().length),i=items.indexOf(document.activeElement);if(e.shiftKey&&i<=0){e.preventDefault();items.at(-1)?.focus();}else if(!e.shiftKey&&(i<0||i===items.length-1)){e.preventDefault();items[0]?.focus();}}});
     }catch(e){showNotice(e.message,'error');}
   });const menu=document.getElementById('nav-more-actions');if(menu)button.append(element('span','Privacy e consensi'));(menu||document.querySelector('.nav-actions')).prepend(button);
 }

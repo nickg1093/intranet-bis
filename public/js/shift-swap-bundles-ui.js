@@ -1,4 +1,4 @@
-export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showReview,reviewRow,hideModal,showNotice,finish,root,panel,error,formatMailDraft,buildMailDraftLink}){
+export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showReview,reviewRow,hideModal,showNotice,finish,root,panel,error,formatMailDraft,buildMailDraftLink,sheets,sheetButton,secondaryActions,monthLabel}){
  let model=null,sequence=0,controller=null;
  const host=()=>panel;
  const clear=()=>{sequence++;model=null;controller?.abort();controller=null;host().replaceChildren();host().hidden=true;};
@@ -21,26 +21,25 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
   return c;
  }
  const signed=(n,minutes=false)=>{if(!Number.isFinite(n))return '—';const value=minutes?min(Math.abs(n)):String(Math.abs(n));return n===0?'0':(n>0?'+':'−')+value;};
- function comparison(c,items=[]){
+ function comparison(c,items=[],expanded=false){
   const wrap=node('section',null,'swap-form-section swap-bundle-comparison');wrap.append(title('Confronto del mio calendario'));
   if(!c){wrap.append(node('p','Il riepilogo sarà disponibile dopo che il collega avrà indicato i turni mancanti.','muted'));return wrap;}
   const grid=node('div',null,'swap-bundle-totals');
   const metrics=[['worked_actual','Presenza',true],['paid_total','Ore retribuite',true],['night','Notturno',true],['overtime_gross','Straordinario lordo',true],['shortfall','Ore mancanti',true],...items.map(i=>[i.id,i.label,false])];
   for(const [key,label,minutes] of metrics){const delta=c.impact?.delta?.[key];if(!Number.isFinite(delta))continue;const row=node('div',null,'swap-bundle-total');row.append(node('span',label),node('strong',signed(delta,minutes)));grid.append(row);}
   wrap.append(grid);
-  if(c.months?.length){const d=node('details'),summary=node('summary','Riepiloghi mensili');d.append(summary);for(const m of c.months){const line=node('p',m.month.slice(5)+'/'+m.month.slice(0,4)+' · '+signed(m.delta.paid_total,true)+' retribuite · '+signed(m.delta.worked_actual,true)+' presenza');d.append(line);}wrap.append(d);}
+  if(c.months?.length){const monthly=()=>{const d=node('div',null,'swap-list');for(const m of c.months){const section=node('section',null,'swap-sheet-section');section.append(node('h4',monthLabel(m.month+'-01')),node('p',signed(m.delta.paid_total,true)+' retribuite · '+signed(m.delta.worked_actual,true)+' presenza'));d.append(section);}return d;};if(expanded)wrap.append(monthly());else wrap.append(sheetButton('Riepiloghi mensili',monthly,'calendar'));}
   wrap.append(node('p','Differenze calcolate con il motore del Calendario. Le indennità automatiche sono suggerite, non costituiscono liquidazione.','muted'));return wrap;
  }
  function choiceField(label,value,choices,onChange){
-  const field=node('div',null,'field swap-bundle-field'),caption=node('label',label),button=node('button',null,'shift-control swap-bundle-choice'),options=node('div',null,'swap-bundle-choice-list');
-  const id='swap-bundle-choice-'+(++sequence);caption.htmlFor=id;button.id=id;button.type='button';button.setAttribute('aria-expanded','false');button.setAttribute('aria-controls',id+'-options');options.id=id+'-options';options.hidden=true;
-  const current=choices.find(c=>c.value===value);
-  button.append(node('span',current?.label||'Scegli una giornata'),svg('chevron-down'));
-  const close=()=>{options.hidden=true;button.setAttribute('aria-expanded','false');};
-  button.addEventListener('click',()=>{const open=options.hidden;for(const list of host().querySelectorAll('.swap-bundle-choice-list')){list.hidden=true;list.previousElementSibling?.setAttribute('aria-expanded','false');}options.hidden=!open;button.setAttribute('aria-expanded',String(open));if(open)options.querySelector('input')?.focus();});
-  const filter=node('input');filter.type='search';filter.placeholder='Cerca data o codice';filter.setAttribute('aria-label','Cerca '+label.toLowerCase());const list=node('div',null,'swap-bundle-choices');
-  const paint=()=>{const q=filter.value.trim().toLocaleLowerCase('it');list.replaceChildren();for(const item of choices.filter(c=>c.label.toLocaleLowerCase('it').includes(q))){const b=node('button',item.label,'shift-control');b.type='button';b.setAttribute('aria-pressed',String(item.value===value));b.addEventListener('click',()=>{close();onChange(item.value);host().querySelector('#'+id)?.focus();});list.append(b);}if(!list.childElementCount)list.append(node('p','Nessuna corrispondenza.','muted'));};
-  filter.addEventListener('input',paint);options.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();button.focus();}});options.append(filter,list);paint();field.append(caption,button,options);return field;
+  const field=node('div',null,'field swap-bundle-field'),caption=node('label',label),button=node('button',null,'shift-control swap-bundle-choice');
+  const id='swap-bundle-choice-'+(++sequence);caption.htmlFor=id;button.id=id;button.type='button';button.setAttribute('aria-haspopup','dialog');
+  const current=choices.find(c=>c.value===value);button.append(node('span',current?.label||'Scegli una giornata'),svg('chevron-down'));
+  button.addEventListener('click',()=>{
+   const options=node('div',null,'swap-bundle-choice-list'),filter=node('input');filter.type='search';filter.placeholder='Cerca data o codice';filter.setAttribute('aria-label','Cerca '+label.toLocaleLowerCase('it-IT'));const list=node('div',null,'swap-bundle-choices');
+   const paint=()=>{const q=filter.value.trim().toLocaleLowerCase('it-IT');list.replaceChildren();for(const item of choices.filter(c=>c.label.toLocaleLowerCase('it-IT').includes(q))){const b=node('button',item.label,'shift-control');b.type='button';b.setAttribute('aria-pressed',String(item.value===value));b.addEventListener('click',()=>{sheets.closeAll(false);onChange(item.value);});list.append(b);}if(!list.childElementCount)list.append(node('p','Nessuna corrispondenza.','muted'));};
+   filter.addEventListener('input',paint);options.append(filter,list);paint();sheets.open(label,options,{origin:button,focus:filter});
+  });field.append(caption,button);return field;
  }
  const ownAt=date=>model?.own.find(x=>x.from===date);
  const peerAt=date=>model?.shared.find(x=>x.from===date)||model?.original?.exchanges.flatMap(x=>[x.other,x.other_rest]).find(x=>x?.from===date)||model?.publicOffer?.from===date&&model.publicOffer||null;
@@ -58,11 +57,11 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
   return [...dates.values()].sort((a,b)=>a.value.localeCompare(b.value));
  }
  const invalidate=()=>{if(model?.pending?.uncertain)throw Error('Esito non confermato. Riprova lo stesso invio o controlla I miei cambi.');if(model)model.pending=null;};
- function change(i,key,value){try{invalidate();const p=model.pairs[i];p[key]=value;if(key==='own_date'&&!peerChoices(value).some(x=>x.value===p.other_date))p.other_date=value;render();host().querySelector('[data-pair-index="'+i+'"] button')?.focus({preventScroll:true});}catch(e){error(e.message);}}
+ function change(i,key,value){try{invalidate();const p=model.pairs[i];p[key]=value;if(key==='own_date'&&!peerChoices(value).some(x=>x.value===p.other_date))p.other_date=value;render();host().querySelectorAll('[data-pair-index="'+i+'"] .swap-bundle-choice')[key==='own_date'?0:1]?.focus({preventScroll:true});}catch(e){error(e.message);}}
  function render(){
   const m=model;if(!m)return;host().replaceChildren();host().hidden=false;
   host().append(title(m.original?'Controproposta':'Proposta di cambio'),node('p',m.peer.name+' · '+(m.peer.qualification==='captain'?'Comandante':'Marinaio'),'swap-meta'));
-  const count=node('p',m.pairs.length+' '+(m.pairs.length===1?'scambio':'scambi')+' · Seleziona le giornate. Il tipo di scambio è riconosciuto automaticamente.','muted');host().append(count);
+  const count=node('p',m.pairs.length+' '+(m.pairs.length===1?'scambio':'scambi')+' · Scegli i turni da scambiare.','muted');host().append(count);
   if(!m.own.length){host().append(node('p','Non risultano giornate ammissibili. Inserisci prima i turni nel Calendario personale.','muted'));host().append(btn('Torna ai cambi',()=>finish(),false,'close'));return;}
   const list=node('div',null,'swap-bundle-list');
   for(const [i,p] of m.pairs.entries()){
@@ -71,9 +70,9 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
    if(m.pairs.length>1){const b=btn('Rimuovi scambio '+(i+1),()=>{invalidate();m.pairs.splice(i,1);render();},false,'trash');b.className='shift-control swap-bundle-remove';b.setAttribute('aria-label','Rimuovi scambio '+(i+1));b.querySelector('span').className='swap-visually-hidden';header.append(b);}
    article.append(header);
    const grid=node('div',null,'swap-bundle-fields');
-   grid.append(choiceField('Mio turno',p.own_date,ownChoices(),v=>change(i,'own_date',v)),choiceField('Turno che desidero',p.other_date,peerChoices(p.own_date),v=>change(i,'other_date',v)));
+   grid.append(choiceField('Turno che cedo',p.own_date,ownChoices(),v=>change(i,'own_date',v)),choiceField('Turno che ricevo',p.other_date,peerChoices(p.own_date),v=>change(i,'other_date',v)));
    article.append(grid);
-   if(p.own_date&&p.other_date&&p.own_date!==p.other_date){const rest=ownAt(p.other_date);article.append(node('p',rest?'Sposti il tuo '+(rest.kind==='comp_rest'?'riposo compensativo':'riposo')+' dal '+fmt(p.other_date)+' al '+fmt(p.own_date)+'.':'Per due date deve risultare un tuo riposo nella giornata che ricevi.','muted'));}
+   if(p.own_date&&p.other_date&&p.own_date!==p.other_date){const rest=ownAt(p.other_date);article.append(node('p',rest?'Il tuo '+(rest.kind==='comp_rest'?'riposo compensativo':'riposo')+' passa dal '+fmt(p.other_date)+' al '+fmt(p.own_date)+'.':'Per due date deve risultare un tuo riposo nella giornata che ricevi.','muted'));}
    if(p.other_date&&!peerAt(p.other_date))article.append(node('p','Turno del collega non condiviso: sarà il destinatario a indicarlo.','muted'));
    list.append(article);
   }
@@ -136,16 +135,16 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
  }
  async function calendarReview(t,options={}){
   const path='/bundles/'+t.id,body={revision:t.revision,options},p=await api(path+'/calendar-preview','POST',body);
-  const content=node('div',null,'swap-bundle-list');
+  const content=node('div',null,'swap-bundle-list'),allowances=node('div',null,'swap-bundle-list');
   for(const row of p.changes.filter(x=>x.kind==='work')){
    const field=node('fieldset',null,'swap-form-section');field.append(node('legend',fmt(row.date)+' · '+row.to));
    const automatic=node('input');automatic.type='checkbox';automatic.checked=row.extras.__auto===1;const l=node('label',null,'shift-extra-flag');l.append(automatic,node('span','Indennità automatiche'));field.append(l);
    const checks=[];
    for(const a of p.allowance_items){const check=node('input');check.type='checkbox';check.checked=!!row.extras[a.id];check.disabled=automatic.checked;const l=node('label',null,'shift-extra-flag');l.append(check,node('span',a.label));field.append(l);checks.push([a.id,check]);}
    const update=()=>{for(const [,check] of checks)check.disabled=automatic.checked;options[row.date]={extras_auto:automatic.checked,extras:Object.fromEntries(checks.map(([id,c])=>[id,Number(c.checked)]))};dirty=true;document.getElementById('swap-review-confirm').disabled=true;};
-   automatic.addEventListener('change',update);for(const [,check] of checks)check.addEventListener('change',update);content.append(field);
+   automatic.addEventListener('change',update);for(const [,check] of checks)check.addEventListener('change',update);allowances.append(field);
   }
-  let dirty=false;const totals=comparison(p,p.allowance_items);content.append(totals,btn('Aggiorna riepilogo',()=>calendarReview(t,options),false,'refresh'));
+  let dirty=false;const totals=comparison(p,p.allowance_items);content.append(totals,sheetButton('Modifica indennità',()=>allowances,'edit'),btn('Aggiorna riepilogo',()=>calendarReview(t,options),false,'refresh'));
   showReview({title:'Controlla il mio calendario',rows:p.changes.map(x=>reviewRow(fmt(x.date),x.from+' → '+x.to+(x.kind==='work'?' · '+x.start+'–'+x.end:''))),comparison:content,label:'Conferma calendario',note:'Le scelte sulle indennità sono private. Entrambi devono confermare: il server aggiornerà tutti i turni dei due calendari insieme.',action:async()=>{
    if(dirty)throw Error('Aggiorna prima il riepilogo.');
    const result=await api(path+'/calendar','POST',{revision:t.revision,token:p.token,options});
@@ -156,14 +155,14 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
  function card(t,openCounter){
   const c=node('article',null,'surface swap-item swap-bundle-card');c.dataset.proposalId=t.id;c.dataset.practiceId=t.id;
   const head=node('header',null,'swap-bundle-header');head.append(title(t.peer.name),node('span',t.exchanges.length+' '+(t.exchanges.length===1?'scambio':'scambi'),'muted'));c.append(head,node('p',label(t),'swap-meta'));
-  for(const [i,x] of t.exchanges.entries())c.append(pairCard(x,i));
-  if(t.comparison){const d=node('details'),s=node('summary','Confronto ore e indennità');d.append(s,comparison(t.comparison,t.allowance_items||[]));c.append(d);}
+  const pairs=node('div',null,'swap-bundle-summary');for(const x of t.exchanges.slice(0,2)){const row=node('p',null,'swap-bundle-summary-row');row.append(node('span',x.own_date===x.other_date?fmt(x.own_date):fmt(x.own_date)+' – '+fmt(x.other_date),'muted'),node('strong',(x.own?.code||'Da concordare')+' ↔ '+(x.other?.code||'Da concordare')));pairs.append(row);}c.append(pairs,sheetButton('Tutti gli scambi ('+t.exchanges.length+')',()=>{const list=node('div',null,'swap-bundle-list');for(const [i,x] of t.exchanges.entries())list.append(pairCard(x,i));return list;},'exchange'));
+  if(t.comparison)c.append(sheetButton('Confronto ore e indennità',()=>comparison(t.comparison,t.allowance_items||[],true),'chart'));
   const next=node('p',null,'swap-next-action'),actions=node('div',null,'swap-actions');let text='';
   const action=(l,a,primary=false,icon='check')=>actions.append(btn(l,async()=>{if(['reject','cancel','company_no'].includes(a)&&!await askConfirm(l+'? '+(a==='company_no'?'Il pacchetto non verrà applicato ai calendari.':''),l))return;await act(t,a);},primary,icon));
   if(t.status==='pending'){
    if(!t.mine_author){
     text=t.complete?'Controlla tutto il pacchetto.':'Completa le giornate mancanti con una controproposta.';
-    if(t.complete)actions.append(btn('Controlla e accetta',()=>showReview({title:'Accetta l’intero pacchetto',rows:[reviewRow('Collega',t.peer.name),reviewRow('Scambi',String(t.exchanges.length))],comparison:comparison(t.comparison,t.allowance_items||[]),label:'Accetta tutti gli scambi',action:async()=>{await act(t,'accept');hideModal('review-modal');}}),true,'check'));
+    if(t.complete)actions.append(btn('Controlla e accetta',()=>showReview({title:'Accetta l’intero pacchetto',rows:[reviewRow('Collega',t.peer.name),reviewRow('Scambi',String(t.exchanges.length))],comparison:(()=>{const list=node('div',null,'swap-bundle-list');for(const [i,x] of t.exchanges.entries())list.append(pairCard(x,i));list.append(comparison(t.comparison,t.allowance_items||[]));return list;})(),label:'Accetta tutti gli scambi',action:async()=>{await act(t,'accept');hideModal('review-modal');}}),true,'check'));
     actions.append(btn(t.complete?'Controproponi':'Completa proposta',()=>openCounter(t),!t.complete,'exchange'));action('Rifiuta','reject',false,'close');
    }else{text='Attendi la risposta del collega.';actions.append(btn('Modifica proposta',()=>openCounter(t),false,'edit'));action('Ritira','cancel',false,'close');}
   }else if(t.status==='agreed'){
@@ -178,7 +177,7 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
    else{text='Hai confermato. Attendi la verifica del collega.';actions.append(btn('Rivedi conferma',()=>calendarReview(t),false,'calendar'));}
   }
   if(text){next.textContent=text;c.append(next);}
-  if(actions.childElementCount)c.append(actions);
+  if(actions.childElementCount){secondaryActions(actions,{preferFirst:true});c.append(actions);}
   return c;
  }
  return {start,clear,card,active:()=>!!model,uncertain:()=>!!model?.pending?.uncertain};
