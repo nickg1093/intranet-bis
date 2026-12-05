@@ -9,6 +9,7 @@ import { ABSENCE_KINDS, addDays, holiday, minutes, sumTotals, validDate, validat
 import { shiftCatalog, shiftCatalogWarnings, shiftDetail, shiftTemplate } from '../services/shift-catalog.service.js';
 import { allowanceRules, allowanceItems, allowanceIds, extrasOf, automaticExtras, totalsWithAllowances } from '../services/shift-allowances.service.js';
 import { getDepartures } from '../services/gtfs.service.js';
+import {ruleDates,projectRule,fromCatalog} from '../services/shift-recurrence.service.js';
 
 const router = Router();
 router.use((req,res,next) => {
@@ -61,14 +62,12 @@ export function materializeRules(user, from, to) {
   let unavailable=0;
   const exists = db.prepare('SELECT 1 FROM personal_shifts WHERE user_id = ? AND series_id = ? AND shift_date = ? LIMIT 1');
   const excepted = db.prepare('SELECT 1 FROM shift_recurrence_exceptions WHERE series_id = ? AND shift_date = ?');
-  const ms = date => Date.parse(`${date}T12:00:00Z`);
   db.transaction(() => {
     for (const rule of rules) {
       const template = JSON.parse(rule.template_json);
-      const count = Math.max(0, Math.ceil((ms(from) - ms(rule.start_date)) / (rule.interval_days * 86400000)));
-      for (let date = addDays(rule.start_date, count * rule.interval_days); date <= to && (!rule.until_date || date <= rule.until_date); date = addDays(date, rule.interval_days)) {
+      for (const date of ruleDates(rule,from,to)) {
         if (exists.get(user.id, rule.series_id, date) || excepted.get(rule.series_id, date)) continue;
-        const dated = rule.follow_catalog && template.kind==='work' ? fromCatalog(template,date) : {...template,shift_date:date};
+        const dated = projectRule(rule,date,template);
         if(!dated){unavailable++;continue;}
         const adjusted = automaticExtras(dated, user, JSON.parse(dated.extras_json), JSON.parse(dated.extras_json).__auto===1);
         if (validateShift(adjusted)) insertShift(user.id, adjusted, rule.series_id);
@@ -76,13 +75,6 @@ export function materializeRules(user, from, to) {
     }
   })();
   return unavailable;
-}
-function fromCatalog(shift, date) {
-  const template = shiftTemplate(shift.code, date);
-  if (!template) return null;
-  if (shift.kind !== 'work') return { ...shift, shift_date: date };
-  return { ...shift, shift_date: date, start_time: template.inizio, end_time: template.fine,
-    paid_minutes: minutes(template.ore_retribuite) };
 }
 
 router.get('/annual', (req, res) => {

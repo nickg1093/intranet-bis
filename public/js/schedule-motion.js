@@ -127,7 +127,7 @@ export function makeTrack(trip, shapes, stops) {
     lastOffset = stop.offset;
     lastIndex = best.index;
   }
-  return { points, cumulative, timed };
+  return { points, cumulative, timed, approximate:!(Array.isArray(rawShape)&&rawShape.length>1) };
 }
 
 export function positionAt(track, seconds) {

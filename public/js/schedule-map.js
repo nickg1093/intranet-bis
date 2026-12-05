@@ -1,5 +1,6 @@
-import { hhmm, makeTrack, personnelAt, positionAt, routeStyle, secondsForService, tripHandovers, veniceClock } from './schedule-motion.js';
-import { getTripAlerts } from './machine-assignments-ui.js';
+import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js';
+import { hhmm, makeTrack, personnelAt, positionAt, routeStyle, secondsForService, tripHandovers, veniceClock } from './schedule-motion.js?v=2';
+import { getTripAlerts } from './machine-assignments-ui.js?v=2';
 import { transitAlertCopy } from './transit-alert-copy.js';
 
 const $ = id => document.getElementById(id);
@@ -7,7 +8,8 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&a
 const validColor = value => /^[0-9a-f]{6}$/i.test(value || '') ? `#${value}` : '#1763a6';
 let leafletPromise, map, highlightLayer, markerLayer;
 let schedule, geometry, previousTrips = [], active = false, timer;
-let selectedKey = null;
+let selectedKey = null,filters={line:'',machine:'',duty:''};
+const matches=trip=>(!filters.line||trip.routeId===filters.line)&&(!filters.machine||trip.machineShift===filters.machine)&&(!filters.duty||trip.duties?.some(d=>d.code===filters.duty));
 let railAutoFollow = true;
 let railNameObserver;
 const markers = new Map(), tracks = new Map();
@@ -27,7 +29,7 @@ function loadLeaflet() {
 }
 
 function allTrips() {
-  return [...schedule.trips.map(trip => ({ trip, date: schedule.serviceDate })), ...previousTrips];
+  return schedule?[...schedule.trips.map(trip => ({ trip, date: schedule.serviceDate })), ...previousTrips]:[];
 }
 const keyOf = item => `${item.date}:${item.trip.id}`;
 const routeOf = trip => schedule.routes.find(route => route.id === trip.routeId) || {};
@@ -167,7 +169,9 @@ document.addEventListener('transitalertschange', () => {
 function updateRail(item, position, nowSeconds, align = false) {
   const rail = $('schedule-rail');
   if (rail.hidden || selectedKey !== keyOf(item)) return;
-  $('schedule-rail-crew').textContent = personnelAt(item.trip, position ? nowSeconds : null).label;
+  const personnel=personnelAt(item.trip,position?nowSeconds:null),host=$('schedule-rail-crew');
+  const key=personnel.codes.join('|')+'|'+personnel.uncertain;
+  if(host.dataset.codes!==key){host.dataset.codes=key;host.innerHTML=(personnel.uncertain?'Cambio da verificare: ':'Personale ')+crewCodesHTML(personnel.codes,item.date,item.trip.id);}
   $('schedule-rail-boat').textContent = item.trip.boatName ? `Barca ${item.trip.boatName}` : 'Barca non assegnata';
   const vehicle = $('schedule-rail-vehicle');
   const travel = $('schedule-rail-travel');
@@ -209,8 +213,7 @@ function updateRail(item, position, nowSeconds, align = false) {
   travel.style.top = `${start.y}px`;
   travel.style.height = `${Math.max(0, y - start.y)}px`;
   if (align || railAutoFollow) {
-    const headerHeight = rail.querySelector('.schedule-rail-head')?.offsetHeight || 0;
-    const viewportTarget = headerHeight + (rail.clientHeight - headerHeight) * .45;
+    const viewportTarget = rail.clientHeight * .45;
     rail.scrollTop = Math.max(0, timeline.offsetTop + y - viewportTarget);
   }
 }
@@ -221,7 +224,7 @@ function tick() {
   let count = 0;
   let selectedPreview = false;
   const keep = new Set();
-  for (const item of allTrips()) {
+  for (const item of allTrips().filter(item=>matches(item.trip))) {
     const nowSeconds = secondsForService(item.date, clock);
     const position = nowSeconds == null ? null : positionAt(trackOf(item), nowSeconds);
     const key = keyOf(item);
@@ -249,7 +252,7 @@ function tick() {
     const markerBody = marker.getElement();
     markerBody?.querySelector('.schedule-marker')?.classList.toggle('is-preview', Boolean(preview));
     const boat = markerBody?.querySelector('strong');
-    if (boat) boat.textContent = map.getZoom() <= 12 && key !== selectedKey ? route.shortName || item.trip.routeId : item.trip.boatName || label;
+    if (boat) boat.textContent = map.getZoom() <= 12 && key !== selectedKey ? route.shortName || item.trip.routeId : label;
     const crew = markerBody?.querySelector('.schedule-marker-personnel');
     if (crew) crew.textContent = `Turno ${personnel.codes.join('/') || '—'}${personnel.uncertain ? ' ?' : ''}`;
     marker.getElement()?.setAttribute('aria-label', title);
@@ -258,20 +261,24 @@ function tick() {
   for (const key of markers.keys()) if (!keep.has(key)) removeMarker(key);
   separateOverlappingMarkers();
   keepSelectedMarkerVisible();
-  $('schedule-map-status').textContent = `${count} ${count === 1 ? 'corsa programmata in svolgimento' : 'corse programmate in svolgimento'} · posizione simulata, aggiornata ogni 10 secondi.${selectedPreview ? ' La corsa selezionata è indicata alla fermata iniziale.' : ''}`;
+  $('schedule-map-status').textContent = `${count} ${count === 1 ? 'corsa programmata in svolgimento' : 'corse programmate in svolgimento'} · posizione stimata da orario, non GPS, aggiornata ogni 10 secondi.${selectedPreview ? ' La corsa selezionata è indicata alla fermata iniziale.' : ''}`;
 }
 
+export function tripExcludedByFilters(tripId,date){const item=allTrips().find(x=>x.trip.id===tripId&&x.date===date);return Boolean(item&&!matches(item.trip));}
+export function setMapFilters(next){filters={...next};const note=$('schedule-map-filter-status');if(note){note.hidden=true;note.textContent='';}const selected=allTrips().find(x=>keyOf(x)===selectedKey);if(selected&&!matches(selected.trip)){closeRail();if(note){note.hidden=false;note.textContent='La corsa selezionata è esclusa dai filtri attivi.';}}if(active)tick();}
 export function openTrip(tripId, date = schedule?.serviceDate) {
   const item = allTrips().find(candidate => candidate.trip.id === tripId && candidate.date === date);
-  if (!item || !map) return false;
+  if (!item || !map || !matches(item.trip)) {if(selectedKey)closeRail();return false;}
+  $('schedule-map-filter-status').hidden=true;
   selectedKey = keyOf(item);
   const trip = item.trip, route = routeOf(trip), track = trackOf(item);
   const stops = [...trip.stops, ...(trip.terminus ? [trip.terminus] : [])];
-  const handovers = new Map(tripHandovers(trip.duties, stops).map(event => [event.time, event.text]));
-  const handoverAt = stop => handovers.get(stop.time?.slice(0, 5));
+  const events=tripHandovers(trip.duties,stops),handovers=new Map(events.map(event=>[event.time,event]));
+  const handoverAt=stop=>handovers.get(stop.time?.slice(0,5));
+  const otherEvents=events.filter(event=>!event.stopName);
   const rail = $('schedule-rail');
-  rail.innerHTML = `<div class="schedule-rail-head"><div class="schedule-rail-head-main"><div class="schedule-rail-tags"><span class="schedule-route-label" style="${routeStyle(route)}">${esc(route.shortName || trip.routeId)}</span><span class="schedule-rail-machine">Macchina ${esc(trip.machineShift || 'non associata')}</span></div><strong class="schedule-rail-destination">${esc(trip.origin)} → ${esc(trip.destination)}</strong><small id="schedule-rail-boat">${esc(trip.boatName ? `Barca ${trip.boatName}` : 'Barca non assegnata')}</small><small id="schedule-rail-crew">${esc(personnelAt(trip).label)}</small></div><button id="schedule-rail-close" class="ibtn" type="button" aria-label="Chiudi dettaglio corsa"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div>
-    <div id="schedule-rail-timeline" class="schedule-rail-timeline" style="${routeStyle(route)}"><div id="schedule-rail-line" class="schedule-rail-line" aria-hidden="true"></div><div id="schedule-rail-travel" class="schedule-rail-travel" hidden></div><div id="schedule-rail-vehicle" class="schedule-rail-vehicle" aria-hidden="true" hidden>${esc(trip.machineShift || route.shortName || trip.routeId)}</div>${stops.map(stop => `<div class="schedule-rail-stop"><span class="schedule-rail-dot" aria-hidden="true"></span><div class="schedule-rail-stop-main"><div class="schedule-rail-stop-name"><strong>${esc(stop.name)}</strong></div>${handoverAt(stop) ? `<span class="schedule-handover-frame"><small class="schedule-handover">${esc(handoverAt(stop))}</small></span>` : ''}</div><time>${esc(hhmm(stop.time))}</time></div>`).join('')}</div>`;
+  rail.innerHTML = `<div class="schedule-rail-head"><div class="schedule-rail-head-main"><div class="schedule-rail-tags"><span class="schedule-route-label" style="${routeStyle(route)}">${esc(route.shortName || trip.routeId)}</span><span class="schedule-rail-machine">Macchina ${esc(trip.machineShift || 'non associata')}</span></div><strong class="schedule-rail-destination">${esc(trip.origin)} → ${esc(trip.destination)}</strong><small id="schedule-rail-boat">${esc(trip.boatName ? `Barca ${trip.boatName}` : 'Barca non assegnata')}</small><div id="schedule-rail-crew" class="crew-code-line"></div><small>${track?.approximate?'Percorso approssimativo · geometria GTFS assente':'Posizione stimata da orario, non GPS'}</small></div><div class="schedule-rail-actions"><button id="schedule-rail-center" class="detail-control" type="button" aria-label="Ricentra corsa"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-map"/></svg><span>Ricentra</span></button><button id="schedule-rail-close" class="ibtn" type="button" aria-label="Chiudi dettaglio corsa"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div></div>
+    <div id="schedule-rail-timeline" class="schedule-rail-timeline" style="${routeStyle(route)}"><div id="schedule-rail-line" class="schedule-rail-line" aria-hidden="true"></div><div id="schedule-rail-travel" class="schedule-rail-travel" hidden></div><div id="schedule-rail-vehicle" class="schedule-rail-vehicle" aria-hidden="true" hidden>${esc(trip.machineShift || route.shortName || trip.routeId)}</div>${stops.map(stop => `<div class="schedule-rail-stop"><span class="schedule-rail-dot" aria-hidden="true"></span><div class="schedule-rail-stop-main"><div class="schedule-rail-stop-name"><strong>${esc(stop.name)}</strong></div>${handoverAt(stop) ? `<span class="schedule-handover-frame"><small class="schedule-handover">${crewHandoverHTML(handoverAt(stop),trip.duties,item.date,trip.id)}</small></span>` : ''}</div><time>${esc(hhmm(stop.time))}</time></div>`).join('')}</div>${otherEvents.length?'<div class="crew-other-handovers"><h4>Altri avvicendamenti</h4>'+otherEvents.map(event=>'<p>'+esc(event.time)+' · '+crewHandoverHTML(event,trip.duties,item.date,trip.id)+'</p>').join('')+'</div>':''}`;
   rail.hidden = false;
   railAutoFollow = true;
   $('schedule-map').parentElement.classList.add('has-rail');
@@ -280,13 +287,16 @@ export function openTrip(tripId, date = schedule?.serviceDate) {
   updateRailTransitNotes(item);
   map.invalidateSize({ animate: false });
   $('schedule-rail-close').addEventListener('click', closeRail);
+  $('schedule-rail-center').addEventListener('click',()=>{const n=secondsForService(item.date,veniceClock());centerSelectedMarker((n==null?null:positionAt(track,n))||track?.points?.[0]);});
   if (active) tick();
   rail.onwheel = () => { railAutoFollow = false; };
   rail.ontouchstart = () => { railAutoFollow = false; };
+  rail.onfocusin = () => { railAutoFollow = false; };
+  rail.onpointerdown = () => { railAutoFollow = false; };
   highlightLayer.clearLayers();
   if (track?.points?.length) {
-    window.L.polyline(track.points, { color: '#fff', weight: 10, opacity: .86, interactive: false }).addTo(highlightLayer);
-    window.L.polyline(track.points, { color: validColor(route.color), weight: 6, opacity: 1, interactive: false }).addTo(highlightLayer);
+    window.L.polyline(track.points, { color: '#fff', weight: 10, opacity: .86, dashArray:track.approximate?'9 8':null, interactive: false }).addTo(highlightLayer);
+    window.L.polyline(track.points, { color: validColor(route.color), weight: 6, opacity: 1, dashArray:track.approximate?'9 8':null, interactive: false }).addTo(highlightLayer);
   }
   for (const [key, marker] of markers) {
     marker.setZIndexOffset(key === selectedKey ? 1000 : 0);

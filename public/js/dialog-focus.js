@@ -4,7 +4,7 @@ export function initDialogFocus() {
   let current = null;
   const previous = new WeakMap();
   const visible = element => element.getClientRects().length > 0;
-  const top = () => [...document.querySelectorAll('[role="dialog"],[role="alertdialog"]')].filter(visible).at(-1);
+  const top = () => [...document.querySelectorAll('dialog:modal')].filter(visible).at(-1) || [...document.querySelectorAll('[role="dialog"],[role="alertdialog"]')].filter(visible).at(-1);
   const controls = dialog => [...dialog.querySelectorAll('button,a[href],input,select,textarea,[tabindex]')]
     .filter(node => !node.disabled && node.tabIndex >= 0 && visible(node));
   const sync = () => {
@@ -37,6 +37,6 @@ export function initDialogFocus() {
     }
   }, true);
   const observer = new MutationObserver(sync);
-  observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});
+  observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','open']});
   sync();
 }

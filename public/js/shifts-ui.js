@@ -1,3 +1,4 @@
+import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js';
 import {openCatalogContribution} from './shift-catalog-reports-ui.js?v=65';
 import { getUiPreferences, refreshUiPreferences } from './preferences-ui.js';
 import { colorPreferenceKey } from './shift-colors.js';
@@ -331,7 +332,9 @@ async function showShiftDetail(item) {
         boatLabels.push([trip.machineShift, boat]);
       }
       summary.append(context); card.append(summary);
+      const codes=detailNode('div','','crew-code-line');codes.innerHTML='Personale '+crewCodesHTML((trip.duties||[]).map(d=>d.code),item.shift_date,trip.id);card.append(codes);
       if (trip.note) card.append(detailNode('p', trip.note, 'shift-run-note'));
+      const itemDate=item.shift_date;
       const stops = document.createElement('ol'); stops.className = 'shift-run-stops';
       const handovers = new Map((trip.handovers || []).map(event => [event.time, event]));
       for (const stop of trip.stops) {
@@ -340,7 +343,7 @@ async function showShiftDetail(item) {
         const stopName = detailNode('span', stop.name);
         const handover = handovers.get(time);
         if (handover) {
-          stopName.append(detailNode('span', handoverLabel(handover), 'shift-handover'));
+          const change=detailNode('span','','shift-handover');change.innerHTML=crewHandoverHTML(handover,trip.duties,itemDate,trip.id);stopName.append(change);
           handovers.delete(time);
         }
         item.append(detailNode('time', time), stopName); stops.append(item);
@@ -350,7 +353,7 @@ async function showShiftDetail(item) {
         const otherChanges = document.createElement('ul'); otherChanges.className = 'shift-run-handovers';
         for (const { time, stopName, ...event } of handovers.values()) {
           const change = document.createElement('li');
-          change.append(detailNode('time', time), detailNode('span', [stopName, handoverLabel(event)].filter(Boolean).join(' · ')));
+          const label=detailNode('span');if(stopName)label.append(document.createTextNode(stopName+' · '));const action=detailNode('span');action.innerHTML=crewHandoverHTML({time,stopName,...event},trip.duties,itemDate,trip.id);label.append(action);change.append(detailNode('time', time),label);
           otherChanges.append(change);
         }
         card.append(detailNode('h5', 'Altri avvicendamenti della corsa', 'shift-run-handovers-title'), otherChanges);

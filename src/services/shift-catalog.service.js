@@ -161,6 +161,7 @@ export function shiftDetail(code, date, schedule) {
       const route = feed.routes[trip.routeId];
       return { id: trip.id, routeId: trip.routeId, routeName: route?.shortName, routeColor: route?.color, machineShift: trip.machineShift,
         from: stops[0]?.name, to: stops.at(-1)?.name, handovers: tripHandovers(trip.duties, all),
+        duties: trip.duties.map(({code,from,through,status})=>({code,from,through,status})),
         start: stops[0]?.time, end: stops.at(-1)?.time, stops,
         status: link.stato, note: link.nota, changedAtStart: Boolean(link.da_ora), changedAtEnd: Boolean(link.a_ora) };
     }).filter(Boolean).sort((a, b) => a.start.localeCompare(b.start));

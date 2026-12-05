@@ -1,4 +1,4 @@
-import {initDetailDialogs,closeDetailDialog} from './detail-dialog.js';
+import {initDetailDialogs,closeDetailDialog} from './detail-dialog.js?v=2';
 import {initHeaderNavigation} from './header-navigation.js?v=2';
 import {activateOrdinances} from './ordinances-ui.js?v=6';
 import {applyAccountTheme,fetchThemeAccount,saveAccountTheme} from './account-theme.js?v=60';

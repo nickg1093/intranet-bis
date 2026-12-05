@@ -14,6 +14,7 @@ import authRoutes from './routes/auth.routes.js';
 import boatsRoutes from './routes/boats.routes.js';
 import chatRoutes from './routes/chat.routes.js';
 import gtfsRoutes from './routes/gtfs.routes.js';
+import crewRoutes from './routes/crew.routes.js';
 import tideRoutes from './routes/tide.routes.js';
 import moseRoutes from './routes/mose.routes.js';
 import visibilityRoutes from './routes/visibility.routes.js';
@@ -149,6 +150,7 @@ app.use('/api/preferences', preferencesRoutes);
 app.use('/api/boats', requirePrivacy('operational'), boatsRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/gtfs', requirePrivacy('operational'), gtfsRoutes);
+app.use('/api/crew', crewRoutes);
 app.use('/api/tide', requirePrivacy('operational'), tideRoutes);
 app.use('/api/mose', requirePrivacy('operational'), moseRoutes);
 app.get('/api/ordinances', requirePrivacy('operational'), async (req,res)=>{

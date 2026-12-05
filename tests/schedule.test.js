@@ -101,3 +101,8 @@ test('un codice macchina incompatibile non viene attribuito a due corse contempo
   resolveMachineShifts(trips);
   assert.ok(trips.every(trip => trip.machineShift === null && trip.machineAmbiguous));
 });
+
+ test('shape mancante: percorso approssimativo dichiarato senza GPS',()=>{
+ const day='2026-11-11',s=getDepartures(day),m=getMapData(day),trip=s.trips.find(t=>t.stops.length>1&&m.shapes[t.shapeId]);
+ assert.ok(trip);assert.equal(makeTrack(trip,m.shapes,m.stops).approximate,false);assert.equal(makeTrack(trip,{},m.stops).approximate,true);
+ });

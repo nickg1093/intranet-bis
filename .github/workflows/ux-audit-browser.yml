@@ -6,6 +6,9 @@ on:
       - 'scripts/ux-audit-browser.mjs'
       - 'scripts/review-fixture.mjs'
       - 'scripts/design-system-browser.mjs'
+      - 'scripts/crew-browser.mjs'
+      - 'public/js/crew-ui.js'
+      - 'src/services/crew-calendar.service.js'
       - 'public/css/**'
       - 'public/index.html'
       - 'public/js/header-navigation.js'
@@ -18,7 +21,7 @@ permissions:
 jobs:
   audit:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
         with:
@@ -58,6 +61,7 @@ jobs:
           status=0
           REVIEW_BASELINE_URL=http://127.0.0.1:3136 node scripts/design-system-browser.mjs || status=1
           node scripts/ux-audit-browser.mjs || status=1
+          REVIEW_BASELINE_URL=http://127.0.0.1:3136 node scripts/crew-browser.mjs || status=1
           exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -66,4 +70,5 @@ jobs:
           path: |
             work/ux-audit-browser/
             work/design-system-browser/
+            work/crew-browser/
           if-no-files-found: warn

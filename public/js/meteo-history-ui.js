@@ -1,4 +1,4 @@
-import {openDetailDialog} from './detail-dialog.js';
+import {openDetailDialog} from './detail-dialog.js?v=2';
 // Grafico e tabella delle misure reali degli ultimi 48h. Nessuna interpolazione.
 // La cronologia è letta dal server (SQLite), non dalla cache del browser.
 import { historyExtrema, windDirectionLabel } from './meteo-history-stats.js';

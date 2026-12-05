@@ -18,6 +18,7 @@ test('Unico cambio: multi-scambio, revisioni, privacy, autorizzazione e aggiorna
  const {policies,policyHash}=await import('../src/services/privacy.js');
  const {normalizeWanted}=await import('../src/services/shift-matching.service.js');
  const {bundleEngine,rosterChoice}=await import('../src/services/shift-swaps.service.js');
+ const {calendarCrewRows}=await import('../src/services/crew-calendar.service.js');
  const ids={},cookies={},p='/api/shift-swaps';
  const insert=db.prepare("INSERT INTO users(matricola,nome,cognome,email,password_hash,verified,approved_at,professional_role,role,group_name) VALUES(?,?,?,?,?,1,CURRENT_TIMESTAMP,?,?,?)");
  for(const [who,role,admin] of [['A','captain','member'],['B','captain','member'],['C','sailor','admin'],['D','captain','member'],['I','inspector','member']]){
@@ -69,6 +70,7 @@ test('Unico cambio: multi-scambio, revisioni, privacy, autorizzazione e aggiorna
   assert.equal((await call('A',p+'/bundles/peer/'+bundleEngine.contactKey(ids.D))).status,404);
   const own=await read('A',p+'/bundles/calendar');assert.ok(own.some(x=>x.kind==='comp_rest'));assert.doesNotMatch(JSON.stringify(own),/NOTA PRIVATA|extras_json|series_id/);
   const offer=own.find(x=>x.from==='2026-12-08');assert.equal(normalizeWanted({target_date:'2026-12-08'},offer).mode,'same');assert.equal(normalizeWanted({target_date:'2026-12-22'},offer).mode,'rest');
+  assert.deepEqual(calendarCrewRows('2026-12-08').filter(r=>r.code==='LAA1').map(r=>r.user_id),[ids.A]);
   const tid=randomUUID(),before=getRows(),input={id:tid,peer:peer.key,exchanges:[{own_date:'2026-12-08',other_date:'2026-12-08'},{own_date:'2026-12-11',other_date:'2026-12-11'},{own_date:'2026-12-20',other_date:'2026-12-22'}]};
   const bad={...input,exchanges:[input.exchanges[0],input.exchanges[0]]};assert.equal((await mutation('A','/bundles/preview',bad)).status,400);
   const first=await submit('A',input);assert.equal(first.saved.revision,1);assert.equal(first.saved.complete,false);assert.equal(first.saved.bucket,'active');
@@ -112,6 +114,7 @@ test('Unico cambio: multi-scambio, revisioni, privacy, autorizzazione e aggiorna
   const done=await check(mutation('B','/bundles/'+tid+'/calendar',{revision:2,token:pb.token}));assert.equal(done.status,'completed');assert.equal(done.bucket,'closed');
   const after=getRows(),at=(who,date)=>after.find(x=>x.user_id===ids[who]&&x.shift_date===date);
   assert.equal(at('A','2026-12-08').code,'LAA2');assert.equal(at('A','2026-12-08').paid_minutes,445);assert.equal(at('A','2026-12-08').note,'NOTA PRIVATA A');assert.equal(JSON.parse(at('A','2026-12-08').extras_json).meal,0);
+  assert.deepEqual(calendarCrewRows('2026-12-08').filter(r=>r.code==='LAA1').map(r=>r.user_id),[ids.B]);
   assert.equal(at('B','2026-12-08').code,'LAA1');assert.equal(at('B','2026-12-08').note,'NOTA PRIVATA B');assert.equal(at('A','2026-12-20').kind,'comp_rest');assert.equal(at('B','2026-12-22').kind,'rest');
   assert.equal(at('A','2026-12-22').code,'LAA2');assert.equal(at('B','2026-12-20').code,'LAA1');assert.equal(at('B','2026-12-25').code,'CODICE PERSONALE SEGRETO');
   for(const who of ['A','B']){

@@ -6,10 +6,16 @@ function copyDetails(dialog){for(const node of dialog.querySelectorAll('[data-de
 function finish(){
  const entry=active;if(!entry)return;
  active=null;closing=false;entry.observer?.disconnect();
- if(entry.dialog.open)entry.dialog.close();
+ if(entry.internal){
+  entry.panel.dispatchEvent(new Event('detailclosed'));
+  entry.anchor.after(entry.panel);entry.anchor.remove();
+  for(const [child,wasHidden] of entry.children)child.hidden=wasHidden;
+  if(entry.label===null)entry.dialog.removeAttribute('aria-labelledby');else entry.dialog.setAttribute('aria-labelledby',entry.label);
+  entry.dialog.removeEventListener('cancel',entry.cancel,true);entry.dialog.removeEventListener('close',entry.parentClosed);
+  entry.dialog.scrollTop=entry.dialogScroll;
+ }else{if(entry.dialog.open)entry.dialog.close();entry.dialog.dispatchEvent(new Event('detailclosed'));}
  document.documentElement.classList.remove('ui-detail-open');
- entry.dialog.dispatchEvent(new Event('detailclosed'));
- const origin=entry.origin?.isConnected?entry.origin:entry.readingKey?[...document.querySelectorAll('[data-reading-key]')].find(e=>e.dataset.readingKey===entry.readingKey):null;
+ const origin=entry.origin?.isConnected?entry.origin:entry.readingKey?[...document.querySelectorAll('[data-reading-key]')].find(e=>e.dataset.readingKey===entry.readingKey):entry.crewKey?[...document.querySelectorAll('[data-crew-key]')].find(e=>e.dataset.crewKey===entry.crewKey&&e.getClientRects().length):null;
  if(origin?.getClientRects().length)origin.focus({preventScroll:true});
  window.scrollTo(entry.x,entry.y);
 }
@@ -27,7 +33,7 @@ export function openDetailDialog(dialog,origin=document.activeElement){
  initDetailDialogs();
  if(active?.dialog===dialog)return !closing;
  if(active||document.querySelector('dialog[open]'))return false;
- const token='detail-'+(++serial),entry={dialog,origin,readingKey:origin?.dataset.readingKey,x:window.scrollX,y:window.scrollY,token};
+ const token='detail-'+(++serial),entry={dialog,origin,readingKey:origin?.dataset.readingKey,crewKey:origin?.dataset.crewKey,x:window.scrollX,y:window.scrollY,token};
  active=entry;copyDetails(dialog);
  history.pushState({...stateWithoutDetail(),[key]:token},'',location.href);
  document.documentElement.classList.add('ui-detail-open');
@@ -35,6 +41,22 @@ export function openDetailDialog(dialog,origin=document.activeElement){
  const observer=new MutationObserver(()=>copyDetails(dialog));entry.observer=observer;
  for(const node of dialog.querySelectorAll('[data-detail-copy]')){const source=document.getElementById(node.dataset.detailCopy);if(source)observer.observe(source,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden']});}
  dialog.dispatchEvent(new Event('detailopened'));
+ return true;
+}
+export function openDetailPanel(dialog,panel,origin=document.activeElement){
+ initDetailDialogs();if(active||!dialog?.open||!panel||!dialog.contains(origin))return false;
+ const anchor=document.createComment('internal detail panel'),token='detail-'+(++serial);
+ panel.before(anchor);
+ const children=[...dialog.children].map(child=>[child,child.hidden]),label=dialog.getAttribute('aria-labelledby');
+ const entry={dialog,panel,anchor,children,label,internal:true,dialogScroll:dialog.scrollTop,origin,crewKey:origin?.dataset.crewKey,x:window.scrollX,y:window.scrollY,token};
+ entry.cancel=e=>{e.preventDefault();e.stopImmediatePropagation();closeDetailDialog();};
+ entry.parentClosed=()=>{if(active===entry)closeDetailDialog({navigate:true});};
+ active=entry;history.pushState({...stateWithoutDetail(),[key]:token},'',location.href);
+ document.documentElement.classList.add('ui-detail-open');
+ for(const [child] of children)child.hidden=true;
+ dialog.append(panel);dialog.setAttribute('aria-labelledby',panel.querySelector('h2').id);
+ dialog.addEventListener('cancel',entry.cancel,true);dialog.addEventListener('close',entry.parentClosed);
+ dialog.scrollTop=0;panel.querySelector('button').focus({preventScroll:true});
  return true;
 }
 export function initDetailDialogs(){

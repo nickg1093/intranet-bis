@@ -4,7 +4,7 @@ import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 const root=path.resolve(import.meta.dirname,'..');
-process.env.NODE_ENV='test';process.env.GITHUB_TOKEN='';process.env.GITHUB_DATA_REPO='';process.env.DATA_ENCRYPTION_KEY='';
+process.env.NODE_ENV='test';process.env.CREW_CALENDAR_ENABLED='1';process.env.CREW_CALENDAR_APPROVED_VERSION='crew-calendar-v1';process.env.GITHUB_TOKEN='';process.env.GITHUB_DATA_REPO='';process.env.DATA_ENCRYPTION_KEY='';
 process.env.JWT_SECRET='synthetic-local-review-fixture-only';
 const tempDir=await mkdtemp(path.join(os.tmpdir(),'ali-review-'));process.env.DB_PATH=path.join(tempDir,'review.sqlite');
 const instant=Date.parse('2026-11-24T09:00:00Z'),NativeDate=Date;
@@ -36,6 +36,16 @@ for(const [matricola,role,profession] of [['DEMO','admin','captain'],['DEMO2','m
       db.prepare(`INSERT INTO personal_shifts(user_id,shift_date,code,kind,start_time,end_time,paid_minutes,color,series_id,note)
         VALUES(?,?,?,?,'06:00','12:30',?,?,?,'Nota privata dimostrativa')`).run(user,date,code,kind,kind==='work'?390:0,color,kind==='work'?'demo-series':null);
   }
+}
+for(const [matricola,nome,cognome,profession,code,start,end] of [
+ ['CREWA','Capitano','EsempioA','captain','LBA1','03:15','10:40'],
+ ['CREWB','Capitano','EsempioB','captain','LBA2','06:45','14:10'],
+ ['CREWM','Marinaio','EsempioM','sailor','LBA1','03:15','10:40'],
+ ['CREWN','Marinaio','EsempioN','sailor','LBA2','06:45','14:10']]){
+ const id=db.prepare("INSERT INTO users(matricola,nome,cognome,email,password_hash,verified,approved_at,professional_role,role) VALUES(?,?,?,?,?,1,CURRENT_TIMESTAMP,?,'member')").run(matricola,nome,cognome,matricola+'@example.invalid',bcrypt.hashSync('DemoPassword!8',4),profession).lastInsertRowid;
+ for(const [purpose,policy]of Object.entries(policies))db.prepare('INSERT INTO privacy_events(user_id,purpose,choice,version,policy_hash,policy_text) VALUES(?,?,?,?,?,?)').run(id,purpose,'accept',policy.version,policyHash(purpose),JSON.stringify(policy));
+ for(const [notice,version]of Object.entries(reminderVersions))db.prepare('INSERT INTO user_notice_preferences(user_id,notice_id,version) VALUES(?,?,?)').run(id,notice,version);
+ db.prepare("INSERT INTO personal_shifts(user_id,shift_date,code,kind,start_time,end_time,paid_minutes,note) VALUES(?,'2026-11-24',?,'work',?,?,415,'Nota fixture privata')").run(id,code,start,end);
 }
 const user=db.prepare("SELECT id FROM users WHERE matricola='DEMO'").get().id;
 const boat=db.prepare("SELECT * FROM boats WHERE soglia_tronchetto BETWEEN 50 AND 89 LIMIT 1").get();
