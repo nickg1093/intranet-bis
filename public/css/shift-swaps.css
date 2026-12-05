@@ -493,3 +493,15 @@
 .swap-impact-legend{display:flex;flex-wrap:wrap;gap:5px 12px;font-size:var(--fs-xs);padding-block:5px;border-top:1px solid var(--line)}
 .swap-impact-summary{margin:0}
 @media(max-width:390px){.swap-impact-table :is(td,th):first-child{width:40%}.swap-impact-table :is(td,th){padding-inline:2px}.swap-impact-scopes button{flex:1 1 44%}}
+
+/* UX audit E01: the review modal is outside .swap-page. */
+:is(.swap-page,#swap-review-modal) .swap-bundle-card .swap-pair-structured{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+:is(.swap-page,#swap-review-modal) .swap-bundle-card .swap-pair-side{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:8px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface-2);overflow-wrap:anywhere}
+:is(.swap-page,#swap-review-modal) .swap-pair-label{font-size:var(--fs-xs);color:var(--muted)}
+:is(.swap-page,#swap-review-modal) .swap-bundle-card .swap-pair-code{font-size:var(--fs-md);font-weight:750;color:var(--accent)}
+:is(.swap-page,#swap-review-modal) .swap-bundle-card .swap-pair-time{font-size:var(--fs-sm);font-weight:650;font-variant-numeric:tabular-nums;word-break:normal;overflow-wrap:anywhere}
+:is(.swap-page,#swap-review-modal) .swap-bundle-card :is(.swap-pair-date,.swap-pair-paid){font-size:var(--fs-xs);color:var(--muted)}
+#swap-review-modal .shift-review-dialog>.shift-form-actions{position:static;inset:auto;z-index:auto}
+@media(max-width:360px){:is(.swap-page,#swap-review-modal) .swap-bundle-card .swap-pair-structured{grid-template-columns:minmax(0,1fr)}}
+.swap-page .swap-roster-key{margin:4px 0 8px;line-height:1.45}
+.swap-page .swap-roster-reset-period{min-height:44px;justify-self:start}

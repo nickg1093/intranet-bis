@@ -12,5 +12,7 @@ export function operationalLineState(line) {
   if(!line.evidence_valid && !line.unknown)details.push('Marea o previsione non aggiornate');
   if(critical)return {color:'red',title:'Verifiche necessarie',detail:details.join(' · ')};
   if(incomplete || !line.evidence_valid)return {color:'gray',title:'Valutazione incompleta',detail:details.join(' · ')};
-  return {color:'green',title:'Nessuna criticità rilevata',detail:line.assessed?`${line.assessed} ${line.assessed===1?'passaggio valutato':'passaggi valutati'}`:'Nessun passaggio previsto nel periodo'};
+  if(!Number.isFinite(line.assessed))return {color:'gray',title:'Valutazione incompleta',detail:'Numero di passaggi valutati non disponibile'};
+  if(line.assessed===0)return {color:'gray',title:'Nessun transito previsto',detail:'Nessun passaggio previsto nel periodo'};
+  return {color:'green',title:'Nessuna criticità rilevata',detail:`${line.assessed} ${line.assessed===1?'passaggio valutato':'passaggi valutati'}`};
 }

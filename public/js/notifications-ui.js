@@ -82,9 +82,11 @@ async function selectItem(item){
  if(reading||navigating)return;navigating=true;
  const generation=epoch;
  try{
-  if(!item.read&&!await withLoading('Registrazione lettura…',()=>mark([item.key])))return;
-  if(epoch!==generation||$('modal-notifications').hidden||item.target.kind==='notice')return;
-  close();await openTarget?.(item.target);
+  await withLoading(item.target.kind==='notice'?'Registrazione lettura…':'Apertura notifica…',async()=>{
+   if(!item.read&&!await mark([item.key]))return;
+   if(epoch!==generation||$('modal-notifications').hidden||item.target.kind==='notice')return;
+   close();await openTarget?.(item.target);
+  });
  }catch(e){if(epoch===generation)showNotice(e.message||'Elemento non più disponibile.','warning');}finally{navigating=false;}
 }
 export function initNotifications(navigate){

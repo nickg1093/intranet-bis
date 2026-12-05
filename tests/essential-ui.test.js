@@ -33,6 +33,9 @@ test('sintesi di linea: criticità distinta da incompletezza; nessuna promessa d
   assert.equal(operationalLineState(null).color,'gray');
   const known={available:true,evidence_valid:true,assessed:3};
   assert.equal(operationalLineState(known).title,'Nessuna criticità rilevata');
+  assert.equal(operationalLineState({...known,assessed:0}).title,'Nessun transito previsto');
+  assert.equal(operationalLineState({...known,assessed:0}).color,'gray');
+  assert.equal(operationalLineState({...known,assessed:0,unassigned:1}).title,'Valutazione incompleta');
   assert.equal(operationalLineState({...known,unassigned:1}).title,'Valutazione incompleta');
   assert.match(operationalLineState({...known,unassigned:1}).detail,/turno macchina non assegnato/);
   assert.equal(operationalLineState({...known,blocked:1}).title,'Verifiche necessarie');

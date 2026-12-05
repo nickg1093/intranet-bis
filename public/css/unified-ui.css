@@ -1860,3 +1860,20 @@ details.meteo-history > summary { margin: 0px; padding: 12px 0px; }
 /* Service menu: distinct sign-out action, no duplicate page destinations. */
 .top-nav .nav-more-actions .nav-logout{border-top:1px solid var(--line);margin-top:4px;border-radius:0 0 6px 6px}
 .top-nav .nav-more-actions .ibtn>span:not(.inapp-count):not(.admin-pending-count){min-width:0;white-space:normal;overflow-wrap:normal}
+
+/* UX audit E04: shared navigation treatment, responsive density by tab count. */
+.app-view :is(.schedule-tabs,.fleet-tabs,.shift-panes),.admin-tabs{gap:4px;border:0;padding:0;background:transparent;align-items:stretch}
+.app-view :is(.schedule-tabs,.fleet-tabs,.shift-panes) :is(button.schedule-tab,button.fleet-tab,button[role=tab],button[data-period]),.admin-tabs>button{
+ min-width:0;min-height:44px;padding:6px 8px;display:inline-flex;align-items:center;justify-content:center;gap:5px;border:1px solid var(--line);border-radius:var(--r-sm);background:transparent;color:var(--fg);font-size:var(--fs-sm);font-weight:680;line-height:1.25;box-shadow:none;white-space:normal;overflow-wrap:anywhere;text-align:center
+}
+.app-view :is(.schedule-tabs,.fleet-tabs,.shift-panes) :is(button.schedule-tab,button.fleet-tab,button[role=tab],button[data-period]):is([aria-selected=true],[aria-pressed=true]),.admin-tabs>button[aria-selected=true]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);box-shadow:none}
+.app-view :is(.schedule-tabs,.fleet-tabs,.shift-panes) button .ic,.admin-tabs>button .ic{width:17px;height:17px;flex:none}
+.app-view :is(.schedule-tabs,.fleet-tabs,.shift-panes) button:focus-visible,.admin-tabs>button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:430px){.app-view .schedule-tabs:not(.meteo-tabs) button.schedule-tab{flex-direction:column;padding:6px 3px;gap:3px;font-size:var(--fs-xs)}.app-view .meteo-tabs button.schedule-tab,.app-view .fleet-tabs button.fleet-tab{padding:6px 4px;gap:4px;font-size:var(--fs-sm)}}
+@media(max-width:360px){.app-view .meteo-tabs button.schedule-tab,.app-view .fleet-tabs button.fleet-tab{font-size:var(--fs-xs)}.app-view .schedule-tabs:not(.meteo-tabs) button.schedule-tab{overflow-wrap:anywhere;word-break:normal}}
+.discussion-history[hidden],#discussion-compose[hidden]{display:none!important}
+.admin-user .admin-draft-status{color:var(--warn);font-size:var(--fs-xs);font-weight:650;margin:4px 0}
+.admin-user .admin-draft-status[hidden]{display:none!important}
+.admin-service-tools>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:6px;color:var(--accent);font-weight:650}
+.ux-source-checks{margin-block:8px}
+.ux-source-checks p{margin-block:4px}

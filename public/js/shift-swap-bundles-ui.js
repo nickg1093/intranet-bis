@@ -26,12 +26,15 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
  const title=(v)=>node('h3',v,'swap-bundle-heading');
  function pairCard(x,index,{remove=null}={}){
   const c=node('article',null,'surface swap-item swap-bundle-card'),h=node('header',null,'swap-bundle-header');
-  h.append(node('strong',x.own_date===x.other_date?fmt(x.own_date):fmt(x.own_date)+' ↔ '+fmt(x.other_date)));
+  h.append(node('strong',x.own_date===x.other_date?fmt(x.own_date):'Scambio '+(index+1)));
   if(remove){const b=btn('Rimuovi scambio '+(index+1),remove,false,'trash');b.className='shift-control swap-bundle-remove';b.setAttribute('aria-label','Rimuovi scambio '+(index+1));b.querySelector('span').className='swap-visually-hidden';h.append(b);}
   const pair=node('div',null,'swap-pair swap-pair-structured');
   for(const [label,o,date,rest] of [['Cedi',x.own,x.own_date,x.own_rest],['Ricevi',x.other,x.other_date,x.other_rest]]){
-   const b=node('div',null,'swap-pair-side');b.append(node('span',label+' · '+fmt(date),'muted'),node('strong',o?.code||'Da concordare','swap-pair-code'));
-   if(work(o))b.append(node('span',o.start_time+'–'+o.end_time,'swap-pair-time'),node('small',min(o.paid_minutes)+' retribuite','muted'));
+   const b=node('div',null,'swap-pair-side');
+   b.append(node('strong',label,'swap-pair-label'));
+   if(x.own_date!==x.other_date)b.append(node('time',fmt(date),'swap-pair-date'));
+   b.append(node('strong',o?.code||'Da concordare','swap-pair-code'));
+   if(work(o)){b.append(node('span',o.start_time+'–'+o.end_time,'swap-pair-time'));if(o.end_time<=o.start_time)b.append(node('small','Termina il giorno successivo','swap-pair-date'));b.append(node('small',min(o.paid_minutes)+' retribuite','swap-pair-paid'));}
    if(rest)b.append(node('small',describe(rest),'muted'));
    pair.append(b);
   }

@@ -78,7 +78,7 @@ function render(){
   }
   if(!records.length){const empty=node('div',null,'ordinances-empty');empty.append(svg('alert'),node('p','Nessun documento acquisito corrisponde ai filtri. La copertura delle fonti non è completa.'));list.append(empty);}
   const coverage=paged?data.coverage:searchCoverage(data.records.filter(r=>source==='all'||r.source===source));
-  el('ordinances-search-coverage').textContent=coverage.indexed+' documenti con testo indicizzato su '+coverage.total+' · '+coverage.partial+' parziali o precedenti. '+(coverage.indexed<coverage.total?'La ricerca non può ancora escludere corrispondenze nei PDF mancanti.':'');
+  el('ordinances-search-coverage').textContent='Testo indicizzato: '+coverage.indexed+'/'+coverage.total+' · Parziali o precedenti: '+coverage.partial+'. '+(coverage.indexed<coverage.total||coverage.partial?'Possono mancare corrispondenze.':'');
   const total=paged?data.total:records.length,shown=paged?records.length:Math.min(records.length,visibleLimit);
   el('ordinances-count').textContent=total+' risultati su '+(paged?data.currentCount:data.records.length)+' documenti acquisiti · '+shown+' mostrati';
   el('ordinances-more').hidden=total<=shown;
@@ -93,7 +93,7 @@ function render(){
     sources.append(li);
   }
   const last=data.lastSuccess===null?'Nessuna acquisizione riuscita.':(paged?'Ultimo aggiornamento archivio: ':'Ultima acquisizione indice Laguna: ')+fmt.format(new Date(data.lastSuccess));
-  if(loadState==='ready')el('ordinances-status').textContent=last+' · Copertura parziale.'+(data.archiveStatus?' · '+data.archiveStatus+'.':'');
+  if(loadState==='ready')el('ordinances-status').textContent=last+(data.archiveStatus?' · '+data.archiveStatus+'.':'');
 
 }
 function validatePage(result,request,offset){

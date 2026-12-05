@@ -1,4 +1,4 @@
-import {createBundleUI} from './shift-swap-bundles-ui.js?v=6';
+import {createBundleUI} from './shift-swap-bundles-ui.js?v=7';
 import {createSwapSheets} from './shift-swap-sheets.js?v=2';
 import {applyShiftColor} from './shift-colors.js';
 import {legacyBounds,validBounds,matchesTime} from './shift-swap-time.js?v=47';
@@ -264,7 +264,12 @@ function render(){
  const list=$('recent-list');list.hidden=false;if(tab==='mine'){renderPractices();return;}list.replaceChildren();if(tab==='board'&&linkedId&&linkedChecked){const entry=node('div',null,'swap-section');entry.append(node('h3','Richiesta condivisa'));if(linkedItem)entry.append(reqCard(linkedItem,linkedItem.own));else entry.append(node('p','La richiesta condivisa non è più disponibile, è scaduta oppure non appartiene alla tua qualifica.','muted'));list.append(entry);}
  const matching=false;
  const items=(tab==='mine'?data.mine:[...data.board].sort((a,b)=>Number(data.compatible.some(x=>x.id===b.id))-Number(data.compatible.some(x=>x.id===a.id)))).filter(r=>filtered(r)&&!(tab==='board'&&linkedItem?.id===r.id));
- if(!items.length&&!(tab==='board'&&linkedItem)&&!(tab==='mine'&&data.proposals.length)){const empty=node('div',null,'swap-empty');empty.append(svg(matching?'user-check':'inbox'),node('p',tab==='mine'?(data.mine.length?'Nessuna richiesta per i filtri selezionati.':'Non hai ancora pubblicato richieste.'):matching?'Nessuna corrispondenza per i filtri selezionati.':'Nessuna richiesta per i filtri selezionati.'));list.append(empty);}
+ if(!items.length&&!(tab==='board'&&linkedItem)&&!(tab==='mine'&&data.proposals.length)){
+  const empty=node('div',null,'swap-empty'),hasOffers=data.board.length>0;
+  empty.append(svg('inbox'),node('p',hasOffers?'Nessuna offerta corrisponde ai filtri.':'Nessuna offerta disponibile al momento. Puoi pubblicarne una con Nuovo cambio.'));
+  if(hasOffers)empty.append(btn('Azzera filtri',clearFilters,false,'close'));
+  list.append(empty);
+ }
 
  for(const r of items){const card=reqCard(r,false);if(data.compatible.some(x=>x.id===r.id))card.prepend(node('p','Compatibile con una tua richiesta','swap-meta'));if(new URLSearchParams(location.search).get('richiesta')===r.id){card.setAttribute('tabindex','-1');list.prepend(card);}else list.append(card);}
 
@@ -376,13 +381,13 @@ async function openEntryChooser(context=null){
  openEditor();$('form').hidden=true;$('editor-title').textContent='Nuovo cambio';$('view-title').textContent='Nuovo cambio';const host=$('bundle-panel');host.hidden=false;host.replaceChildren(node('h3','Come vuoi iniziare?'));
  if(context)host.append(node('p','Dal tuo calendario · '+fmt(context.date),'swap-entry-summary'));
  const action=(label,description,icon,fn)=>{const b=btn(label,fn,false,icon);b.className='shift-control swap-entry-choice';b.querySelector('span').append(node('small',description));b.append(svg('chevron-right'));host.append(b);};
- action('Offri un turno','Pubblica un’offerta visibile ai colleghi della tua mansione','inbox',()=>openPublicOffer(context));
- action('Cerca nel prospetto','Seleziona un turno o il nome di un collega','calendar-grid',()=>{closeEditor();rosterEntry=context;tab='roster';if(context)$('roster-date').value=fmt(context.date);setTabs();$('tab-roster').focus();});
- action('Proponi a un collega','Avvia una trattativa privata','user',()=>chooseBundlePeer(context));
+ action('Offri un turno in Bacheca','Offerta pubblica per i colleghi della tua mansione','inbox',()=>openPublicOffer(context));
+ action('Cerca nel prospetto','Consulta i turni condivisi, poi scegli un collega','calendar-grid',()=>{closeEditor();rosterEntry=context;tab='roster';if(context)$('roster-date').value=fmt(context.date);setTabs();$('tab-roster').focus();});
+ action('Proponi a un collega','Trattativa privata con una persona','user',()=>chooseBundlePeer(context));
  host.append(btn('Annulla',leaveEditor,false,'close'));host.querySelector('button').focus({preventScroll:true});
 }
 async function openPublicOffer(context){
- openEditor();setEditorIntent('offer');$('editor-title').textContent='Offri un turno';$('view-title').textContent='Offri un turno';$('guide-hint').textContent='Scegli il turno che cedi e la data del turno desiderato. Gli altri criteri sono facoltativi.';
+ openEditor();setEditorIntent('offer');$('editor-title').textContent='Offri un turno in Bacheca';$('view-title').textContent='Offri un turno in Bacheca';$('guide-hint').textContent='Scegli il turno che cedi e la data del turno desiderato. Gli altri criteri sono facoltativi.';
  if(context){
   if(context.kind==='work'){$('from').value=fmt(context.date);$('wanted-from').value=fmt(context.date);formVisibility();await prefillCalendar(context.date);}
   else{$('wanted-from').value=fmt(context.date);$('mode').value='rest';formVisibility();await openCalendar();}
@@ -567,7 +572,7 @@ function renderRosterPeriod(host){
   const tr=node('tr'),name=node('th');name.scope='row';const peerButton=btn(r.owner.name,()=>beginBundle({share:{...r.entries[0],date:''},context:rosterEntry}),false,'user');peerButton.className='shift-control swap-roster-peer';peerButton.setAttribute('aria-label','Proponi un cambio a '+r.owner.name);name.append(peerButton);tr.append(name);
   for(const d of dates){
    const td=node('td'),entry=r.entries.find(s=>s.date===d);
-   if(!entry)td.append(node('span','—','muted'));
+   if(!entry){const missing=node('span','—','muted');missing.setAttribute('aria-hidden','true');td.append(missing,node('span','Dato non condiviso','swap-visually-hidden'));}
    else if(['rest','comp_rest'].includes(entry.offer.kind)){const mark=node('button',entry.offer.kind==='rest'?'R':'RC',entry.offer.kind==='rest'?'swap-roster-rest swap-roster-rest-action':'swap-roster-comp swap-roster-rest-action');mark.type='button';mark.setAttribute('aria-label','Proponi cambio per '+restLabel(entry.offer.kind).toLowerCase()+' con '+r.owner.name+' il '+fmt(d));mark.addEventListener('click',()=>run(()=>selectRosterDay(entry,r.owner)));td.append(mark);}
    else if(entry.offer.kind==='work'){
     const b=node('button',null,'swap-roster-cell');b.type='button';b.disabled=!rosterFilter(entry.offer);b.append(node('strong',entry.offer.code),node('span',entry.offer.start_time+'–'+entry.offer.end_time));if(b.disabled)b.title='Fuori dai filtri selezionati';else if(hasFilters){b.classList.add('swap-roster-match');const mark=svg('check');mark.classList.add('swap-match-icon');b.append(mark);}
@@ -579,7 +584,7 @@ function renderRosterPeriod(host){
   tbody.append(tr);
  }
  table.append(caption,thead,tbody);scroll.append(table);
- if(filtered.length){host.append(scroll,node('p','R = Riposo · RC = Compensativo · — = Non condiviso','swap-roster-key muted'));}else host.append(node('p',hasFilters?'Nessuna giornata corrispondente ai filtri.':'Nessuna giornata condivisa nel periodo.','muted'));
+ if(filtered.length){host.append(node('p','R = Riposo · RC = Compensativo · — = Non condiviso (non indica disponibilità).','swap-roster-key muted'),scroll);}else host.append(node('p',hasFilters?'Nessuna giornata corrispondente ai filtri.':'Nessuna giornata condivisa nel periodo.','muted'));
  if(result.page>1||result.hasNext){
   const nav=node('nav',null,'swap-pagination');nav.setAttribute('aria-label','Pagine del prospetto');
   const prev=btn('Precedente',()=>searchRoster(result.page-1),false,'chevron-left'),next=btn('Successiva',()=>searchRoster(result.page+1),false,'chevron-right');
@@ -780,13 +785,14 @@ $('filter-toggle').addEventListener('click',()=>sheets.open('Filtri', $('filters
 $('roster-filters-open').addEventListener('click',()=>sheets.open('Filtri del prospetto',$('roster-filters'),{mount:true,origin:$('roster-filters-open')}));
 function openRosterSharing(){sheets.open('Calendario condiviso',$('roster-policy-panel'),{mount:true,origin:$('roster-policy-open')});}
 $('roster-policy-open').addEventListener('click',openRosterSharing);
-$('roster-help-open').addEventListener('click',()=>sheets.open('Come leggere il prospetto',node('p','Puoi consultare soltanto le giornate condivise dai colleghi della tua mansione. Seleziona un turno o il nome di un collega. R = riposo ordinario; RC = riposo compensativo; — = dato non condiviso. Il tuo tipo di riposo viene mantenuto. I filtri evidenziano i turni, non confermano la compatibilità. Non è il prospetto ufficiale aziendale.','muted'),{origin:$('roster-help-open')}));
+$('roster-help-open').addEventListener('click',()=>sheets.open('Come leggere il prospetto',node('p','Puoi consultare soltanto le giornate condivise dai colleghi della tua mansione. Seleziona un turno o il nome di un collega. R = riposo ordinario; RC = riposo compensativo; — = dato non condiviso, non significa disponibilità. Il tuo tipo di riposo viene mantenuto. I filtri evidenziano i turni, non confermano la compatibilità. Non è il prospetto ufficiale aziendale.','muted'),{origin:$('roster-help-open')}));
 $('roster-period-open').addEventListener('click',()=>sheets.open('Scegli '+($('roster-mode').value==='month'?'il mese':'la data'),$('roster-period-fields'),{mount:true,origin:$('roster-period-open')}));
 $('wanted-advanced-open').addEventListener('click',()=>sheets.open('Preferenze del turno',$('wanted-advanced'),{mount:true,origin:$('wanted-advanced-open')}));
 $('more-editor').addEventListener('click',()=>{const group=node('div',null,'swap-sheet-actions');const find=node('button',null,'btn btn-secondary');find.type='button';find.append(svg('search'),node('span','Trova colleghi compatibili'));find.addEventListener('click',()=>{sheets.closeAll(false);$('search').click();});const draft=btn('Salva bozza privata',()=>{sheets.closeAll(false);return savePrivateDraft();},false,'edit');const help=node('p',$('draft-help').textContent,'muted');group.append(find,draft,help);sheets.open('Altre azioni',group,{origin:$('more-editor')});});
 $('clear-filters').addEventListener('click',clearFilters);
 $('roster-modes').addEventListener('click',e=>{const b=e.target.closest('[data-roster-mode]');if(!b||busy)return;$('roster-mode').value=b.dataset.rosterMode;rosterModeChanged();});
 for(const [id,delta] of [['roster-prev-date',-1],['roster-next-date',1]])$(id).addEventListener('click',()=>run(async()=>{const d=toIsoDate($('roster-date').value)||tomorrow(),mode=$('roster-mode').value;let next=mode==='month'?monthMove(monthStart(d),delta):dayAdd(d,delta*(mode==='week'?7:1));if(next<tomorrow())next=tomorrow();if(next>dayAdd(today(),366))return;$('roster-date').value=fmt(next);syncRosterControls();cancelRosterLoad();await withLoading('Caricamento prospetto…',()=>searchRoster());}));
+$('roster-reset-period').addEventListener('click',()=>run(async()=>{$('roster-date').value=fmt(tomorrow());syncRosterControls();cancelRosterLoad();rosterResult=null;renderRoster();await withLoading('Caricamento prospetto…',()=>searchRoster());},$('roster-reset-period')));
 $('roster-search').addEventListener('click',()=>run(()=>searchRoster(),$('roster-search')));$('roster-mode').addEventListener('change',rosterModeChanged);for(const id of ['roster-start','roster-start-before','roster-end']){ $(id).addEventListener('change',renderRoster);$(id).addEventListener('input',renderRoster); }for(const field of ['roster-date'])$(field).addEventListener('change',()=>{cancelRosterLoad();rosterResult=null;renderRoster();syncRosterControls();queueRosterLoad();});$('roster-code').addEventListener('input',renderRoster);
 for(const id of ['roster-code','roster-start','roster-start-before','roster-end'])for(const event of ['input','change'])$(id).addEventListener(event,syncRosterFilterCount);
 $('roster-clear-filters').addEventListener('click',()=>{for(const id of ['roster-code','roster-start','roster-start-before','roster-end'])$(id).value='';syncRosterFilterCount();renderRoster();});

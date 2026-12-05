@@ -267,6 +267,14 @@ try{
   assert.match(await page.locator('#swap-review-comparison').innerText(),/Ore retribuite/);
   assert.doesNotMatch(await page.locator('#swap-review-comparison').innerText(),/Nota privata|Nota collega/);
   await audit('bundle-review');
+  const reviewPairs=page.locator('#swap-review-comparison .swap-bundle-card .swap-pair-side');
+  assert.equal(await reviewPairs.count(),4);
+  for(const side of await reviewPairs.all()){
+   const geometry=await side.evaluate(el=>({display:getComputedStyle(el).display,direction:getComputedStyle(el).flexDirection,top:[...el.children].map(c=>c.getBoundingClientRect().top),overflow:el.scrollWidth>el.clientWidth+1}));
+   assert.equal(geometry.display,'flex');assert.equal(geometry.direction,'column');assert.ok(geometry.top.every((v,i,a)=>i===0||v>a[i-1]));assert.equal(geometry.overflow,false);
+  }
+  assert.equal(await page.locator('#swap-review-modal .shift-form-actions').evaluate(el=>getComputedStyle(el).position),'static');
+  await page.screenshot({path:path.join(output,width+'-'+theme+'-E01-review.png')});
   await page.locator('#swap-review-comparison').getByRole('button',{name:'Confronto ore e indennità',exact:true}).click();
   const impactDialog=page.getByRole('dialog',{name:'Confronto ore e indennità',exact:true});
   await impactDialog.waitFor();

@@ -1,8 +1,8 @@
-import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=68';
+import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=69';
 import {initCatalogReports,openCatalogReports} from './shift-catalog-reports-ui.js?v=65';
 import {initSwapActivity,setSwapActivityUser,clearSwapActivityNotice} from './shift-swap-activity.js?v=66';
 import { formatInstant } from './date-format.js';
-import { activateSwapView, deactivateSwapView, handleSwapBack, openNotificationProposal } from './shift-swaps-ui.js?v=83';
+import { activateSwapView, deactivateSwapView, handleSwapBack, openNotificationProposal } from './shift-swaps-ui.js?v=84';
 import {applyAccountTheme,fetchThemeAccount,saveAccountTheme} from './account-theme.js?v=60';
 import { tideCategory } from './tide-category.js';
 import { initUiPreferences,setPreferenceAccount } from './preferences-ui.js?v=60';
@@ -110,6 +110,11 @@ document.addEventListener('DOMContentLoaded', () => {
   loadHomeShifts();
   refreshSession();
   initSchedule();
+  document.getElementById('schedule-open-ordinances').addEventListener('click',async event=>{
+    const button=event.currentTarget;if(button.disabled)return;button.disabled=true;
+    try{if(await ensurePrivacy('operational'))location.assign('/ordinanze?from=orari');}
+    finally{button.disabled=false;}
+  });
   // La scheda aperta si aggiorna senza ricaricare la pagina. Le schede in
   // background sospendono il polling per contenere il traffico mensile.
   setInterval(() => {
@@ -991,11 +996,16 @@ function renderAdminUsers() {
     <label>Gruppo<input data-field="group" data-id="${user.id}" value="${escapeHtml(user.group_name)}" maxlength="50"></label>
     <label>Qualifica<select data-field="professional_role" data-id="${user.id}"><option value="sailor" ${user.professional_role === 'sailor' ? 'selected' : ''}>Marinaio</option><option value="captain" ${user.professional_role === 'captain' ? 'selected' : ''}>Comandante</option><option value="inspector" ${user.professional_role === 'inspector' ? 'selected' : ''}>Ispettore</option></select></label>
     <label>Accesso<select data-field="role" data-id="${user.id}"><option value="member" ${user.role === 'member' ? 'selected' : ''}>Utente</option><option value="admin" ${user.role === 'admin' ? 'selected' : ''}>Amministratore</option></select></label>
+    <p class="admin-draft-status" role="status" ${adminDrafts.has(String(user.id))?'':'hidden'}>Modifiche non salvate</p>
     <div class="admin-user-actions">${user.active && user.verified && !user.approved_at ? `<button class="btn btn-primary btn-sm" data-action="approve" data-id="${user.id}" type="button">Approva accesso</button>` : `<button class="btn btn-primary btn-sm" data-action="save" data-id="${user.id}" type="button">Salva</button>`}${user.id !== currentUser?.id ? `<button class="btn btn-secondary btn-sm" data-action="reset" data-id="${user.id}" type="button">Reset account</button><button class="btn btn-secondary btn-sm" data-action="delete" data-id="${user.id}" type="button">Elimina se senza cronologia</button>` : ''}</div>
   </article>`).join('');
   list.querySelectorAll('[data-field]').forEach(control => control.addEventListener('input', () => {
     const id = control.dataset.id, field = control.dataset.field === 'group' ? 'group_name' : control.dataset.field;
-    adminDrafts.set(id, { ...adminDrafts.get(id), [field]: control.value });
+    const original=adminUsers.find(user=>String(user.id)===id);
+    const draft={...adminDrafts.get(id),[field]:control.value};
+    for(const key of Object.keys(draft))if(String(original?.[key]??'')===String(draft[key]??''))delete draft[key];
+    if(Object.keys(draft).length)adminDrafts.set(id,draft);else adminDrafts.delete(id);
+    control.closest('.admin-user').querySelector('.admin-draft-status').hidden=!adminDrafts.has(id);
   }));
   list.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', async () => {
     if (adminMutationPending) return;
@@ -1007,7 +1017,8 @@ function renderAdminUsers() {
     const professional_role = list.querySelector(`[data-field="professional_role"][data-id="${id}"]`).value;
     const group_name = list.querySelector(`[data-field="group"][data-id="${id}"]`).value.trim();
     const qualification = { sailor: 'Marinaio', captain: 'Comandante', inspector: 'Ispettore' }[professional_role];
-    const message = action === 'approve' ? `Approvare l’accesso a questo account come ${qualification}?` : action === 'save' ? 'Salvare qualifica, accesso e gruppo di questo account?' : action === 'reset' ? 'Disattivare questo account? Potrà registrarsi di nuovo con la stessa matricola ed email.' : 'Eliminare questo account solo se privo di cronologia?';
+    const account=adminUsers.find(user=>String(user.id)===id),accountName=account?[account.nome,account.cognome].filter(Boolean).join(' '):'questo account';
+    const message = action === 'approve' ? `Approvare l’accesso a questo account come ${qualification}?` : action === 'save' ? 'Salvare qualifica, accesso e gruppo di '+accountName+'?' : action === 'reset' ? 'Disattivare '+accountName+'? Potrà registrarsi di nuovo con la stessa matricola ed email.' : 'Eliminare definitivamente '+accountName+' se privo di cronologia?';
     const success = { save: 'Modifiche utente salvate.', approve: 'Accesso approvato.', reset: 'Account disattivato.', delete: 'Account eliminato.' }[action];
     let finish;
     try {
