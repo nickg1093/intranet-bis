@@ -1,3 +1,22 @@
+// Presentation only: use the Calendar engine's current/proposed/delta values.
+const metricGroups=[
+ ['Ore e presenza',[['worked_actual','Presenza',true],['paid_total','Ore retribuite',true]]],
+ ['Straordinari e recuperi',[['overtime_gross','Straordinario lordo',true],['shortfall','Carenza',true],['compensatory','Recupero compensativo',true],['overtime_ferial','Saldo straordinario feriale',true],['overtime_festive','Straordinario festivo',true],['overtime','Saldo straordinario complessivo',true]]],
+ ['Maggiorazioni e festività',[['night','Notturno complessivo',true],['night_ferial','Notturno feriale',true],['festive_night','Notturno festivo',true],['festive_work','Lavoro festivo ordinario',true],['festive_work_days','Giornate festive lavorate',false],['holiday_not_enjoyed','Festività non godute',false],['sunday_work_days','Domeniche lavorate',false],['missed_rest','Mancato riposo',true],['missed_rest_days','Giornate di mancato riposo',false]]],
+ ['Riposi',[['rests','Riposi ordinari',false],['comp_rests','Riposi compensativi',false]]]
+];
+export function comparisonGroups(impact,items=[],showAll=false){
+ const groups=[...metricGroups,['Indennità e buoni pasto',items.map(i=>[i.id,i.label,false])]];
+ return groups.map(([label,metrics])=>({label,rows:metrics.flatMap(([key,label,minutes])=>{
+  const current=impact?.current?.[key],proposed=impact?.proposed?.[key],delta=impact?.delta?.[key];
+  if(![current,proposed,delta].every(Number.isFinite)||(!showAll&&delta===0))return [];
+  return [{key,label,minutes,current,proposed,delta}];
+ })})).filter(g=>g.rows.length);
+}
+export function comparisonScopes(c){
+ if(!c?.impact)return [];
+ return [{id:'exchanges',impact:c.impact},...(c.months||[]).filter(m=>m?.month&&m.current&&m.proposed&&m.delta).map(m=>({id:m.month,impact:m}))];
+}
 export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showReview,reviewRow,hideModal,showNotice,finish,root,panel,error,formatMailDraft,buildMailDraftLink,sheets,sheetButton,secondaryActions,monthLabel}){
  let model=null,sequence=0,controller=null;
  const host=()=>panel;
@@ -20,28 +39,64 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
   if(x.own_date!==x.other_date)c.append(node('p','Il tuo tipo di riposo rimane personale; si sposta alla data del turno ceduto.','muted'));
   return c;
  }
- const signed=(n,minutes=false)=>{if(!Number.isFinite(n))return '—';const value=minutes?min(Math.abs(n)):String(Math.abs(n));return n===0?'0':(n>0?'+':'−')+value;};
  const deltaClass=n=>n>0?'swap-delta-up':n<0?'swap-delta-down':'swap-delta-zero';
  const absolute=(n,minutes)=>Number.isFinite(n)?(n<0?'−':'')+(minutes?min(Math.abs(n)):String(Math.abs(n))):'—';
+ const signed=(n,minutes=false)=>Number.isFinite(n)?(n>0?'+':'')+absolute(n,minutes):'—';
+ function deltaValue(tag,n,minutes){
+  const value=node(tag,signed(n,minutes),deltaClass(n));
+  if(Number.isFinite(n))value.setAttribute('aria-label',n===0?'Invariato':(n>0?'Incremento di ':'Diminuzione di ')+absolute(Math.abs(n),minutes));
+  return value;
+ }
  function comparison(c,items=[],expanded=false){
-  const wrap=node('section',null,'swap-form-section swap-bundle-comparison');wrap.append(title('Confronto del mio calendario'));
-  if(!c){wrap.append(node('p','Il riepilogo sarà disponibile dopo che il collega avrà indicato i turni mancanti.','muted'));return wrap;}
-  const metrics=[['worked_actual','Presenza',true],['paid_total','Ore retribuite',true],['night','Notturno',true],['overtime_gross','Straordinario lordo',true],['shortfall','Carenza',true],['compensatory','Recupero compensativo',true],['overtime_ferial','Saldo straordinario feriale',true],['overtime_festive','Straordinario festivo',true],['overtime','Saldo straordinario complessivo',true],['night_ferial','Notturno feriale',true],['festive_night','Notturno festivo',true],['festive_work','Lavoro festivo ordinario',true],['festive_work_days','Giornate festive lavorate',false],['holiday_not_enjoyed','Festività non godute',false],['sunday_work_days','Domeniche lavorate',false],['rests','Riposi ordinari',false],['comp_rests','Riposi compensativi',false],...items.map(i=>[i.id,i.label,false])];
-  const table=impact=>{
-   const t=node('table',null,'swap-preview-table'),head=node('thead'),header=node('tr'),body=node('tbody');
-   for(const name of ['Voce','Attuale','Proposto','Δ']){const th=node('th',name);th.scope='col';header.append(th);}head.append(header);t.append(head,body);
-   for(const [key,label,minutes] of metrics){const delta=impact?.delta?.[key];if(!Number.isFinite(delta))continue;const row=node('tr'),th=node('th',label);th.scope='row';row.append(th,node('td',absolute(impact.current?.[key],minutes)),node('td',absolute(impact.proposed?.[key],minutes)),node('td',signed(delta,minutes),deltaClass(delta)));body.append(row);}
+  const wrap=node('section',null,'swap-form-section swap-bundle-comparison');
+  if(!c?.impact){wrap.append(title('Confronto del mio calendario'),node('p','Confronto non disponibile: verifica che tutti i turni siano completi e ancora validi nel Calendario.','muted'));return wrap;}
+  if(!expanded){
+   wrap.append(title('Effetto sul mio calendario'));
+   const grid=node('div',null,'swap-bundle-totals');
+   for(const [key,label] of [['paid_total','Ore retribuite'],['overtime','Saldo straordinario']]){
+    const delta=c.impact.delta?.[key];if(!Number.isFinite(delta))continue;
+    const row=node('div',null,'swap-bundle-total');row.append(node('span',label),deltaValue('strong',delta,true));grid.append(row);
+   }
+   if(grid.childElementCount)wrap.append(grid);
+   wrap.append(sheetButton('Confronto ore e indennità',()=>comparison(c,items,true),'chart'));
+   return wrap;
+  }
+  const scopes=comparisonScopes(c),scopeControls=node('div',null,'swap-impact-scopes'),body=node('div',null,'swap-impact-body'),filter=node('button','Mostra tutte le voci','shift-control swap-impact-filter'),summary=node('p',null,'muted swap-impact-summary');
+  let scope=scopes[0],showAll=false;
+  scopeControls.setAttribute('role','group');scopeControls.setAttribute('aria-label','Periodo del confronto');
+  filter.type='button';filter.setAttribute('aria-pressed','false');
+  summary.setAttribute('role','status');
+  const scopeLabel=s=>s.id==='exchanges'?'Giornate scambiate':monthLabel(s.id+'-01',true);
+  const scopeButtons=scopes.map(s=>{
+   const button=node('button',scopeLabel(s),'shift-control');button.type='button';button.setAttribute('aria-pressed',String(s===scope));button.addEventListener('click',()=>{scope=s;paint();});scopeControls.append(button);return {s,button};
+  });
+  const table=rows=>{
+   const t=node('table',null,'swap-preview-table swap-impact-table'),head=node('thead'),header=node('tr'),tbody=node('tbody');
+   for(const label of ['Voce','Attuale','Proposto','Δ']){const th=node('th',label);th.scope='col';if(label==='Δ')th.setAttribute('aria-label','Differenza');header.append(th);}
+   head.append(header);t.append(head,tbody);
+   for(const r of rows){
+    const row=node('tr'),th=node('th',r.label);th.scope='row';row.dataset.metric=r.key;
+    row.append(th,node('td',absolute(r.current,r.minutes)),node('td',absolute(r.proposed,r.minutes)),deltaValue('td',r.delta,r.minutes));tbody.append(row);
+   }
    return t;
   };
-  if(expanded){
-   wrap.append(table(c.impact));
-   for(const m of c.months||[]){const section=node('section',null,'swap-sheet-section');section.append(node('h4',monthLabel(m.month+'-01',true)),table(m));wrap.append(section);}
-  }else{
-   const grid=node('div',null,'swap-bundle-totals');
-   for(const [key,label,minutes] of metrics.filter(([key],i)=>i<5||items.some(x=>x.id===key))){const delta=c.impact?.delta?.[key];if(!Number.isFinite(delta))continue;const row=node('div',null,'swap-bundle-total');row.append(node('span',label),node('strong',signed(delta,minutes),deltaClass(delta)));grid.append(row);}
-   wrap.append(grid,sheetButton('Dettaglio ore e indennità',()=>comparison(c,items,true),'chart'));
+  function paint(){
+   for(const {s,button} of scopeButtons)button.setAttribute('aria-pressed',String(s===scope));
+   filter.setAttribute('aria-pressed',String(showAll));filter.textContent=showAll?'Mostra solo le differenze':'Mostra tutte le voci';
+   summary.textContent=scope.id==='exchanges'?'Confronto complessivo delle giornate coinvolte.':'Totali del mese intero prima e dopo lo scambio.';
+   body.replaceChildren();
+   const groups=comparisonGroups(scope.impact,items,showAll);
+   if(!groups.length)body.append(node('p','Nessuna variazione nelle voci disponibili per questo periodo.','muted'));
+   for(const group of groups){const section=node('section',null,'swap-impact-group');section.append(node('h4',group.label),table(group.rows));body.append(section);}
   }
-  wrap.append(node('p','Verde: incremento. Rosso: diminuzione. Grigio: invariato. Il segno indica una variazione quantitativa, non un vantaggio economico.','muted'),node('p','Differenze calcolate con il motore del Calendario. Le indennità automatiche sono suggerite, non costituiscono liquidazione.','muted'));return wrap;
+  filter.addEventListener('click',()=>{showAll=!showAll;paint();});
+  wrap.append(node('p','Il confronto riguarda solo il tuo calendario.','muted'),scopeControls,summary);
+  if(scopes.length>2)wrap.append(node('p','Controlla anche i singoli mesi: variazioni opposte possono compensarsi nel totale delle giornate scambiate.','muted'));
+  wrap.append(filter,body);
+  const legend=node('div',null,'swap-impact-legend');
+  legend.append(node('span','+ Incremento','swap-delta-up'),node('span','− Diminuzione','swap-delta-down'),node('span','0 Invariato','swap-delta-zero'));
+  wrap.append(legend,node('p','I colori indicano variazioni quantitative, non guadagni o perdite in euro. Le indennità sono conteggiate per giornata; gli importi in busta paga non sono calcolati.','muted'));
+  paint();return wrap;
  }
  function choiceField(label,value,choices,onChange){
   const field=node('div',null,'field swap-bundle-field'),caption=node('label',label),button=node('button',null,'shift-control swap-bundle-choice');

@@ -1,4 +1,4 @@
-import {createBundleUI} from './shift-swap-bundles-ui.js?v=4';
+import {createBundleUI} from './shift-swap-bundles-ui.js?v=5';
 import {createSwapSheets} from './shift-swap-sheets.js?v=2';
 import {applyShiftColor} from './shift-colors.js';
 import {legacyBounds,validBounds,matchesTime} from './shift-swap-time.js?v=47';
@@ -203,7 +203,7 @@ function comparisonTable(rows,headers=['Voce','Attuale','Proposto','Δ']){
  const t=node('table',null,'swap-preview-table'),h=node('tr');
  for(const v of headers){const th=node('th',v);th.scope='col';h.append(th);}
  const thead=node('thead');thead.append(h);t.append(thead);const tbody=node('tbody');t.append(tbody);
- for(const r of rows){const row=node('tr');for(const [i,v] of r.entries()){const cell=node(i===0?'th':'td',v);if(i===0)cell.scope='row';row.append(cell);}tbody.append(row);}
+ for(const r of rows){const row=node('tr');for(const [i,v] of r.entries()){const cell=node(i===0?'th':'td',v);if(i===0)cell.scope='row';if(headers[i]==='Δ'&&typeof v==='string'){cell.classList.add(v.startsWith('+')?'swap-delta-up':v.startsWith('−')?'swap-delta-down':'swap-delta-zero');}row.append(cell);}tbody.append(row);}
  return t;
 }
 function impactRows(impact,includeAll=false){
