@@ -1,6 +1,8 @@
+import {initHeaderNavigation} from './header-navigation.js';
 import {activateOrdinances} from './ordinances-ui.js?v=6';
 import {applyAccountTheme,fetchThemeAccount,saveAccountTheme} from './account-theme.js?v=60';
 import {beginAction,showNotice} from './ui-feedback.js';
+initHeaderNavigation();
 const button=document.getElementById('ordinances-theme');
 if(new URLSearchParams(location.search).get('from')==='orari')document.getElementById('ordinances-back').href='/?view=orari';
 let account=null,flight=null,saving=false;

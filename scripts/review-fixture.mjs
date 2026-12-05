@@ -24,14 +24,14 @@ const {default:cookieParser}=await import('cookie-parser');
 const {requireAuth}=await import('../src/middleware/auth.js');
 const {default:app}=await import('../src/app.js');
 await syncBoatsFromCsv(db,path.join(root,'resources/boats.csv'));
-for(const [matricola,role,profession] of [['DEMO','admin','captain'],['DEMO2','member','sailor'],['DEMO3','member','captain'],['DEMO4','member','inspector']]){
+for(const [matricola,role,profession] of [['DEMO','admin','captain'],['DEMO2','member','sailor'],['DEMO3','member','captain'],['DEMO4','member','inspector'],...Array.from({length:16},(_,i)=>['QA'+String(i+1).padStart(2,'0'),'admin','captain'])]){
   const user=db.prepare(`INSERT INTO users(matricola,nome,cognome,email,password_hash,verified,approved_at,professional_role,role)
     VALUES(?,'Utente','Dimostrazione',?,?,1,CURRENT_TIMESTAMP,?,?)`).run(matricola,matricola+'@example.invalid',bcrypt.hashSync('DemoPassword!8',4),profession,role).lastInsertRowid;
   for(const [purpose,policy]of Object.entries(policies))db.prepare('INSERT INTO privacy_events(user_id,purpose,choice,version,policy_hash,policy_text) VALUES(?,?,?,?,?,?)')
     .run(user,purpose,'accept',policy.version,policyHash(purpose),JSON.stringify(policy));
   if(['captain','sailor'].includes(profession))recordSwapConsent(Number(user),'accept',swapPolicy.version,swapPolicyHash);
   for(const [notice,version]of Object.entries(reminderVersions))db.prepare('INSERT INTO user_notice_preferences(user_id,notice_id,version) VALUES(?,?,?)').run(user,notice,version);
-  if(matricola==='DEMO'){
+  if(matricola==='DEMO'||matricola.startsWith('QA')){
     for(const [date,code,kind,color]of [['2026-11-21','Ferie','vacation','#ffe580'],['2026-11-24','LAA1','work','#285fc1'],['2026-11-25','Riposo compensativo','comp_rest','#d9f2df']])
       db.prepare(`INSERT INTO personal_shifts(user_id,shift_date,code,kind,start_time,end_time,paid_minutes,color,series_id,note)
         VALUES(?,?,?,?,'06:00','12:30',?,?,?,'Nota privata dimostrativa')`).run(user,date,code,kind,kind==='work'?390:0,color,kind==='work'?'demo-series':null);

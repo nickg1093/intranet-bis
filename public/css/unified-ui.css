@@ -1887,3 +1887,34 @@ details.meteo-history > summary { margin: 0px; padding: 12px 0px; }
 .admin-service-tools>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:6px;color:var(--accent);font-weight:650}
 .ux-source-checks{margin-block:8px}
 .ux-source-checks p{margin-block:4px}
+
+/* Shared header navigation: brand is passive; section actions are on the left. */
+.top-nav.surface .nav-leading{display:flex;align-items:center;gap:4px;min-width:0;flex:0 1 auto}
+.top-nav.surface .nav-brand{flex:0 1 auto;min-width:0}
+.top-nav .nav-section-actions{display:flex;align-items:center;gap:0;flex:none}
+.top-nav .nav-section-actions[hidden],.top-nav .nav-more[hidden]{display:none!important}
+.top-nav .nav-section-actions>.ibtn{box-sizing:border-box;display:inline-grid;place-items:center;flex:0 0 44px;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;text-decoration:none}
+.top-nav .nav-section-actions>.ibtn .ic{width:20px;height:20px}
+.top-nav.surface .nav-actions{margin-inline-start:auto;flex:0 0 auto;min-width:0}
+.top-nav .nav-actions>.ibtn .nav-action-label{display:none}
+.top-nav .nav-more-actions .nav-action-label{display:inline}
+.top-nav .nav-more-actions #notification-count{position:static;margin-inline-start:auto;flex:none}
+.top-nav .nav-more>summary{position:relative}
+.nav-overflow-notice{position:absolute;inset:0 0 auto auto;min-width:18px;height:18px;padding:0 3px;border-radius:20px;display:grid;place-items:center;font:700 11px/1 system-ui;background:var(--accent);color:var(--on-accent)}
+.nav-overflow-notice[hidden]{display:none}
+.top-nav[data-compact=true] .nav-brand>span{display:none}
+@media(max-width:700px){.top-nav.surface .nav-brand>span{display:none}}
+.top-nav .nav-more-actions{max-height:min(65dvh,520px);overflow-y:auto;overscroll-behavior:contain}
+.view-toolbar{min-height:0}
+/* Marea: let long labels and large readings reflow without reducing text. */
+.tide-measure-layout{grid-template-columns:repeat(auto-fit,minmax(min(100%,10em),1fr))}
+.tide-measure-context{justify-self:stretch}
+.tide-level-reading{flex-wrap:wrap;min-width:0;max-width:100%}
+.tide-summary{container-type:inline-size}
+@container(max-width:24em){
+ .tide-summary .tide-observation,.tide-summary .tide-extrema-box,.tide-summary #mose-panel{grid-column:1/-1;padding-inline:0;border-inline-start:0}
+}
+.tide-card :is(.tide-detail-trigger,.mose-status,.tide-category,.tide-trend-text,.tide-summary-copy){min-width:0;max-width:100%;overflow-wrap:normal;word-break:normal}
+.tide-card .tide-detail-trigger{flex-wrap:wrap}
+.tide-card .mose-status{flex-wrap:wrap}
+.tide-interval{flex-wrap:wrap;max-width:100%}

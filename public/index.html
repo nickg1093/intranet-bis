@@ -6,7 +6,7 @@
   <title>ALI Utility - Gestione Imbarcazioni</title>
   <script src="/js/theme-init.js"></script>
   <link rel="stylesheet" href="/css/app.css">
-  <link rel="stylesheet" href="/css/unified-ui.css?v=3">
+  <link rel="stylesheet" href="/css/unified-ui.css?v=4">
   <link rel="stylesheet" href="/css/shift-swaps.css?v=76">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/app-icon.svg?v=3" type="image/svg+xml">
@@ -17,15 +17,15 @@
 <body>
   <div id="app-root">
     <header class="top-nav surface">
-      <div class="nav-brand" aria-label="ALI Utility">
+      <div class="nav-leading"><div class="nav-brand" aria-label="ALI Utility">
         <img class="app-brand-icon" src="/icons/app-icon.svg?v=3" width="40" height="40" alt="" decoding="async">
         <span>ALI Utility</span>
-      </div>
+      </div><nav id="nav-section-actions" class="nav-section-actions" aria-label="Navigazione della sezione" hidden><button id="btn-back" class="ibtn" type="button" aria-label="Indietro" title="Indietro"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-back"/></svg></button><button id="btn-home" class="ibtn" type="button" aria-label="Home" title="Home"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-home"/></svg></button></nav></div>
       <div class="nav-actions">
-<button id="btn-notifications" class="ibtn" type="button" aria-label="Notifiche" aria-haspopup="dialog" aria-expanded="false" aria-controls="modal-notifications" hidden><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-bell"/></svg><span id="notification-count" class="inapp-count" aria-hidden="true" hidden></span></button>
-<button id="btn-theme" class="ibtn" title="Cambia tema" aria-label="Cambia tema"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-moon"/></svg></button>
-<button id="btn-profile" class="ibtn" title="Area personale" aria-label="Area personale"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-user"/></svg></button>
-<details id="nav-more" class="nav-more"><summary class="ibtn" aria-label="Altre azioni"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-more"/></svg></summary><div id="nav-more-actions" class="nav-more-actions">
+<button id="btn-notifications" class="ibtn" type="button" aria-label="Notifiche" aria-haspopup="dialog" aria-expanded="false" aria-controls="modal-notifications" hidden><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-bell"/></svg><span class="nav-action-label">Notifiche</span><span id="notification-count" class="inapp-count" aria-hidden="true" hidden></span></button>
+<button id="btn-theme" class="ibtn" title="Cambia tema" aria-label="Cambia tema"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-moon"/></svg><span class="nav-action-label">Cambia tema</span></button>
+<button id="btn-profile" class="ibtn" title="Area personale" aria-label="Area personale"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-user"/></svg><span class="nav-action-label">Area personale</span></button>
+<details id="nav-more" class="nav-more"><summary class="ibtn" aria-label="Altre azioni"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-more"/></svg><span class="nav-overflow-notice" aria-hidden="true" hidden></span></summary><div id="nav-more-actions" class="nav-more-actions">
 <button id="btn-admin" class="ibtn" type="button" title="Gestione utenti" aria-label="Gestione utenti" hidden><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-users"/></svg><span>Gestione utenti</span><span id="admin-pending-count" class="admin-pending-count" hidden></span></button>
 <button id="btn-guide" class="ibtn" type="button" title="Guida rapida" aria-label="Apri la guida rapida"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-help"/></svg><span>Guida rapida</span></button>
 <button id="btn-install" class="ibtn" type="button" title="Installa l’app" aria-label="Installa l’app" hidden><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-install"/></svg><span>Installa app</span></button>
@@ -84,7 +84,7 @@
         </a>
 
       </div>
-      <div id="view-toolbar" class="view-toolbar" hidden><button id="btn-back" class="btn btn-secondary" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-back"/></svg> Indietro</button><h1 id="view-title"></h1></div>
+      <div id="view-toolbar" class="view-toolbar" hidden><h1 id="view-title"></h1></div>
       <section class="card surface app-view meteo-view" data-view="visibilita" hidden>
         <div class="card-h">
           <h2><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-weather"/></svg> Meteo lagunare</h2>
@@ -417,7 +417,7 @@
 
   <div id="swap-calendar-modal" class="modal-overlay" hidden><section class="modal-body surface shift-review-dialog" role="dialog" aria-modal="true" aria-labelledby="swap-calendar-title"><div class="modal-header"><h2 id="swap-calendar-title"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg> Il mio calendario</h2><button id="swap-calendar-close" class="ibtn" type="button" aria-label="Chiudi calendario"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div><div class="shift-period-bar swap-month-bar"><strong id="swap-calendar-period" aria-live="polite"></strong><div class="shift-period-buttons"><button id="swap-calendar-prev" type="button" aria-label="Mese precedente" class="shift-control"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-chevron-left"/></svg></button><button id="swap-calendar-today" type="button" class="shift-control"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg><span>Mese corrente</span></button><button id="swap-calendar-next" type="button" aria-label="Mese successivo" class="shift-control"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-chevron-right"/></svg></button></div></div><p id="swap-calendar-status" role="status" class="muted"></p><div id="swap-calendar-items" class="swap-calendar-list"></div></section></div>
 <div id="swap-review-modal" class="modal-overlay" hidden><section class="modal-body surface shift-review-dialog" role="dialog" aria-modal="true" aria-labelledby="swap-review-title"><div class="modal-header"><h2 id="swap-review-title">Controlla la richiesta</h2><button id="swap-review-close" class="ibtn" type="button" aria-label="Chiudi riepilogo"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div><div id="swap-review-data" class="shift-review-data"></div><div id="swap-review-comparison"></div><p id="swap-review-note" class="muted">Accordo fra colleghi: non sostituisce l’autorizzazione dell’azienda.</p><p id="swap-review-error" class="alert-box error" role="alert" hidden></p><div class="shift-form-actions"><a id="swap-review-mail-link" class="btn btn-primary" hidden><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-mail"/></svg><span>Apri app di posta</span></a><button id="swap-review-confirm" type="button" class="btn btn-primary"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-check"/></svg><span>Conferma</span></button><button id="swap-review-cancel" type="button" class="btn btn-secondary"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-edit"/></svg><span>Modifica</span></button></div></section></div>
-  <script type="module" src="/js/app.js?v=84"></script>
+  <script type="module" src="/js/app.js?v=85"></script>
   <script type="module" src="/js/password-controls.js"></script>
 </body>
 </html>

@@ -779,6 +779,8 @@ $('draft-discard').addEventListener('click',()=>run(discardPrivateDraft,$('draft
 $('refresh').addEventListener('click',()=>run(async()=>{await loadConsent();if(tab==='roster'&&!$('main').hidden){cancelRosterLoad();await searchRoster();}},$('refresh')));
 $('cancel-bottom').addEventListener('click',()=>run(leaveEditor));
 async function leaveEditor(){if((pending?.uncertain||bundleUI.uncertain())&&!await askConfirm('L’ultimo invio ha esito incerto. Controlla I miei cambi prima di creare una nuova richiesta.','Torna alla bacheca'))return;const origin=editorOrigin;closeEditor();editorOrigin=null;if(origin?.isConnected&&origin.getClientRects().length&&!origin.disabled)origin.focus();else (tab==='roster'?$('tab-roster'):$('new')).focus();if(tab==='roster'&&!rosterResult)queueRosterLoad();}
+// Home is explicit; never leave an active submission or discard an editor silently.
+export async function requestSwapHome(){if(!viewActive)return true;if(busy)return false;if($('editor').hidden)return true;if(!await askConfirm('Tornare alla Home? Le modifiche non salvate saranno abbandonate.','Torna alla Home'))return false;await run(leaveEditor);return $('editor').hidden;}
 export function handleSwapBack(){if(!viewActive)return false;if(sheets.active()){sheets.close();return true;}const modal=['review-modal','calendar-modal'].find(id=>!$(id).hidden);if(modal){hideModal(modal);return true;}if($('editor').hidden)return false;void run(leaveEditor);return true;}
 $('consent-close').addEventListener('click',()=>{$('consent').hidden=true;tab='mine';setTabs();$('tab-mine').focus({preventScroll:true});});
 $('filter-toggle').addEventListener('click',()=>sheets.open('Filtri', $('filters'),{mount:true,origin:$('filter-toggle'),footerActions:[$('clear-filters')]}));

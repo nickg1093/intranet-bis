@@ -61,6 +61,7 @@ async function notification(page,body,id,{slow=false,fail=false}={}){
  const handler=async route=>{if(slow||fail)await pause(700);if(fail)return route.fulfill({status:503,json:{error:'Synthetic read failure'}});return route.continue();};
  await page.route('**/api/notifications/read',handler);
  try{
+  if(!await page.locator('#btn-notifications').isVisible())await page.locator('#nav-more summary').click();
   await page.locator('#btn-notifications').click();
   await page.locator('[data-notification-filter=discussion]').waitFor();await page.locator('[data-notification-filter=discussion]').click();
   const item=page.locator('[data-notification-key^="discussion:'+id+':"][data-unread=true]').first();await item.waitFor();
@@ -99,7 +100,7 @@ try{
    await page.locator('#schedule-tab-transit').click();assert.equal(await page.locator('#schedule-open-ordinances').isVisible(),true);
    await open(page,'turni');await capture(page,'E04-calendario',width,theme);
    await page.locator('[data-shift-pane="summary"]').click();await capture(page,'E04-riepilogo',width,theme);
-   await home(page);await page.locator('#btn-profile').click();assert.equal(await page.locator('#modal-profile [data-app-update]').count(),0);
+   await home(page);if(!await page.locator('#btn-profile').isVisible())await page.locator('#nav-more summary').click();await page.locator('#btn-profile').click();assert.equal(await page.locator('#modal-profile [data-app-update]').count(),0);
    await capture(page,'E08-profilo',width,theme);await page.locator('.modal-close-prof').click();
    await page.locator('#nav-more summary').click();assert.equal(await page.locator('#nav-more-actions [data-app-update]').count(),1);
    await capture(page,'E07-menu',width,theme);

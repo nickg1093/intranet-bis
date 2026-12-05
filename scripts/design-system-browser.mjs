@@ -15,14 +15,17 @@ async function photograph(page,version,key,label){
  const filename=version+'-'+key+'-'+label+'.png';await page.screenshot({path:path.join(output,filename),fullPage:false});
  captures.set(version+'/'+key+'/'+label,filename);
 }
-async function waitReady(page){
- await page.waitForFunction(()=>document.getElementById('prof-mat')?.textContent==='DEMO');
+async function waitReady(page,account){
+ await page.waitForFunction(account=>document.getElementById('prof-mat')?.textContent===account,account);
  await page.locator('#ui-loading').waitFor({state:'hidden'});
 }
-async function visit(page,url,view,zoom){
- await page.goto(url+(view?'/?view='+view:'/'));await waitReady(page);
+async function visit(page,url,view,zoom,account){
+ await page.goto(url+'/');await waitReady(page,account);
  await page.evaluate(zoom=>document.documentElement.style.fontSize=zoom+'%',zoom);
- if(view)await page.locator('.app-view[data-view="'+view+'"]').waitFor({state:'visible'});
+ if(view){
+  const button=view==='cambi'?page.locator('#home-cambi'):page.locator('[data-open-view="'+view+'"]').first();
+  await button.click();await page.locator('.app-view[data-view="'+view+'"]').waitFor({state:'visible'});
+ }
  await page.locator('#ui-loading').waitFor({state:'hidden'});
 }
 async function geometry(page,selector,strict,key,label){
@@ -63,16 +66,23 @@ async function tap(page,locator,strict,label){
 }
 async function run(version,url,width,theme,zoom){
  const strict=version==='dopo',key=width+'-'+theme+'-'+zoom;
+ const matricola='QA'+String(widths.indexOf(width)*4+themes.indexOf(theme)*2+sizes.indexOf(zoom)+1).padStart(2,'0');
  const context=await browser.newContext({viewport:{width,height:844},deviceScaleFactor:1,colorScheme:theme,isMobile:width<500,hasTouch:width<500,serviceWorkers:'block'});
  const page=await context.newPage();page.setDefaultTimeout(10000);page.on('pageerror',e=>{if(strict)failures.push({label:key+' JavaScript',message:e.message});});
  try{
   await context.route('**/*',route=>new URL(route.request().url()).origin===new URL(url).origin?route.continue():route.abort());
   await context.route(u=>u.pathname==='/api/ordinances',route=>route.fulfill({json:fixture}));
-  assert.equal((await context.request.post(url+'/api/auth/login',{data:{matricola:'DEMO',password:'DemoPassword!8'}})).status(),200);
+  assert.equal((await context.request.post(url+'/api/auth/login',{data:{matricola,password:'DemoPassword!8'}})).status(),200);
   const account=await (await context.request.get(url+'/api/auth/me')).json();
   assert.equal((await context.request.put(url+'/api/preferences/theme',{data:{account_id:account.id,theme}})).status(),200);
-  await visit(page,url,'orari',zoom);await page.locator('#schedule-tab-transit').waitFor();
+  await visit(page,url,'orari',zoom,matricola);await page.locator('#schedule-tab-transit').waitFor();
   await geometry(page,'.schedule-tabs button',strict,key,'Orari');
+  if(strict){
+   const nav=page.locator('#nav-section-actions');check(await nav.isVisible(),key+' section navigation visible');
+   for(const id of ['btn-back','btn-home']){const g=await page.locator('#'+id).evaluate(e=>{const r=e.getBoundingClientRect(),brand=e.closest('.nav-leading').querySelector('.nav-brand').getBoundingClientRect(),actions=e.closest('.top-nav').querySelector('.nav-actions').getBoundingClientRect();return {width:r.width,height:r.height,afterLogo:r.left>=brand.right-1,beforeActions:r.right<=actions.left+1}});check(g.width>=44&&g.height>=44&&g.afterLogo&&g.beforeActions,key+' left navigation '+id,g);}
+   check(await page.locator('.nav-brand').evaluate(e=>!e.closest('a,button')&&!e.hasAttribute('tabindex')),key+' passive logo');
+   if(width===320){check(await page.locator('.top-nav').getAttribute('data-compact')==='true',key+' compact menu');await page.locator('#nav-more summary').click();check(await page.locator('#nav-more-actions #btn-profile').isVisible(),key+' compact profile');await page.keyboard.press('Escape');}
+  }
   await page.evaluate(()=>window.scrollTo(0,0));await photograph(page,version,key,'orari');
   const nav=page.locator('.schedule-tabs'),link=page.locator('#schedule-open-ordinances');
   if(strict)check(await link.evaluate(e=>e.closest('.schedule-toolbar')!==null&&!e.closest('[role=tabpanel]')),key+' Ordinanze close to navigation');
@@ -93,7 +103,7 @@ async function run(version,url,width,theme,zoom){
   const ordIcon=await filter.locator('use').getAttribute('href'),ordStyle=await filter.evaluate(e=>{const s=getComputedStyle(e);return [s.fontSize,s.fontWeight,s.borderRadius,s.minHeight,s.gap]});
   await tap(page,filter,strict,key+' Ordinanze filters');
   if(strict)check(await page.locator('#ordinances-filters').isVisible(),key+' Ordinanze filters opened');
-  await visit(page,url,'cambi',zoom);await page.locator('#swap-new:enabled').waitFor();
+  await visit(page,url,'cambi',zoom,matricola);await page.locator('#swap-new:enabled').waitFor();
   await geometry(page,'.swap-tabs button',strict,key,'Cambi');
   const swapFilter=page.locator('#swap-filter-toggle');await swapFilter.scrollIntoViewIfNeeded();await photograph(page,version,key,'cambi-filtri');
   if(strict){
@@ -114,11 +124,14 @@ async function run(version,url,width,theme,zoom){
   await page.keyboard.press('Escape');await sheet.waitFor({state:'hidden'});
   if(strict){
    for(const view of ['visibilita','marea','flotta','turni']){
-    await visit(page,url,view,zoom);await geometry(page,'.app-view[data-view="'+view+'"] [role=tab]',true,key,view);
+    await visit(page,url,view,zoom,matricola);await geometry(page,'.app-view[data-view="'+view+'"] [role=tab]',true,key,view);
     await photograph(page,version,key,view);
    }
-   await visit(page,url,null,zoom);await photograph(page,version,key,'home');await geometry(page,'#dashboard [role=tab]',true,key,'Home');
-   await tap(page,page.locator('#btn-profile'),true,key+' profile');await page.locator('#modal-profile').waitFor();await photograph(page,version,key,'profilo');await page.locator('.modal-close-prof').click();
+   await visit(page,url,null,zoom,matricola);check(await page.locator('#btn-back').isHidden()&&await page.locator('#btn-home').isHidden(),key+' no navigation on Home');
+   await page.locator('[data-open-view="marea"]').click();await page.locator('.app-view[data-view="marea"]').waitFor();await page.locator('#btn-home').click();await page.locator('#dashboard').waitFor();check(await page.locator('#btn-home').isHidden(),key+' direct Home action');
+   await page.locator('[data-open-view="orari"]').click();await page.locator('.app-view[data-view="orari"]').waitFor();await page.locator('#btn-back').click();await page.locator('#dashboard').waitFor();check(await page.locator('#btn-back').isHidden(),key+' back action');
+   await photograph(page,version,key,'home');await geometry(page,'#dashboard [role=tab]',true,key,'Home');
+   if(!await page.locator('#btn-profile').isVisible())await page.locator('#nav-more summary').click();await tap(page,page.locator('#btn-profile'),true,key+' profile');await page.locator('#modal-profile').waitFor();await photograph(page,version,key,'profilo');await page.locator('.modal-close-prof').click();
    await page.locator('#nav-more summary').click();await page.locator('#btn-admin').click();await page.locator('#admin-users .admin-user').first().waitFor();await page.locator('#ui-loading').waitFor({state:'hidden'});await geometry(page,'#admin-tabs button',true,key,'Amministrazione');await photograph(page,version,key,'admin');
   }
   console.log('DESIGN_MATRIX '+version+' '+key);

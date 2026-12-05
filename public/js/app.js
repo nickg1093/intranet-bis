@@ -1,8 +1,9 @@
-import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=69';
+import {initHeaderNavigation} from './header-navigation.js';
+import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=70';
 import {initCatalogReports,openCatalogReports} from './shift-catalog-reports-ui.js?v=65';
 import {initSwapActivity,setSwapActivityUser,clearSwapActivityNotice} from './shift-swap-activity.js?v=66';
 import { formatInstant } from './date-format.js';
-import { activateSwapView, deactivateSwapView, handleSwapBack, openNotificationProposal } from './shift-swaps-ui.js?v=85';
+import { activateSwapView, deactivateSwapView, handleSwapBack, requestSwapHome, openNotificationProposal } from './shift-swaps-ui.js?v=86';
 import {applyAccountTheme,fetchThemeAccount,saveAccountTheme} from './account-theme.js?v=60';
 import { tideCategory } from './tide-category.js';
 import { initUiPreferences,setPreferenceAccount } from './preferences-ui.js?v=60';
@@ -62,11 +63,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initSwapActivity();
   initNotifications(openNotificationTarget);
   initExternalLinks();
-  const more=document.getElementById('nav-more');
-  document.addEventListener('click',event=>{
-    if(more.open && (!more.contains(event.target)||event.target.closest('button')))more.open=false;
-  });
-  more.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();more.open=false;more.querySelector('summary').focus();}});
+  syncHeaderNavigation=initHeaderNavigation();
   document.getElementById('home-cambi').addEventListener('click',()=>{
     if(['captain','sailor'].includes(currentUser?.professional_role))openView('cambi');
   });
@@ -217,6 +214,14 @@ document.addEventListener('DOMContentLoaded', () => {
     history.replaceState(null, '', url);
     showView(null);
   });
+  document.getElementById('btn-home').addEventListener('click',async ()=>{
+    if(!await requestSwapHome())return;
+    if(document.getElementById('dashboard').hidden){
+      const url=new URL(location.href);url.searchParams.delete('view');url.searchParams.delete('richiesta');
+      history.pushState({view:null},'',url);await showView(null);
+      document.getElementById('home-customize')?.focus({preventScroll:true});
+    }
+  });
   window.addEventListener('popstate', () => showView(new URL(location.href).searchParams.get('view')));
   window.addEventListener('resize', () => {
     if (tideData && !document.querySelector('[data-view="marea"]').hidden) renderTideSVG();
@@ -363,7 +368,7 @@ async function refreshSession() {
 }
 
 const views = new Set(['marea', 'flotta', 'orari', 'turni', 'visibilita','cambi']);
-let viewRevision=0;
+let viewRevision=0,syncHeaderNavigation=()=>{};
 async function showView(name,swapContext=null) {
   const revision=++viewRevision;
   if(name==='turni' && !await ensurePrivacy('calendar')) { if(revision===viewRevision)showView(null); return; }
@@ -373,6 +378,8 @@ async function showView(name,swapContext=null) {
   if(active!=='cambi')deactivateSwapView();
   document.getElementById('dashboard').hidden = Boolean(active);
   document.getElementById('view-toolbar').hidden = !active;
+  document.getElementById('nav-section-actions').hidden=!active;
+  syncHeaderNavigation();
   document.getElementById('view-title').textContent = active === 'visibilita' ? 'Meteo lagunare' : active==='cambi'?'Cambio turno':active ? active[0].toLocaleUpperCase('it') + active.slice(1) : '';
   document.querySelectorAll('.app-view').forEach(panel => { panel.hidden = panel.dataset.view !== active; });
   if ((!active || active === 'marea' || active === 'flotta') && Date.now() - tideCheckedAt > 60_000) checkTide();

@@ -8,6 +8,8 @@ on:
       - 'scripts/design-system-browser.mjs'
       - 'public/css/**'
       - 'public/index.html'
+      - 'public/js/header-navigation.js'
+      - 'public/js/app.js'
       - 'src/views/ordinanze.html'
       - '.github/workflows/ux-audit-browser.yml'
   workflow_dispatch:

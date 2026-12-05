@@ -6,7 +6,7 @@ const iconNames={swaps:'repeat',discussion:'chat',admin:'clipboard',system:'bell
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 function svg(name){const n=document.createElementNS('http://www.w3.org/2000/svg','svg'),u=document.createElementNS(n.namespaceURI,'use');n.setAttribute('class','ic');n.setAttribute('aria-hidden','true');u.setAttribute('href','/icons/sprite.svg#i-'+name);n.append(u);return n;}
 let user=null,epoch=0,flight=null,queued=false,reading=false,navigating=false,snapshot=null,filter='all',started=false,signature='',known=null,dismiss=null,openTarget=null,last=0;
-function close(){if($('modal-notifications').hidden)return;$('modal-notifications').hidden=true;$('btn-notifications').setAttribute('aria-expanded','false');if(!$('btn-notifications').hidden)$('btn-notifications').focus();}
+function close(){if($('modal-notifications').hidden)return;$('modal-notifications').hidden=true;$('btn-notifications').setAttribute('aria-expanded','false');if(!$('btn-notifications').hidden){const button=$('btn-notifications');if(button.getClientRects().length)button.focus();else document.querySelector('#nav-more summary')?.focus();}}
 function status(message='',retry=false){$('notification-status').textContent=message;$('notification-retry').hidden=!retry;}
 function clearNotice(){dismiss?.();dismiss=null;}
 function paint(){
