@@ -1,0 +1,59 @@
+// Native modal consultation windows. One history entry, one active dialog.
+let active=null,closing=false,initialized=false,serial=0;
+const key='aliDetail';
+function stateWithoutDetail(){const state={...history.state};delete state[key];return state;}
+function copyDetails(dialog){for(const node of dialog.querySelectorAll('[data-detail-copy]')){const source=document.getElementById(node.dataset.detailCopy);node.textContent=source?.textContent||'';node.hidden=!node.textContent||!!source?.hidden;}}
+function finish(){
+ const entry=active;if(!entry)return;
+ active=null;closing=false;entry.observer?.disconnect();
+ if(entry.dialog.open)entry.dialog.close();
+ document.documentElement.classList.remove('ui-detail-open');
+ entry.dialog.dispatchEvent(new Event('detailclosed'));
+ const origin=entry.origin?.isConnected?entry.origin:entry.readingKey?[...document.querySelectorAll('[data-reading-key]')].find(e=>e.dataset.readingKey===entry.readingKey):null;
+ if(origin?.getClientRects().length)origin.focus({preventScroll:true});
+ window.scrollTo(entry.x,entry.y);
+}
+export function closeDetailDialog({navigate=false}={}){
+ if(!active)return false;
+ if(navigate){if(history.state?.[key]===active.token)history.replaceState(stateWithoutDetail(),'',location.href);finish();return true;}
+ if(closing)return true;
+ if(history.state?.[key]===active.token){closing=true;history.back();}
+ else finish();
+ return true;
+}
+export function openDetailDialog(dialog,origin=document.activeElement){
+ if(typeof dialog==='string')dialog=document.getElementById(dialog);
+ if(!dialog||dialog.tagName!=='DIALOG'||!dialog.hasAttribute('data-managed-detail'))return false;
+ initDetailDialogs();
+ if(active?.dialog===dialog)return !closing;
+ if(active||document.querySelector('dialog[open]'))return false;
+ const token='detail-'+(++serial),entry={dialog,origin,readingKey:origin?.dataset.readingKey,x:window.scrollX,y:window.scrollY,token};
+ active=entry;copyDetails(dialog);
+ history.pushState({...stateWithoutDetail(),[key]:token},'',location.href);
+ document.documentElement.classList.add('ui-detail-open');
+ dialog.showModal();dialog.scrollTop=0;
+ const observer=new MutationObserver(()=>copyDetails(dialog));entry.observer=observer;
+ for(const node of dialog.querySelectorAll('[data-detail-copy]')){const source=document.getElementById(node.dataset.detailCopy);if(source)observer.observe(source,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden']});}
+ dialog.dispatchEvent(new Event('detailopened'));
+ return true;
+}
+export function initDetailDialogs(){
+ if(initialized)return;initialized=true;
+ // A stale marker (e.g. reload/forward) must not act as an open window.
+ if(history.state?.[key])history.replaceState(stateWithoutDetail(),'',location.href);
+ window.addEventListener('popstate',event=>{
+  if(active){event.stopImmediatePropagation();finish();return;}
+  if(event.state?.[key]){history.replaceState(stateWithoutDetail(),'',location.href);event.stopImmediatePropagation();}
+ },true);
+ document.addEventListener('click',event=>{
+  const button=event.target.closest('[data-detail-dialog],[data-tide-dialog]');if(!button)return;
+  const dialog=document.getElementById(button.dataset.detailDialog||button.dataset.tideDialog);
+  if(!dialog?.hasAttribute('data-managed-detail'))return;
+  event.preventDefault();openDetailDialog(dialog,button);
+ });
+ for(const dialog of document.querySelectorAll('dialog[data-managed-detail]')){
+  dialog.addEventListener('cancel',e=>{e.preventDefault();closeDetailDialog();});
+  dialog.addEventListener('submit',e=>{if(e.target.getAttribute('method')==='dialog'){e.preventDefault();closeDetailDialog();}});
+  dialog.addEventListener('close',()=>{if(active?.dialog===dialog&&!dialog.open)closeDetailDialog({navigate:true});});
+ }
+}

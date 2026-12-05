@@ -1924,3 +1924,35 @@ details.meteo-history > summary { margin: 0px; padding: 12px 0px; }
 .tide-card .tide-chart-legend i{flex:none}
 .tide-card :is(.tide-chart-footer,.tide-chart-markers,.tide-chart-heading,.tide-chart-container){min-width:0;max-width:100%}
 .tide-card .tide-interval select{max-width:100%;min-width:0}
+
+/* Consultation windows extend the existing Marea dialog; no page-local shell. */
+html.ui-detail-open{overflow:hidden;overscroll-behavior:none}
+.ui-consult-dialog{box-sizing:border-box;width:min(calc(100% - 24px),680px);max-width:calc(100% - 24px);max-height:calc(100dvh - 24px);border:1px solid var(--line);border-radius:var(--ui-radius);overscroll-behavior:contain}
+.ui-consult-dialog.ui-consult-wide{width:min(calc(100% - 24px),1024px)}
+.ui-consult-dialog .modal-header{align-items:flex-start;margin:0 0 12px;padding:0 0 8px;gap:8px;border-bottom:1px solid var(--line);top:0}
+.ui-consult-dialog .modal-header h2{min-width:0;font-size:var(--fs-lg);line-height:1.25;overflow-wrap:normal;word-break:normal}
+.ui-consult-dialog .modal-header form{flex:none;margin:0}
+.ui-consult-dialog .modal-header .detail-control{width:44px;min-width:44px;height:44px;padding:0}
+.ui-detail-body{min-width:0;max-width:100%;overflow-wrap:break-word}
+.ui-detail-body h3{margin:12px 0 4px;font-size:var(--fs-md)}
+.ui-detail-body .meteo-source-foot{font-size:var(--fs-sm);margin:4px 0 10px}
+.ui-detail-body .meteo-history{padding:0;margin:0;border:0;background:transparent;min-width:0}
+.ui-detail-body .meteo-history-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10em),1fr));gap:8px}
+.ui-detail-body .meteo-history-field select{font:inherit;font-size:var(--fs-sm);min-height:44px;border:1.5px solid var(--control-border);border-radius:var(--r-sm);background:var(--surface);color:var(--fg)}
+.ui-detail-body .meteo-history-table-wrap{position:relative;max-width:100%;min-width:0;overflow:auto;contain:inline-size}
+.ui-detail-body .meteo-history-visual{min-width:0}
+.ui-detail-trigger{margin-block:8px;max-width:100%;justify-content:flex-start}
+.ui-consult-dialog .tide-chart-section{margin:0;padding:0;border:0}
+.ui-tab-label{min-width:0;white-space:normal;overflow-wrap:normal;word-break:normal}
+.ui-tab-count-group{white-space:nowrap}
+.ui-tab-label :is(.count-pill,.discussion-tab-count){display:inline-block;vertical-align:baseline;line-height:1.25;height:auto;min-width:1.4em;padding:0 .25em;font-size:.75em}
+.ui-tab-label .discussion-tab-count[hidden]{display:none!important}
+#admin-tabs{--nav-tab-min:9em}
+#admin-tabs>button{flex-direction:column}
+:is(.modal-body,.privacy-dialog,.app-detail-dialog) .modal-header{gap:8px;align-items:flex-start}
+:is(.modal-body,.privacy-dialog,.app-detail-dialog) .modal-header h2,.privacy-dialog>h2{min-width:0;font-size:var(--fs-lg);line-height:1.25;overflow-wrap:normal;word-break:normal}
+:is(.modal-body,.privacy-dialog,.app-detail-dialog) .modal-header :is(.ibtn,.detail-control)[aria-label^="Chiudi"]{flex:none;display:inline-grid;place-items:center;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;color:var(--fg)}
+:is(.modal-body,.privacy-dialog,.app-detail-dialog) .modal-header :is(.ibtn,.detail-control)[aria-label^="Chiudi"]>.ic{width:20px;height:20px}
+:is(.modal-body,.privacy-dialog,.app-detail-dialog) .modal-header :is(.ibtn,.detail-control)[aria-label^="Chiudi"]:hover{background:var(--accent-soft)}
+:is(.modal-body,.privacy-dialog,.app-detail-dialog) .modal-header :is(.ibtn,.detail-control)[aria-label^="Chiudi"]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(min-width:601px){#admin-tabs>button{flex-direction:row}}

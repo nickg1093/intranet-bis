@@ -65,6 +65,26 @@ async function tap(page,locator,strict,label){
  if(data.hit)await locator.click();
  return data.hit;
 }
+async function detailCheck(page,version,key,id,triggerSelector,label){
+ const strict=version==='dopo',button=page.locator(triggerSelector).first();
+ if(!await button.count())return;
+ await button.scrollIntoViewIfNeeded();
+ const y=await page.evaluate(()=>scrollY);
+ await button.click();
+ const win=page.locator('#'+id);await win.waitFor({state:'visible'});
+ await photograph(page,version,key,label);
+ if(strict){
+  check(await win.evaluate(e=>e.open&&e.matches(':modal')),key+' '+label+' modal');
+  check(await win.locator('header use').getAttribute('href')==='/icons/sprite.svg#i-close',key+' '+label+' close sprite');
+  check(await button.locator('use').getAttribute('href')==='/icons/sprite.svg#i-external',key+' '+label+' sources sprite');
+  await page.keyboard.press('Tab');check(await win.evaluate(e=>e.contains(document.activeElement)),key+' '+label+' keyboard containment');
+  check(await win.evaluate(e=>{const before=document.activeElement;document.querySelector('.nav-section-actions .ibtn')?.focus();return document.activeElement===before&&e.contains(document.activeElement);}),key+' '+label+' background inert');
+  check(await page.evaluate(()=>getComputedStyle(document.documentElement).overflowY==='hidden'),key+' '+label+' background scroll lock');
+  await page.goBack();await win.waitFor({state:'hidden'});
+  check(await button.evaluate(e=>e===document.activeElement),key+' '+label+' focus restored');
+  check(Math.abs(await page.evaluate(()=>scrollY)-y)<=2,key+' '+label+' scroll restored');
+ }
+}
 async function run(version,url,width,theme,zoom){
  const strict=version==='dopo',key=width+'-'+theme+'-'+zoom;
  const matricola='QA'+String(widths.indexOf(width)*4+themes.indexOf(theme)*2+sizes.indexOf(zoom)+1).padStart(2,'0');
@@ -99,6 +119,8 @@ async function run(version,url,width,theme,zoom){
   await page.locator('#ordinances-list article').first().waitFor();
   await geometry(page,'.ordinances-tabs button',strict,key,'Ordinanze');
   await photograph(page,version,key,'ordinanze');
+  if(strict)await detailCheck(page,version,key,'ordinances-sources-dialog','[data-detail-dialog="ordinances-sources-dialog"]','fonti-ordinanze');
+  else{const notes=page.locator('details.meteo-sources-details').first();await notes.locator('summary').click();await photograph(page,version,key,'fonti-ordinanze');}
   for(const tab of await page.locator('.ordinances-tabs button').all())if(await tap(page,tab,strict,key+' ordinance tab')&&strict)check(await tab.getAttribute('aria-pressed')==='true',key+' ordinance selection');
   const filter=page.locator('#ordinances-filter-toggle');await filter.scrollIntoViewIfNeeded();await photograph(page,version,key,'ordinanze-filtri');
   const ordIcon=await filter.locator('use').getAttribute('href'),ordStyle=await filter.evaluate(e=>{const s=getComputedStyle(e);return [s.fontSize,s.fontWeight,s.borderRadius,s.minHeight,s.gap]});
@@ -123,6 +145,32 @@ async function run(version,url,width,theme,zoom){
    if(strict&&await tap(page,trigger,true,key+' picker '+id)){await page.locator('#picker-'+id).waitFor({state:'visible'});await page.keyboard.press('Escape');await page.locator('#picker-'+id).waitFor({state:'hidden'});}
   }
   await page.keyboard.press('Escape');await sheet.waitFor({state:'hidden'});
+  for(const view of ['visibilita','marea']){
+   await visit(page,url,view,zoom,matricola);
+   if(view==='visibilita'){
+    if(strict){
+     await detailCheck(page,version,key,'meteo-sources-dialog','[data-detail-dialog="meteo-sources-dialog"]','fonti-meteo');
+     const card=page.locator('[data-reading-key^="visibilita:"]').first();await card.scrollIntoViewIfNeeded();const y=await page.evaluate(()=>scrollY),reading=await card.getAttribute('data-reading-key');
+     await card.click();const win=page.locator('#meteo-history-dialog');await win.waitFor({state:'visible'});const root=win.locator('#meteo-history-visibilita');
+     await root.locator('.meteo-history-svg').waitFor();check(await root.locator('[data-field=station]').inputValue()===reading.slice('visibilita:'.length),key+' history correct station');await photograph(page,version,key,'storico-meteo');
+     await root.locator('[data-field=hours]').selectOption('6');await root.locator('[data-history-status]').filter({hasText:'ultime 6 ore'}).waitFor();
+     await root.locator('[data-mode=table]').click();await root.locator('.meteo-history-table').waitFor();
+     await page.keyboard.press('Escape');await win.waitFor({state:'hidden'});check(Math.abs(await page.evaluate(()=>scrollY)-y)<=2,key+' history scroll');check(await card.evaluate(e=>e===document.activeElement),key+' history focus');
+     if(width===390&&theme==='dark'&&zoom===100){
+      const historyUrl='**/api/visibility/history?*';
+      let slow=false;const handler=async route=>{const q=new URL(route.request().url()).searchParams;const station=q.get('station');if(station==='Marittima'){slow=true;await new Promise(r=>setTimeout(r,700));}const body={metric:q.get('metric'),station,hours:Number(q.get('hours')),unit:'m',points:[{time:'2026-11-24T08:55:00Z',value:station==='Marittima'?111:222}]};if(station==='LIPZ · Marco Polo')body.points=[];if(station==="Sant'Andrea")return route.fulfill({status:503,json:{error:'fixture'}}).catch(()=>{});return route.fulfill({json:body}).catch(()=>{});};
+      await page.route(historyUrl,handler);await card.click();await root.locator('[data-history-status]').filter({hasText:'Misurazioni salvate'}).waitFor();
+      const select=root.locator('[data-field=station]');await select.selectOption('Marittima');check(await root.locator('[data-history-visual]').evaluate(e=>e.childElementCount===0),key+' previous history cleared');await select.selectOption('San Servolo');await root.locator('[data-history-status]').filter({hasText:'Misurazioni salvate'}).waitFor();await page.waitForTimeout(800);
+      check(slow&&!(await root.locator('[data-history-visual]').innerText()).includes('111'),key+' stale response excluded');await select.selectOption("Sant'Andrea");await root.locator('[data-history-status]').filter({hasText:'Impossibile recuperare'}).waitFor();check(await root.locator('[data-history-visual]').evaluate(e=>e.childElementCount===0),key+' error clears history');await select.selectOption('LIPZ · Marco Polo');await root.locator('.meteo-history-empty').waitFor();await win.getByRole('button',{name:'Chiudi',exact:true}).click();await win.waitFor({state:'hidden'});await page.unroute(historyUrl,handler);
+      const second=page.locator('[data-reading-key="visibilita:Marittima"]');await second.click();await root.locator('[data-history-status]').filter({hasText:'Misurazioni salvate'}).waitFor();check(await root.locator('[data-field=station]').inputValue()==='Marittima',key+' history from second sensor');await page.keyboard.press('Escape');await win.waitFor({state:'hidden'});
+     }
+    }else{await page.locator('.ux-source-checks summary').click();await photograph(page,version,key,'fonti-meteo');await page.locator('[data-reading-key^="visibilita:"]').first().click();await page.locator('#meteo-history-visibilita').waitFor();await page.locator('#meteo-history-visibilita .meteo-history-svg').waitFor();await photograph(page,version,key,'storico-meteo');}
+   }else{
+    await page.locator('#tide-chart-svg').scrollIntoViewIfNeeded();await photograph(page,version,key,'grafico-marea');
+    if(strict){await detailCheck(page,version,key,'tide-sources-dialog','[data-detail-dialog="tide-sources-dialog"]','fonti-marea');await page.locator('#tide-interval').selectOption('48');await page.locator('[data-detail-dialog="tide-enlarge-dialog"]').click();await page.locator('#tide-enlarge-dialog[open] #tide-chart-svg').waitFor();check(await page.locator('#tide-interval').inputValue()==='48',key+' tide enlarge interval');await photograph(page,version,key,'marea-ingrandita');await page.keyboard.press('Escape');await page.locator('#tide-enlarge-dialog').waitFor({state:'hidden'});check(await page.locator('.app-view[data-view=marea] #tide-chart-svg').isVisible()&&await page.locator('#tide-interval').inputValue()==='48',key+' tide chart restored');}
+    else{await page.locator('.tide-data-notes summary').click();await photograph(page,version,key,'fonti-marea');}
+   }
+  }
   if(strict){
    for(const view of ['visibilita','marea','flotta','turni']){
     await visit(page,url,view,zoom,matricola);await geometry(page,'.app-view[data-view="'+view+'"] [role=tab]',true,key,view);
@@ -133,8 +181,12 @@ async function run(version,url,width,theme,zoom){
    await page.locator('[data-open-view="orari"]').click();await page.locator('.app-view[data-view="orari"]').waitFor();await page.locator('#btn-back').click();await page.locator('#dashboard').waitFor();check(await page.locator('#btn-back').isHidden(),key+' back action');
    await photograph(page,version,key,'home');await geometry(page,'#dashboard [role=tab]',true,key,'Home');
    if(!await page.locator('#btn-profile').isVisible())await page.locator('#nav-more summary').click();await tap(page,page.locator('#btn-profile'),true,key+' profile');await page.locator('#modal-profile').waitFor();await photograph(page,version,key,'profilo');await page.locator('.modal-close-prof').click();
-   await page.locator('#nav-more summary').click();await page.locator('#btn-admin').click();await page.locator('#admin-users .admin-user').first().waitFor();await page.locator('#ui-loading').waitFor({state:'hidden'});await geometry(page,'#admin-tabs button',true,key,'Amministrazione');await photograph(page,version,key,'admin');
+   if(!await page.locator('#nav-more').evaluate(e=>e.open))await page.locator('#nav-more summary').click();
+   await page.locator('#nav-more-actions button[aria-label="Privacy e consensi"]').click();
+   const privacy=page.getByRole('dialog',{name:'Privacy e consensi',exact:true});await privacy.waitFor();await photograph(page,version,key,'privacy');await page.keyboard.press('Escape');await privacy.waitFor({state:'hidden'});
+   if(!await page.locator('#nav-more').evaluate(e=>e.open))await page.locator('#nav-more summary').click();await page.locator('#btn-admin').click();await page.locator('#admin-users .admin-user').first().waitFor();await page.locator('#ui-loading').waitFor({state:'hidden'});const adminMetrics=await geometry(page,'#admin-tabs button',true,key,'Amministrazione');if(width===390&&zoom===100)check(adminMetrics.controls.every(c=>Math.abs(c.height-53.5)<=3),key+' administration tab height',adminMetrics);await photograph(page,version,key,'admin');
   }
+  if(!strict){await visit(page,url,null,zoom,matricola);await page.locator('#nav-more summary').click();await page.locator('#btn-admin').click();await page.locator('#admin-users .admin-user').first().waitFor();await page.locator('#ui-loading').waitFor({state:'hidden'});await geometry(page,'#admin-tabs button',false,key,'Amministrazione');await photograph(page,version,key,'admin');}
   console.log('DESIGN_MATRIX '+version+' '+key);
  }catch(error){if(strict)failures.push({label:key+' scenario',message:error.message});console.error('DESIGN_SCENARIO '+version+' '+key+' '+error.message);await photograph(page,version,key,'errore').catch(()=>{});}
  finally{await context.close();}

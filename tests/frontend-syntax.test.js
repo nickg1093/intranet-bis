@@ -104,7 +104,21 @@ test('design system condiviso senza cambiare le viste e con SVG navigazione', ()
   assert.match(css, /min-height:\s*44px/);
   assert.match(css, /focus-visible/);
   assert.match(sw, /unified-ui\.css/);
-  assert.equal((html.match(/class="meteo-sources-details"/g) || []).length, 3);
+  // The three source groups are now in a single native consultation dialog.
+  const sourceDialog=html.match(/<dialog id="meteo-sources-dialog"[\s\S]*?<\/dialog>/)?.[0];
+  assert.ok(sourceDialog);
+  assert.match(sourceDialog, /data-managed-detail/);
+  assert.equal((sourceDialog.match(/class="meteo-source-foot"/g)||[]).length,3);
+  assert.match(sourceDialog, /id="meteo-check-time"/);
+  assert.equal((html.match(/data-detail-dialog="meteo-sources-dialog"/g)||[]).length,1);
+  assert.doesNotMatch(html,/<details id="meteo-history-/);
+  for(const id of ['meteo-history-visibilita','meteo-history-vento','meteo-history-altri'])
+    assert.match(html,new RegExp('<section id="'+id+'"[^>]*hidden'));
+  const ord=readFileSync(join(process.cwd(),'src/views/ordinanze.html'),'utf8');
+  for(const [markup,id] of [[html,'meteo-sources-dialog'],[html,'tide-sources-dialog'],[ord,'ordinances-sources-dialog']]){
+    const button=markup.match(new RegExp('<button[^>]*data-detail-dialog="'+id+'"[^>]*>[\\s\\S]*?<\\/button>'))?.[0];
+    assert.ok(button,id);assert.match(button,/#i-external/);assert.match(button,/Fonti e aggiornamento/);
+  }
   // I controlli esistenti devono conservare tutti i loro identificativi.
   for (const id of ['meteo-tab-visibilita','meteo-tab-vento','meteo-tab-altri',
     'schedule-tab-map','fleet-tab-reports','machine-copy-previous','btn-back']) {

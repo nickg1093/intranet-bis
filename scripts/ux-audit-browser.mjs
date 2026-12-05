@@ -82,7 +82,7 @@ try{
    await open(page,'visibilita');await capture(page,'E04-E11-meteo',width,theme);
    await page.locator('#meteo-tab-vento').click();await capture(page,'E04-vento',width,theme);
    await page.locator('#meteo-tab-altri').click();await capture(page,'E04-altri-dati',width,theme);
-   await page.locator('.ux-source-checks summary').click();assert.equal(await page.locator('#meteo-check-time').isVisible(),true);
+   await page.locator('[data-detail-dialog="meteo-sources-dialog"]').click();await page.locator('#meteo-sources-dialog[open]').waitFor();assert.equal(await page.locator('#meteo-check-time').isVisible(),true);await page.keyboard.press('Escape');await page.locator('#meteo-sources-dialog').waitFor({state:'hidden'});
    await open(page,'flotta');await page.locator('#fleet-tab-reports').click();await page.waitForFunction(()=>document.querySelector('#discussion-boat')?.options.length>1);await page.locator('#ui-loading').waitFor({state:'hidden'});
    assert.equal(await page.locator('.discussion-history').isHidden(),true);assert.equal(await page.locator('#discussion-compose').isHidden(),true);
    await capture(page,'E05-discussioni-senza-barca',width,theme);

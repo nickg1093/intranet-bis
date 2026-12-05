@@ -1,3 +1,4 @@
+import {initDetailDialogs,closeDetailDialog} from './detail-dialog.js';
 import {initHeaderNavigation} from './header-navigation.js?v=2';
 import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=70';
 import {initCatalogReports,openCatalogReports} from './shift-catalog-reports-ui.js?v=65';
@@ -15,7 +16,7 @@ import { initDisclosures } from './disclosures.js';
 import { initDialogFocus } from './dialog-focus.js';
 import { initAppUpdates } from './app-update.js';
 import { renderTideChart } from './tide-chart.js';
-import { loadVisibility } from './visibility.js';
+import { loadVisibility } from './visibility.js?v=2';
 import { moseEventTime } from './mose-event.js';
 import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded } from './schedule-ui.js';
 import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-ui.js';
@@ -40,12 +41,16 @@ function syncReportProtection() {
 document.addEventListener('DOMContentLoaded', () => {
   initContentGuard();
   initDisclosures();
-  document.querySelectorAll('[data-tide-dialog]').forEach(button => {
-    button.addEventListener('click', () => document.getElementById(button.dataset.tideDialog).showModal());
-  });
+  initDetailDialogs();
+  const enlarged=document.getElementById('tide-enlarge-dialog'),chart=document.getElementById('tide-chart-section'),enlargeButton=document.querySelector('[data-detail-dialog="tide-enlarge-dialog"]');
+  const anchor=document.createComment('tide chart position');
+  chart.before(anchor);
+  const placeholder=document.createElement('div');placeholder.hidden=true;placeholder.setAttribute('aria-hidden','true');chart.before(placeholder);
+  enlarged.addEventListener('detailopened',()=>{placeholder.style.height=chart.getBoundingClientRect().height+'px';placeholder.hidden=false;document.getElementById('tide-enlarge-host').append(chart);enlargeButton.hidden=true;renderTideSVG();});
+  enlarged.addEventListener('detailclosed',()=>{placeholder.after(chart);placeholder.hidden=true;enlargeButton.hidden=false;renderTideSVG();});
   document.getElementById('tide-interval').addEventListener('change', renderTideSVG);
   document.getElementById('tide-open-operational').addEventListener('click', () => {
-    document.getElementById('tide-transit-dialog').close();
+    closeDetailDialog({navigate:true});
     openView('orari');
     const tab = document.getElementById('schedule-tab-transit');
     tab.click(); tab.focus();
@@ -207,6 +212,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }));
   document.addEventListener('calendar-swap-start',e=>{if(['captain','sailor'].includes(currentUser?.professional_role)&&!document.querySelector('[data-view="turni"]').hidden)openView('cambi',e.detail);});
   document.getElementById('btn-back').addEventListener('click', () => {
+    if(closeDetailDialog())return;
     if(handleSwapBack())return;
     if (history.state?.view) return history.back();
     const url = new URL(location.href);
@@ -215,6 +221,7 @@ document.addEventListener('DOMContentLoaded', () => {
     showView(null);
   });
   document.getElementById('btn-home').addEventListener('click',async ()=>{
+    if(closeDetailDialog())return;
     if(!await requestSwapHome())return;
     if(document.getElementById('dashboard').hidden){
       const url=new URL(location.href);url.searchParams.delete('view');url.searchParams.delete('richiesta');
@@ -485,6 +492,7 @@ function paintTide(redraw = true) {
     document.getElementById('home-tide-time').title = 'Rilevazione '+observed;
     const homeState=document.getElementById('home-tide-state');homeState.textContent=labels[tide.freshness];homeState.dataset.state=tide.freshness;homeState.hidden=tide.freshness==='fresh';
     document.getElementById('tide-updated').dateTime = tide.updated_at || '';
+    document.getElementById('tide-check-time').textContent='Ultimo controllo della fonte · '+(tide.checked_at?formatTideTime(tide.checked_at):'non disponibile')+(tide.error?' · Fonte non raggiungibile':'');
     const bulletin = document.getElementById('tide-forecast-time');
     bulletin.textContent = tide.forecast_updated_at ? 'Bollettino ' + formatTideTime(tide.forecast_updated_at) : 'Bollettino non disponibile';
     bulletin.dateTime = tide.forecast_updated_at || '';

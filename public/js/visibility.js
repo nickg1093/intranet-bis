@@ -1,6 +1,6 @@
 import { weatherReadingStale, withWeatherAge } from './weather-state.js';
 // Meteo lagunare: presentazione delle letture, senza interpolazioni o classificazioni operative.
-import { initializeMeteoHistory, showMeteoHistory, openMeteoHistory, refreshMeteoHistory } from './meteo-history-ui.js';
+import { initializeMeteoHistory, showMeteoHistory, openMeteoHistory, refreshMeteoHistory } from './meteo-history-ui.js?v=2';
 import { windDirectionLabel } from './meteo-history-stats.js';
 import { meteoAlert } from './meteo-alerts.js';
 const FORCE_REFRESH_MS = 5 * 60_000;
@@ -104,7 +104,8 @@ function readingCard({ station, value, unit, observedAt, stale, valid, extra = [
     card.tabIndex = 0;
     card.setAttribute('aria-label', 'Apri storico ' + station + ' · ' +
       (metric === 'visibilita' ? 'Visibilità' : metric === 'vento' ? 'Vento' : metric));
-    const open = () => openMeteoHistory(metric, station);
+    card.setAttribute('aria-haspopup','dialog');
+    const open = () => openMeteoHistory(metric, station,card);
     card.addEventListener('click', open);
     card.addEventListener('keydown', event => {
       if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -403,6 +404,7 @@ export async function loadVisibility(force = false) {
       }
     } catch {
       if(lastView) {renderVisibility(lastView.vis);renderCpsm(lastView.cpsm);refreshMeteoPreview(lastView.vis,lastView.windRows);} else refreshMeteoPreview([], []);
+      document.getElementById('meteo-check-time').textContent='Ultimo tentativo di controllo non riuscito. Gli orari nelle righe restano quelli delle misure.';
       sourceStatus('visibility-status', 'Impossibile recuperare la visibilità', 'unavailable');
       sourceStatus('cpsm-status', 'Impossibile recuperare il vento', 'unavailable');
       sourceStatus('cpsm-other-status', 'Impossibile recuperare i dati del Comune', 'unavailable');

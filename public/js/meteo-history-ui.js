@@ -1,3 +1,4 @@
+import {openDetailDialog} from './detail-dialog.js';
 // Grafico e tabella delle misure reali degli ultimi 48h. Nessuna interpolazione.
 // La cronologia è letta dal server (SQLite), non dalla cache del browser.
 import { historyExtrema, windDirectionLabel } from './meteo-history-stats.js';
@@ -307,22 +308,27 @@ function drawTable(container, data) {
 async function fetchHistory(key, force = false) {
   const item = state[key];
   const root = document.getElementById('meteo-history-' + key);
-  if (!root || root.hidden || (root.tagName==='DETAILS' && !root.open)) return;
-  if (!force && Date.now() - item.lastLoad < 5 * 60_000 && item.data) {
+  if (!root || root.hidden || !document.getElementById('meteo-history-dialog')?.open) return;
+  if (!force && Date.now() - item.lastLoad < 5 * 60_000 && sameData(item)) {
     renderHistory(key); return;
   }
   const pendingKey=[item.metric,item.station,item.hours].join('|');
   if(item.pendingKey===pendingKey)return;
+  item.controller?.abort();
+  const controller=new AbortController();item.controller=controller;
   item.pendingKey=pendingKey;
   const request = ++item.request;
+  if(!sameData(item)){item.data=null;root.querySelector('[data-history-visual]').replaceChildren();}
   const status = root.querySelector('[data-history-status]');
   status.textContent = 'Recupero delle misurazioni…';
+  if(sameData(item))renderHistory(key);
   try {
     const query = new URLSearchParams({ metric: item.metric, station: item.station, hours: String(item.hours) });
-    const response = await fetch('/api/visibility/history?' + query, { cache: 'no-store' });
+    const response = await fetch('/api/visibility/history?' + query, { cache: 'no-store',signal:controller.signal });
     if (!response.ok) throw new Error('Storico non disponibile');
     const data = await response.json();
-    if (request !== item.request) return;
+    if (request !== item.request || root.hidden || !document.getElementById('meteo-history-dialog').open) return;
+    if(data.metric!==item.metric||data.station!==item.station||Number(data.hours)!==item.hours)throw Error('Risposta storico non corrispondente');
     item.lastLoad = Date.now();
     item.data = data;
     status.textContent = 'Misurazioni salvate · ultime ' + item.hours + ' ore';
@@ -337,14 +343,15 @@ async function fetchHistory(key, force = false) {
       item.data = null; status.textContent = 'Impossibile recuperare lo storico.';
       root.querySelector('[data-history-visual]').replaceChildren();
     }
-  } finally {if(request===item.request)item.pendingKey=null;}
+  } finally {if(request===item.request){item.pendingKey=null;item.controller=null;}}
 }
 
+const sameData=item=>item.data&&item.data.metric===item.metric&&item.data.station===item.station&&Number(item.data.hours)===item.hours;
 function renderHistory(key) {
   const root = document.getElementById('meteo-history-' + key);
   const item = state[key];
   const target = root?.querySelector('[data-history-visual]');
-  if (!target || !item.data) return;
+  if (!target || !sameData(item)) return;
   if (item.mode === 'table') drawTable(target, item.data);
   else drawChart(target, item.data);
 }
@@ -352,9 +359,7 @@ function initRoot(key) {
   const root = document.getElementById('meteo-history-' + key);
   if (!root || root.dataset.ready) return;
   root.dataset.ready = 'true';
-  const head = node('summary', 'meteo-history-head', 'Storico · grafico e tabella');
-  root.append(head);
-  root.addEventListener('toggle',()=>{if(root.open)fetchHistory(key);});
+
   const controls = node('div', 'meteo-history-controls');
   if (key === 'altri') {
     const metric = node('label', 'meteo-history-field', 'Misura');
@@ -372,16 +377,16 @@ function initRoot(key) {
   choices(hourSelect, hoursAvailable.map(n => [String(n), String(n) + ' ore']), '3');
   hours.append(hourSelect); controls.append(hours);
   root.append(controls);
-  const modes = node('div', 'meteo-history-modes');
+  const modes = node('div', 'admin-tabs meteo-history-mode-tabs');modes.setAttribute('role','group');modes.setAttribute('aria-label','Visualizzazione storico');
   for (const [mode, label] of [['chart', 'Grafico'], ['table', 'Tabella']]) {
-    const btn = node('button', 'btn btn-secondary btn-sm', label);
+    const btn = node('button', 'shift-control', label);
     btn.type = 'button';
     btn.dataset.mode = mode;
     modes.append(btn);
   }
   root.append(modes);
   const status = node('p', 'muted', 'Seleziona una stazione per visualizzare la cronologia.');
-  status.dataset.historyStatus = 'true'; root.append(status);
+  status.dataset.historyStatus = 'true';status.setAttribute('role','status'); root.append(status);
   const visualization = node('div', 'meteo-history-visual');
   visualization.dataset.historyVisual = 'true'; root.append(visualization);
   refreshControls(key);
@@ -408,8 +413,10 @@ function initRoot(key) {
 }
 export function initializeMeteoHistory() {
   for (const key of Object.keys(config)) initRoot(key);
+  const dialog=document.getElementById('meteo-history-dialog');
+  if(dialog&&!dialog.dataset.historyReady){dialog.dataset.historyReady='true';dialog.addEventListener('detailclosed',()=>{for(const [key,item] of Object.entries(state)){item.request++;item.controller?.abort();item.controller=null;item.pendingKey=null;document.getElementById('meteo-history-'+key).hidden=true;}});}
 }
-export function openMeteoHistory(metric, station) {
+export function openMeteoHistory(metric, station,origin=document.activeElement) {
   const key = metric === 'visibilita' ? 'visibilita' : metric === 'vento' ? 'vento' : 'altri';
   const root = document.getElementById('meteo-history-' + key);
   if (!root) return;
@@ -419,16 +426,17 @@ export function openMeteoHistory(metric, station) {
   item.station = station;
   item.lastLoad = 0;
   refreshControls(key);
-  // Il grafico si trova subito dopo le schede della categoria.
-  root.open=true;
-  root.scrollIntoView({ behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth', block:'start' });
-  root.querySelector('summary')?.focus({preventScroll:true});
+  const dialog=document.getElementById('meteo-history-dialog');
+  if(!openDetailDialog(dialog,origin))return;
+  for(const name of Object.keys(config)){const section=document.getElementById('meteo-history-'+name);section.hidden=name!==key;if(name!==key){state[name].request++;state[name].controller?.abort();state[name].pendingKey=null;}}
+  item.request++;item.controller?.abort();item.pendingKey=null;
+  root.querySelector('[data-history-visual]').replaceChildren();
   fetchHistory(key, true);
 }
 export function showMeteoHistory(key) {
   if (!config[key]) return;
   initializeMeteoHistory();
-  if (!state[key].data || Date.now() - state[key].lastLoad >= 5 * 60_000) fetchHistory(key);
+  if (document.getElementById('meteo-history-dialog')?.open && (!state[key].data || Date.now() - state[key].lastLoad >= 5 * 60_000)) fetchHistory(key);
 }
 export function refreshMeteoHistory(force = false) {
   for (const [key, item] of Object.entries(state)) {
