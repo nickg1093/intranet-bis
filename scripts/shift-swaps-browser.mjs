@@ -139,10 +139,10 @@ try{
    assert.equal(await p.locator('#btn-notifications').evaluate(e=>e===document.activeElement),true);
    assert.equal(await p.locator('#home-cambi').isVisible(),allowed);
    await p.locator('#nav-more summary').click();
-   assert.equal(await p.locator('#btn-cambi').isVisible(),allowed);
+   assert.equal(await p.locator('#btn-cambi,#btn-discussions').count(),0);assert.equal(await p.locator('#nav-more-actions button[aria-label="Privacy e consensi"]').count(),1);await p.keyboard.press('Escape');
    if(allowed){
     await p.evaluate(()=>{window.__navIdentity=document.querySelector('.top-nav');});
-    await p.locator('#btn-cambi').click();await p.waitForURL(base+'/?view=cambi');assert.equal(await p.evaluate(()=>window.__navIdentity===document.querySelector('.top-nav')),true);assert.equal(await p.locator('.top-nav').count(),1);
+    await p.locator('#home-cambi').click();await p.waitForURL(base+'/?view=cambi');assert.equal(await p.evaluate(()=>window.__navIdentity===document.querySelector('.top-nav')),true);assert.equal(await p.locator('.top-nav').count(),1);
     await p.locator('#swap-consent').waitFor({state:'visible'});
     assert.equal((await (await nav.request.get(base+'/api/shift-swaps/consent')).json()).state.choice,'unset');
     assert.equal((await nav.request.get(base+'/api/shift-swaps')).status(),403);
@@ -152,13 +152,13 @@ try{
     await p.goBack();await p.locator('#dashboard').waitFor({state:'visible'});assert.equal(await p.locator('#swap-view').isHidden(),true);
     const callsAfterExit=swapCalls;await p.evaluate(()=>{window.dispatchEvent(new Event('focus'));window.dispatchEvent(new Event('online'));document.dispatchEvent(new Event('visibilitychange'));});await p.waitForTimeout(150);assert.equal(swapCalls,callsAfterExit,'Hidden Cambio must not request account or board data');assert.equal(await p.locator('#swap-consent').isHidden(),true);assert.equal(await p.locator('#swap-main').isHidden(),true);
    }else{
-    await p.locator('#nav-more summary').click();await p.locator('#home-customize').click();
+    await p.locator('#home-customize').click();
     assert.equal(await p.locator('.home-order-list [data-panel-id="cambi"]').count(),0);
     assert.equal((await nav.request.put(base+'/api/shift-swaps/consent',{data:{choice:'accept',version:swapPolicy.version,hash:swapPolicyHash}})).status(),403);
    }
   }finally{await nav.close();}
  }
- console.log('SWAP_HOME_NAV_OK: sailor/inspector visibility, two entry points and no automatic consent');
+ console.log('SWAP_HOME_NAV_OK: sailor/inspector visibility, canonical home entry and no automatic consent');
  for(const [width,theme] of [[320,'light'],[320,'dark'],[390,'light'],[430,'light'],[430,'dark'],[1280,'light'],[1280,'dark'],[390,'dark']]){
   const context=await browser.newContext({viewport:{width,height:844},deviceScaleFactor:1,colorScheme:theme,isMobile:width<500,hasTouch:width<500});
   await context.addInitScript(({date,theme})=>{const Native=Date;globalThis.Date=class extends Native{constructor(...a){super(...(a.length?a:[date]));}static now(){return date;}};localStorage.removeItem('intranet.theme');},{date,theme});
@@ -179,8 +179,8 @@ try{
   const audit=async label=>{
    const nav=page.locator('.swap-navigation');
    if(await nav.isVisible()){
-    const n=await nav.evaluate(e=>{const b=[...e.querySelectorAll('[role=tab],#swap-settings')].map(x=>{const r=x.getBoundingClientRect();return {top:r.top,bottom:r.bottom,width:r.width,height:r.height};});return b;});
-    assert.ok(n.every(b=>b.height>=44&&Math.abs(b.top-n[0].top)<1.5&&Math.abs(b.bottom-n[0].bottom)<1.5)&&n.at(-1).width>=44,label+' navigation alignment '+JSON.stringify(n));
+    const n=await nav.evaluate(e=>{const b=[...e.querySelectorAll('[role=tab]')].map(x=>{const r=x.getBoundingClientRect();return {top:r.top,bottom:r.bottom,width:r.width,height:r.height};});return b;});
+    assert.ok(n.length===3&&n.every(b=>b.height>=44&&b.width>=44&&Math.abs(b.width-n[0].width)<1.5&&Math.abs(b.top-n[0].top)<1.5&&Math.abs(b.bottom-n[0].bottom)<1.5),label+' navigation alignment '+JSON.stringify(n));
    }
    if(await page.locator('#swap-roster-period-open').isVisible()){
     const g=await page.locator('#swap-roster-period-open').evaluate(e=>{const p=e.getBoundingClientRect(),t=e.querySelector('span').getBoundingClientRect(),i=e.querySelector('svg').getBoundingClientRect(),siblings=[...e.parentElement.children].map(n=>n.getBoundingClientRect().height);return {center:Math.abs(t.top+t.height/2-i.top-i.height/2),right:i.left-t.right,inside:i.right<=p.right+1&&t.left>=p.left-1,height:p.height,siblings,scroll:e.scrollWidth,client:e.clientWidth};});
@@ -199,13 +199,16 @@ try{
    assert.deepEqual(issues,[],label+' low contrast on sampled controls');
    await page.screenshot({path:path.join(output,width+'-'+theme+'-'+label+'.png'),fullPage:!(await page.locator('.modal-overlay:not([hidden])').count())});
   };
-  await page.goto(base+'/cambi');await page.locator('#swap-main').waitFor({state:'visible'});await page.locator('#swap-new').waitFor({state:'visible'});assert.equal(await page.locator('.swap-section-actions').count(),0);assert.equal(await page.locator('#swap-refresh').isHidden(),true);assert.equal(await page.locator('#swap-settings').isVisible(),true);await audit('board');assert.equal(await page.locator('#swap-view details').count(),0);await page.locator('#swap-filter-toggle').click();const filterSheet=page.locator('.swap-sheet-overlay');await filterSheet.waitFor();assert.equal(await filterSheet.getByRole('dialog',{name:'Filtri',exact:true}).count(),1);await page.keyboard.press('Escape');await filterSheet.waitFor({state:'hidden'});await page.waitForFunction(()=>document.activeElement?.id==='swap-filter-toggle');assert.equal(await page.locator('#swap-view').evaluate(e=>e.inert),false);
+  await page.goto(base+'/cambi');await page.locator('#swap-main').waitFor({state:'visible'});await page.locator('#swap-new').waitFor({state:'visible'});assert.equal(await page.locator('.swap-section-actions').count(),0);assert.equal(await page.locator('#swap-refresh').isHidden(),true);assert.equal(await page.locator('#swap-settings,#swap-settings-modal').count(),0);assert.equal(await page.locator('#swap-export').isHidden(),true);await audit('board');assert.equal(await page.locator('#swap-view details').count(),0);await page.locator('#swap-filter-toggle').click();const filterSheet=page.locator('.swap-sheet-overlay');await filterSheet.waitFor();assert.equal(await filterSheet.getByRole('dialog',{name:'Filtri',exact:true}).count(),1);await page.keyboard.press('Escape');await filterSheet.waitFor({state:'hidden'});await page.waitForFunction(()=>document.activeElement?.id==='swap-filter-toggle');assert.equal(await page.locator('#swap-view').evaluate(e=>e.inert),false);
   const privacyPanel=await openPrivacy();
   for(const key of ['calendar','shift_swaps','shift_swap_roster','shift_swap_contact'])assert.equal(await privacyPanel.locator('[data-privacy-purpose="'+key+'"]').count(),1);
   assert.match(await privacyPanel.locator('[data-privacy-purpose="shift_swaps"]').innerText(),/Attivo/);
   assert.equal(await privacyPanel.locator('[data-privacy-swap-preferences]').count(),1);
   await auditPrivacy(privacyPanel,'privacy-central');await privacyPanel.locator('[data-privacy-purpose="shift_swaps"]').click();
   const consentPanel=page.locator('.privacy-screen [role=dialog]');await consentPanel.waitFor();assert.match(await consentPanel.innerText(),/Cambio turno/);await consentPanel.getByRole('button',{name:'Leggi l’informativa completa',exact:true}).click();const notice=page.getByRole('dialog',{name:'Informativa completa',exact:true});await notice.waitFor();await page.keyboard.press('Escape');await notice.waitFor({state:'hidden'});assert.equal(await consentPanel.getByRole('button',{name:'Revoca e cancella i dati della funzione',exact:true}).count(),1);await consentPanel.getByRole('button',{name:'Chiudi',exact:true}).click();
+  const prefPanel=await openPrivacy();await prefPanel.locator('[data-privacy-swap-preferences]').click();const preferences=page.getByRole('dialog',{name:'Preferenze cambio turno',exact:true});await preferences.waitFor();assert.equal(await preferences.getByRole('checkbox').count(),2);await preferences.getByRole('button',{name:'Chiudi',exact:true}).click();
+  await page.locator('#swap-tab-mine').click();await page.locator('#swap-export').waitFor();assert.equal(await page.locator('#swap-export').getAttribute('href'),'/api/shift-swaps/export');await page.locator('#swap-tab-board').click();assert.equal(await page.locator('#swap-export').isHidden(),true);
+  console.log('NAV_SINGLE_ENTRY_OK',width,theme);
   console.log('PRIVACY_LAYOUT_OK',width,theme);
 
   assert.equal(await page.locator('#swap-goals button').count(),1);

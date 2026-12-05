@@ -1,5 +1,5 @@
 import {createBundleUI} from './shift-swap-bundles-ui.js?v=3';
-import {createSwapSheets} from './shift-swap-sheets.js?v=1';
+import {createSwapSheets} from './shift-swap-sheets.js?v=2';
 import {applyShiftColor} from './shift-colors.js';
 import {legacyBounds,validBounds,matchesTime} from './shift-swap-time.js?v=47';
 import { setupShiftPickers, toIsoDate, formatDate } from './shift-pickers.js?v=3';
@@ -66,14 +66,13 @@ function clearPrivateView(){
  accessGeneration++;lastCalendarRequest++;rosterSearchVersion++;
  data=null;linkedItem=null;linkedChecked=false;rosterResult=null;rosterState=null;recoveryItems=[];
  $('received-count').hidden=true;$('received-count').textContent='';$('tab-mine').setAttribute('aria-label','I miei cambi');
- $('main').hidden=true;$('settings').disabled=true;$('new').disabled=true;$('refresh').disabled=false;cancelRosterLoad();
- $('recovery').hidden=true;$('draft-panel').hidden=true;$('draft-info').replaceChildren();draftRevision=null;resetHistory();closeEditor();hideModal('settings-modal');
+ $('main').hidden=true;$('new').disabled=true;$('refresh').disabled=false;cancelRosterLoad();
+ $('recovery').hidden=true;$('draft-panel').hidden=true;$('draft-info').replaceChildren();draftRevision=null;resetHistory();closeEditor();
  $('roster-sharing').hidden=true;
  for(const id of ['roster-results','roster-state','recent-list','calendar-items','review-data','review-comparison','proposal-context','search-results','code-options'])$(id).replaceChildren();
  $('form').reset();restAlternatives=[];editorOrigin=null;
  for(const id of ['roster-policy','roster-summary','roster-sharing-detail','recovery-message','calendar-status','calendar-period','rest-alternatives','rest-detail','source-info','code-status','review-note','review-error','form-error'])$(id).replaceChildren();
  for(const id of ['offer-start','offer-end','offer-paid','rest-extra-date','roster-code','roster-date','roster-second','roster-start','roster-start-before','roster-end','filter-start','filter-start-before','filter-end'])$(id).value='';
- for(const id of ['matching','calendar-check'])$(id).checked=false;
  $('roster-accept').hidden=true;$('roster-revoke').hidden=true;syncMenus();clearNotice();
 }
 async function api(path='',method='GET',body){
@@ -144,7 +143,7 @@ async function loadConsent(snapshot=null){
  $('accept').hidden=!consent.eligible||choice()==='accept';$('deny').hidden=choice()==='accept'||consent.state.previous==='accept';$('revoke').hidden=consent.state.previous!=='accept'&&choice()!=='accept';$('consent-close').hidden=choice()!=='accept'||!consent.eligible;
  $('main').hidden=choice()!=='accept'||!consent.eligible;
  if(!consent.eligible)status('BETA riservata a comandanti e marinai approvati.');
- $('settings').disabled=$('main').hidden;$('refresh').disabled=false;
+ $('refresh').disabled=false;
  if(!$('main').hidden){$('new').disabled=true;await Promise.all([refresh(),loadCatalog()]);$('new').disabled=false;if(tab==='roster'){await loadRosterState();queueRosterLoad();}try{await recoverOperations();}catch(e){status('Verifica degli ultimi invii non disponibile: seleziona Riprova aggiornamento.');}if(calendarEntryContext){const entry=calendarEntryContext;calendarEntryContext=null;if(data?.calendar)await startFromCalendar(entry);}}else {$('recovery').hidden=true;recoveryItems=[];data=null;linkedItem=null;linkedChecked=false;rosterResult=null;rosterState=null;recoveryItems=[];$('recovery').hidden=true;$('roster-results').replaceChildren();$('roster-state').replaceChildren();$('recent-list').replaceChildren();resetHistory();closeEditor();}if($('main').hidden)status(consent.eligible?'':'BETA riservata a comandanti e marinai approvati.');
 }
 async function setConsent(c){
@@ -165,8 +164,8 @@ function fillLines(){
 }
 async function fetchLinked(){if(!linkedId)return null;try{return await api('/requests/'+linkedId);}catch(e){if(e.status!==404)throw e;return null;}}
 async function refresh(focus=''){
- data=await api();document.dispatchEvent(new Event('swapactivitychange'));boardRetryAt=0;linkedItem=await fetchLinked();linkedChecked=!!linkedId; $('matching').checked=!!data.preferences.matching;$('calendar-check').checked=!!data.preferences.calendar_check;
- $('calendar-check').disabled=!data.calendar||!$('matching').checked;$('load-calendar').disabled=!data.calendar;$('use-calendar').disabled=!data.calendar;
+ data=await api();document.dispatchEvent(new Event('swapactivitychange'));boardRetryAt=0;linkedItem=await fetchLinked();linkedChecked=!!linkedId;
+ $('load-calendar').disabled=!data.calendar;$('use-calendar').disabled=!data.calendar;
  $('calendar-hint').textContent=data.calendar?'':'Calendario personale non attivo. Puoi usare il catalogo.';
  $('calendar-link-wrap').hidden=!data.calendar;
  render();if(tab==='mine')await loadPractices({auto:!practiceExplicit,focus});
@@ -260,7 +259,7 @@ function render(){
  if(!data)return;
  renderDraft();
  const received=data.bundle_actions||0;const badge=$('received-count');badge.hidden=!received;badge.textContent=String(received);$('tab-mine').setAttribute('aria-label','I miei cambi'+(received?', '+received+' cambi da gestire':''));
- $('history-controls').hidden=tab!=='mine';$('practice-pages').hidden=tab!=='mine'||!practiceData||(practiceData.page===1&&!practiceData.hasNext);if(tab!=='mine')resetHistory();$('filter-toggle').hidden=false;
+ $('history-controls').hidden=tab!=='mine';$('export-wrap').hidden=tab!=='mine';$('practice-pages').hidden=tab!=='mine'||!practiceData||(practiceData.page===1&&!practiceData.hasNext);if(tab!=='mine')resetHistory();$('filter-toggle').hidden=false;
  const roster=tab==='roster';$('roster-view').hidden=!roster;$('list').hidden=roster;$('goals').parentElement.hidden=false;$('filter-toggle').hidden=roster;if(roster)return;
  const list=$('recent-list');list.hidden=false;if(tab==='mine'){renderPractices();return;}list.replaceChildren();if(tab==='board'&&linkedId&&linkedChecked){const entry=node('div',null,'swap-section');entry.append(node('h3','Richiesta condivisa'));if(linkedItem)entry.append(reqCard(linkedItem,linkedItem.own));else entry.append(node('p','La richiesta condivisa non è più disponibile, è scaduta oppure non appartiene alla tua qualifica.','muted'));list.append(entry);}
  const matching=false;
@@ -746,8 +745,6 @@ document.addEventListener('click',e=>{if(!e.target.closest('.shift-code-search')
 function repositionMenus(){for(const m of menus)if(!m.options.hidden)positionOptions(m.options,m.trigger);if(!$('code-options').hidden)positionOptions($('code-options'),$('code'));}
 window.addEventListener('resize',repositionMenus);window.visualViewport?.addEventListener('resize',repositionMenus);
 for(const id of ['accept','deny','revoke'])$(id).addEventListener('click',()=>run(()=>setConsent(id),$(id)));
-$('settings').addEventListener('click',()=>openModal('settings-modal'));
-$('show-policy').addEventListener('click',()=>{hideModal('settings-modal');document.querySelector('#nav-more-actions button[aria-label="Privacy e consensi"]')?.click();});
 $('recovery-mine').addEventListener('click',()=>{tab='mine';setTabs();$('tab-mine').focus();});$('recovery-roster').addEventListener('click',()=>run(async()=>{tab='roster';setTabs();await loadRosterState();openRosterSharing();}));$('recovery-check').addEventListener('click',()=>run(recoverOperations,$('recovery-check')));$('recovery-dismiss').addEventListener('click',()=>run(dismissRecovery,$('recovery-dismiss')));
 $('new').addEventListener('click',()=>run(()=>openEntryChooser(),$('new')));
 $('draft-save').addEventListener('click',()=>run(savePrivateDraft,$('draft-save')));
@@ -756,8 +753,8 @@ $('draft-discard').addEventListener('click',()=>run(discardPrivateDraft,$('draft
 $('refresh').addEventListener('click',()=>run(async()=>{await loadConsent();if(tab==='roster'&&!$('main').hidden){cancelRosterLoad();await searchRoster();}},$('refresh')));
 $('cancel-bottom').addEventListener('click',()=>run(leaveEditor));
 async function leaveEditor(){if((pending?.uncertain||bundleUI.uncertain())&&!await askConfirm('L’ultimo invio ha esito incerto. Controlla I miei cambi prima di creare una nuova richiesta.','Torna alla bacheca'))return;const origin=editorOrigin;closeEditor();editorOrigin=null;if(origin?.isConnected&&origin.getClientRects().length&&!origin.disabled)origin.focus();else (tab==='roster'?$('tab-roster'):$('new')).focus();if(tab==='roster'&&!rosterResult)queueRosterLoad();}
-export function handleSwapBack(){if(!viewActive)return false;if(sheets.active()){sheets.close();return true;}const modal=['review-modal','calendar-modal','settings-modal'].find(id=>!$(id).hidden);if(modal){hideModal(modal);return true;}if($('editor').hidden)return false;void run(leaveEditor);return true;}
-$('consent-close').addEventListener('click',()=>{$('consent').hidden=true;tab='mine';setTabs();$('settings').focus();});
+export function handleSwapBack(){if(!viewActive)return false;if(sheets.active()){sheets.close();return true;}const modal=['review-modal','calendar-modal'].find(id=>!$(id).hidden);if(modal){hideModal(modal);return true;}if($('editor').hidden)return false;void run(leaveEditor);return true;}
+$('consent-close').addEventListener('click',()=>{$('consent').hidden=true;tab='mine';setTabs();$('tab-mine').focus({preventScroll:true});});
 $('filter-toggle').addEventListener('click',()=>sheets.open('Filtri', $('filters'),{mount:true,origin:$('filter-toggle')}));
 $('roster-filters-open').addEventListener('click',()=>sheets.open('Filtri del prospetto',$('roster-filters'),{mount:true,origin:$('roster-filters-open')}));
 function openRosterSharing(){sheets.open('Calendario condiviso',$('roster-policy-panel'),{mount:true,origin:$('roster-policy-open')});}
@@ -781,7 +778,6 @@ $('form').addEventListener('submit',e=>{e.preventDefault();run(submit,$('submit'
 $('review-confirm').addEventListener('click',()=>run(confirmReview));
 $('review-mail-link').addEventListener('click',e=>{if(!viewActive||busy||$('review-mail-link').hidden){e.preventDefault();return;}const epoch=viewEpoch;setTimeout(()=>{if(viewActive&&epoch===viewEpoch&&!$('review-mail-link').hidden)hideModal('review-modal');},0);});
 for(const id of ['review-close','review-cancel'])$(id).addEventListener('click',()=>hideModal('review-modal'));
-$('settings-close').addEventListener('click',()=>hideModal('settings-modal'));
 $('calendar-close').addEventListener('click',()=>hideModal('calendar-modal'));
 for(const [id,n] of [['calendar-prev',-1],['calendar-next',1]])$(id).addEventListener('click',()=>run(async()=>{calendarMonth=monthMove(calendarMonth,n);await withLoading('Caricamento calendario…',()=>loadCalendarMonth());}));
 $('calendar-today').addEventListener('click',()=>run(async()=>{calendarMonth=monthStart(tomorrow());await withLoading('Caricamento calendario…',()=>loadCalendarMonth());}));
@@ -803,12 +799,10 @@ for(const [id,delta] of [['practice-prev',-1],['practice-next',1]])$(id).addEven
 
 const tabs=[...$('view').querySelectorAll('[data-tab]')];for(const b of tabs)b.addEventListener('click',()=>{if(b.dataset.tab!=='roster')rosterEntry=null;tab=b.dataset.tab;setTabs();void checkAndRefresh();});
 tabs[0].parentElement.addEventListener('keydown',e=>{const i=tabs.indexOf(document.activeElement);if(i<0||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const next=tabs[e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length];if(next.dataset.tab!=='roster')rosterEntry=null;tab=next.dataset.tab;setTabs();next.focus();void checkAndRefresh();});
-$('matching').addEventListener('change',()=>{$('calendar-check').disabled=!data?.calendar||!$('matching').checked;if(!$('matching').checked)$('calendar-check').checked=false;});
-$('save-prefs').addEventListener('click',()=>run(async()=>{await api('/preferences','PUT',{matching:$('matching').checked,calendar_check:$('calendar-check').checked});hideModal('settings-modal');await refresh();showNotice('Preferenze salvate.');},$('save-prefs')));
-document.addEventListener('keydown',e=>{if(e.defaultPrevented||busy||sheets.active())return;const id=['review-modal','calendar-modal','settings-modal'].find(id=>!$(id).hidden);if(!id)return;if(e.key==='Escape'){e.preventDefault();hideModal(id);return;}if(e.key==='Tab'){const items=[...$(id).querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],summary,[tabindex="0"]')].filter(el=>el.getClientRects().length);if(!items.length)return;const i=items.indexOf(document.activeElement);if(e.shiftKey&&i<=0){e.preventDefault();items.at(-1).focus();}else if(!e.shiftKey&&(i===-1||i===items.length-1)){e.preventDefault();items[0].focus();}}});
+document.addEventListener('keydown',e=>{if(e.defaultPrevented||busy||sheets.active())return;const id=['review-modal','calendar-modal'].find(id=>!$(id).hidden);if(!id)return;if(e.key==='Escape'){e.preventDefault();hideModal(id);return;}if(e.key==='Tab'){const items=[...$(id).querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],summary,[tabindex="0"]')].filter(el=>el.getClientRects().length);if(!items.length)return;const i=items.indexOf(document.activeElement);if(e.shiftKey&&i<=0){e.preventDefault();items.at(-1).focus();}else if(!e.shiftKey&&(i===-1||i===items.length-1)){e.preventDefault();items[0].focus();}}});
 $('refresh').disabled=false;
 let passiveRefresh=false,boardRetryAt=0;
-const canAutoRefresh=()=>viewActive&&performance.now()>=boardRetryAt&&!document.hidden&&!busy&&data&&$('editor').hidden&&!$('main').hidden&&$('settings-modal').hidden&&$('review-modal').hidden&&!sheets.active()&&$('consent').hidden&&!['list','roster-view','draft-panel','recovery'].some(id=>$(id).contains(document.activeElement));
+const canAutoRefresh=()=>viewActive&&performance.now()>=boardRetryAt&&!document.hidden&&!busy&&data&&$('editor').hidden&&!$('main').hidden&&$('review-modal').hidden&&!sheets.active()&&$('consent').hidden&&!['list','roster-view','draft-panel','recovery'].some(id=>$(id).contains(document.activeElement));
 async function autoRefresh(){
  if(passiveRefresh||!canAutoRefresh())return;
  passiveRefresh=true;const previous=data;
@@ -873,7 +867,7 @@ export function deactivateSwapView(){
  swapConfirmation?.querySelector('.btn-secondary')?.click();closePickers();
  clearPrivateView();consent=null;linkedId=null;catalog=[];catalogReady=false;
  $('consent').hidden=true;$('choice-state').textContent='';$('status').textContent='Caricamento…';
- $('settings').disabled=true;$('refresh').disabled=true;$('refresh').hidden=true;
+ $('refresh').disabled=true;$('refresh').hidden=true;
 }
 export async function openNotificationProposal(id){
  if(!viewActive||!data||$('main').hidden)throw Error('Area cambi non disponibile.');

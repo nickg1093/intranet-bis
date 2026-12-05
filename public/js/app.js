@@ -1,8 +1,8 @@
 import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=68';
 import {initCatalogReports,openCatalogReports} from './shift-catalog-reports-ui.js?v=65';
-import {initSwapActivity,setSwapActivityUser,clearSwapActivityNotice} from './shift-swap-activity.js?v=65';
+import {initSwapActivity,setSwapActivityUser,clearSwapActivityNotice} from './shift-swap-activity.js?v=66';
 import { formatInstant } from './date-format.js';
-import { activateSwapView, deactivateSwapView, handleSwapBack, openNotificationProposal } from './shift-swaps-ui.js?v=79';
+import { activateSwapView, deactivateSwapView, handleSwapBack, openNotificationProposal } from './shift-swaps-ui.js?v=80';
 import {applyAccountTheme,fetchThemeAccount,saveAccountTheme} from './account-theme.js?v=60';
 import { tideCategory } from './tide-category.js';
 import { initUiPreferences,setPreferenceAccount } from './preferences-ui.js?v=60';
@@ -23,11 +23,11 @@ import { askConfirm, showNotice, beginAction, withLoading } from './ui-feedback.
 import { initOnboarding } from './onboarding.js';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';
 import { activateDiscussion, setDiscussionUser, openDiscussion } from './discussion.js';
-import { initPrivacy, ensurePrivacy } from './privacy-ui.js?v=4';
+import { initPrivacy, ensurePrivacy } from './privacy-ui.js?v=5';
 import { initReminders, showReminder } from './reminders.js';
 import { initContentGuard } from './content-guard.js';
 import { discussionSummaryClient } from './discussion-summary.js';
-import { initDiscussionBadges, setDiscussionBadgeUser, isBoatUnread, showUnreadDiscussions } from './discussion-badges.js';
+import { initDiscussionBadges, setDiscussionBadgeUser, isBoatUnread, showUnreadDiscussions } from './discussion-badges.js?v=2';
 
 function syncReportProtection() {
   deactivateReportWatermarks();
@@ -67,7 +67,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if(more.open && (!more.contains(event.target)||event.target.closest('button')))more.open=false;
   });
   more.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();more.open=false;more.querySelector('summary').focus();}});
-  for(const id of ['home-cambi','btn-cambi']) document.getElementById(id).addEventListener('click',()=>{
+  document.getElementById('home-cambi').addEventListener('click',()=>{
     if(['captain','sailor'].includes(currentUser?.professional_role))openView('cambi');
   });
   initDashboardLayout();
@@ -173,7 +173,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const close = top?.querySelector('.modal-close-rep,.modal-close-prof,.modal-close-admin,.modal-close-favorites');
     if (close) { event.preventDefault(); close.click(); }
   });
-  document.getElementById('btn-discussions').addEventListener('click', openUnreadDiscussion);
   document.getElementById('btn-favorites').addEventListener('click', () => {
     renderFavorites();
     modalFavorites.hidden = false;
@@ -908,7 +907,7 @@ async function loadUser({ announce = true } = {}) {
   setPreferenceAccount(u.id);
   applyAccountTheme(u.theme);
   const canUseSwaps=['captain','sailor'].includes(u.professional_role);
-  for(const id of ['home-cambi','btn-cambi'])document.getElementById(id).hidden=!canUseSwaps;
+  document.getElementById('home-cambi').hidden=!canUseSwaps;
   setDiscussionUser(u);
   setDiscussionBadgeUser(u);
   setSwapActivityUser(u);

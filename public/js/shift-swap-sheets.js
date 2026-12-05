@@ -18,7 +18,7 @@ export function createSwapSheets({node,svg,closeMenus,isActive}){
   const entry={overlay,dialog,origin,content,anchor:null,wasHidden:content.hidden,inert:[]};
   if(mount){entry.anchor=document.createComment('swap-sheet');content.before(entry.anchor);content.hidden=false;}
   body.append(content);dialog.append(header,body,footer);overlay.append(dialog);
-  const previous=stack.at(-1);if(previous)inert(previous.overlay,true,entry.inert);else{inert(document.getElementById('swap-view'),true,entry.inert);for(const id of ['swap-review-modal','swap-calendar-modal','swap-settings-modal']){const el=document.getElementById(id);if(el&&!el.hidden)inert(el,true,entry.inert);}}
+  const previous=stack.at(-1);if(previous)inert(previous.overlay,true,entry.inert);else{inert(document.getElementById('swap-view'),true,entry.inert);for(const id of ['swap-review-modal','swap-calendar-modal']){const el=document.getElementById(id);if(el&&!el.hidden)inert(el,true,entry.inert);}}
   stack.push(entry);document.body.append(overlay);
   closeButton.addEventListener('click',()=>close());done.addEventListener('click',()=>close());
   (focus||heading).focus({preventScroll:true});

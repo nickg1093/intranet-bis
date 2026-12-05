@@ -132,3 +132,15 @@ test('Ferie restano selezionabili nel Calendario personale, non nei Cambi',()=>{
  assert.ok(personal&&swaps);assert.match(personal,/<option value="vacation">Ferie<\/option>/);assert.doesNotMatch(swaps,/value="vacation"/);
  const ui=readFileSync(join(process.cwd(),'public','js','shifts-ui.js'),'utf8');assert.match(ui,/\['vacation_days', 'Ferie'\]/);
 });
+
+test('navigazione senza doppioni, esportazione contestuale e simboli uniformi',()=>{
+ const html=readFileSync(join(process.cwd(),'public/index.html'),'utf8'),sprite=readFileSync(join(process.cwd(),'public/icons/sprite.svg'),'utf8'),ui=readFileSync(join(process.cwd(),'public/js/shift-swaps-ui.js'),'utf8');
+ for(const id of ['btn-discussions','btn-cambi','swap-settings','swap-settings-modal','menu-swap-actions'])assert.ok(!html.includes('id="'+id+'"'),id);
+ for(const id of ['home-cambi','fleet-tab-reports','home-discussion-unread','home-swap-actions','swap-export','btn-admin','btn-notifications'])assert.ok(html.includes('id="'+id+'"'),id);
+ assert.match(html,/<button id="home-cambi"[^\n]*#i-exchange/);
+ assert.match(html,/<span><svg[^\n]*#i-repeat/);
+ assert.match(ui,/\$\('export-wrap'\)\.hidden=tab!=='mine'/);
+ const symbols=[...sprite.matchAll(/<symbol\b[^>]*>[\s\S]*?<\/symbol>/g)];assert.ok(symbols.length>=56);
+ for(const [symbol] of symbols){assert.match(symbol,/viewBox="0 0 24 24"/);for(const [,width] of symbol.matchAll(/stroke-width="([^"]+)"/g))assert.equal(width,'1.8');}
+ assert.equal(new Set(symbols.map(([s])=>s.match(/id="([^"]+)"/)[1])).size,symbols.length);
+});

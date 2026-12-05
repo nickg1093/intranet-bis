@@ -53,16 +53,11 @@ async function syncReads() {
 }
 function render() {
   const allowed = eligible(user), count = unread().size;
-  const top = $('btn-discussions'), badge = $('discussion-count'), tab = $('fleet-discussion-count');
-  if (!top || !badge || !tab) return;
-  top.hidden = !allowed;
-  badge.hidden = true;
-  tab.hidden = !allowed || !count;
-  badge.textContent = tab.textContent = count > 99 ? '99+' : String(count);
+  const tab = $('fleet-discussion-count');
+  if (tab) {tab.hidden = !allowed || !count;tab.textContent = count > 99 ? '99+' : String(count);}
   const home=$('home-discussion-unread');
   if(home){home.hidden=!allowed||!count;home.textContent=count+' '+(count===1?'discussione con novità':'discussioni con novità');}
   const countLabel=`${count} ${count===1?'discussione':'discussioni'} con messaggi non letti`;
-  top.setAttribute('aria-label', count ? `Apri discussioni: ${countLabel}` : 'Apri discussioni');
   $('fleet-tab-reports')?.setAttribute('aria-label', count ? `Discussione: ${countLabel}` : 'Discussione');
   if(unreadModal && !unreadModal.hidden)renderUnreadList();
   for (const option of $('discussion-boat')?.options || []) {
