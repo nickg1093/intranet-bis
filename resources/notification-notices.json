@@ -11,7 +11,7 @@
     "id": "crew-calendar-privacy-2026-12-05",
     "category": "system",
     "title": "Equipaggio da calendario: aggiornamento dell’informativa",
-    "detail": "Avvio previsto: 5 dicembre 2026. I turni di servizio salvati nel Calendario alimentano la finestra Equipaggio per la consultazione operativa, dopo una sola autorizzazione facoltativa. I colleghi abilitati vedranno solo i nominativi dei partecipanti. Note, assenze e indennità restano private. Leggi l’informativa e scegli liberamente: il Calendario resta disponibile anche senza autorizzazione.",
+    "detail": "I turni riconosciuti del Calendario alimentano il dettaglio Equipaggio solo dopo una tua autorizzazione facoltativa e l’abilitazione del servizio. I colleghi abilitati vedono i nominativi degli aderenti, non note, assenze o indennità. Puoi consultare l’informativa e scegliere liberamente; il Calendario resta disponibile.",
     "created_at": "2026-12-05 00:00:00",
     "home_once": true,
     "section": "crew-calendar",
