@@ -7,6 +7,7 @@ import { startMeteoCollector, stopMeteoCollector } from './services/meteo-histor
 import { drainAndPersist } from './services/graceful-shutdown.js';
 import { retryStartup } from './services/startup-retry.js';
 import { syncAllRosters } from './services/shift-swaps.service.js';
+import { pruneExpiredOtps } from './services/privacy-retention.js';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -18,6 +19,7 @@ const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const importedBoats = await syncBoatsFromCsv(db, path.join(projectRoot, 'resources', 'boats.csv'));
 console.log(`Imbarcazioni caricate dal CSV: ${importedBoats}`);
 syncAllRosters();
+pruneExpiredOtps(db);
 try { await persistInitialDatabase(); } catch(error) { await retryStartup(error,db); }
 delete process.env.INTRANET_STARTUP_RETRY;
 
@@ -31,7 +33,7 @@ startMoseCollector();
 let rosterSyncFlight=null;
 const rosterTimer=setInterval(()=>{
  if(rosterSyncFlight||hasArchiveConflict())return;
- rosterSyncFlight=Promise.resolve().then(()=>{syncAllRosters();return persistPendingWrites();}).catch(error=>console.warn('Riallineamento Prospetto non confermato:',error.name)).finally(()=>{rosterSyncFlight=null;});
+ rosterSyncFlight=Promise.resolve().then(()=>{pruneExpiredOtps(db);syncAllRosters();return persistPendingWrites();}).catch(error=>console.warn('Riallineamento Prospetto non confermato:',error.name)).finally(()=>{rosterSyncFlight=null;});
 },15*60*1000);rosterTimer.unref();
 async function stopRosterSync(){clearInterval(rosterTimer);await rosterSyncFlight;}
 
