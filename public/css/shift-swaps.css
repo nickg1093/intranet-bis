@@ -119,7 +119,7 @@
 
 .app-view.swap-page{display:block;min-width:0;align-content:start;align-items:start;justify-content:start;padding:0}.swap-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}.swap-board-surface{min-width:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;backdrop-filter:none;overflow:visible}
 
-.swap-page .swap-share-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.swap-page #swap-roster-state{font-size:var(--fs-sm);color:var(--muted)}.swap-page #swap-roster-state[data-active=true]{color:var(--ok)}.swap-page .swap-sharing-details summary{cursor:pointer;color:var(--accent);min-height:44px;display:flex;align-items:center;font-weight:650}.swap-page #swap-roster-summary{margin:0}.swap-page #swap-roster-sharing .shift-form-actions{justify-content:flex-start}
+.swap-page #swap-roster-state{font-size:var(--fs-sm);color:var(--muted)}.swap-page #swap-roster-state[data-active=true]{color:var(--ok)}.swap-page #swap-roster-summary{margin:0}.swap-page #swap-roster-sharing .shift-form-actions{justify-content:flex-start}
 
 .swap-comparison details{margin-block:8px}.swap-comparison details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--accent);font-weight:650}.swap-comparison .swap-preview-table{table-layout:fixed;width:100%;font-variant-numeric:tabular-nums}.swap-comparison .swap-preview-table th:first-child{width:43%;overflow-wrap:anywhere}.swap-comparison .swap-preview-table td{overflow-wrap:anywhere}.swap-comparison .swap-preview-table td:not(:first-child){text-align:right}
 
@@ -237,8 +237,8 @@
 .swap-page .swap-roster-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:6px 0}
 .swap-page .swap-roster-modes button[aria-pressed=true]{color:var(--accent);background:var(--accent-soft);border-color:var(--accent)}
 .swap-page .swap-roster-period{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:5px;text-align:center}
-.swap-page .swap-roster-period button{min-height:44px;padding:0;display:grid;place-items:center}
-.swap-page .swap-roster-period strong{font-size:var(--fs-sm);font-variant-numeric:tabular-nums}
+.swap-page .swap-roster-period>button:not(.swap-period-select){min-width:44px;min-height:44px;padding:0;display:grid;place-items:center}
+
 .swap-page .swap-roster-weekday{display:block;color:var(--muted);font-size:var(--fs-xs)}
 .swap-page .swap-roster-line{color:var(--muted);font-size:var(--fs-xs)}
 .swap-page .swap-sharing-active{padding-block:6px;gap:5px}
@@ -247,7 +247,7 @@
 .swap-page .swap-step-index{width:28px;height:28px;display:grid;place-items:center;flex:none;border:1px solid var(--line);border-radius:50%;background:var(--accent-soft);color:var(--accent);font-variant-numeric:tabular-nums}
 .swap-comparison-full{margin-block:8px;min-width:0}
 .swap-preview-table :is(td,th):not(:first-child){text-align:end;font-variant-numeric:tabular-nums}
-@media(max-width:360px){.swap-page .swap-navigation{gap:3px}.swap-page .swap-settings-trigger{flex-basis:40px}.swap-page .swap-pair-structured>div,.swap-page .swap-pair-structured>div+div{padding:7px}.swap-page .swap-pair-structured .swap-pair-time{font-size:var(--fs-xs)}}
+@media(max-width:360px){.swap-page .swap-navigation{gap:3px}.swap-page .swap-pair-structured>div,.swap-page .swap-pair-structured>div+div{padding:7px}.swap-page .swap-pair-structured .swap-pair-time{font-size:var(--fs-xs)}}
 
 /* Roster geometry: independent compact segmented selector, aligned fields and
    opaque frozen column. Do not inherit the 240px flex basis of shared tabs. */
@@ -383,8 +383,8 @@
 .swap-page .swap-sheet-content .swap-bundle-choice-list{padding:0;border:0;background:transparent}
 .swap-page .swap-sheet-content .swap-bundle-choices{max-height:min(46dvh,360px)}
 .swap-page .swap-sheet-content .swap-bundle-choices button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);font-weight:650}
-.swap-page .swap-period-select{min-width:0;min-height:44px;display:flex;align-items:center;justify-content:center;gap:5px;font-variant-numeric:tabular-nums;white-space:normal}
-.swap-page .swap-period-select span{min-width:0;line-height:1.2;font-size:var(--fs-sm)}
+.swap-page .swap-roster-period>.swap-period-select{box-sizing:border-box;min-width:0;min-height:44px;height:44px;padding:0 6px;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:5px;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.2}
+.swap-page .swap-period-select span{min-width:0;line-height:1.2;font-size:var(--fs-sm);white-space:nowrap}
 .swap-page .swap-period-select .ic{flex:none}
 .swap-page .swap-roster-period{width:100%;max-width:400px;gap:5px}
 .swap-page .swap-settings-trigger{flex:0 0 44px;min-width:44px;min-height:44px}
@@ -428,3 +428,41 @@
 .privacy-screen .privacy-notice-window .modal-header{margin:0;gap:8px;align-items:center}
 .privacy-screen .privacy-notice-window .ibtn{width:44px;min-width:44px;height:44px;min-height:44px;padding:0;flex:none}
 .privacy-screen .privacy-notice-open,.privacy-screen .privacy-notice-window>.btn{min-height:44px;white-space:normal}
+
+/* Geometry of the real mobile controls, shared by every swap tab. */
+.swap-page .swap-navigation{align-items:stretch}
+.swap-page .swap-navigation .shift-panes.swap-tabs{margin:0;padding:0;border-bottom:0;align-items:stretch;grid-template-columns:repeat(3,minmax(0,1fr));min-height:44px}
+.swap-page .swap-navigation .shift-panes.swap-tabs [role=tab]{box-sizing:border-box;position:relative;display:flex;align-items:center;justify-content:center;min-height:44px;height:100%;min-width:0;line-height:1.2}
+.swap-page .swap-navigation .shift-panes.swap-tabs [role=tab]>span:not(.swap-count){white-space:nowrap;overflow-wrap:normal;word-break:normal}
+.swap-page .swap-navigation #swap-received-count{position:absolute;top:3px;right:3px;padding:2px 4px;line-height:1}
+.swap-page .swap-navigation .swap-settings-trigger{box-sizing:border-box;flex:0 0 44px;width:44px;min-width:44px;min-height:44px;height:auto;align-self:stretch;margin:0;padding:0}
+.swap-page .swap-toolbar:has(#swap-filter-toggle[hidden]){grid-template-columns:minmax(0,1fr);gap:0}
+.swap-page .swap-toolbar #swap-new{box-sizing:border-box;min-width:0;min-height:44px}
+.swap-page #swap-roster-sharing{padding:0 0 8px;gap:0;margin:0}
+.swap-page #swap-roster-view #swap-roster-sharing+.swap-form-section{margin-top:0;padding-top:8px}
+.swap-page .swap-sharing-trigger{box-sizing:border-box;width:100%;min-width:0;min-height:52px;padding:8px;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:7px;text-align:start;white-space:normal;line-height:1.25;color:var(--accent)}
+.swap-page .swap-sharing-trigger>.ic{flex:none}
+.swap-page .swap-sharing-copy{flex:1;min-width:0;display:grid;gap:3px}
+.swap-page .swap-sharing-copy strong{font-size:var(--fs-sm);overflow-wrap:normal}
+.swap-page .swap-sharing-copy small{font-size:var(--fs-xs);font-weight:400}
+.swap-page #swap-roster-state{flex:none;white-space:nowrap;font-size:var(--fs-xs)}
+.swap-page .swap-roster-heading{margin:0;gap:6px;align-items:center}
+.swap-page .swap-roster-heading h3{margin:0;min-width:0;line-height:1.25}
+.swap-page .swap-pagination{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:5px;align-items:center;width:100%;min-width:0;margin-top:8px}
+.swap-page .swap-pagination button{box-sizing:border-box;min-width:44px;min-height:44px;width:100%;padding:0 5px;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:4px;white-space:nowrap;line-height:1.2;font-size:var(--fs-xs)}
+.swap-page .swap-pagination button>.ic{flex:none;width:15px;height:15px}
+.swap-page .swap-pagination-number{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:var(--fs-xs);color:var(--muted)}
+.swap-page .swap-pagination button:disabled,.swap-page .swap-roster-period>button:disabled,#swap-calendar-modal .shift-period-buttons button:disabled{opacity:.45}
+#swap-calendar-modal .swap-month-bar{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin-block:6px;text-align:center}
+#swap-calendar-modal .swap-month-bar strong{font-variant-numeric:tabular-nums}
+#swap-calendar-modal .shift-period-buttons{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:6px;align-items:center;width:100%}
+#swap-calendar-modal .shift-period-buttons button{display:flex;align-items:center;justify-content:center;gap:5px;box-sizing:border-box;min-width:44px;min-height:44px;padding:4px;white-space:nowrap;font-size:var(--fs-sm)}
+#swap-calendar-modal .shift-period-buttons .ic{transform:none;flex:none}
+@media(max-width:390px){
+ .swap-page .swap-navigation .shift-panes.swap-tabs [role=tab]{font-size:var(--fs-xs);gap:4px;padding-inline:2px}
+ .swap-page .swap-roster-period>.swap-period-select{gap:4px;padding-inline:3px}
+ .swap-page .swap-period-select span{font-size:var(--fs-xs)}
+ .swap-page .swap-sharing-trigger{gap:5px;padding:7px}
+ .swap-page .swap-sharing-copy strong{font-size:var(--fs-xs)}
+}
+@media(max-width:360px){.swap-page .swap-navigation .shift-panes.swap-tabs [role=tab]{font-size:.72rem}.swap-page .swap-pagination button{gap:3px;padding-inline:3px}.swap-page .swap-pagination button>.ic{width:13px;height:13px}}

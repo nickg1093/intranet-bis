@@ -28,7 +28,7 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
   const metrics=[['worked_actual','Presenza',true],['paid_total','Ore retribuite',true],['night','Notturno',true],['overtime_gross','Straordinario lordo',true],['shortfall','Ore mancanti',true],...items.map(i=>[i.id,i.label,false])];
   for(const [key,label,minutes] of metrics){const delta=c.impact?.delta?.[key];if(!Number.isFinite(delta))continue;const row=node('div',null,'swap-bundle-total');row.append(node('span',label),node('strong',signed(delta,minutes)));grid.append(row);}
   wrap.append(grid);
-  if(c.months?.length){const monthly=()=>{const d=node('div',null,'swap-list');for(const m of c.months){const section=node('section',null,'swap-sheet-section');section.append(node('h4',monthLabel(m.month+'-01')),node('p',signed(m.delta.paid_total,true)+' retribuite · '+signed(m.delta.worked_actual,true)+' presenza'));d.append(section);}return d;};if(expanded)wrap.append(monthly());else wrap.append(sheetButton('Riepiloghi mensili',monthly,'calendar'));}
+  if(c.months?.length){const monthly=()=>{const d=node('div',null,'swap-list');for(const m of c.months){const section=node('section',null,'swap-sheet-section');section.append(node('h4',monthLabel(m.month+'-01',true)),node('p',signed(m.delta.paid_total,true)+' retribuite · '+signed(m.delta.worked_actual,true)+' presenza'));d.append(section);}return d;};if(expanded)wrap.append(monthly());else wrap.append(sheetButton('Riepiloghi mensili',monthly,'calendar'));}
   wrap.append(node('p','Differenze calcolate con il motore del Calendario. Le indennità automatiche sono suggerite, non costituiscono liquidazione.','muted'));return wrap;
  }
  function choiceField(label,value,choices,onChange){

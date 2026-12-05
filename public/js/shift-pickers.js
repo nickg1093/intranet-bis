@@ -1,4 +1,4 @@
-import { formatMonthPeriod } from './date-format.js';
+import { formatMonthPeriod, formatMonthName } from './date-format.js?v=2';
 // Mostra le date italiane; l'API continua a ricevere ISO AAAA-MM-GG.
 const pad = number => String(number).padStart(2, '0');
 export const toIsoDate = value => {
@@ -61,7 +61,7 @@ export function setupShiftPickers(fields = [['shift-date', 'date'], ['shift-unti
       popup.replaceChildren();
       if (kind === 'date') {
         const header = document.createElement('div'); header.className = 'shift-picker-head';
-        const title = document.createElement('strong'); title.textContent = id.startsWith('swap-')?new Intl.DateTimeFormat('it-IT',{month:'long',year:'numeric',timeZone:'UTC'}).format(shown).toLocaleLowerCase('it-IT'):formatMonthPeriod(iso(shown));
+        const title = document.createElement('strong'); title.textContent = id.startsWith('swap-')?formatMonthName(iso(shown),{heading:true}):formatMonthPeriod(iso(shown));
         const move = delta => { shown.setUTCDate(1); shown.setUTCMonth(shown.getUTCMonth() + delta); render(); };
         const previous = button('', () => move(-1), 'shift-picker-arrow');
         const next = button('', () => move(1), 'shift-picker-arrow');

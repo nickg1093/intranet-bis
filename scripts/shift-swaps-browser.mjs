@@ -36,7 +36,7 @@ insertShift.run(u,'2026-12-15','Ferie','vacation','00:00','00:00',0,'');
 insertShift.run(u,'2026-12-19','Riposo compensativo','comp_rest','00:00','00:00',0,'');
 insertShift.run(u,'2026-12-17','CODICE PRIVATO XYZ','work','06:30','14:00',450,'Nota privata fuori catalogo');
 insertShift.run(u,'2027-01-08','LAA3','work','18:00','00:20',380,'');
-rosterChoice(other,{choice:'accept',version:rosterPolicy.version,hash:rosterPolicyHash});
+for(const id of [u,other])rosterChoice(id,{choice:'accept',version:rosterPolicy.version,hash:rosterPolicyHash});
 const server=createServer(app);await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({headless:true,...(process.env.SWAP_BROWSER_CHANNEL?{channel:process.env.SWAP_BROWSER_CHANNEL}:{})});
@@ -177,6 +177,15 @@ try{
    await page.screenshot({path:path.join(output,width+'-'+theme+'-'+label+'.png')});
   }
   const audit=async label=>{
+   const nav=page.locator('.swap-navigation');
+   if(await nav.isVisible()){
+    const n=await nav.evaluate(e=>{const b=[...e.querySelectorAll('[role=tab],#swap-settings')].map(x=>{const r=x.getBoundingClientRect();return {top:r.top,bottom:r.bottom,width:r.width,height:r.height};});return b;});
+    assert.ok(n.every(b=>b.height>=44&&Math.abs(b.top-n[0].top)<1.5&&Math.abs(b.bottom-n[0].bottom)<1.5)&&n.at(-1).width>=44,label+' navigation alignment '+JSON.stringify(n));
+   }
+   if(await page.locator('#swap-roster-period-open').isVisible()){
+    const g=await page.locator('#swap-roster-period-open').evaluate(e=>{const p=e.getBoundingClientRect(),t=e.querySelector('span').getBoundingClientRect(),i=e.querySelector('svg').getBoundingClientRect(),siblings=[...e.parentElement.children].map(n=>n.getBoundingClientRect().height);return {center:Math.abs(t.top+t.height/2-i.top-i.height/2),right:i.left-t.right,inside:i.right<=p.right+1&&t.left>=p.left-1,height:p.height,siblings,scroll:e.scrollWidth,client:e.clientWidth};});
+    assert.ok(g.center<=1.5&&g.right>=0&&g.inside&&g.height>=44&&g.siblings.every(h=>Math.abs(h-g.height)<1.5)&&g.scroll<=g.client+1,label+' period icon and text alignment '+JSON.stringify(g));
+   }
    if(await page.locator('#swap-roster-modes').isVisible()){const sizes=await page.locator('#swap-roster-modes').evaluate(e=>({group:e.getBoundingClientRect().height,buttons:[...e.querySelectorAll('button')].map(b=>({h:b.getBoundingClientRect().height,w:b.getBoundingClientRect().width,top:b.getBoundingClientRect().top}))}));assert.ok(sizes.group<=60&&sizes.buttons.every(b=>b.h>=44&&b.h<=52&&Math.abs(b.w-sizes.buttons[0].w)<2&&Math.abs(b.top-sizes.buttons[0].top)<1),label+' roster selector geometry '+JSON.stringify(sizes));}
    const layout=await page.evaluate(()=>({w:innerWidth,scroll:document.documentElement.scrollWidth,unnamed:[...document.querySelectorAll('#swap-view button,#swap-view input:not([type=hidden]),#swap-view select,[id^=swap-][role=dialog] button,.modal-overlay[id^=swap-] button')].filter(n=>n.getClientRects().length&&!n.disabled&&!n.getAttribute('aria-label')&&!n.getAttribute('aria-labelledby')&&!n.textContent.trim()&&!n.labels?.length).map(n=>n.id),icons:document.querySelectorAll('svg use').length}));
    assert.ok(layout.scroll<=layout.w+1,label+' horizontal overflow '+JSON.stringify(layout));assert.deepEqual(layout.unnamed,[],label+' unnamed controls');assert.ok(layout.icons>10);
@@ -223,8 +232,15 @@ try{
   await page.locator('.swap-roster-table').waitFor();
   await page.locator('.swap-roster-peer').filter({hasText:'Collega Test'}).waitFor();
   assert.doesNotMatch(await page.locator('.swap-roster-table').innerText(),/Nota|Malattia/);
-  await audit('roster-week');await page.locator('#swap-roster-help-open').click();await page.locator('.swap-sheet-overlay').getByRole('dialog',{name:'Come leggere il prospetto'}).waitFor();await page.keyboard.press('Escape');await page.locator('#swap-roster-filters-open').click();await page.locator('.swap-sheet-overlay').waitFor();await page.locator('#swap-roster-code').fill('LAA1');await page.locator('#swap-roster-clear-filters').click();await page.locator('.swap-sheet-footer button').click();
-  await page.locator('[data-roster-mode=month]').click();await page.locator('.swap-roster-table thead th').nth(7).waitFor();await audit('roster-month');
+  await audit('roster-week');assert.match(await page.locator('#swap-roster-state').innerText(),/^Attivo$/);assert.match(await page.locator('#swap-roster-summary').innerText(),/giornat[ae] condivis[ae]/);assert.equal(await page.locator('#swap-roster-revoke').isHidden(),true);await page.locator('#swap-roster-policy-open').click();await page.getByRole('dialog',{name:'Calendario condiviso',exact:true}).waitFor();assert.equal(await page.locator('#swap-roster-revoke').isVisible(),true);await page.keyboard.press('Escape');await page.locator('.swap-sheet-overlay').waitFor({state:'hidden'});await page.locator('#swap-roster-help-open').click();await page.locator('.swap-sheet-overlay').getByRole('dialog',{name:'Come leggere il prospetto'}).waitFor();await page.keyboard.press('Escape');await page.locator('#swap-roster-filters-open').click();await page.locator('.swap-sheet-overlay').waitFor();await page.locator('#swap-roster-code').fill('LAA1');await page.locator('#swap-roster-clear-filters').click();await page.locator('.swap-sheet-footer button').click();
+  await page.locator('[data-roster-mode=month]').click();await page.locator('.swap-roster-table thead th').nth(7).waitFor();await audit('roster-month');assert.equal(await page.locator('#swap-roster-period-label').innerText(),'Dicembre 2026');assert.equal(await page.locator('#swap-roster-results .swap-pagination').count(),0);console.log('SWAP_ALIGNMENT_OK',width,theme);
+  if(width===390&&theme==='dark'){
+   const pattern='**/api/shift-swaps/roster/period?*';const fake=async route=>{const response=await route.fetch(),payload=await response.json();await route.fulfill({response,json:{...payload,hasNext:true}});};
+   await page.route(pattern,fake);await page.locator('[data-roster-mode=week]').click();await page.locator('#swap-roster-results .swap-pagination').waitFor();
+   const pg=await page.locator('#swap-roster-results .swap-pagination').evaluate(e=>[...e.querySelectorAll('button')].map(b=>{const r=b.getBoundingClientRect(),s=b.querySelector('span').getBoundingClientRect(),i=b.querySelector('svg').getBoundingClientRect();return {height:r.height,center:Math.abs(s.top+s.height/2-i.top-i.height/2),textHeight:s.height,line:parseFloat(getComputedStyle(b).lineHeight),iconBefore:i.right<=s.left+1,iconAfter:i.left>=s.right-1,scroll:b.scrollWidth,client:b.clientWidth};}));
+   assert.ok(pg.every(b=>b.height>=44&&b.center<=1.5&&b.textHeight<=b.line+1&&b.scroll<=b.client+1)&&pg[0].iconBefore&&pg[1].iconAfter,'Pager alignment '+JSON.stringify(pg));await page.unroute(pattern,fake);
+   await page.locator('[data-roster-mode=month]').click();await page.locator('.swap-roster-table thead th').nth(7).waitFor();assert.equal(await page.locator('#swap-roster-results .swap-pagination').count(),0);
+  }
   const geo=await page.locator('.swap-roster-scroll').evaluate(e=>{const t=e.querySelector('tbody th'),before=t.getBoundingClientRect().left;e.scrollLeft=e.scrollWidth;const after=t.getBoundingClientRect().left;const style=getComputedStyle(t);return {before,after,background:style.backgroundColor,z:Number(style.zIndex),scroll:e.scrollLeft};});
   assert.ok(Math.abs(geo.before-geo.after)<2&&geo.z>=4,'Sticky colleague geometry '+JSON.stringify(geo));
   await page.locator('.swap-roster-peer').filter({hasText:'Collega Test'}).click();

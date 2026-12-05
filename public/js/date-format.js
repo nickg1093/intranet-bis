@@ -20,3 +20,12 @@ export function formatMonthPeriod(value) {
   const last=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0));
   return '01/'+value.slice(5,7)+' – '+formatCivilDate(last.toISOString().slice(0,10));
 }
+
+// Italian month names are lowercase in running text and selectors; an independent
+// heading starts with a capital. Civil dates retain UTC calendar semantics.
+const monthNameFormatter=new Intl.DateTimeFormat('it-IT',{month:'long',year:'numeric',timeZone:'UTC'});
+export function formatMonthName(value,{heading=false}={}) {
+  if(formatCivilDate(value)==='—')return '—';
+  const text=monthNameFormatter.format(new Date(value+'T12:00:00Z')).toLocaleLowerCase('it-IT');
+  return heading?text.replace(/^./u,initial=>initial.toLocaleUpperCase('it-IT')):text;
+}
