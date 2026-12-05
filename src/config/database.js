@@ -32,7 +32,7 @@ nativeDb.pragma('foreign_keys = ON');
 nativeDb.pragma('secure_delete = ON');
 nativeDb.pragma('cache_size = -8192');
 const requiredSchemaObjects = new Set([
-  ...swapSchemaObjects, 'shift_catalog_reports', 'idx_catalog_reports_status', 'notification_admin_reads', 'notification_notice_reads',
+  ...swapSchemaObjects, 'shift_catalog_reports', 'idx_catalog_reports_status', 'notification_admin_reads', 'notification_notice_reads', 'notification_notice_presentations',
   'users', 'otps', 'boats', 'reports', 'report_updates', 'boat_favorites', 'user_notifications', 'tide_observations', 'app_settings',
   'machine_boats', 'meteo_observations', 'user_discussion_reads',
   'idx_reports_boat_created', 'idx_updates_report_created', 'idx_notifications_user_created'
@@ -125,6 +125,12 @@ nativeDb.exec(`
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     notice_id TEXT NOT NULL,
     read_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY(user_id,notice_id)
+  );
+  CREATE TABLE IF NOT EXISTS notification_notice_presentations (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    notice_id TEXT NOT NULL,
+    shown_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY(user_id,notice_id)
   );
   CREATE TABLE IF NOT EXISTS notification_admin_reads (

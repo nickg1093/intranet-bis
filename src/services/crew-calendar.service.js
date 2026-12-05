@@ -4,15 +4,15 @@ import {validDate,minutes,validateShift} from './shift-math.js';
 import {shiftTemplate} from './shift-catalog.service.js';
 import {getDepartures} from './gtfs.service.js';
 import {ruleDates,projectRule} from './shift-recurrence.service.js';
-const roles=['captain','sailor'];
+// Account qualification determines eligibility only, never the onboard duty.
+const eligibleQualifications=['captain','sailor'];
 export const crewEnabled=()=>process.env.CREW_CALENDAR_ENABLED==='1'&&process.env.CREW_CALENDAR_APPROVED_VERSION==='crew-calendar-v1';
 export const crewAccess=user=>crewEnabled()&&['captain','sailor','inspector'].includes(user?.professional_role);
 const seconds=value=>{const m=/^(\d{1,2}):([0-5]\d)(?::([0-5]\d))?$/.exec(value||'');return m?Number(m[1])*3600+Number(m[2])*60+Number(m[3]||0):null;};
 const clock=n=>String(Math.floor(n/3600)).padStart(2,'0')+':'+String(Math.floor(n%3600/60)).padStart(2,'0')+(n%60?':'+String(n%60).padStart(2,'0'):'');
-const roleNames={captain:'Comandante',sailor:'Marinaio'};
-const missing=role=>({state:'missing',role:roleNames[role]});
-const uncertain=role=>({state:'uncertain',role:roleNames[role]});
-const publicRole=x=>x?.state==='resolved'?{state:x.state,role:x.role,nome:x.nome,cognome:x.cognome}:x;
+const publicPerson=({nome,cognome})=>({nome,cognome});
+const comparePeople=(a,b)=>a.cognome.localeCompare(b.cognome,'it')||a.nome.localeCompare(b.nome,'it')||String(a.id).localeCompare(String(b.id));
+const publicState=x=>x?{state:x.state,people:x.people.map(publicPerson)}:null;
 const bounds=row=>{const start=minutes(row.start_time),end=minutes(row.end_time);return start==null||end==null||start===end?null:{from:start*60,to:(end<=start?end+1440:end)*60};};
 // The calendar already defines the shift date as the service date even after midnight.
 export function calendarCrewRows(date){
@@ -41,7 +41,7 @@ export function resolveCrew({trip,date,code,at=null,rows,template=shiftTemplate,
  const {stops,start,end,duties}=range,selected=duties.filter(d=>d.code===code&&d.known);
  if(!selected.length)return null;
  const stopAt=n=>stops.find(s=>seconds(s.time)===n)?.name||null;
- const candidates=rows.filter(r=>r.kind==='work'&&roles.includes(r.professional_role)&&r.shift_date===date&&template(r.code,date)&&bounds(r)).map(r=>({...r,...bounds(r)}));
+ const candidates=rows.filter(r=>r.kind==='work'&&eligibleQualifications.includes(r.professional_role)&&r.shift_date===date&&template(r.code,date)&&bounds(r)).map(r=>({...r,...bounds(r)}));
  const inRange=d=>d.fromSecond!=null&&d.toSecond!=null&&d.fromSecond<d.toSecond;
  const applicable=duties.filter(inRange),boundaries=new Set([start,end]);
  const add=n=>{if(n>start&&n<end)boundaries.add(n);};
@@ -51,17 +51,21 @@ export function resolveCrew({trip,date,code,at=null,rows,template=shiftTemplate,
  for(const d of competing)if(applicable.some(x=>x.code===d.code)||candidates.some(r=>r.code===d.code)){add(d.fromSecond);add(d.toSecond);}
  const points=[...boundaries].sort((a,b)=>a-b);
  function atSecond(n){
-  const active=applicable.filter(d=>d.fromSecond<=n&&n<d.toSecond),codes=[...new Set(active.map(d=>d.code))];
-  const doubtful=active.some(d=>!d.known||!['intera','tratto'].includes(d.status))||duties.some(d=>!inRange(d))||
+  const active=applicable.filter(d=>d.fromSecond<=n&&n<d.toSecond),codes=[...new Set(active.map(d=>d.code))].sort();
+  const ambiguous=active.some(d=>!d.known||!['intera','tratto'].includes(d.status))||duties.some(d=>!inRange(d))||
     competing.some(d=>codes.includes(d.code)&&d.fromSecond<=n&&n<d.toSecond);
-  return {codes,roles:Object.fromEntries(roles.map(role=>{
-   if(doubtful||!codes.length)return [role,uncertain(role)];
-   const matches=new Map(candidates.filter(r=>r.professional_role===role&&codes.includes(r.code)&&r.from<=n&&n<r.to).map(r=>[r.user_id,r]));
-   if(matches.size>1)return [role,uncertain(role)];
-   const r=matches.values().next().value;
-   if(r&&candidates.some(other=>other.user_id===r.user_id&&!codes.includes(other.code)&&other.from<=n&&n<other.to&&competing.some(d=>d.code===other.code&&d.fromSecond<=n&&n<d.toSecond)))return [role,uncertain(role)];
-   return [role,r?{state:'resolved',role:roleNames[role],nome:r.nome,cognome:r.cognome,id:r.user_id}:missing(role)];
-  }))};
+  if(ambiguous||!codes.length)return {codes,state:'uncertain',people:[],blocked:[],ambiguous:true};
+  const matches=new Map(candidates.filter(r=>codes.includes(r.code)&&r.from<=n&&n<r.to).map(r=>[r.user_id,r]));
+  const people=[],blocked=[];
+  for(const [id,r] of matches){
+   // A concurrent incompatible trip invalidates this person's assignment,
+   // not that of the other associated people. Do not expose their name.
+   const conflict=candidates.some(other=>other.user_id===id&&!codes.includes(other.code)&&other.from<=n&&n<other.to&&competing.some(d=>d.code===other.code&&d.fromSecond<=n&&n<d.toSecond));
+   if(conflict)blocked.push(id);else people.push({id,nome:r.nome,cognome:r.cognome});
+  }
+  people.sort(comparePeople);blocked.sort((a,b)=>String(a).localeCompare(String(b)));
+  const state=blocked.length?'uncertain':people.length===0?'missing':people.length===1?'incomplete':people.length>2?'multiple':'resolved';
+  return {codes,state,people,blocked,ambiguous:false};
  }
  const segments=[];
  for(let i=0;i<points.length-1;i++){
@@ -69,16 +73,23 @@ export function resolveCrew({trip,date,code,at=null,rows,template=shiftTemplate,
   const previous=segments.at(-1);
   if(previous&&previous.to===from&&JSON.stringify(previous.current)===JSON.stringify(current))previous.to=to;else segments.push({from,to,current});
  }
- const result={source:'Equipaggio da calendario',serviceDate:date,code,trip:{id:trip.id,line:trip.routeId,origin:trip.origin||stops[0].name,destination:trip.destination||stops.at(-1).name},segments:segments.map(s=>({from:clock(s.from),to:clock(s.to),fromStop:stopAt(s.from),toStop:stopAt(s.to),codes:s.current.codes,roles:Object.fromEntries(roles.map(role=>[role,publicRole(s.current.roles[role])]))}))};
- if(!segments.length)result.segments=[{from:clock(start),to:clock(end),fromStop:stopAt(start),toStop:stopAt(end),codes:[code],roles:Object.fromEntries(roles.map(role=>[role,uncertain(role)]))}];
+ const result={source:'Equipaggio da calendario',serviceDate:date,code,trip:{id:trip.id,line:trip.routeId,origin:trip.origin||stops[0].name,destination:trip.destination||stops.at(-1).name},segments:segments.map(s=>({from:clock(s.from),to:clock(s.to),fromStop:stopAt(s.from),toStop:stopAt(s.to),codes:s.current.codes,...publicState(s.current)}))};
+ if(!segments.length)result.segments=[{from:clock(start),to:clock(end),fromStop:stopAt(start),toStop:stopAt(end),codes:[code],state:'uncertain',people:[]}];
  if(at!==null){
   const time=seconds(at);if(time==null||time<start||time>end||!selected.some(d=>d.from&&d.fromSecond===time||d.through&&d.toSecond===time))return null;
-  const before=time>start?atSecond(time-1).roles:null,after=time<end?atSecond(time).roles:null;
-  result.handover={time:clock(time),stopName:stopAt(time),roles:Object.fromEntries(roles.map(role=>{
-   const a=before?.[role],b=after?.[role];
-   if(a?.state==='resolved'&&b?.state==='resolved'&&a.id===b.id)return [role,{stays:publicRole(b)}];
-   return [role,{leaves:publicRole(a)||null,joins:publicRole(b)||null}];
-  }))};
+  const before=time>start?atSecond(time-1):null,after=time<end?atSecond(time):null;
+  // Compare stable account identities, never names or qualifications.
+  const ambiguous=Boolean(before?.ambiguous||after?.ambiguous);
+  const blocked=new Set([...(before?.blocked||[]),...(after?.blocked||[])]);
+  const prev=ambiguous?[]:(before?.people||[]).filter(p=>!blocked.has(p.id));
+  const next=ambiguous?[]:(after?.people||[]).filter(p=>!blocked.has(p.id));
+  const prevIds=new Set(prev.map(p=>p.id)),nextIds=new Set(next.map(p=>p.id));
+  result.handover={time:clock(time),stopName:stopAt(time),before:before?{state:before.state,count:before.people.length}:null,after:after?{state:after.state,count:after.people.length}:null,
+   state:ambiguous||blocked.size?'uncertain':'resolved',
+   leaves:prev.filter(p=>!nextIds.has(p.id)).map(publicPerson),
+   joins:next.filter(p=>!prevIds.has(p.id)).map(publicPerson),
+   stays:next.filter(p=>prevIds.has(p.id)).map(publicPerson)};
+
  }
  return result;
 }

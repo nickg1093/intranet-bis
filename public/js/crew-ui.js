@@ -18,25 +18,40 @@ export function crewHandoverHTML(event,duties,date,trip){
  return (parts.length?parts.join(' · '):esc(event.text))+(event.uncertain?' · Cambio da verificare':'');
 }
 function element(tag,text,cls){const node=document.createElement(tag);if(text!=null)node.textContent=text;if(cls)node.className=cls;return node;}
-function roleText(r){return !r?'Fuori dal tratto':r.state==='resolved'?r.nome+' '+r.cognome:r.state==='uncertain'?'Assegnazione da verificare':'Non risulta dal calendario';}
+const stateText={
+ missing:'Non risulta dal calendario',
+ incomplete:'Equipaggio potenzialmente incompleto',
+ multiple:'Più di due persone associate · composizione da verificare',
+ uncertain:'Assegnazione da verificare'
+};
+function namesList(people){
+ const list=element('ul',null,'crew-people');
+ for(const p of people)list.append(element('li',p.nome+' '+p.cognome));
+ return list;
+}
 function render(data){
  const host=result();host.replaceChildren();
  const trip=data.trip;host.append(element('p',formatCivilDate(data.serviceDate)+' · Linea '+trip.line+' · Turno '+data.code,'measurement-meta'),element('h3',trip.origin+' → '+trip.destination));
  if(data.handover){
   const h=data.handover;host.append(element('h3','Avvicendamento '+h.time+(h.stopName?' · '+h.stopName:'')));
-  for(const [key,label] of [['captain','Comandante'],['sailor','Marinaio']]){
-   const r=h.roles[key],section=element('section',null,'crew-roles');section.append(element('h4',label));
-   if(r.stays)section.append(element('p','Resta: '+roleText(r.stays)));
-   else{if(r.leaves)section.append(element('p','Lascia: '+roleText(r.leaves)));if(r.joins)section.append(element('p','Subentra: '+roleText(r.joins)));}
-   host.append(section);
-  }return;
+  for(const [key,label] of [['leaves','Lascia'],['joins','Subentra'],['stays','Rimane in servizio']]){
+   const people=h[key];if(!people.length)continue;
+   const section=element('section',null,'crew-roles');section.append(element('h4',label),namesList(people));host.append(section);
+  }
+  for(const [key,label] of [['before','Prima del cambio'],['after','Dopo il cambio']]){
+   const side=h[key];if(side&&stateText[side.state])host.append(element('p',label+': '+stateText[side.state],'measurement-meta'));
+  }
+  if(h.state==='uncertain')host.append(element('p','Avvicendamento da verificare. Le assegnazioni incerte non sono attribuite.','measurement-meta'));
+  else if(!h.leaves.length&&!h.joins.length&&!h.stays.length)host.append(element('p','Nessun nominativo associato al cambio.','measurement-meta'));
+  return;
  }
  for(const s of data.segments){
   const section=element('section',null,'crew-roles');
-  section.append(element('h4',s.from+'–'+s.to),element('p',[s.fromStop,s.toStop].filter(Boolean).join(' → '),'measurement-meta'));
-  const dl=element('dl',null,'shift-detail-grid');
-  for(const [key,label] of [['captain','Comandante'],['sailor','Marinaio']]){const div=element('div');div.append(element('dt',label),element('dd',roleText(s.roles[key])));dl.append(div);}
-  section.append(dl);host.append(section);
+  section.append(element('h4',s.from+'–'+s.to));
+  const stops=[s.fromStop,s.toStop].filter(Boolean).join(' → ');if(stops)section.append(element('p',stops,'measurement-meta'));
+  if(s.people.length)section.append(element('p','Personale associato','measurement-meta'),namesList(s.people));
+  if(stateText[s.state])section.append(element('p',stateText[s.state],'measurement-meta'));
+  host.append(section);
  }
 }
 function clear(){request++;controller?.abort();controller=null;result()?.replaceChildren();const status=document.getElementById('crew-status');if(status)status.textContent='';}
@@ -49,7 +64,7 @@ async function open(button){
  const q=new URLSearchParams({date:button.dataset.crewDate,code:button.dataset.crewCode,trip:button.dataset.crewTrip});if(button.dataset.crewAt)q.set('at',button.dataset.crewAt);
  try{const response=await fetch('/api/crew?'+q,{cache:'no-store',signal:abort.signal});if(!response.ok)throw Error(response.status===403?'Consultazione non abilitata.':'Equipaggio non disponibile. Riprova.');
   const data=await response.json();if(token!==request||!p.closest('dialog[open]'))return;
-  if(data.code!==button.dataset.crewCode||data.serviceDate!==button.dataset.crewDate||data.trip?.id!==button.dataset.crewTrip)throw Error('Risposta non corrispondente alla corsa.');
+  if(data.code!==button.dataset.crewCode||data.serviceDate!==button.dataset.crewDate||data.trip?.id!==button.dataset.crewTrip||!Array.isArray(data.segments)||!data.segments.every(s=>Array.isArray(s.people))||button.dataset.crewAt&&(!data.handover||data.handover.time!==button.dataset.crewAt))throw Error('Risposta non corrispondente alla corsa.');
   render(data);status.textContent='';
  }catch(e){if(token===request&&e.name!=='AbortError')status.textContent=e.message||'Impossibile recuperare l’equipaggio.';}
 }

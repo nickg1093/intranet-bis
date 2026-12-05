@@ -6,5 +6,15 @@
     "detail": "Le novità di Cambi, Discussioni e Amministrazione sono raccolte nella campanella. Le letture sono sincronizzate con il tuo account; leggere un avviso non completa le attività da gestire.",
     "created_at": "2026-12-04 00:00:00",
     "expires_at": "2027-01-04 00:00:00"
+  },
+  {
+    "id": "crew-calendar-privacy-2026-12-05",
+    "category": "system",
+    "title": "Equipaggio da calendario: aggiornamento dell’informativa",
+    "detail": "Data di avvio prevista: 5 dicembre 2026. I turni di servizio salvati nel Calendario alimenteranno la finestra Equipaggio per la consultazione operativa. I colleghi abilitati vedranno i nominativi solo aprendo il dettaglio del turno. Note, assenze e indennità restano private. La consultazione nominativa sarà disponibile soltanto dopo le verifiche di attivazione.",
+    "created_at": "2026-12-05 00:00:00",
+    "home_once": true,
+    "section": "crew-calendar",
+    "action_label": "Leggi l’informativa"
   }
 ]

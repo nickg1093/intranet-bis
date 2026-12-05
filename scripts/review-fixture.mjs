@@ -38,10 +38,10 @@ for(const [matricola,role,profession] of [['DEMO','admin','captain'],['DEMO2','m
   }
 }
 for(const [matricola,nome,cognome,profession,code,start,end] of [
- ['CREWA','Capitano','EsempioA','captain','LBA1','03:15','10:40'],
- ['CREWB','Capitano','EsempioB','captain','LBA2','06:45','14:10'],
- ['CREWM','Marinaio','EsempioM','sailor','LBA1','03:15','10:40'],
- ['CREWN','Marinaio','EsempioN','sailor','LBA2','06:45','14:10']]){
+ ['CREWA','Mario','EsempioA','captain','LBA1','03:15','10:40'],
+ ['CREWB','Andrea','EsempioB','sailor','LBA2','06:45','14:10'],
+ ['CREWM','Luca','EsempioM','captain','LBA1','03:15','10:40'],
+ ['CREWN','Paolo','EsempioN','sailor','LBA2','06:45','14:10']]){
  const id=db.prepare("INSERT INTO users(matricola,nome,cognome,email,password_hash,verified,approved_at,professional_role,role) VALUES(?,?,?,?,?,1,CURRENT_TIMESTAMP,?,'member')").run(matricola,nome,cognome,matricola+'@example.invalid',bcrypt.hashSync('DemoPassword!8',4),profession).lastInsertRowid;
  for(const [purpose,policy]of Object.entries(policies))db.prepare('INSERT INTO privacy_events(user_id,purpose,choice,version,policy_hash,policy_text) VALUES(?,?,?,?,?,?)').run(id,purpose,'accept',policy.version,policyHash(purpose),JSON.stringify(policy));
  for(const [notice,version]of Object.entries(reminderVersions))db.prepare('INSERT INTO user_notice_preferences(user_id,notice_id,version) VALUES(?,?,?)').run(id,notice,version);

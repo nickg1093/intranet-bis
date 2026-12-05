@@ -5,7 +5,7 @@ for(const url of [base,before].filter(Boolean))assert.equal(new URL(url).hostnam
 const output=path.resolve('work/crew-browser');await mkdir(output,{recursive:true});
 const browser=await chromium.launch({headless:true,channel:'chrome'}),captures=new Map(),failures=[];
 let referenceBody=null;
-const trip='B_AERO_FERR_1',date='2026-11-24',names=/Capitano Esempio[AB]|Marinaio Esempio[MN]/;
+const trip='B_AERO_FERR_1',date='2026-11-24',names=/Mario EsempioA|Andrea EsempioB|Luca EsempioM|Paolo EsempioN/;
 async function shot(page,version,key,label){const file=version+'-'+key+'-'+label+'.png';await page.screenshot({path:path.join(output,file),fullPage:false});captures.set(version+'/'+key+'/'+label,file);}
 async function session(url,width,theme,zoom,matricola){
  const context=await browser.newContext({viewport:{width,height:844},deviceScaleFactor:1,colorScheme:theme,isMobile:width<500,hasTouch:width<500,serviceWorkers:'block'});
@@ -21,8 +21,8 @@ async function openCrew(page,button,version,key,label,internal=false){
  const g=await button.evaluate(e=>{const r=e.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {h:r.height,w:r.width,x:r.x,y:r.y,hit:hit===e||e.contains(hit),interceptor:hit?.id||hit?.className||hit?.tagName};});assert.ok(g.h>=44&&g.w>=44&&g.hit,label+' '+JSON.stringify(g));
  await button.click();const panel=page.locator('#crew-panel');await panel.waitFor();await panel.locator('#crew-result h3').first().waitFor();
  assert.equal(await page.locator('dialog[open]').count(),1);assert.equal(await panel.locator('h2').innerText(),'Equipaggio da calendario');
- const body=await panel.locator('#crew-result').innerText();assert.match(body,names);assert.ok(!/Nota fixture privata|example.invalid/.test(body));
- assert.equal(await page.evaluate(()=>{const p=document.getElementById('crew-panel');return [...document.querySelectorAll('body *')].filter(e=>!p.contains(e)&&!e.contains(p)&&e.getClientRects().length&&e.childElementCount===0&&/Capitano Esempio[AB]|Marinaio Esempio[MN]/.test(e.textContent)).length;}),0);
+ const body=await panel.locator('#crew-result').innerText();assert.match(body,names);assert.ok(!/Nota fixture privata|example.invalid|Comandante|Marinaio/.test(body));
+ assert.equal(await page.evaluate(()=>{const p=document.getElementById('crew-panel');return [...document.querySelectorAll('body *')].filter(e=>!p.contains(e)&&!e.contains(p)&&e.getClientRects().length&&e.childElementCount===0&&/Mario EsempioA|Andrea EsempioB|Luca EsempioM|Paolo EsempioN/.test(e.textContent)).length;}),0);
  await shot(page,version,key,label);await page.keyboard.press('Tab');assert.ok(await panel.evaluate(e=>e.contains(document.activeElement)));
  await page.goBack();await panel.waitFor({state:'hidden'});assert.equal(await page.locator('#crew-result').textContent(),'');
  assert.equal(await page.locator('dialog[open]').count(),internal?1:0);assert.ok(await button.evaluate(e=>e===document.activeElement));assert.ok(Math.abs(await page.evaluate(()=>scrollY)-y)<=2);return body;
@@ -35,7 +35,7 @@ async function mapCase(version,url,width,theme,zoom,i){
   await page.locator('[data-open-view="orari"]').click();await page.locator('#schedule-tab-list').click();await page.locator('#gtfs-duty-filter option[value=LBA1]').waitFor({state:'attached'});
   await page.locator('#gtfs-duty-filter').selectOption('LBA1');await page.locator('#gtfs-scope').click();
   const row=page.locator('#gtfs-list button[data-trip="'+trip+'"]').first();await row.waitFor();const entry=row.locator('..');
-  if(strict){const code=entry.locator('button[data-crew-code=LBA1]').first();await code.waitFor();const body=await openCrew(page,code,version,key,'equipaggio-partenze');if(compare)referenceBody=body;}else{await row.scrollIntoViewIfNeeded();await shot(page,version,key,'equipaggio-partenze');}
+  if(strict){const code=entry.locator('button[data-crew-code=LBA1]').first();await code.waitFor();const body=await openCrew(page,code,version,key,'equipaggio-partenze');if(compare){referenceBody=body;assert.match(body,/Mario EsempioA/);assert.match(body,/Luca EsempioM/);assert.doesNotMatch(body,/Assegnazione da verificare|Equipaggio potenzialmente incompleto/);}}else{await row.scrollIntoViewIfNeeded();await shot(page,version,key,'equipaggio-partenze');}
   await row.click();await page.locator('#schedule-rail').waitFor();await page.locator('#ui-loading').waitFor({state:'hidden'});
   await page.locator('#schedule-map').scrollIntoViewIfNeeded();await shot(page,version,key,'mappa-mobile');
   if(strict){
@@ -43,7 +43,7 @@ async function mapCase(version,url,width,theme,zoom,i){
    await page.locator('#schedule-rail-center').click();
    if(compare){const body=await openCrew(page,page.locator('#schedule-rail-crew button[data-crew-code=LBA1]'),version,key,'equipaggio-mappa');assert.equal(body,referenceBody);}
    const change=page.locator('#schedule-rail button[data-crew-code=LBA1][data-crew-at="06:51"]').first();
-   const hand=await openCrew(page,change,version,key,'avvicendamento');assert.match(hand,/06:51/);assert.match(hand,/Lascia: Capitano EsempioA/);assert.match(hand,/Subentra: Capitano EsempioB/);
+   const hand=await openCrew(page,change,version,key,'avvicendamento');assert.match(hand,/06:51/);assert.match(hand,/Lascia\s+Mario EsempioA\s+Luca EsempioM/);assert.match(hand,/Subentra\s+Andrea EsempioB\s+Paolo EsempioN/);
    await page.locator('#schedule-tab-list').click();assert.equal(await page.locator('#gtfs-duty-filter').inputValue(),'LBA1');
    await page.locator('#schedule-tab-map').click();await page.locator('#gtfs-duty-filter').selectOption('LBA2');
    assert.equal(await page.locator('#gtfs-duty-filter').inputValue(),'LBA2');

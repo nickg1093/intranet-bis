@@ -34,10 +34,11 @@ export function notificationSnapshot(user){
   for(const row of reports){const key='catalog:'+row.id+':'+row.created_at;items.push({key,category:'admin',title:'Turno mancante segnalato',detail:row.code||'Turno da verificare',created_at:row.created_at,read:receipts.has(key),target:{kind:'catalog',id:row.id}});}
  }
  const noticeReads=new Set(db.prepare('SELECT notice_id FROM notification_notice_reads WHERE user_id=?').all(id).map(x=>x.notice_id));
+ const homeShown=new Set(db.prepare('SELECT notice_id FROM notification_notice_presentations WHERE user_id=?').all(id).map(x=>x.notice_id));
  for(const notice of publishedNotices()){
   if(notice.category==='operational'&&!hasPrivacyConsent(id,'operational'))continue;
   if(!categories.includes(notice.category))categories.push(notice.category);
-  items.push({key:'notice:'+notice.id,category:notice.category,title:notice.title,detail:notice.detail,created_at:notice.created_at,read:noticeReads.has(notice.id),target:{kind:'notice'}});
+  items.push({key:'notice:'+notice.id,category:notice.category,title:notice.title,detail:notice.detail,created_at:notice.created_at,read:noticeReads.has(notice.id),target:{kind:'notice',...(notice.section?{section:notice.section}: {})},...(notice.action_label?{action_label:notice.action_label}:{}),...(notice.home_once?{home_once:true,home_shown:homeShown.has(notice.id)}:{})});
  }
  items.sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))||b.key.localeCompare(a.key));
  return {account_id:id,categories,items,unread:items.filter(i=>!i.read).length,tasks,discussions,swaps};
@@ -68,3 +69,14 @@ export function readNotifications(user,body){
   return notificationSnapshot(user);
  })();
 }
+
+ // Claim one Home presentation independently of read receipts.
+ export function claimHomeNotice(user,body){
+  if(body?.account_id!==user.id||typeof body.key!=='string'||body.key.length>160)throw Object.assign(Error('Richiesta non valida per questo account.'),{status:400});
+  return db.transaction(()=>{
+   const item=notificationSnapshot(user).items.find(x=>x.key===body.key&&x.target.kind==='notice'&&x.home_once);
+   if(!item||item.read||item.home_shown)return {account_id:user.id,item:null};
+   const result=db.prepare('INSERT OR IGNORE INTO notification_notice_presentations(user_id,notice_id) VALUES(?,?)').run(user.id,item.key.slice(7));
+   return {account_id:user.id,item:result.changes===1?{...item,home_shown:true}:null};
+  })();
+ }

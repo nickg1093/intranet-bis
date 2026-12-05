@@ -1990,3 +1990,16 @@ html.ui-detail-open{overflow:hidden;overscroll-behavior:none}
  .schedule-rail-head-main{flex:1 1 100%}
  .schedule-rail-actions{justify-content:flex-start}
 }
+
+/* Informative, account-synced Home notice; not a modal or a consent control. */
+#home-notification-notice{min-width:0;margin:0 0 8px;overflow-wrap:break-word}
+#home-notification-notice .card-h{align-items:flex-start;gap:8px}
+#home-notification-notice h2{font-size:var(--fs-md);line-height:1.35;min-width:0;margin:0}
+#home-notification-dismiss{flex:none;width:44px;height:44px;min-width:44px;min-height:44px}
+#home-notification-notice p{margin:4px 0 10px}
+.notification-action-label{color:var(--accent);font-weight:650;font-size:var(--fs-sm)}
+#crew-privacy-content p{margin:0 0 12px;line-height:1.5}
+
+/* Names-only crew list; preserve shared consultation spacing and typography. */
+.crew-people{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:6px;min-width:0}
+.crew-people li{padding-block:4px;overflow-wrap:break-word;font-weight:650;line-height:1.35}

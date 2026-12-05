@@ -6,7 +6,8 @@ import db from '../src/config/database.js';
 import app from '../src/app.js';
 import {grantFixturePrivacy} from '../scripts/privacy-test-fixture.mjs';
 import {policies,policyHash} from '../src/services/privacy.js';
-test('Centro notifiche: account, ruoli, letture concorrenti, nuovi messaggi e attività indipendenti',async()=>{
+test('Centro notifiche: account, ruoli, letture concorrenti, nuovi messaggi e attività indipendenti',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-05T12:00:00Z')});
  const ids={},cookies={};
  const insert=db.prepare("INSERT INTO users(matricola,nome,cognome,email,password_hash,professional_role,role,verified,approved_at) VALUES(?,'Test','Notifiche',?,?,?,?,1,?)");
  for(const [who,qualification,role] of [['NADMIN','captain','admin'],['NADMIN2','captain','admin'],['NCAP','captain','member'],['NSAIL','sailor','member'],['NWAIT','captain','member']]){
@@ -25,6 +26,17 @@ test('Centro notifiche: account, ruoli, letture concorrenti, nuovi messaggi e at
   for(const who of ['NADMIN','NADMIN2','NCAP','NSAIL'])await login(who);await login('NADMIN','SECOND');
   assert.equal((await call('NONE')).status,401);
   const admin=(await call('NADMIN')).data,peer=(await call('NCAP')).data,sail=(await call('NSAIL')).data;
+  const {publishedNotices}=await import('../src/services/notification-notices.js');
+  const noticeKey='notice:crew-calendar-privacy-2026-12-05';
+  assert.ok(!publishedNotices(new Date('2026-12-04T23:59:59Z')).some(n=>'notice:'+n.id===noticeKey));
+  const notice=admin.items.filter(i=>i.key===noticeKey);assert.equal(notice.length,1);assert.equal(notice[0].target.section,'crew-calendar');assert.equal(notice[0].read,false);assert.equal(notice[0].home_shown,false);assert.match(notice[0].detail,/5 dicembre 2026/);
+  const claim=(who,account_id=ids.NADMIN,key=noticeKey)=>call(who,'/api/notifications/home-presentation','POST',{account_id,key});
+  assert.equal((await claim('NCAP')).status,400);assert.equal((await claim('NONE')).status,401);assert.equal((await claim('NADMIN',ids.NADMIN,'notice:unknown')).data.item,null);
+  const claimed=await Promise.all([claim('NADMIN'),claim('SECOND')]);assert.ok(claimed.every(x=>x.status===200));assert.equal(claimed.filter(x=>x.data.item).length,1);
+  const presented=(await call('SECOND')).data;assert.equal(presented.unread,admin.unread);assert.equal(presented.items.filter(i=>i.key===noticeKey).length,1);assert.equal(presented.items.find(i=>i.key===noticeKey).home_shown,true);assert.equal(presented.items.find(i=>i.key===noticeKey).read,false);
+  assert.equal((await claim('NADMIN')).data.item,null);await login('NADMIN','RELOGIN');assert.equal((await claim('RELOGIN')).data.item,null);assert.ok((await claim('NSAIL',ids.NSAIL)).data.item);
+  assert.equal(db.prepare('SELECT count(*) n FROM notification_notice_presentations WHERE user_id=? AND notice_id=?').get(ids.NADMIN,noticeKey.slice(7)).n,1);
+  assert.equal(db.prepare('SELECT count(*) n FROM notification_notice_reads WHERE user_id=? AND notice_id=?').get(ids.NADMIN,noticeKey.slice(7)).n,0);
   assert.ok(admin.categories.includes('admin'));assert.ok(!peer.categories.includes('admin'));assert.ok(!sail.categories.includes('discussion'));
   assert.ok(!peer.items.some(x=>x.category==='admin'));assert.ok(!sail.items.some(x=>x.category==='discussion'));
   assert.doesNotMatch(JSON.stringify(admin),/TESTO PRIVATO|NOTA PRIVATA|@example.invalid/);

@@ -7,6 +7,11 @@ on:
       - 'scripts/review-fixture.mjs'
       - 'scripts/design-system-browser.mjs'
       - 'scripts/crew-browser.mjs'
+      - 'scripts/crew-privacy-browser.mjs'
+      - 'public/legal.html'
+      - 'public/js/privacy-ui.js'
+      - 'public/js/notifications-ui.js'
+      - 'resources/notification-notices.json'
       - 'public/js/crew-ui.js'
       - 'src/services/crew-calendar.service.js'
       - 'public/css/**'
@@ -59,6 +64,7 @@ jobs:
           done
           curl -fsS http://127.0.0.1:3136/login.html >/dev/null
           status=0
+          node scripts/crew-privacy-browser.mjs || status=1
           REVIEW_BASELINE_URL=http://127.0.0.1:3136 node scripts/design-system-browser.mjs || status=1
           node scripts/ux-audit-browser.mjs || status=1
           REVIEW_BASELINE_URL=http://127.0.0.1:3136 node scripts/crew-browser.mjs || status=1
@@ -71,4 +77,5 @@ jobs:
             work/ux-audit-browser/
             work/design-system-browser/
             work/crew-browser/
+            work/crew-privacy-browser/
           if-no-files-found: warn

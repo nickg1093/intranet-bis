@@ -93,6 +93,7 @@ router.get('/export', (req,res) => {
     assignment_history:db.prepare('SELECT service_date,machine_code,old_boat_id,new_boat_id,source,created_at FROM machine_assignment_events WHERE changed_by=? ORDER BY id').all(req.user.id),
     reminders:db.prepare('SELECT notice_id,version FROM user_notice_preferences WHERE user_id=?').all(req.user.id),
     notification_notice_reads:db.prepare('SELECT notice_id,read_at FROM notification_notice_reads WHERE user_id=?').all(req.user.id),
+    notification_notice_presentations:db.prepare('SELECT notice_id,shown_at FROM notification_notice_presentations WHERE user_id=?').all(req.user.id),
     notification_admin_reads:db.prepare('SELECT item_key,read_at FROM notification_admin_reads WHERE user_id=?').all(req.user.id),
     discussion_reads:db.prepare('SELECT boat_id,last_read_id FROM user_discussion_reads WHERE user_id=?').all(req.user.id),
     catalog_reports:db.prepare('SELECT id,payload_json,status,created_at,reviewed_at FROM shift_catalog_reports WHERE user_id=?').all(req.user.id),

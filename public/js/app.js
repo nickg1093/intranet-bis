@@ -1,7 +1,7 @@
-import {initCrewUI} from './crew-ui.js';
+import {initCrewUI} from './crew-ui.js?v=2';
 import {initDetailDialogs,closeDetailDialog} from './detail-dialog.js?v=2';
 import {initHeaderNavigation} from './header-navigation.js?v=2';
-import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=70';
+import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=71';
 import {initCatalogReports,openCatalogReports} from './shift-catalog-reports-ui.js?v=65';
 import {initSwapActivity,setSwapActivityUser,clearSwapActivityNotice} from './shift-swap-activity.js?v=66';
 import { formatInstant } from './date-format.js';
@@ -19,14 +19,14 @@ import { initAppUpdates } from './app-update.js';
 import { renderTideChart } from './tide-chart.js';
 import { loadVisibility } from './visibility.js?v=3';
 import { moseEventTime } from './mose-event.js';
-import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded } from './schedule-ui.js?v=2';
-import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-ui.js?v=2';
-import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=73';
+import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded } from './schedule-ui.js?v=3';
+import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-ui.js?v=3';
+import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=74';
 import { askConfirm, showNotice, beginAction, withLoading } from './ui-feedback.js';
 import { initOnboarding } from './onboarding.js';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';
 import { activateDiscussion, setDiscussionUser, openDiscussion } from './discussion.js';
-import { initPrivacy, ensurePrivacy } from './privacy-ui.js?v=5';
+import { initPrivacy, ensurePrivacy, openCrewPrivacy } from './privacy-ui.js?v=6';
 import { initReminders, showReminder } from './reminders.js';
 import { initContentGuard } from './content-guard.js';
 import { discussionSummaryClient } from './discussion-summary.js';
@@ -296,6 +296,7 @@ function refreshPersonalTheme(){
 const reportsReadOnly = () => !['captain', 'inspector'].includes(currentUser?.professional_role);
 async function openNotificationTarget(target){
  if(!currentUser||!target)throw Error('Elemento non disponibile.');
+ if(target.kind==='notice'&&target.section==='crew-calendar'){if(!openCrewPrivacy())throw Error('Chiudi la finestra aperta e riprova.');return;}
  if(target.kind==='swap'){
   if(!document.getElementById('swap-view').hidden&&!document.getElementById('swap-editor').hidden)throw Error('Completa o chiudi la richiesta aperta, poi riapri la notifica.');
   await withLoading('Apertura pratica di cambio…',async()=>{await openView('cambi');await openNotificationProposal(target.id);});return;

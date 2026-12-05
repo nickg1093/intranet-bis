@@ -1,6 +1,7 @@
 // Scelte granulari, mai preselezionate. La stessa autorizzazione è verificata
 // sul server: nascondere il dialogo non abilita le API.
 import { beginAction, showNotice } from './ui-feedback.js';
+import {openDetailDialog} from './detail-dialog.js?v=2';
 const originalFetch = window.fetch.bind(window);
 let data = null, active = null;
 const denied = new Set();
@@ -87,7 +88,9 @@ async function choose(key, managing = false) {
       });if(data.state[key]?.choice!=='accept')actions.append(accept);actions.append(revoke);
     } else actions.append(accept,reject);
     if(data.state[key]?.available===false)status.textContent=data.state[key].reason;
-    actions.append(cancel);dialog.append(icon,kind,title,text,warning,references,full,link,status,actions);overlay.append(dialog);document.body.append(overlay);
+    actions.append(cancel);dialog.append(icon,kind,title,text,warning,references,full,link);
+    if(['calendar','operational'].includes(key)){const crew=element('a','Equipaggio da calendario · Informativa');crew.href='/legal.html#crew-calendar';crew.target='_blank';crew.rel='noopener';dialog.append(crew);}
+    dialog.append(status,actions);overlay.append(dialog);document.body.append(overlay);
     overlay.addEventListener('keydown',event=>{
       if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(!saving)finish(false);}
       if(event.key==='Tab'){
@@ -120,7 +123,38 @@ async function chooseSwapPreferences(){
   actions.append(save,close);dialog.append(title,hint,matching.row,calendar.row,mail,status,actions);host.append(dialog);document.body.append(host);title.tabIndex=-1;title.focus({preventScroll:true});
  }catch(e){showNotice(e.message,'error');}
 }
+export function openCrewPrivacy(origin=document.activeElement){
+ return openDetailDialog('crew-privacy-dialog',origin);
+}
+function initCrewPrivacy(){
+ const dialog=document.getElementById('crew-privacy-dialog');if(!dialog)return;
+ const content=document.getElementById('crew-privacy-content');let generation=0,controller=null;
+ dialog.addEventListener('detailclosed',()=>{generation++;controller?.abort();content.replaceChildren();});
+ dialog.addEventListener('detailopened',async()=>{
+  const token=++generation;controller?.abort();controller=new AbortController();content.textContent='Caricamento informativa…';
+  try{
+   const response=await originalFetch('/api/privacy/notice',{cache:'no-store',signal:controller.signal});
+   if(!response.ok)throw Error('Informativa temporaneamente non disponibile.');
+   const notice=await response.json(),doc=new DOMParser().parseFromString(notice.html,'text/html'),section=doc.querySelector('main > #crew-calendar');
+   if(!section||doc.querySelectorAll('#crew-calendar').length!==1)throw Error('Sezione non disponibile. Apri l’informativa completa.');
+   const copy=element('div');
+   copy.append(element('p','Informativa · versione '+notice.version,'measurement-meta'));
+   for(const paragraph of section.querySelectorAll(':scope > p')){
+    const safe=element('p');
+    for(const child of paragraph.childNodes){
+     if(child.nodeType===Node.TEXT_NODE)safe.append(document.createTextNode(child.textContent));
+     else if(child.tagName==='STRONG')safe.append(element('strong',child.textContent));
+     else if(child.tagName==='A'&&child.getAttribute('href')==='#rights'){const a=element('a',child.textContent);a.href='/legal.html#rights';a.target='_blank';a.rel='noopener';safe.append(a);}
+     else safe.append(document.createTextNode(child.textContent));
+    }
+    copy.append(safe);
+   }
+   if(token===generation&&dialog.open)content.replaceChildren(...copy.childNodes);
+  }catch(e){if(token===generation&&dialog.open&&e.name!=='AbortError')content.textContent=e.message;}
+ });
+}
 export function initPrivacy() {
+  initCrewPrivacy();
   window.fetch=async(input,options)=>{
     const response=await originalFetch(input,options);
     const url=typeof input==='string'?input:input?.url;
@@ -146,6 +180,7 @@ export function initPrivacy() {
         b.append(element('strong',p.title),element('small',label+(state.available===false&&state.reason?' · '+state.reason:'')));
         b.addEventListener('click',()=>{host.remove();choose(key,true);});dialog.append(b);
       }
+      const crew=element('button','','btn btn-secondary privacy-purpose-row');crew.type='button';crew.dataset.privacyInformation='crew-calendar';crew.append(element('strong','Equipaggio da calendario'),element('small','Informativa · nessuna nuova scelta'));crew.addEventListener('click',()=>{host.remove();openCrewPrivacy(button.getClientRects().length?button:document.querySelector('#nav-more summary'));});dialog.append(crew);
       const prefs=element('button','Preferenze cambio turno','btn btn-secondary privacy-purpose-row');prefs.type='button';prefs.dataset.privacySwapPreferences='';prefs.addEventListener('click',()=>{host.remove();void chooseSwapPreferences();});dialog.append(prefs);
       const download=element('a','Scarica i miei dati','btn btn-secondary');download.href='/api/privacy/export';dialog.append(download);
       const close=element('button','Chiudi','btn btn-primary');close.type='button';const finish=()=>{host.remove();if(button.getClientRects().length)button.focus({preventScroll:true});else document.querySelector('#nav-more summary')?.focus({preventScroll:true});};close.addEventListener('click',finish);dialog.append(close);host.append(dialog);document.body.append(host);heading.focus({preventScroll:true});host.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();finish();}else if(e.key==='Tab'){const items=[...dialog.querySelectorAll('button:not(:disabled),a[href]')].filter(n=>n.getClientRects().length),i=items.indexOf(document.activeElement);if(e.shiftKey&&i<=0){e.preventDefault();items.at(-1)?.focus();}else if(!e.shiftKey&&(i<0||i===items.length-1)){e.preventDefault();items[0]?.focus();}}});
