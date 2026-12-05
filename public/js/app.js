@@ -87,7 +87,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (notice) showNotice(notice);
   } catch { /* Le scelte restano registrate sul server anche senza storage locale. */ }
   document.addEventListener('privacychange', event => {
-    if(event.detail.choice==='revoke') {
+    // Crew revocation removes only nominative visibility, not calendar data.
+    // Keep the consultation dialog open; the server immediately excludes the user.
+    if(event.detail.choice==='revoke' && event.detail.purpose!=='crew_calendar') {
       try { sessionStorage.setItem('intranet.privacy-notice', 'Revoca registrata. Dati rimossi dall’archivio attivo; verifica lo stato delle copie nella sezione Privacy.'); } catch { /* Storage non disponibile. */ }
       window.location.reload();
     }
