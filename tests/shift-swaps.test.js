@@ -33,7 +33,7 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   const me=await (await call('A','/api/auth/me')).json();assert.equal((await call('A','/api/preferences/theme','PUT',{theme:'dark',account_id:me.id})).status,200);assert.equal((await (await call('A','/api/auth/me')).json()).theme,'dark');assert.equal((await (await call('B','/api/auth/me')).json()).theme,null);
   const denied=await call('A',p);assert.equal(denied.status,403);assert.equal((await denied.json()).code,'SWAP_CONSENT_REQUIRED');
   const sw=await readFile(new URL('../public/sw.js',import.meta.url),'utf8');assert.doesNotMatch(sw,/['"]\/cambi['"]|['"]\/api\/shift-swaps/);
-  const home=await (await call('A','/')).text();assert.match(home,/id="home-cambi"[^>]+hidden/);assert.match(home,/id="btn-cambi"[^>]+hidden/);
+  const home=await (await call('A','/')).text();assert.match(home,/id="home-cambi"[^>]+hidden/);assert.doesNotMatch(home,/id="btn-cambi"/);
   assert.equal((await call('A','/api/preferences/home','PUT',{home_order:['cambi','turni']})).status,200);
   assert.equal((await (await call('A','/api/preferences')).json()).home_order[0],'cambi');
   const login=await readFile(new URL('../public/login.html',import.meta.url),'utf8');assert.doesNotMatch(login,/shift-swaps|\/cambi/);
