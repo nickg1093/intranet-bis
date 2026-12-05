@@ -24,6 +24,7 @@ test('Unico cambio: multi-scambio, revisioni, privacy, autorizzazione e aggiorna
  for(const [who,role,admin] of [['A','captain','member'],['B','captain','member'],['C','sailor','admin'],['D','captain','member'],['I','inspector','member']]){
   ids[who]=Number(insert.run('BUNDLE'+who,'Test',who,who+'@example.invalid',bcrypt.hashSync('Password!8',4),role,admin,'Fixture').lastInsertRowid);
   db.prepare('INSERT INTO privacy_events(user_id,purpose,choice,version,policy_hash,policy_text) VALUES(?,?,?,?,?,?)').run(ids[who],'calendar','accept',policies.calendar.version,policyHash('calendar'),JSON.stringify(policies.calendar));
+  db.prepare('INSERT INTO privacy_events(user_id,purpose,choice,version,policy_hash,policy_text) VALUES(?,?,?,?,?,?)').run(ids[who],'crew_calendar','accept',policies.crew_calendar.version,policyHash('crew_calendar'),JSON.stringify(policies.crew_calendar));
   privacy.recordSwapConsent(ids[who],'accept',privacy.swapPolicy.version,privacy.swapPolicyHash);
  }
  const shift=db.prepare('INSERT INTO personal_shifts(user_id,shift_date,code,kind,start_time,end_time,paid_minutes,note) VALUES(?,?,?,?,?,?,?,?)');

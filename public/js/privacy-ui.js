@@ -128,14 +128,31 @@ export function openCrewPrivacy(origin=document.activeElement){
 }
 function initCrewPrivacy(){
  const dialog=document.getElementById('crew-privacy-dialog');if(!dialog)return;
- const content=document.getElementById('crew-privacy-content');let generation=0,controller=null;
+ const content=document.getElementById('crew-privacy-content'),action=document.getElementById('crew-authorize'),status=document.getElementById('crew-authorization-status');let generation=0,controller=null,choiceData=null;
+ function paintChoice(snapshot){
+  choiceData=snapshot;const state=snapshot.state.crew_calendar,accepted=state.choice==='accept';
+  action.textContent=accepted?'Revoca autorizzazione':'Autorizza la visualizzazione del mio nominativo';
+  action.disabled=!accepted&&!state.available;
+  status.textContent=accepted?'Autorizzazione registrata. Puoi revocarla senza cancellare i turni.':state.available?'Non autorizzato: i tuoi nominativi non sono condivisi. Le altre funzioni restano disponibili.':state.reason;
+ }
+ action.addEventListener('click',async()=>{
+  if(!choiceData||action.disabled)return;
+  const token=generation,snapshot=choiceData,policy=snapshot.policies.crew_calendar,choice=snapshot.state.crew_calendar.choice==='accept'?'revoke':'accept';
+  action.disabled=true;status.textContent='Registrazione della scelta…';
+  try{
+   const response=await originalFetch('/api/privacy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({purpose:'crew_calendar',choice,version:policy.version,policy_hash:policy.hash,account_id:snapshot.account_id})});
+   const result=await response.json();if(!response.ok)throw Error(result.error||'Scelta non registrata.');
+   if(dialog.open&&token===generation)paintChoice({...snapshot,...result});
+   document.dispatchEvent(new CustomEvent('privacychange',{detail:{purpose:'crew_calendar',choice}}));
+  }catch(e){if(dialog.open&&token===generation){status.textContent=e.message;action.disabled=false;}}
+ });
  dialog.addEventListener('detailclosed',()=>{generation++;controller?.abort();content.replaceChildren();});
  dialog.addEventListener('detailopened',async()=>{
-  const token=++generation;controller?.abort();controller=new AbortController();content.textContent='Caricamento informativa…';
+  const token=++generation;controller?.abort();controller=new AbortController();content.textContent='Caricamento informativa…';choiceData=null;action.disabled=true;status.textContent='Verifica autorizzazione…';
   try{
    const response=await originalFetch('/api/privacy/notice',{cache:'no-store',signal:controller.signal});
    if(!response.ok)throw Error('Informativa temporaneamente non disponibile.');
-   const notice=await response.json(),doc=new DOMParser().parseFromString(notice.html,'text/html'),section=doc.querySelector('main > #crew-calendar');
+   const notice=await response.json();const stateResponse=await originalFetch('/api/privacy',{cache:'no-store',signal:controller.signal});if(!stateResponse.ok)throw Error('Autorizzazione non disponibile.');const snapshot=await stateResponse.json();if(snapshot.policies.crew_calendar.notice_hash!==notice.hash)throw Error('Informativa aggiornata. Riapri la finestra.');const doc=new DOMParser().parseFromString(notice.html,'text/html'),section=doc.querySelector('main > #crew-calendar');
    if(!section||doc.querySelectorAll('#crew-calendar').length!==1)throw Error('Sezione non disponibile. Apri l’informativa completa.');
    const copy=element('div');
    copy.append(element('p','Informativa · versione '+notice.version,'measurement-meta'));
@@ -149,7 +166,7 @@ function initCrewPrivacy(){
     }
     copy.append(safe);
    }
-   if(token===generation&&dialog.open)content.replaceChildren(...copy.childNodes);
+   if(token===generation&&dialog.open){content.replaceChildren(...copy.childNodes);paintChoice(snapshot);}
   }catch(e){if(token===generation&&dialog.open&&e.name!=='AbortError')content.textContent=e.message;}
  });
 }
@@ -173,6 +190,7 @@ export function initPrivacy() {
       const heading=element('h2','Privacy e consensi');heading.tabIndex=-1;dialog.append(heading);
       if(data.erasures?.length) for(const job of data.erasures) dialog.append(element('p',`${job.purpose}: ${job.state==='provider_cleanup_required'?'Archivio attivo ripulito e cronologia del ramo dati distaccata. Oggetti storici GitHub e copie esterne richiedono ancora bonifica verificata.':'Cancellazione attiva registrata; bonifica storica in attesa di conferma.'}`,'legal-notice'));
       for(const [key,p]of Object.entries(data.policies)){
+        if(key==='crew_calendar')continue;
         const state=data.state[key];
         const label=state.choice==='accept'?(state.available===false?'Consenso registrato · funzione non disponibile':'Attivo / confermato'):state.previous_choice==='accept'||state.has_data
           ? p.kind==='acknowledgement'?'Da rileggere':'Da riconfermare · revoca disponibile':'Non attivo';
@@ -180,7 +198,7 @@ export function initPrivacy() {
         b.append(element('strong',p.title),element('small',label+(state.available===false&&state.reason?' · '+state.reason:'')));
         b.addEventListener('click',()=>{host.remove();choose(key,true);});dialog.append(b);
       }
-      const crew=element('button','','btn btn-secondary privacy-purpose-row');crew.type='button';crew.dataset.privacyInformation='crew-calendar';crew.append(element('strong','Equipaggio da calendario'),element('small','Informativa · nessuna nuova scelta'));crew.addEventListener('click',()=>{host.remove();openCrewPrivacy(button.getClientRects().length?button:document.querySelector('#nav-more summary'));});dialog.append(crew);
+      const crew=element('button','','btn btn-secondary privacy-purpose-row');crew.type='button';crew.dataset.privacyInformation='crew-calendar';crew.append(element('strong','Equipaggio da calendario'),element('small','Informativa e autorizzazione facoltativa'));crew.addEventListener('click',()=>{host.remove();openCrewPrivacy(button.getClientRects().length?button:document.querySelector('#nav-more summary'));});dialog.append(crew);
       const prefs=element('button','Preferenze cambio turno','btn btn-secondary privacy-purpose-row');prefs.type='button';prefs.dataset.privacySwapPreferences='';prefs.addEventListener('click',()=>{host.remove();void chooseSwapPreferences();});dialog.append(prefs);
       const download=element('a','Scarica i miei dati','btn btn-secondary');download.href='/api/privacy/export';dialog.append(download);
       const close=element('button','Chiudi','btn btn-primary');close.type='button';const finish=()=>{host.remove();if(button.getClientRects().length)button.focus({preventScroll:true});else document.querySelector('#nav-more summary')?.focus({preventScroll:true});};close.addEventListener('click',finish);dialog.append(close);host.append(dialog);document.body.append(host);heading.focus({preventScroll:true});host.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();finish();}else if(e.key==='Tab'){const items=[...dialog.querySelectorAll('button:not(:disabled),a[href]')].filter(n=>n.getClientRects().length),i=items.indexOf(document.activeElement);if(e.shiftKey&&i<=0){e.preventDefault();items.at(-1)?.focus();}else if(!e.shiftKey&&(i<0||i===items.length-1)){e.preventDefault();items[0]?.focus();}}});

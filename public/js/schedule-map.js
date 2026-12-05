@@ -1,6 +1,6 @@
-import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js?v=2';
+import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js?v=3';
 import { hhmm, makeTrack, personnelAt, positionAt, routeStyle, secondsForService, tripHandovers, veniceClock } from './schedule-motion.js?v=2';
-import { getTripAlerts } from './machine-assignments-ui.js?v=3';
+import { getTripAlerts } from './machine-assignments-ui.js?v=4';
 import { transitAlertCopy } from './transit-alert-copy.js';
 
 const $ = id => document.getElementById(id);

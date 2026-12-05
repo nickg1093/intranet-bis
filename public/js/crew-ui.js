@@ -62,7 +62,7 @@ async function open(button){
  clear();const token=request,abort=new AbortController();controller=abort;
  const status=document.getElementById('crew-status');status.textContent='Caricamento equipaggio…';
  const q=new URLSearchParams({date:button.dataset.crewDate,code:button.dataset.crewCode,trip:button.dataset.crewTrip});if(button.dataset.crewAt)q.set('at',button.dataset.crewAt);
- try{const response=await fetch('/api/crew?'+q,{cache:'no-store',signal:abort.signal});if(!response.ok)throw Error(response.status===403?'Consultazione non abilitata.':'Equipaggio non disponibile. Riprova.');
+ try{const response=await fetch('/api/crew?'+q,{cache:'no-store',signal:abort.signal});if(!response.ok){const error=await response.json().catch(()=>null);throw Error(error?.code==='CREW_DATE_SCOPE'?error.error:response.status===403?'Consultazione non abilitata.':'Equipaggio non disponibile. Riprova.');}
   const data=await response.json();if(token!==request||!p.closest('dialog[open]'))return;
   if(data.code!==button.dataset.crewCode||data.serviceDate!==button.dataset.crewDate||data.trip?.id!==button.dataset.crewTrip||!Array.isArray(data.segments)||!data.segments.every(s=>Array.isArray(s.people))||button.dataset.crewAt&&(!data.handover||data.handover.time!==button.dataset.crewAt))throw Error('Risposta non corrispondente alla corsa.');
   render(data);status.textContent='';

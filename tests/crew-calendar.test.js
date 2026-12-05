@@ -1,15 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,rm} from 'node:fs/promises';import {createServer} from 'node:http';import path from 'node:path';import os from 'node:os';import bcrypt from 'bcryptjs';
-test('crew: real Blu 06:51, authorization, conflicts, recurrence, midnight, same qualification and identity-based handover',async()=>{
+test('crew: real Blu 06:51, authorization, conflicts, recurrence, midnight, same qualification and identity-based handover',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-11-24T09:00:00Z')});
  const dir=await mkdtemp(path.join(os.tmpdir(),'crew-calendar-'));
  Object.assign(process.env,{DB_PATH:path.join(dir,'test.sqlite'),NODE_ENV:'test',GITHUB_TOKEN:'',GITHUB_DATA_REPO:'',CREW_CALENDAR_ENABLED:'0',CREW_CALENDAR_APPROVED_VERSION:''});
  const {default:db}=await import('../src/config/database.js');
  const {default:app}=await import('../src/app.js');
  const {policies,policyHash}=await import('../src/services/privacy.js');
  const {legalNotice}=await import('../src/services/legal-notice.js');
- assert.equal(legalNotice.version,'2026-12-05.3');assert.equal((legalNotice.html.match(/id="crew-calendar"/g)||[]).length,1);assert.ok(!Object.hasOwn(policies,'crew-calendar'));assert.equal(policies.calendar.version,'2026-11-19.1');assert.equal(policies.operational.version,'2026-11-19.1');
- const {resolveCrew,calendarCrewRows,crewForRequest}=await import('../src/services/crew-calendar.service.js');
+ assert.equal(legalNotice.version,'2026-12-05.4');assert.equal((legalNotice.html.match(/id="crew-calendar"/g)||[]).length,1);assert.equal(policies.crew_calendar.kind,'consent');assert.equal(policies.calendar.version,'2026-11-19.1');assert.equal(policies.operational.version,'2026-11-19.1');
+ const {resolveCrew,calendarCrewRows,crewForRequest,crewTripInScope}=await import('../src/services/crew-calendar.service.js');
  const {getDepartures}=await import('../src/services/gtfs.service.js');
  const {shiftTemplate}=await import('../src/services/shift-catalog.service.js');
  const date='2026-11-24',tripId='B_AERO_FERR_1',trip=getDepartures(date).trips.find(t=>t.id===tripId);assert.ok(trip);
@@ -33,7 +34,15 @@ test('crew: real Blu 06:51, authorization, conflicts, recurrence, midnight, same
   const privacyBefore=await (await call('A','/api/privacy')).json();assert.equal(privacyBefore.state.calendar.choice,'accept');assert.equal(privacyBefore.state.operational.choice,'accept');assert.equal((await call('A','/api/shifts?from='+date+'&to='+date)).status,200);
   const notice=await (await call('A','/api/privacy/notice')).json();assert.match(notice.html,/id="crew-calendar"/);assert.equal(notice.version,legalNotice.version);assert.equal((await call('A','/api/privacy','POST',{purpose:'crew-calendar',choice:'accept'})).status,400);
   assert.equal((await call('I',url)).status,403);process.env.CREW_CALENDAR_ENABLED='1';assert.equal((await call('I',url)).status,403);
-  process.env.CREW_CALENDAR_APPROVED_VERSION='crew-calendar-v1';
+  process.env.CREW_CALENDAR_APPROVED_VERSION='crew-calendar-v1';assert.equal((await call('I',url)).status,403);
+  process.env.CREW_CALENDAR_APPROVED_VERSION='crew-calendar-v2';
+  const decide=(who,choice,account_id=ids[who])=>call(who,'/api/privacy','POST',{purpose:'crew_calendar',choice,version:policies.crew_calendar.version,policy_hash:policyHash('crew_calendar'),account_id});
+  assert.equal((await call('I',url)).status,200);assert.equal((await (await call('I',url)).json()).segments[0].people.length,0);
+  assert.equal((await decide('B','accept')).status,403);assert.equal((await decide('A','accept',ids.B)).status,409);
+  for(const who of ['B','M','N'])db.prepare('INSERT INTO privacy_events(user_id,purpose,choice,version,policy_hash,policy_text) VALUES(?,?,?,?,?,?)').run(ids[who],'calendar','accept',policies.calendar.version,policyHash('calendar'),JSON.stringify(policies.calendar));
+  for(const who of ['A','B','M','N'])assert.equal((await decide(who,'accept')).status,200);
+  assert.equal((await decide('I','accept')).status,403);assert.equal((await call('I',url.replace(date,'2026-11-25'))).status,403);assert.equal((await call('I',url.replace(date,'2026-11-22'))).status,403);
+  assert.equal((await decide('M','revoke')).status,200);assert.deepEqual((await (await call('I',url)).json()).segments[0].people.map(p=>p.cognome),['A']);assert.equal(db.prepare('SELECT count(*) n FROM personal_shifts WHERE user_id=?').get(ids.M).n,1);assert.equal((await decide('M','accept')).status,200);
   const expected=crewForRequest(q).data;assert.ok(expected);
   for(const who of ['A','B','I']){const r=await call(who,url);assert.equal(r.status,200);assert.match(r.headers.get('cache-control'),/no-store/);const data=await r.json();assert.deepEqual(data,expected);assert.doesNotMatch(JSON.stringify(data),/PRIVATE NOTE|matricola|email|user_id|extras_json|paid_minutes|professional_role|"roles?"|captain|sailor|Comandante|Marinaio/);}
   assert.equal((await call('X',url)).status,403);assert.equal((await call('',url)).status,401);
@@ -52,6 +61,7 @@ test('crew: real Blu 06:51, authorization, conflicts, recurrence, midnight, same
   const projected=calendarCrewRows(future).find(r=>r.user_id===ids.A);assert.equal(projected.code,'LBA1');assert.equal(projected.start_time,shiftTemplate('LBA1',future).inizio);assert.equal(count(),before);
   db.prepare('INSERT INTO shift_recurrence_exceptions(series_id,shift_date) VALUES(?,?)').run(series,future);assert.ok(!calendarCrewRows(future).some(r=>r.user_id===ids.A));assert.equal(count(),before);
   const synth={id:'night',routeId:'B',stops:[{name:'A',time:'23:50:00'},{name:'B',time:'24:30:00'}],terminus:{name:'C',time:'25:00:00'},duties:[{code:'X1',status:'tratto',through:'24:15'},{code:'X2',status:'tratto',from:'24:15'},{code:'X3',status:'intera'}]};
+  assert.equal(crewTripInScope(date,synth,new Date('2026-11-24T23:15:00Z')),true);assert.equal(crewTripInScope(date,synth,new Date('2026-11-25T00:00:00Z')),false);
   const row=(id,code,role)=>({user_id:id,shift_date:date,code,kind:'work',professional_role:role,nome:'Fixture',cognome:id,start_time:'23:00',end_time:'02:00'});
   const data=resolveCrew({trip:synth,date,code:'X1',at:'24:15',template:()=>true,rows:[row('A','X1','captain'),row('B','X2','captain'),row('M','X3','sailor')]});
   assert.equal(data.handover.stopName,null);assert.deepEqual(names(data.handover.stays),['M']);assert.deepEqual(names(data.handover.leaves),['A']);assert.deepEqual(names(data.handover.joins),['B']);assert.equal(data.segments[0].to,'24:15');
@@ -63,5 +73,6 @@ test('crew: real Blu 06:51, authorization, conflicts, recurrence, midnight, same
   assert.equal(clash.segments[0].state,'uncertain');assert.deepEqual(names(clash.segments[0].people),['M']);
   const clashChange=resolveCrew({trip:synth,date,code:'X1',at:'24:15',template:()=>true,rows:[row('A','X1','captain'),row('A','X4','captain'),row('A','X2','captain'),row('M','X3','sailor')],otherTrips:[overlapping]});assert.equal(clashChange.handover.state,'uncertain');assert.deepEqual(clashChange.handover.leaves,[]);assert.deepEqual(clashChange.handover.joins,[]);assert.deepEqual(names(clashChange.handover.stays),['M']);
   synth.duties[0].status='cambio_da_verificare';const uncertain=resolveCrew({trip:synth,date,code:'X1',at:'24:15',template:()=>true,rows:[row('A','X1','captain'),row('B','X2','captain')]});assert.equal(uncertain.segments[0].state,'uncertain');assert.deepEqual(uncertain.segments[0].people,[]);assert.equal(uncertain.handover.state,'uncertain');assert.deepEqual(uncertain.handover.joins,[]);
+  const revoked=await call('A','/api/privacy','POST',{purpose:'calendar',choice:'revoke',version:policies.calendar.version,policy_hash:policyHash('calendar')});assert.equal(revoked.status,200);assert.equal((await revoked.json()).state.crew_calendar.choice,'revoke');assert.ok(!calendarCrewRows(date).some(r=>r.user_id===ids.A));
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r));db.close();await rm(dir,{recursive:true,force:true});}
 });

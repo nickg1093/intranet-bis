@@ -4,7 +4,7 @@ import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 const root=path.resolve(import.meta.dirname,'..');
-process.env.NODE_ENV='test';process.env.CREW_CALENDAR_ENABLED='1';process.env.CREW_CALENDAR_APPROVED_VERSION='crew-calendar-v1';process.env.GITHUB_TOKEN='';process.env.GITHUB_DATA_REPO='';process.env.DATA_ENCRYPTION_KEY='';
+process.env.NODE_ENV='test';process.env.CREW_CALENDAR_ENABLED='1';process.env.CREW_CALENDAR_APPROVED_VERSION='crew-calendar-v2';process.env.GITHUB_TOKEN='';process.env.GITHUB_DATA_REPO='';process.env.DATA_ENCRYPTION_KEY='';
 process.env.JWT_SECRET='synthetic-local-review-fixture-only';
 const tempDir=await mkdtemp(path.join(os.tmpdir(),'ali-review-'));process.env.DB_PATH=path.join(tempDir,'review.sqlite');
 const instant=Date.parse('2026-11-24T09:00:00Z'),NativeDate=Date;

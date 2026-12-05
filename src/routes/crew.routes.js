@@ -8,6 +8,6 @@ router.get('/',(req,res)=>{
  const {date,code,trip,at}=req.query;
  if([date,code,trip].some(v=>typeof v!=='string')||at!==undefined&&typeof at!=='string')return res.status(400).json({error:'Contesto operativo non valido.'});
  const result=crewForRequest({date,code,tripId:trip,at:at??null});
- return result.status===200?res.json(result.data):res.status(result.status).json({error:result.status===400?'Contesto operativo non valido.':'Associazione operativa non disponibile per questo servizio.'});
+ return result.status===200?res.json(result.data):res.status(result.status).json({...(result.reason?{code:result.reason}:{}),error:result.reason==='CREW_DATE_SCOPE'?'Consultazione nominativa limitata alla giornata di servizio corrente.':result.status===400?'Contesto operativo non valido.':'Associazione operativa non disponibile per questo servizio.'});
 });
 export default router;

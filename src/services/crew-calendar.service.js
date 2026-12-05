@@ -1,12 +1,13 @@
 // Read-only bounded projection; no machine, offer, roster or salary data.
 import db from '../config/database.js';
-import {validDate,minutes,validateShift} from './shift-math.js';
+import {hasPrivacyConsent} from './privacy.js';
+import {validDate,minutes,validateShift,addDays} from './shift-math.js';
 import {shiftTemplate} from './shift-catalog.service.js';
 import {getDepartures} from './gtfs.service.js';
 import {ruleDates,projectRule} from './shift-recurrence.service.js';
 // Account qualification determines eligibility only, never the onboard duty.
 const eligibleQualifications=['captain','sailor'];
-export const crewEnabled=()=>process.env.CREW_CALENDAR_ENABLED==='1'&&process.env.CREW_CALENDAR_APPROVED_VERSION==='crew-calendar-v1';
+export const crewEnabled=()=>process.env.CREW_CALENDAR_ENABLED==='1'&&process.env.CREW_CALENDAR_APPROVED_VERSION==='crew-calendar-v2';
 export const crewAccess=user=>crewEnabled()&&['captain','sailor','inspector'].includes(user?.professional_role);
 const seconds=value=>{const m=/^(\d{1,2}):([0-5]\d)(?::([0-5]\d))?$/.exec(value||'');return m?Number(m[1])*3600+Number(m[2])*60+Number(m[3]||0):null;};
 const clock=n=>String(Math.floor(n/3600)).padStart(2,'0')+':'+String(Math.floor(n%3600/60)).padStart(2,'0')+(n%60?':'+String(n%60).padStart(2,'0'):'');
@@ -29,7 +30,7 @@ export function calendarCrewRows(date){
   const {shift_date,code,kind,start_time,end_time}=entry;
   rows.push({user_id:rule.user_id,shift_date,code,kind,start_time,end_time,professional_role:rule.professional_role,nome:rule.nome,cognome:rule.cognome});
  }
- return rows;
+ return rows.filter(r=>hasPrivacyConsent(r.user_id,'calendar')&&hasPrivacyConsent(r.user_id,'crew_calendar'));
 }
 function tripRanges(trip,date,template){
  const stops=[...(trip.stops||[]),...(trip.terminus?[trip.terminus]:[])],start=seconds(stops[0]?.time),end=seconds(stops.at(-1)?.time);
@@ -93,11 +94,26 @@ export function resolveCrew({trip,date,code,at=null,rows,template=shiftTemplate,
  }
  return result;
 }
-export function crewForRequest({date,code,tripId,at=null}){
+const localClock=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+export function crewDateScope(date,now=new Date()){
+ const parts=Object.fromEntries(localClock.formatToParts(now).map(p=>[p.type,p.value]));
+ const today=parts.year+'-'+parts.month+'-'+parts.day;
+ return {current:date===today,previous:date===addDays(today,-1),second:Number(parts.hour)*3600+Number(parts.minute)*60+Number(parts.second)};
+}
+export function crewTripInScope(date,trip,now=new Date()){
+ const scope=crewDateScope(date,now);
+ if(scope.current)return true;
+ if(!scope.previous)return false;
+ const end=seconds(trip.terminus?.time||trip.stops?.at(-1)?.time);
+ return end!=null&&end>86400+scope.second;
+}
+export function crewForRequest({date,code,tripId,at=null},now=new Date()){
  if(!validDate(date)||!/^[A-Z0-9]{1,32}$/.test(code)||!tripId||tripId.length>128||at!==null&&!/^\d{2}:\d{2}$/.test(at))return {status:400};
+ const scope=crewDateScope(date,now);if(!scope.current&&!scope.previous)return {status:403,reason:'CREW_DATE_SCOPE'};
  if(!shiftTemplate(code,date))return {status:404};
  const schedule=getDepartures(date),trip=schedule.trips.find(t=>t.id===tripId);
  if(!schedule.available||!trip||!trip.duties.some(d=>d.code===code))return {status:404};
+ if(!crewTripInScope(date,trip,now))return {status:403,reason:'CREW_DATE_SCOPE'};
  const data=db.transaction(()=>resolveCrew({trip,date,code,at,rows:calendarCrewRows(date),otherTrips:schedule.trips}))();
  return data?{status:200,data}:{status:404};
 }

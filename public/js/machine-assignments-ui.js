@@ -1,4 +1,4 @@
-import {crewCodesHTML} from './crew-ui.js?v=2';
+import {crewCodesHTML} from './crew-ui.js?v=3';
 import { formatInstant } from './date-format.js';
 import { signalIcon } from './transit-table.js';
 import { operationalLineState } from './operational-summary.js?v=2';

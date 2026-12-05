@@ -2,7 +2,11 @@ import { substantiveHash, compatibleChoice } from './privacy-policy.js';
 import db from '../config/database.js';
 import { legalNotice, legalNoticeHash, legalReferences } from './legal-notice.js';
 
+// The authorization wording has one canonical source in the published notice.
+const crewConsentText=legalNotice.html.match(/<p id="crew-calendar-consent">([^<]+)<\/p>/)?.[1];
+if(!crewConsentText)throw Error('Testo autorizzazione Equipaggio mancante.');
 const definitions = {
+  crew_calendar:{version:'2026-12-05.1',kind:'consent',title:'Equipaggio da calendario',icon:'i-users',text:crewConsentText},
   administrative: { version:'2026-11-19.1', kind:'acknowledgement', title:'Gestione amministrativa e riservatezza', icon:'i-lock',
     text:'Le funzioni amministrative consentono di gestire account, qualifiche, assegnazioni e backup cifrati. Uso questi accessi solo per la gestione autorizzata dell’app; non divulgo account, dati personali, chiavi o backup. Verifico l’identità prima di approvare una registrazione o assegnare privilegi. Il calendario non è consultabile dall’interfaccia amministrativa, ma chi dispone di server e chiavi può tecnicamente accedere all’archivio. Conservo chiavi e backup separati, segnalo accessi anomali al titolare e applico le richieste di cancellazione anche ai ripristini. Questa presa visione non sostituisce istruzioni e autorizzazioni documentate del titolare.' },
   operational: { version:'2026-11-19.1', kind:'acknowledgement', title:'Informazioni operative indipendenti', icon:'i-tide',
@@ -14,7 +18,7 @@ const definitions = {
 };
 export const policies = Object.freeze(Object.fromEntries(Object.entries(definitions).map(([key, policy]) => [key, {
   ...policy, notice_hash: legalNoticeHash,
-  notice_url: `/legal.html#${key}`, notice_version: legalNotice.version,
+  notice_url: key==='crew_calendar'?'/legal.html#crew-calendar':`/legal.html#${key}`, notice_version: legalNotice.version,
   references: [legalReferences.gdpr, legalReferences.code, ...(policy.kind === 'consent' ? [legalReferences.consent] : []),
     ...(key === 'operational' ? [legalReferences.open, legalReferences.cookies] : [])]
 }])));

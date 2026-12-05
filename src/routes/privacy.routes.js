@@ -20,7 +20,7 @@ function swapSnapshot(req){
  const pref=db.prepare('SELECT matching,calendar_check FROM shift_swap_preferences WHERE user_id=?').get(id)||{};
  const available=eligible&&board.choice==='accept';
  const map=(s,enabled,reason)=>({choice:s.choice,created_at:s.created_at,previous_choice:s.previous,has_data:s.previous==='accept',available:enabled,reason:enabled?'':reason});
- return {state:{...base,shift_swaps:map(board,eligible,'Riservato a comandanti e marinai approvati.'),shift_swap_roster:map(roster,available&&calendar,'Attiva prima Calendario personale e Cambio turno.'),shift_swap_contact:map(contact,available,'Attiva prima Cambio turno.')},
+ return {account_id:id,state:{...base,crew_calendar:{...base.crew_calendar,available:eligible&&calendar,reason:eligible&&calendar?'':'Disponibile per marinai e comandanti con Calendario attivo.'},shift_swaps:map(board,eligible,'Riservato a comandanti e marinai approvati.'),shift_swap_roster:map(roster,available&&calendar,'Attiva prima Calendario personale e Cambio turno.'),shift_swap_contact:map(contact,available,'Attiva prima Cambio turno.')},
  swap_access:{account_scope:operationScope(id),access_revision:accessRevision(id,req.user.professional_role)},
  swap_preferences:{available,calendar,matching:!!pref.matching,calendar_check:!!pref.calendar_check}};
 }
@@ -57,6 +57,10 @@ router.post('/', (req,res) => {
   if (!Object.hasOwn(policies,purpose) || !['accept','deny','revoke'].includes(choice) || version !== policies[purpose].version || policy_hash !== policyHash(purpose))
     return res.status(400).json({ error:'Scelta o versione non valida. Riapri Privacy.' });
   const current = privacyState(req.user.id)[purpose];
+  if(purpose==='crew_calendar'){
+    if(req.body.account_id!==req.user.id)return res.status(409).json({error:'Account cambiato. Riapri l’informativa.'});
+    if(choice==='accept'&&(!['captain','sailor'].includes(req.user.professional_role)||privacyState(req.user.id).calendar.choice!=='accept'))return res.status(403).json({error:'Autorizzazione disponibile per marinai e comandanti con Calendario attivo.'});
+  }
   if (policies[purpose].kind !== 'acknowledgement' && choice === 'deny' && (current.choice === 'accept' || current.previous_choice === 'accept' || current.has_data))
     return res.status(409).json({ error:'Per una funzione già attiva usa Revoca, leggendo prima gli effetti sui dati.' });
   // La perdita della qualifica non deve impedire la revoca dei propri dati.
@@ -67,6 +71,7 @@ router.post('/', (req,res) => {
     if (choice === 'revoke') {
       if (purpose === 'calendar') {
         unlinkSwapCalendar(req.user.id);
+        if(privacyState(req.user.id).crew_calendar.choice==='accept')db.prepare('INSERT INTO privacy_events (user_id,purpose,choice,version,policy_hash,policy_text) VALUES (?,?,?,?,?,?)').run(req.user.id,'crew_calendar','revoke',policies.crew_calendar.version,policyHash('crew_calendar'),JSON.stringify(policies.crew_calendar));
         db.prepare('DELETE FROM shift_catalog_reports WHERE user_id=?').run(req.user.id);
         db.prepare('DELETE FROM shift_recurrence_rules WHERE user_id=?').run(req.user.id);
         db.prepare('DELETE FROM personal_shifts WHERE user_id=?').run(req.user.id);

@@ -1,4 +1,4 @@
-import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js?v=2';
+import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js?v=3';
 import {openCatalogContribution} from './shift-catalog-reports-ui.js?v=65';
 import { getUiPreferences, refreshUiPreferences } from './preferences-ui.js';
 import { colorPreferenceKey } from './shift-colors.js';
