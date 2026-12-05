@@ -1,0 +1,44 @@
+name: Audit UX browser
+on:
+  push:
+    branches: ['main']
+    paths:
+      - 'scripts/ux-audit-browser.mjs'
+      - 'scripts/review-fixture.mjs'
+      - '.github/workflows/ux-audit-browser.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.58.2
+      - name: Run isolated UX audit
+        env:
+          REVIEW_BROWSER_CHANNEL: chrome
+        run: |
+          mkdir -p work/ux-audit-browser
+          node --import ./scripts/isolated-env.mjs scripts/review-fixture.mjs >work/ux-audit-browser/fixture.log 2>&1 &
+          fixture_pid=$!
+          trap 'kill "$fixture_pid" 2>/dev/null || true; wait "$fixture_pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3135/login.html >/dev/null; then break; fi
+            if ! kill -0 "$fixture_pid" 2>/dev/null; then cat work/ux-audit-browser/fixture.log; exit 1; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3135/login.html >/dev/null
+          node scripts/ux-audit-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ux-audit-browser-results
+          path: work/ux-audit-browser/
+          if-no-files-found: warn
