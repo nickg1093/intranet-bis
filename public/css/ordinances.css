@@ -1,13 +1,13 @@
 /* Dedicated page; same tokens and structural rhythm as /cambi. */
 .ordinances-page [hidden]{display:none!important}
 .ordinances-page .main-content{max-width:900px}
-.ordinances-page .view-toolbar{flex-wrap:nowrap;min-width:0}
+.ordinances-page .view-toolbar{min-width:0}
 .ordinances-page .view-toolbar h1{min-width:0;overflow-wrap:anywhere;color:var(--accent)}
 .ordinances-page .view-toolbar a{text-decoration:none;flex:none;padding-inline:12px}
 .ordinances-page .ordinances-beta{display:flex;align-items:center;gap:6px;margin:0;font-size:var(--fs-xs)}
 .ordinances-page .ordinances-beta .ic{flex:0 0 16px;width:16px;height:16px;display:block;color:var(--accent)}
 .ordinances-page #ordinances-status{margin:0;white-space:pre-line;font-size:var(--fs-sm)}
-.ordinances-page .app-view .shift-panes.ordinances-tabs{grid-template-columns:repeat(5,minmax(0,1fr));margin:0 0 8px}
+.ordinances-page .app-view .shift-panes.ordinances-tabs{margin:0 0 8px}
 .ordinances-page .ordinances-toolbar{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 12px}
 .ordinances-page .ordinances-toolbar .shift-control{min-height:44px}
 .ordinances-page .ordinances-section{border-top:1px solid var(--line);padding-block:12px}
@@ -28,5 +28,4 @@
 .ordinances-page details summary span{flex:1}
 .ordinances-page .ordinances-evidence{margin-top:10px;border-top:1px solid var(--line)}
 .ordinances-page .ordinances-empty{padding:18px 10px;text-align:center;color:var(--muted);font-size:var(--fs-sm)}
-@media(max-width:600px){.ordinances-page .app-view .shift-panes.ordinances-tabs button{font-size:var(--fs-xs);padding-inline:3px;gap:4px;flex-direction:column}.ordinances-page .view-toolbar a{padding-inline:9px}.ordinances-page .ordinances-actions .btn{flex:1 1 128px}}
-@media(max-width:380px){.ordinances-page .app-view .shift-panes.ordinances-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}.ordinances-page .view-toolbar h1{font-size:1.02rem}}
+@media(max-width:600px){.ordinances-page .ordinances-actions .btn{flex:1 1 128px}}

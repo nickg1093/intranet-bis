@@ -309,23 +309,6 @@ html, body { background: var(--bg); font: 400 var(--fs-md)/1.4 system-ui, -apple
   border: 0;
   border-bottom: 1px solid var(--ui-separator);
 }
-.app-view .schedule-tabs,
-.app-view .fleet-tabs,
-.app-view .shift-panes,
-.admin-tabs {
-  border: 0;
-  border-bottom: 1px solid var(--ui-separator);
-}
-.app-view :is(.schedule-tab,.fleet-tab,.shift-panes button),
-.admin-tabs > button {
-  border:0;
-  border-bottom: 3px solid transparent;
-  font: inherit;
-}
-.app-view :is(.schedule-tab,.fleet-tab,.shift-panes button):is([aria-selected="true"],[aria-pressed="true"]),
-.admin-tabs > button[aria-selected="true"] {
-  background: var(--accent-soft);
-}
 .app-view .shift-view-switch button { border:1px solid var(--line); }
 .app-view .shift-view-switch button[aria-pressed="true"] { background:var(--accent-soft); border-color:var(--accent); }
 .app-view .mose-panel { background:var(--surface); border-radius:var(--ui-radius); }
@@ -1358,14 +1341,6 @@ body { line-height: 1.48; }
 .home-shift-row { grid-template-columns: max-content minmax(0px, 1fr); border-top: 0px; border-right: 0px; border-left: 0px; border-image: none; border-radius: 0px; padding: 6px 0px; background: transparent; }
 .home-shift-row:last-child { border-bottom: 0px; }
 .app-view .schedule-tabs, .app-view .fleet-tabs, .app-view .shift-panes, .admin-tabs { width: 100%; max-width: 100%; margin: 0px 0px 12px; padding: 0px 0px 3px; gap: 3px; border-top: 0px; border-right: 0px; border-left: 0px; border-image: none; border-radius: 0px; background: transparent; box-shadow: none; }
-.app-view .schedule-tabs { display: grid; }
-.app-view .fleet-tabs, .admin-tabs { display: flex; }
-.admin-tabs > button { flex: 1 1 0%; }
-.app-view .shift-panes { display: grid; }
-.app-view .meteo-tabs { grid-template-columns: repeat(3, minmax(0px, 1fr)); }
-.app-view :is(.schedule-tab, .fleet-tab, .shift-panes button), .admin-tabs > button { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 8px; background: transparent; border-width: 0px 0px 3px; border-style: none none solid; border-color: currentcolor currentcolor transparent; border-image: none; border-radius: 8px 8px 0px 0px; color: var(--fg); box-shadow: none; font: inherit; font-size: var(--fs-sm); font-weight: 680; line-height: 1.25; cursor: pointer; }
-.app-view :is(.schedule-tab, .fleet-tab, .shift-panes button):is([aria-selected="true"], [aria-pressed="true"]), .admin-tabs > button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); box-shadow: none; }
-.app-view :is(.schedule-tab, .fleet-tab, .shift-panes button) .ic, .admin-tabs > button .ic { width: 17px; height: 17px; flex: 0 0 auto; }
 .app-view .shift-view-switch { background: transparent; border: 0px; padding: 0px; gap: 5px; flex-wrap: wrap; max-width: 100%; }
 .app-view .shift-view-switch button { min-height: 44px; }
 .app-view .shift-view-switch button[aria-pressed="true"] { color: var(--accent); }
@@ -1404,14 +1379,11 @@ body { line-height: 1.48; }
   .top-nav .ibtn { min-width: 0px; width: clamp(34px, 10.5vw, 44px); height: 44px; min-height: 44px; flex: 0 0 clamp(34px, 10.5vw, 44px); }
   .top-nav .ibtn .ic { width: 20px; height: 20px; }
   .app-view .schedule-tabs, .app-view .shift-panes { width: 100%; }
-  .app-view :is(.schedule-tab, .fleet-tab, .shift-panes button) { padding: 6px 3px; gap: 4px; font-size: 0.79rem; overflow-wrap: anywhere; }
-  .app-view :is(.schedule-tab, .fleet-tab, .shift-panes button) .ic { width: 15px; height: 15px; }
   .home-meteo-reading { padding: 6px 0px; }
   .app-view .tide-transit { padding: 0px; }
 }
 @media (max-width: 365px) {
   .top-nav .nav-actions { display: flex; flex-wrap: nowrap; justify-content: flex-end; }
-  .app-view .schedule-tab .ic { width: 14px; height: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .home-panel, .btn, .ibtn, .meteo-reading-interactive { animation: auto ease 0s 1 normal none running none; transition: none; }
@@ -1589,13 +1561,13 @@ details.meteo-history > summary { margin: 0px; padding: 12px 0px; }
 .color-preferences-list li > span:nth-child(2) { flex: 1 1 140px; }
 .shift-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 8px 0px 12px; }
 .app-view .shift-panes { grid-template-columns: repeat(2, minmax(0px, 1fr)); flex: 1 1 240px; margin: 0px; min-width: 0px; }
-.app-view:is([data-view="turni"],[data-view="cambi"]) .shift-panes button, .shift-control, .detail-control {
+.shift-control, .detail-control {
   min-height:44px; min-width:44px; display:inline-flex; align-items:center; justify-content:center;
   gap:6px; padding:6px 10px; border:1px solid var(--line); border-radius:var(--r-sm);
   box-shadow:none; background:transparent; color:var(--fg); font:inherit; font-size:var(--fs-sm);
   font-weight:680; line-height:1.25; cursor:pointer;
 }
-.app-view:is([data-view="turni"],[data-view="cambi"]) .shift-panes button[aria-selected="true"], .shift-control[aria-pressed="true"] {
+.shift-control[aria-pressed="true"] {
   color:var(--accent); background:var(--accent-soft); border-color:var(--accent);
 }
 :is(.shift-control,.detail-control):hover { background:var(--accent-soft); }
@@ -1861,16 +1833,54 @@ details.meteo-history > summary { margin: 0px; padding: 12px 0px; }
 .top-nav .nav-more-actions .nav-logout{border-top:1px solid var(--line);margin-top:4px;border-radius:0 0 6px 6px}
 .top-nav .nav-more-actions .ibtn>span:not(.inapp-count):not(.admin-pending-count){min-width:0;white-space:normal;overflow-wrap:normal}
 
-/* UX audit E04: shared navigation treatment, responsive density by tab count. */
-.app-view :is(.schedule-tabs,.fleet-tabs,.shift-panes),.admin-tabs{gap:4px;border:0;padding:0;background:transparent;align-items:stretch}
-.app-view :is(.schedule-tabs,.fleet-tabs,.shift-panes) :is(button.schedule-tab,button.fleet-tab,button[role=tab],button[data-period]),.admin-tabs>button{
- min-width:0;min-height:44px;padding:6px 8px;display:inline-flex;align-items:center;justify-content:center;gap:5px;border:1px solid var(--line);border-radius:var(--r-sm);background:transparent;color:var(--fg);font-size:var(--fs-sm);font-weight:680;line-height:1.25;box-shadow:none;white-space:normal;overflow-wrap:anywhere;text-align:center
+/* Shared control roles: a tab is a tab, regardless of its page.
+   Intrinsic em-based tracks reflow when text grows; no label is squeezed. */
+:root{--ui-control-min:44px;--ui-control-icon:17px;--ui-control-gap:5px}
+.app-view :is(.schedule-tabs,.fleet-tabs,.shift-panes),.admin-tabs{
+ --nav-tab-min:10.5em;
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--nav-tab-min)),1fr));
+ width:100%;max-width:100%;min-width:0;gap:4px;padding:0;border:0;border-radius:0;
+ background:transparent;box-shadow:none;align-items:stretch;font-size:var(--fs-sm);
 }
-.app-view :is(.schedule-tabs,.fleet-tabs,.shift-panes) :is(button.schedule-tab,button.fleet-tab,button[role=tab],button[data-period]):is([aria-selected=true],[aria-pressed=true]),.admin-tabs>button[aria-selected=true]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);box-shadow:none}
-.app-view :is(.schedule-tabs,.fleet-tabs,.shift-panes) button .ic,.admin-tabs>button .ic{width:17px;height:17px;flex:none}
-.app-view :is(.schedule-tabs,.fleet-tabs,.shift-panes) button:focus-visible,.admin-tabs>button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-@media(max-width:430px){.app-view .schedule-tabs:not(.meteo-tabs) button.schedule-tab{flex-direction:column;padding:6px 3px;gap:3px;font-size:var(--fs-xs)}.app-view .meteo-tabs button.schedule-tab,.app-view .fleet-tabs button.fleet-tab{padding:6px 4px;gap:4px;font-size:var(--fs-sm)}}
-@media(max-width:360px){.app-view .meteo-tabs button.schedule-tab,.app-view .fleet-tabs button.fleet-tab{font-size:var(--fs-xs)}.app-view .schedule-tabs:not(.meteo-tabs) button.schedule-tab{overflow-wrap:anywhere;word-break:normal}}
+.app-view :is(.meteo-tabs,.shift-panes.swap-tabs){--nav-tab-min:6em}
+.app-view :is(.schedule-tabs,.fleet-tabs,.shift-panes) :is(button.schedule-tab,button.fleet-tab,button[role=tab],button[data-period]),.admin-tabs>button{
+ box-sizing:border-box;min-width:0;min-height:var(--ui-control-min);height:auto;padding:6px 8px;display:inline-flex;
+ align-items:center;justify-content:center;gap:var(--ui-control-gap);border:1px solid var(--line);border-radius:var(--r-sm);
+ background:transparent;color:var(--fg);font:inherit;font-size:var(--fs-sm);font-weight:680;line-height:1.25;
+ box-shadow:none;white-space:normal;overflow-wrap:normal;word-break:normal;hyphens:none;text-align:center;cursor:pointer
+}
+.app-view :is(.schedule-tabs,.fleet-tabs,.shift-panes) :is(button.schedule-tab,button.fleet-tab,button[role=tab],button[data-period]):is([aria-selected=true],[aria-pressed=true]),.admin-tabs>button:is([aria-selected=true],[aria-pressed=true]){
+ border-color:var(--accent);background:var(--accent-soft);color:var(--accent);box-shadow:none
+}
+.app-view :is(.schedule-tabs,.fleet-tabs,.shift-panes) button .ic,.admin-tabs>button .ic,:is(.shift-control,.detail-control)>.ic{
+ width:var(--ui-control-icon);height:var(--ui-control-icon);flex:none
+}
+.app-view :is(.schedule-tabs,.fleet-tabs,.shift-panes) button:focus-visible,.admin-tabs>button:focus-visible,:is(.shift-control,.detail-control):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app-view :is(.schedule-tabs,.fleet-tabs,.shift-panes) button:disabled,.admin-tabs>button:disabled,:is(.shift-control,.detail-control):disabled{opacity:.55;cursor:not-allowed}
+:is(.shift-control,.detail-control){min-height:var(--ui-control-min);gap:var(--ui-control-gap);white-space:normal;overflow-wrap:normal;word-break:normal;hyphens:none}
+:is(.field,.admin-user) :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]),select,textarea){
+ min-height:var(--ui-control-min);max-width:100%;min-width:0;border-radius:var(--r-sm);border:1.5px solid var(--control-border);background:var(--surface);color:var(--fg);font:inherit;
+}
+.admin-user :is(input,select){padding:10px 14px}
+:is(.field,.admin-user) :is(input,select,textarea):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+:is(.field,.admin-user) :is(input,select,textarea):disabled{opacity:.55;cursor:not-allowed}
+/* One composite input for date/time pickers. Popup placement may differ in a sheet. */
+.field .shift-picker-wrap{display:grid;grid-template-columns:minmax(0,1fr) var(--ui-control-min);align-items:stretch;gap:0;min-width:0;width:100%}
+.field .shift-picker-wrap>input{grid-column:1;grid-row:1;min-width:0;width:100%;min-height:var(--ui-control-min);border-radius:var(--r-sm) 0 0 var(--r-sm);border-inline-end:0}
+.field .shift-picker-wrap>.shift-picker-trigger{grid-column:2;grid-row:1;align-self:stretch;width:var(--ui-control-min);min-height:var(--ui-control-min);height:auto;border:1.5px solid var(--control-border);border-radius:0 var(--r-sm) var(--r-sm) 0;background:var(--surface);color:var(--accent)}
+.field .shift-picker-wrap>.shift-picker-trigger .ic{width:var(--ui-control-icon);height:var(--ui-control-icon)}
+.field .shift-picker-wrap:focus-within>input,.field .shift-picker-wrap:focus-within>.shift-picker-trigger{border-color:var(--accent)}
+.field .shift-picker-wrap>.shift-picker-trigger:hover{background:var(--accent-soft)}
+.field .shift-picker-wrap>.shift-picker-popup{grid-column:1/-1}
+.field .shift-picker-wrap>input:disabled+.shift-picker-trigger{opacity:.55;cursor:not-allowed;pointer-events:none}
+#schedule-open-ordinances{justify-self:start;max-width:100%}
+.app-view .schedule-toolbar{display:grid;grid-template-columns:minmax(0,1fr);align-items:start}
+@media(max-width:600px){
+ .top-nav.surface{position:static}
+ .app-view :is(.schedule-tabs,.fleet-tabs,.shift-panes) :is(button.schedule-tab,button.fleet-tab,button[role=tab],button[data-period]),.admin-tabs>button{flex-direction:column;padding:6px 4px}
+ .view-toolbar{flex-wrap:wrap;min-width:0}
+}
+@media(min-width:601px){html{scroll-padding-top:80px}}
 .discussion-history[hidden],#discussion-compose[hidden]{display:none!important}
 .admin-user .admin-draft-status{color:var(--warn);font-size:var(--fs-xs);font-weight:650;margin:4px 0}
 .admin-user .admin-draft-status[hidden]{display:none!important}

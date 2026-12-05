@@ -5,6 +5,10 @@ on:
     paths:
       - 'scripts/ux-audit-browser.mjs'
       - 'scripts/review-fixture.mjs'
+      - 'scripts/design-system-browser.mjs'
+      - 'public/css/**'
+      - 'public/index.html'
+      - 'src/views/ordinanze.html'
       - '.github/workflows/ux-audit-browser.yml'
   workflow_dispatch:
 permissions:
@@ -15,6 +19,8 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
@@ -28,17 +34,34 @@ jobs:
           mkdir -p work/ux-audit-browser
           node --import ./scripts/isolated-env.mjs scripts/review-fixture.mjs >work/ux-audit-browser/fixture.log 2>&1 &
           fixture_pid=$!
-          trap 'kill "$fixture_pid" 2>/dev/null || true; wait "$fixture_pid" 2>/dev/null || true' EXIT
+          baseline="$RUNNER_TEMP/ali-ui-before"
+          git worktree add --detach "$baseline" HEAD^
+          ln -s "$GITHUB_WORKSPACE/node_modules" "$baseline/node_modules"
+          cp scripts/review-fixture.mjs "$baseline/scripts/review-fixture.mjs"
+          (cd "$baseline"; exec env REVIEW_PORT=3136 node --import ./scripts/isolated-env.mjs scripts/review-fixture.mjs) >work/ux-audit-browser/baseline.log 2>&1 &
+          baseline_pid=$!
+          trap 'kill "$fixture_pid" "$baseline_pid" 2>/dev/null || true; wait "$fixture_pid" "$baseline_pid" 2>/dev/null || true; git worktree remove --force "$baseline" || true' EXIT
           for i in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:3135/login.html >/dev/null; then break; fi
             if ! kill -0 "$fixture_pid" 2>/dev/null; then cat work/ux-audit-browser/fixture.log; exit 1; fi
             sleep 1
           done
           curl -fsS http://127.0.0.1:3135/login.html >/dev/null
-          node scripts/ux-audit-browser.mjs
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3136/login.html >/dev/null; then break; fi
+            if ! kill -0 "$baseline_pid" 2>/dev/null; then cat work/ux-audit-browser/baseline.log; exit 1; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3136/login.html >/dev/null
+          status=0
+          REVIEW_BASELINE_URL=http://127.0.0.1:3136 node scripts/design-system-browser.mjs || status=1
+          node scripts/ux-audit-browser.mjs || status=1
+          exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: ux-audit-browser-results
-          path: work/ux-audit-browser/
+          path: |
+            work/ux-audit-browser/
+            work/design-system-browser/
           if-no-files-found: warn

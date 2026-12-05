@@ -14,6 +14,7 @@ const {default:db}=await import('../src/config/database.js');
 const {default:bcrypt}=await import('bcryptjs');
 const {policies,policyHash}=await import('../src/services/privacy.js');
 const {reminderVersions}=await import('../src/services/reminder-preferences.js');
+const {recordSwapConsent,swapPolicy,swapPolicyHash}=await import('../src/services/shift-swaps-privacy.service.js');
 const {syncBoatsFromCsv}=await import('../src/services/boats-csv.js');
 const {getDepartures}=await import('../src/services/gtfs.service.js');
 const {transitAlerts}=await import('../src/services/schedule-transit.service.js');
@@ -28,6 +29,7 @@ for(const [matricola,role,profession] of [['DEMO','admin','captain'],['DEMO2','m
     VALUES(?,'Utente','Dimostrazione',?,?,1,CURRENT_TIMESTAMP,?,?)`).run(matricola,matricola+'@example.invalid',bcrypt.hashSync('DemoPassword!8',4),profession,role).lastInsertRowid;
   for(const [purpose,policy]of Object.entries(policies))db.prepare('INSERT INTO privacy_events(user_id,purpose,choice,version,policy_hash,policy_text) VALUES(?,?,?,?,?,?)')
     .run(user,purpose,'accept',policy.version,policyHash(purpose),JSON.stringify(policy));
+  if(['captain','sailor'].includes(profession))recordSwapConsent(Number(user),'accept',swapPolicy.version,swapPolicyHash);
   for(const [notice,version]of Object.entries(reminderVersions))db.prepare('INSERT INTO user_notice_preferences(user_id,notice_id,version) VALUES(?,?,?)').run(user,notice,version);
   if(matricola==='DEMO'){
     for(const [date,code,kind,color]of [['2026-11-21','Ferie','vacation','#ffe580'],['2026-11-24','LAA1','work','#285fc1'],['2026-11-25','Riposo compensativo','comp_rest','#d9f2df']])
