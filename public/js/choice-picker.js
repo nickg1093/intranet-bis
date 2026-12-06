@@ -1,18 +1,94 @@
-// Shared, inline choice control, based on the PWA vessel-suggestions pattern.
+// Shared anchored choice control, based on the PWA vessel-suggestions pattern.
 // The hidden select holds stable values; no native select popup or extra modal.
 const instances=new Map();
-let active=null;
+let active=null,closing=null,queued=null,serial=0;
+const key='aliChoice';
 const el=(tag,cls)=>{const n=document.createElement(tag);if(cls)n.className=cls;return n;};
-function close(focus=false){if(!active)return;const p=active;active=null;p.panel.hidden=true;p.trigger.setAttribute('aria-expanded','false');if(focus)p.trigger.focus();}
-document.addEventListener('click',e=>{if(active&&!active.wrap.contains(e.target))close();});
+const focus=n=>n?.focus({preventScroll:true});
+function revealOption(p,n){
+ focus(n);
+ if(!n||!p.list.contains(n))return;
+ const a=n.getBoundingClientRect(),b=p.list.getBoundingClientRect();
+ if(a.top<b.top)p.list.scrollTop+=a.top-b.top;
+ else if(a.bottom>b.bottom)p.list.scrollTop+=a.bottom-b.bottom;
+}
+function position(p){
+ if(active!==p)return;
+ const viewport=window.visualViewport;
+ const vx=viewport?.offsetLeft||0,vy=viewport?.offsetTop||0;
+ const vw=viewport?.width||innerWidth,vh=viewport?.height||innerHeight;
+ const d=p.trigger.closest('dialog[open]'),dr=d?.getBoundingClientRect();
+ const r=p.trigger.getBoundingClientRect(),gap=4,pad=6;
+ const left=Math.max(vx+pad,dr?dr.left+d.clientLeft+pad:-Infinity);
+ const right=Math.min(vx+vw-pad,dr?dr.left+d.clientLeft+d.clientWidth-pad:Infinity);
+ const top=Math.max(vy+pad,dr?dr.top+d.clientTop+pad:-Infinity);
+ const bottom=Math.min(vy+vh-pad,dr?dr.top+d.clientTop+d.clientHeight-pad:Infinity);
+ const header=d?.querySelector('.modal-header'),hr=header?.getBoundingClientRect();
+ const usableTop=hr&&getComputedStyle(header).position==='sticky'&&hr.top<=top+12?Math.max(top,hr.bottom+gap):top;
+ const w=Math.min(r.width,right-left);
+ if(w<=0||bottom<=usableTop){p.panel.style.visibility='hidden';return;}
+ // Use actual available space after visual viewport changes (mobile keyboard).
+ const below=Math.max(0,bottom-Math.max(usableTop,r.bottom+gap));
+ const above=Math.max(0,Math.min(bottom,r.top-gap)-usableTop);
+ p.panel.style.width=w+'px';
+ p.panel.style.left=Math.max(left,Math.min(r.left,right-w))+'px';
+ p.panel.style.maxHeight='none';
+ const desired=Math.min(p.panel.scrollHeight,340+(p.query?p.query.getBoundingClientRect().height+12:0));
+ const down=below>=desired||below>=above;
+ const available=down?below:above;
+ // When the keyboard covers the anchor, pin the same menu to the nearest
+ // visible edge, not to an offscreen coordinate. The editor never scrolls.
+ const room=available>0?available:bottom-usableTop;
+ p.panel.style.maxHeight=Math.max(0,Math.min(room,desired))+'px';
+ const height=p.panel.getBoundingClientRect().height;
+ const y=down?Math.max(usableTop,Math.min(r.bottom+gap,bottom-height)):Math.max(usableTop,Math.min(r.top-gap-height,bottom-height));
+ p.panel.style.top=y+'px';
+ p.panel.dataset.placement=down?'below':'above';
+ p.panel.style.visibility='';
+}
+function hide(p,restore=false){
+ if(active===p)active=null;
+ p.panel.hidden=true;p.trigger.setAttribute('aria-expanded','false');
+ if(restore)focus(p.trigger);
+}
+function close(restore=false){
+ if(!active)return false;
+ const p=active;hide(p,restore);
+ if(history.state?.[key]===p.token){closing=p;history.back();}
+ return true;
+}
+if(history.state?.[key]){const s={...history.state};delete s[key];history.replaceState(s,'',location.href);}
+window.addEventListener('popstate',e=>{
+ const p=active||closing;
+ if(p){
+  const same=location.href===p.url&&(e.state?.aliDetail??null)===(p.base?.aliDetail??null)&&(e.state?.view??null)===(p.base?.view??null);
+  if(active)hide(active,true);
+  closing=null;
+  if(same){
+   e.stopImmediatePropagation();
+   const next=queued;queued=null;if(next&&next.trigger.getClientRects().length)next.open();
+   return;
+  }
+  queued=null;
+ }
+ if(e.state?.[key]){const s={...e.state};delete s[key];history.replaceState(s,'',location.href);e.stopImmediatePropagation();}
+},true);
+document.addEventListener('click',e=>{
+ if(active&&!active.wrap.contains(e.target)){e.preventDefault();e.stopImmediatePropagation();close(true);}
+},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&active){e.preventDefault();e.stopImmediatePropagation();close(true);}},true);
-export function closeChoicePickers(){close();}
+document.addEventListener('cancel',e=>{if(active){e.preventDefault();e.stopImmediatePropagation();close(true);}},true);
+document.addEventListener('scroll',e=>{if(active&&!active.panel.contains(e.target))position(active);},true);
+window.addEventListener('resize',()=>{if(active)position(active);});
+window.visualViewport?.addEventListener('resize',()=>{if(active)position(active);});
+window.visualViewport?.addEventListener('scroll',()=>{if(active)position(active);});
+export function closeChoicePickers(){if(active){const p=active;hide(p);if(history.state?.[key]===p.token){const s={...history.state};delete s[key];history.replaceState(s,'',location.href);}}queued=null;}
 export function syncChoicePicker(id){
  const p=instances.get(id);if(!p)return;
  p.select.required=false;
  p.value.textContent=p.select.selectedOptions[0]?.textContent||'Scegli';
  p.trigger.disabled=p.select.disabled;
- if(active===p)p.render();
+ if(active===p){p.render();position(p);}
 }
 export function setupChoicePicker(id,{search=false}={}){
  const select=document.getElementById(id);if(instances.has(id))return;
@@ -28,7 +104,7 @@ export function setupChoicePicker(id,{search=false}={}){
  let query=null;
  if(search){query=el('input');query.type='search';query.placeholder='Cerca imbarcazione';query.setAttribute('aria-label','Cerca imbarcazione');query.autocomplete='off';panel.append(query);}
  panel.append(list);wrap.append(trigger,panel);
- const p={select,trigger,value,panel,wrap,render};instances.set(id,p);
+ const p={select,trigger,value,panel,wrap,render,list,query,open};instances.set(id,p);
  function render(){
   list.replaceChildren();let group=null;const filter=query?.value.trim().toLocaleLowerCase('it')||'';
   for(const option of select.options){
@@ -41,17 +117,28 @@ export function setupChoicePicker(id,{search=false}={}){
   }
   if(!list.querySelector('button')){const message=el('p','muted');message.textContent='Nessuna opzione disponibile.';list.append(message);}
  }
- function open(){close();active=p;panel.hidden=false;trigger.setAttribute('aria-expanded','true');if(query)query.value='';render();(query||list.querySelector('[aria-selected="true"]')||list.querySelector('button'))?.focus();}
+ function open(){
+  if(closing){queued=p;return;}
+  if(active&&active!==p){queued=p;close();return;}
+  if(active===p)return;
+  p.base=history.state;p.url=location.href;p.token='choice-'+(++serial);
+  history.pushState({...history.state,[key]:p.token},'',location.href);
+  active=p;panel.hidden=false;trigger.setAttribute('aria-expanded','true');if(query)query.value='';
+  render();position(p);
+  // A tap on the field opens the list without immediately summoning the
+  // software keyboard; search remains a separate explicit input.
+  revealOption(p,list.querySelector('[aria-selected="true"]')||list.querySelector('button'));
+ }
  trigger.addEventListener('click',()=>active===p?close(true):open());
  trigger.addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(active!==p)open();}});
- query?.addEventListener('input',render);
+ query?.addEventListener('input',()=>{render();position(p);});
  panel.addEventListener('keydown',e=>{
   if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;
   if(e.target===query&&['Home','End'].includes(e.key))return;
   const options=[...list.querySelectorAll('button')];if(!options.length)return;
   e.preventDefault();const i=options.indexOf(document.activeElement);
   const next=e.key==='Home'?0:e.key==='End'?options.length-1:e.key==='ArrowDown'?Math.min(options.length-1,i+1):Math.max(0,i<0?options.length-1:i-1);
-  options[next].focus();
+  revealOption(p,options[next]);
  });
  select.addEventListener('change',()=>syncChoicePicker(id));
  syncChoicePicker(id);
