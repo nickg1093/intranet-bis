@@ -53,7 +53,7 @@ function readingCard({ station, value, unit, observedAt, stale, valid, extra = [
   heading.append(el('h5', 'meteo-reading-station', station));
   const state = el('span', 'meteo-reading-state',
     !valid ? 'Non disponibile' : stale ? 'Non aggiornato' : 'Aggiornato');
-  heading.append(state);
+  const stateIcon=document.createElementNS('http://www.w3.org/2000/svg','svg');stateIcon.setAttribute('class','ic sm');stateIcon.setAttribute('aria-hidden','true');const stateUse=document.createElementNS(stateIcon.namespaceURI,'use');stateUse.setAttribute('href','/icons/sprite.svg#i-'+(!valid||stale?'alert':'check'));stateIcon.append(stateUse);state.prepend(stateIcon);heading.append(state);
   const alert = valid && !stale ? meteoAlert(metric, value) : null;
   if (alert) {
     card.dataset.alert = 'warning';
@@ -67,7 +67,7 @@ function readingCard({ station, value, unit, observedAt, stale, valid, extra = [
     const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
     use.setAttribute('href', '/icons/sprite.svg#i-alert');
     icon.append(use);
-    warning.append(icon);
+    warning.append(icon,el('span','meteo-warning-label',alert.label));
     heading.append(warning);
   }
   card.append(heading);
@@ -118,7 +118,7 @@ function readingCard({ station, value, unit, observedAt, stale, valid, extra = [
     const chevronUse = document.createElementNS('http://www.w3.org/2000/svg', 'use');
     chevronUse.setAttribute('href', '/icons/sprite.svg#i-chart');
     chevron.append(chevronUse);
-    card.append(chevron);
+    const hint=el('span','meteo-history-hint','Storico');hint.append(chevron);card.append(hint);
   }
   return card;
 }

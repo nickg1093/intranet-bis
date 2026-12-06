@@ -1,3 +1,4 @@
+import {pickChoice} from './browser-choice.mjs';
 // Real browser test with a disposable DB and deterministic, explicitly simulated notices.
 import assert from 'node:assert/strict';
 import {mkdir,rm,mkdtemp,readFile} from 'node:fs/promises';
@@ -45,7 +46,7 @@ try{
    await audit('filtered');
    await page.locator('#ordinances-reset').click();
    assert.equal(await page.locator('#ordinances-filters').isVisible(),false);await page.locator('#ordinances-filter-toggle').click();assert.equal(await page.locator('#ordinances-filters').isVisible(),true);
-   await page.locator('#ordinances-zone').selectOption('San Marco');assert.equal(await page.locator('#ordinances-list article').count(),1);
+   await pickChoice(page,'ordinances-zone','San Marco');assert.equal(await page.locator('#ordinances-list article').count(),1);
    status=503;await page.locator('#ordinances-refresh').click();await page.waitForFunction(()=>document.querySelector('#ordinances-status').textContent.includes('Risultati precedenti conservati'));
    await page.locator('#ordinances-reset').click();assert.match(await page.locator('#ordinances-status').innerText(),/Risultati precedenti conservati/);
    status=403;await page.locator('#ordinances-refresh').click();await page.waitForFunction(()=>document.querySelector('#ordinances-status').textContent.includes('Privacy'));

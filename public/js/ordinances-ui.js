@@ -1,3 +1,4 @@
+import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=4';
 import {declaredGroup,groupLabels,localDay} from './ordinances-periods.js?v=3';
 import {selectRecords,availableZones,zonesOf,resultCounts,analysisOf,displayNumber,searchCoverage,textMatches} from './ordinances-consultation.js?v=3';
 let initialized=false,flight=null,data=null,visibleLimit=20,loadState='idle',generation=0,queued=false,debounce=null;
@@ -114,7 +115,7 @@ function updateZones(result){
  const values=result.mode==='partitioned'?result.zones:availableZones(result.records);
  const zones=[...new Set([...values,...(selected!=='all'&&selected!=='unknown'?[selected]:[])])].sort((a,b)=>a.localeCompare(b,'it'));
  selector.replaceChildren(new Option('Tutte le zone','all'),new Option('Non identificata','unknown'),...zones.map(z=>new Option(z,z)));
- selector.value=selected;
+ selector.value=selected;syncChoicePicker('ordinances-zone');
 }
 function clearDenied(){
  loadState='denied';data=null;expanded.clear();queued=false;
@@ -179,13 +180,14 @@ function changeFilters({debounced=false}={}){
 }
 export function activateOrdinances(){
   if(!initialized){
+    for(const id of ['ordinances-source','ordinances-zone','ordinances-sort'])setupChoicePicker(id);
     el('ordinances-refresh').addEventListener('click',()=>void load());
     const toggle=el('ordinances-filter-toggle'),filters=el('ordinances-filters');toggle.addEventListener('click',()=>{filters.hidden=!filters.hidden;toggle.setAttribute('aria-expanded',String(!filters.hidden))});
     const update=()=>changeFilters();
     el('ordinances-query').addEventListener('input',()=>changeFilters({debounced:true}));
     for(const id of ['ordinances-source','ordinances-zone','ordinances-sort','ordinances-period'])el(id).addEventListener('change',update);
     for(const tab of document.querySelectorAll('[data-period]'))tab.addEventListener('click',()=>{el('ordinances-period').value=tab.dataset.period;for(const t of document.querySelectorAll('[data-period]'))t.setAttribute('aria-pressed',String(t===tab));update()});
-    el('ordinances-reset').addEventListener('click',()=>{el('ordinances-query').value='';for(const id of ['ordinances-source','ordinances-zone','ordinances-period'])el(id).value='all';el('ordinances-sort').value='priority';for(const t of document.querySelectorAll('[data-period]'))t.setAttribute('aria-pressed',String(t.dataset.period==='all'));update()});
+    el('ordinances-reset').addEventListener('click',()=>{el('ordinances-query').value='';for(const id of ['ordinances-source','ordinances-zone','ordinances-period'])el(id).value='all';el('ordinances-sort').value='priority';for(const id of ['ordinances-source','ordinances-zone','ordinances-sort'])syncChoicePicker(id);for(const t of document.querySelectorAll('[data-period]'))t.setAttribute('aria-pressed',String(t.dataset.period==='all'));update()});
     el('ordinances-more').addEventListener('click',()=>{if(isPartitioned())void load({append:true});else{visibleLimit+=20;render()}});
     initialized=true;
   }

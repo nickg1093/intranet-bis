@@ -10,6 +10,15 @@ on:
       - 'scripts/crew-privacy-browser.mjs'
       - 'scripts/machine-boat-browser.mjs'
       - 'scripts/shift-color-browser.mjs'
+      - 'scripts/browser-choice.mjs'
+      - 'scripts/navigation-audit-browser.mjs'
+      - 'public/js/reminders.js'
+      - 'public/js/legal-preview.js'
+      - 'public/js/legal-return.js'
+      - 'public/js/choice-picker.js'
+      - 'public/js/schedule-ui.js'
+      - 'public/login.html'
+      - 'public/js/discussion.js'
       - 'public/js/preferences-ui.js'
       - 'public/js/shifts-ui.js'
       - 'public/js/shift-colors.js'
@@ -80,6 +89,7 @@ jobs:
           REVIEW_BASELINE_URL=http://127.0.0.1:3136 node scripts/crew-browser.mjs || status=1
           REVIEW_BASELINE_URL=http://127.0.0.1:3136 node scripts/machine-boat-browser.mjs || status=1
           node scripts/shift-color-browser.mjs || status=1
+          REVIEW_BASELINE_URL=http://127.0.0.1:3136 node scripts/navigation-audit-browser.mjs || status=1
           exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -92,4 +102,5 @@ jobs:
             work/crew-privacy-browser/
             work/machine-boat-browser/
             work/shift-color-browser/
+            work/navigation-audit-browser/
           if-no-files-found: warn
