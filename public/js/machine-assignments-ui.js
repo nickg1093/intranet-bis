@@ -8,7 +8,7 @@ import { transitAlertCopy } from './transit-alert-copy.js';
 import { askConfirm, showNotice, beginAction } from './ui-feedback.js';
 import {openDetailDialog,closeDetailDialog} from './detail-dialog.js?v=2';
 import {bandClock,bandName} from './machine-boat-display.js';
-import {setupChoicePicker,syncChoicePicker,closeChoicePickers} from './choice-picker.js?v=4';
+import {setupChoicePicker,syncChoicePicker,closeChoicePickers} from './choice-picker.js?v=5';
 
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char =>

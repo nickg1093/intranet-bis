@@ -1,9 +1,9 @@
-import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=4';
+import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=5';
 import {crewCodesHTML} from './crew-ui.js?v=4';
 import { withLoading } from './ui-feedback.js';
 import { formatCivilDate } from './date-format.js';
 import { futureDepartures, groupTripsByDestination, hhmm, routeStyle, secondsForService, secondsOf, veniceClock } from './schedule-motion.js';
-import { getTripAlerts, initMachineAssignments, refreshAssignmentsIfNeeded, refreshTransitAlerts } from './machine-assignments-ui.js?v=11';
+import { getTripAlerts, initMachineAssignments, refreshAssignmentsIfNeeded, refreshTransitAlerts } from './machine-assignments-ui.js?v=12';
 import { transitAlertCopy } from './transit-alert-copy.js';
 import {boatAt} from './machine-boat-display.js';
 
@@ -143,8 +143,7 @@ function renderList() {
     (!duty || trip.duties?.some(assignment => assignment.code === duty)));
   const nowSeconds = secondsForService(schedule.serviceDate, veniceClock());
   const trips = query ? filtered : futureDepartures(filtered, schedule.serviceDate, veniceClock(), showAllTrips);
-  $('gtfs-scope').textContent = showAllTrips ? 'Tutte le corse · Mostra da ora' : 'Da ora · Tutte le corse';
-  $('gtfs-scope').setAttribute('aria-pressed', String(showAllTrips));
+  for(const button of $('gtfs-scope').querySelectorAll('button[data-scope]')){const selected=(button.dataset.scope==='all')===showAllTrips;button.setAttribute('aria-pressed',String(selected));button.querySelector('.ic').style.visibility=selected?'visible':'hidden';}
   if (!query) {
     if (duty) {
       const dutyTrips = trips.map(trip => ({ trip, segment: dutySegment(trip, duty) }))
@@ -338,7 +337,7 @@ export function initSchedule() {
     if (!event.target.closest('.schedule-stop-search')) closeStopSuggestions();
   });
   $('gtfs-more').addEventListener('click', () => { visibleCount += 35; renderList(); });
-  $('gtfs-scope').addEventListener('click', () => { showAllTrips = !showAllTrips; visibleCount = 35; renderList(); });
+  $('gtfs-scope').addEventListener('click', event => {const button=event.target.closest('button[data-scope]');if(!button)return;const next=button.dataset.scope==='all';if(next===showAllTrips)return;showAllTrips=next;visibleCount=35;renderList();});
   $('schedule-transit-alerts').addEventListener('click', async event => {
     const button = event.target.closest('button[data-trip][data-service-date]');
     if (!button) return;

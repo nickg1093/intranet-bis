@@ -490,7 +490,10 @@ svg.privacy-hero { width: 42px; height: 42px; color: var(--accent); }
 .discussion-message-actions button, .discussion-quote { border: 0px; background: transparent; color: var(--accent); cursor: pointer; font: inherit; min-height: 32px; }
 .discussion-quote { display: block; padding: 5px 8px; text-align: start; max-width: 100%; overflow-wrap: anywhere; }
 .discussion-day { align-self: center; color: var(--muted); font-size: var(--fs-xs); padding: 5px; }
-#discussion-compose { display: grid; grid-template-columns: minmax(0px, 1fr) auto; gap: 8px; align-items: end; padding-top: 10px; }
+#discussion-compose { display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: 8px; align-items: end; padding-top: 10px; }
+#discussion-compose textarea,#discussion-audience{grid-column:1/-1;margin:0}
+#discussion-send{grid-column:2;min-height:44px;white-space:nowrap;justify-self:end}
+@media(max-width:600px){#discussion-compose{grid-template-columns:minmax(0,1fr)}#discussion-send{grid-column:1;justify-self:stretch}}
 #discussion-compose label, .discussion-reply { grid-column: 1 / -1; }
 #discussion-compose textarea { display: block; width: 100%; min-width: 0px; min-height: calc(3em + 22px); padding: 10px 12px; resize: none; overflow-y: hidden; color: var(--fg); font: inherit; line-height: 1.5; }
 #discussion-compose textarea::placeholder { color: var(--muted); opacity: 1; }
@@ -846,8 +849,11 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 .shift-run-handovers { list-style:none; margin:0 12px 12px; padding:0; color:var(--muted); font-size:var(--fs-xs); }
 .shift-run-handovers li { display:grid; grid-template-columns:52px minmax(0,1fr); gap:8px; padding-block:4px; }
 .shift-run-handovers time { color:var(--fg); font-weight:700; font-variant-numeric:tabular-nums; }
-.schedule-list-filters { display: flex; flex-wrap: wrap; gap: 10px; }
-.schedule-list-filters .schedule-line-filter { flex: 1 1 150px; min-width: 0px; }
+.schedule-list-filters { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:stretch }
+.schedule-list-filters .schedule-line-filter{max-width:none;min-width:0;margin:14px 0 0;display:grid;grid-template-rows:auto 1fr;grid-template-rows:subgrid;grid-row:span 2}
+.schedule-list-filters .shared-choice{align-items:stretch}
+.schedule-list-filters .shared-choice-trigger{height:100%}
+@media(max-width:600px){.schedule-list-filters{grid-template-columns:minmax(0,1fr)}.schedule-list-filters .schedule-line-filter{grid-row:auto;grid-template-rows:auto auto;margin:0}}
 .schedule-trip-copy .schedule-duty-label, .schedule-rail-head .schedule-rail-duty { color: var(--accent); font-weight: 700; }
 .schedule-rail-stop .schedule-handover { color: var(--warn); font-weight: 750; }
 .schedule-machine-badge { flex: 0 0 auto; padding: 4px 6px; border-radius: 7px; color: var(--fg); font-size: var(--fs-xs); font-weight: 800; }
@@ -2024,7 +2030,8 @@ html.ui-detail-open{overflow:hidden;overscroll-behavior:none}
 .btn.btn-destructive{color:var(--late);border-color:var(--late)}
 
 /* UX audit v128: shared controls and explicit action/state labels. */
-#gtfs-scope{min-height:44px;white-space:normal}
+#gtfs-scope button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;white-space:normal;overflow-wrap:normal}
+#gtfs-scope .ic{flex:none}
 .tide-interval .shared-choice{width:auto;min-width:7rem;max-width:100%}
 .meteo-reading-interactive{padding-inline-end:0}
 .meteo-history-hint{display:flex;align-items:center;gap:4px;justify-content:flex-end;color:var(--accent);font-size:var(--fs-xs);font-weight:650;margin-top:4px}

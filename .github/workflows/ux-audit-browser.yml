@@ -12,6 +12,7 @@ on:
       - 'scripts/shift-color-browser.mjs'
       - 'scripts/browser-choice.mjs'
       - 'scripts/navigation-audit-browser.mjs'
+      - 'scripts/residual-ux-browser.mjs'
       - 'public/js/reminders.js'
       - 'public/js/legal-preview.js'
       - 'public/js/legal-return.js'
@@ -83,6 +84,7 @@ jobs:
           done
           curl -fsS http://127.0.0.1:3136/login.html >/dev/null
           status=0
+          REVIEW_BASELINE_URL=http://127.0.0.1:3136 node scripts/residual-ux-browser.mjs || status=1
           node scripts/crew-privacy-browser.mjs || status=1
           REVIEW_BASELINE_URL=http://127.0.0.1:3136 node scripts/design-system-browser.mjs || status=1
           node scripts/ux-audit-browser.mjs || status=1
@@ -103,4 +105,5 @@ jobs:
             work/machine-boat-browser/
             work/shift-color-browser/
             work/navigation-audit-browser/
+            work/residual-ux-browser/
           if-no-files-found: warn

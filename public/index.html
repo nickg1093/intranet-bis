@@ -6,7 +6,7 @@
   <title>ALI Utility - Gestione Imbarcazioni</title>
   <script src="/js/theme-init.js"></script>
   <link rel="stylesheet" href="/css/app.css">
-  <link rel="stylesheet" href="/css/unified-ui.css?v=15">
+  <link rel="stylesheet" href="/css/unified-ui.css?v=16">
   <link rel="stylesheet" href="/css/shift-swaps.css?v=76">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/app-icon.svg?v=3" type="image/svg+xml">
@@ -244,7 +244,7 @@
         <div id="schedule-list-panel" role="tabpanel" aria-labelledby="schedule-tab-list" hidden>
           
           <div class="field vessel-search schedule-stop-search"><label for="gtfs-stop-filter">Cerca una fermata</label><input id="gtfs-stop-filter" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="gtfs-stop-suggestions" placeholder="Scrivi il nome della fermata"><div id="gtfs-stop-suggestions" class="vessel-suggestions" role="listbox" hidden></div></div>
-          <div class="schedule-list-heading"><p id="gtfs-list-status" class="muted" role="status"></p><button id="gtfs-scope" class="btn btn-secondary" type="button" aria-pressed="false">Da ora · Tutte le corse</button></div>
+          <div class="schedule-list-heading"><p id="gtfs-list-status" class="muted" role="status"></p><div id="gtfs-scope" class="shift-view-switch" role="group" aria-label="Intervallo delle partenze"><button type="button" data-scope="now" aria-pressed="true"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-check"/></svg><span>Da ora</span></button><button type="button" data-scope="all" aria-pressed="false"><svg class="ic sm" aria-hidden="true" style="visibility:hidden"><use href="/icons/sprite.svg#i-check"/></svg><span>Tutte le corse</span></button></div></div>
           <div id="gtfs-list" class="gtfs-trip-list"></div>
           <button id="gtfs-more" class="btn btn-secondary" type="button" hidden>Mostra altre corse</button>
         </div>
@@ -431,7 +431,7 @@
 
   <div id="swap-calendar-modal" class="modal-overlay" hidden><section class="modal-body surface shift-review-dialog" role="dialog" aria-modal="true" aria-labelledby="swap-calendar-title"><div class="modal-header"><h2 id="swap-calendar-title"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg> Il mio calendario</h2><button id="swap-calendar-close" class="ibtn" type="button" aria-label="Chiudi calendario"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div><div class="shift-period-bar swap-month-bar"><strong id="swap-calendar-period" aria-live="polite"></strong><div class="shift-period-buttons"><button id="swap-calendar-prev" type="button" aria-label="Mese precedente" class="shift-control"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-chevron-left"/></svg></button><button id="swap-calendar-today" type="button" class="shift-control"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-calendar"/></svg><span>Mese corrente</span></button><button id="swap-calendar-next" type="button" aria-label="Mese successivo" class="shift-control"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-chevron-right"/></svg></button></div></div><p id="swap-calendar-status" role="status" class="muted"></p><div id="swap-calendar-items" class="swap-calendar-list"></div></section></div>
 <div id="swap-review-modal" class="modal-overlay" hidden><section class="modal-body surface shift-review-dialog ui-consult-shell" role="dialog" aria-modal="true" aria-labelledby="swap-review-title"><div class="modal-header"><h2 id="swap-review-title">Controlla la richiesta</h2><button id="swap-review-close" class="ibtn" type="button" aria-label="Chiudi riepilogo"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div><div id="swap-review-data" class="shift-review-data"></div><div id="swap-review-comparison"></div><p id="swap-review-note" class="muted">Accordo fra colleghi: non sostituisce l’autorizzazione dell’azienda.</p><p id="swap-review-error" class="alert-box error" role="alert" hidden></p><div class="shift-form-actions"><a id="swap-review-mail-link" class="btn btn-primary" hidden><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-mail"/></svg><span>Apri app di posta</span></a><button id="swap-review-confirm" type="button" class="btn btn-primary"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-check"/></svg><span>Conferma</span></button><button id="swap-review-cancel" type="button" class="btn btn-secondary"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-edit"/></svg><span>Modifica</span></button></div></section></div>
-  <script type="module" src="/js/app.js?v=101"></script>
+  <script type="module" src="/js/app.js?v=102"></script>
   <script type="module" src="/js/password-controls.js"></script>
 </body>
 </html>

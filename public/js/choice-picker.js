@@ -19,7 +19,7 @@ function position(p){
  const viewport=window.visualViewport;
  const vx=viewport?.offsetLeft||0,vy=viewport?.offsetTop||0;
  const vw=viewport?.width||innerWidth,vh=viewport?.height||innerHeight;
- const d=p.trigger.closest('dialog[open]'),dr=d?.getBoundingClientRect();
+ const d=p.trigger.closest('dialog[open],.swap-sheet-dialog[role=dialog]'),dr=d?.getBoundingClientRect();
  const r=p.trigger.getBoundingClientRect(),gap=4,pad=6;
  const left=Math.max(vx+pad,dr?dr.left+d.clientLeft+pad:-Infinity);
  const right=Math.min(vx+vw-pad,dr?dr.left+d.clientLeft+d.clientWidth-pad:Infinity);
@@ -81,7 +81,7 @@ window.addEventListener('popstate',e=>{
 document.addEventListener('click',e=>{
  if(active&&!active.wrap.contains(e.target)&&!active.panel.contains(e.target)){e.preventDefault();e.stopImmediatePropagation();close(true);}
 },true);
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&active){e.preventDefault();e.stopImmediatePropagation();close(true);}},true);
+document.addEventListener('keydown',e=>{if(!active)return;if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();close(true);}else if(e.key==='Tab'&&active.panel.contains(document.activeElement)){close(true);}},true);
 document.addEventListener('cancel',e=>{if(active){e.preventDefault();e.stopImmediatePropagation();close(true);}},true);
 document.addEventListener('scroll',e=>{if(active&&!active.panel.contains(e.target))position(active);},true);
 window.addEventListener('resize',()=>{if(active)position(active);});
@@ -131,7 +131,7 @@ export function setupChoicePicker(id,{search=false,allowEmpty=false}={}){
   history.scrollRestoration='manual';
   history.pushState({...history.state,[key]:p.token},'',location.href);
   active=p;panel.style.visibility='hidden';panel.style.top='0px';panel.style.left='0px';panel.style.width='1px';panel.style.maxHeight='1px';
-  (trigger.closest('dialog[open]')||document.body).append(panel);panel.hidden=false;trigger.setAttribute('aria-expanded','true');if(query)query.value='';
+  (trigger.closest('dialog[open],.swap-sheet-dialog[role=dialog]')||document.body).append(panel);panel.hidden=false;trigger.setAttribute('aria-expanded','true');if(query)query.value='';
   render();restoreScroll(scroll);position(p);
   // A tap on the field opens the list without immediately summoning the
   // software keyboard; search remains a separate explicit input.
