@@ -134,7 +134,7 @@ app.use('/api/auth', authRoutes);
 
 app.use(requireAuth);
 app.get('/cambi', (req,res) => {const id=req.query.richiesta;const valid=typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);return res.set('Cache-Control','no-store, private').set('X-Robots-Tag','noindex, nofollow').redirect('/?view=cambi'+(valid?'&richiesta='+encodeURIComponent(id):''));});
-app.get('/documenti', (req,res)=>{if(req.query.gestione==='1'&&req.user.role!=='admin')return res.status(403).send('Accesso riservato agli amministratori.');res.set('Cache-Control','no-store, private').set('X-Robots-Tag','noindex, nofollow').sendFile(path.join(__dirname,'views/documenti.html'));});
+app.get('/documenti', (req,res)=>{if(req.query.gestione==='1'&&req.user.role!=='admin')return res.status(403).send('Accesso riservato agli amministratori.');res.set('Cache-Control','no-store, private').set('X-Robots-Tag','noindex, nofollow').redirect('/?view=documenti'+(req.query.gestione==='1'?'&gestione=1':''));});
 app.get('/ordinanze', (_req,res) => res.set('Cache-Control','no-store, private').set('X-Robots-Tag','noindex, nofollow').sendFile(path.join(__dirname,'views/ordinanze.html')));
 app.use('/api', (req, res, next) => {
   if(!req.user)return next();
@@ -144,6 +144,15 @@ app.use('/api', (req, res, next) => {
 
 // Le anteprime hanno nomi versionati e sono identiche per tutti: il browser le
 // conserva sul dispositivo, evitando nuovi trasferimenti a ogni accesso.
+// Serve only pinned PDF rendering assets from the authenticated origin.
+const pdfAssets=path.join(__dirname,'../node_modules/pdfjs-dist');
+app.get('/vendor/pdfjs/:asset',(req,res,next)=>{
+  if(!['pdf.mjs','pdf.worker.mjs'].includes(req.params.asset))return next();
+  res.type('application/javascript').sendFile(path.join(pdfAssets,'legacy/build',req.params.asset));
+});
+for(const directory of ['cmaps','standard_fonts']){
+  app.use('/vendor/pdfjs/'+directory,express.static(path.join(pdfAssets,directory),{index:false,redirect:false,fallthrough:false,cacheControl:false}));
+}
 app.use('/media', express.static(path.join(__dirname, '../public/media'), { maxAge: '30d', immutable: true }));
 app.get('/legal.html',(_req,res)=>res.set('Cache-Control','no-store').type('html').send(legalNotice.html.replace('<a class="btn btn-secondary" href="/login.html">Torna all’accesso</a>','<a id="legal-return" class="btn btn-secondary" href="/login.html">Torna all’accesso</a><script src="/js/legal-return.js" defer></script>')));
 app.use(express.static(path.join(__dirname, '../public')));

@@ -1,4 +1,5 @@
 import {initCrewUI} from './crew-ui.js?v=4';
+import {initDocuments,activateDocuments,deactivateDocuments,endDocumentSession} from './documents-ui.js?v=3';
 import {initDetailDialogs,closeDetailDialog} from './detail-dialog.js?v=2';
 import {initHeaderNavigation} from './header-navigation.js?v=2';
 import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=72';
@@ -79,6 +80,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initNotifications(openNotificationTarget);
   initExternalLinks();
   syncHeaderNavigation=initHeaderNavigation();
+  initDocuments({changeMode:async manage=>{if(manage&&!await ensurePrivacy('administrative'))return;await openView('documenti',null,manage);}});
   document.getElementById('home-cambi').addEventListener('click',()=>{
     if(['captain','sailor'].includes(currentUser?.professional_role))openView('cambi');
   });
@@ -203,6 +205,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       const response = await fetch('/api/auth/logout', { method: 'POST' });
       if (!response.ok) throw new Error('Uscita non riuscita. Riprova.');
+      endDocumentSession();
       window.location.href = '/login.html';
     } catch (error) { showNotice(error.message, 'error'); }
     finally { finish(); }
@@ -233,7 +236,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if(handleSwapBack())return;
     if (history.state?.view) return history.back();
     const url = new URL(location.href);
-    url.searchParams.delete('view');url.searchParams.delete('richiesta');
+    url.searchParams.delete('view');url.searchParams.delete('richiesta');url.searchParams.delete('gestione');
     history.replaceState(null, '', url);
     showView(null);
   });
@@ -241,7 +244,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if(closeDetailDialog())return;
     if(!await requestSwapHome())return;
     if(document.getElementById('dashboard').hidden){
-      const url=new URL(location.href);url.searchParams.delete('view');url.searchParams.delete('richiesta');
+      const url=new URL(location.href);url.searchParams.delete('view');url.searchParams.delete('richiesta');url.searchParams.delete('gestione');
       history.pushState({view:null},'',url);await showView(null);
       document.getElementById('home-customize')?.focus({preventScroll:true});
     }
@@ -254,6 +257,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if(initialContext?.view==='marea'&&['24','48','72'].includes(initialContext.interval)){document.getElementById('tide-interval').value=initialContext.interval;syncChoicePicker('tide-interval');}
   void showView(new URL(location.href).searchParams.get('view')).then(()=>{if(initialContext){const state={...history.state};delete state.aliLegalReturn;history.replaceState(state,'',location.href);requestAnimationFrame(()=>window.scrollTo({top:initialContext.scroll||0,behavior:'instant'}));}});
   document.getElementById('btn-admin').addEventListener('click', async () => { if(!await ensurePrivacy('administrative'))return; modalAdmin.hidden = false; await withLoading('Caricamento amministrazione…',async()=>{await Promise.all([loadAdminUsers(),loadAdminUsage()]); selectAdminTab(adminUsers.some(isPendingUser) ? 'pending' : 'users');}); });
+  document.getElementById('admin-documents').addEventListener('click',async()=>{if(!await ensurePrivacy('administrative'))return;modalAdmin.hidden=true;await openView('documenti',null,true);});
   document.getElementById('admin-download-backup').addEventListener('click', async event => {
     const finish = beginAction(event.currentTarget, 'Preparazione…'); if (!finish) return;
     try {
@@ -394,20 +398,21 @@ async function refreshSession() {
   await sessionRefreshPromise;
 }
 
-const views = new Set(['marea', 'flotta', 'orari', 'turni', 'visibilita','cambi']);
+const views = new Set(['marea', 'flotta', 'orari', 'turni', 'visibilita','cambi','documenti']);
 let viewRevision=0,syncHeaderNavigation=()=>{};
 async function showView(name,swapContext=null) {
   const revision=++viewRevision;
-  if(name==='turni' && !await ensurePrivacy('calendar')) { if(revision===viewRevision){const url=new URL(location.href);url.searchParams.delete('view');url.searchParams.delete('richiesta');history.replaceState({view:null},'',url);showView(null);} return; }
+  if(name==='turni' && !await ensurePrivacy('calendar')) { if(revision===viewRevision){const url=new URL(location.href);url.searchParams.delete('view');url.searchParams.delete('richiesta');url.searchParams.delete('gestione');history.replaceState({view:null},'',url);showView(null);} return; }
   if(revision!==viewRevision)return;
   deactivateReportWatermarks();
   const active = views.has(name) ? name : null;
   if(active!=='cambi')deactivateSwapView();
+  if(active!=='documenti')deactivateDocuments();
   document.getElementById('dashboard').hidden = Boolean(active);
   document.getElementById('view-toolbar').hidden = !active;
   document.getElementById('nav-section-actions').hidden=!active;
   syncHeaderNavigation();
-  document.getElementById('view-title').textContent = active === 'visibilita' ? 'Meteo lagunare' : active==='cambi'?'Cambio turno':active==='turni'?'Calendario turni':active ? active[0].toLocaleUpperCase('it') + active.slice(1) : '';
+  document.getElementById('view-title').textContent = active === 'visibilita' ? 'Meteo lagunare' : active==='cambi'?'Cambio turno':active==='turni'?'Calendario turni':active==='documenti'?'Documenti utili':active ? active[0].toLocaleUpperCase('it') + active.slice(1) : '';
   document.querySelectorAll('.app-view').forEach(panel => { panel.hidden = panel.dataset.view !== active; });
   // Reset only on navigation, never after a delayed data request: the user may
   // already be reading, scrolling or opening a choice in the new view.
@@ -423,12 +428,14 @@ async function showView(name,swapContext=null) {
   if (active === 'flotta' && !document.getElementById('fleet-reports').hidden) loadAllReports();
   if (active === 'turni') await withLoading('Caricamento calendario…',()=>activateShifts(currentUser));
   if(active==='cambi'){clearSwapActivityNotice();await withLoading('Caricamento cambi…',()=>activateSwapView(new URL(location.href).searchParams.get('richiesta'),swapContext));}
+  if(active==='documenti')await withLoading('Caricamento documenti…',()=>activateDocuments(new URL(location.href).searchParams.get('gestione')==='1'));
   if(revision===viewRevision)syncReportProtection();
 }
-function openView(name,swapContext=null) {
+function openView(name,swapContext=null,documentsManagement=false) {
   if (!views.has(name)) return;
   const url = new URL(location.href);
-  url.searchParams.set('view', name);url.searchParams.delete('richiesta');
+  url.searchParams.set('view', name);url.searchParams.delete('richiesta');url.searchParams.delete('gestione');
+  if(name==='documenti'&&documentsManagement)url.searchParams.set('gestione','1');
   history.pushState({ view: name }, '', url);
   return showView(name,swapContext);
 }

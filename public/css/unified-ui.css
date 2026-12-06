@@ -2076,3 +2076,22 @@ button.home-panel .home-panel-title::after{content:'›';font-size:1.35em;margin
 /* Only placement, no separate visual vocabulary. */
 .documents-page .shift-form{display:grid;gap:12px;min-width:0}
 .documents-page .document-row .shift-form-actions{margin-top:4px}
+
+/* Documenti utili: vista interna e finestre condivise, solo regole di layout. */
+.documents-page{display:grid;align-content:start;gap:12px;min-width:0}
+.documents-page>p{margin:0}
+.document-editor{display:grid;gap:12px;padding:12px;min-width:0}
+.document-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;margin-bottom:12px}
+.document-collection{min-width:0}
+.document-thumbnail.btn{position:relative;display:grid;place-items:center;min-width:0;width:min(100%,240px);height:144px;overflow:hidden;padding:6px;align-self:start;justify-self:start}
+.document-thumbnail canvas{display:block;width:100%;height:100%;min-height:0;object-fit:contain}
+.document-thumbnail .document-thumb-fallback{display:grid;place-items:center;gap:6px;text-align:center;min-width:0;font-size:var(--fs-sm)}
+.document-thumb-fallback .ic{width:28px;height:28px}
+.document-manage-actions{padding-top:8px;border-top:1px solid var(--line);margin-top:4px}
+#document-preview [hidden],.document-thumbnail [hidden]{display:none!important}
+#document-preview .document-preview-area{max-width:100%;min-width:0}
+#document-preview .document-preview-area canvas{display:block;width:auto;max-width:100%;height:auto;margin-inline:auto;background:white}
+#document-preview .document-preview-area[data-zoom='true'] canvas{width:180%;max-width:none;margin:0}
+.document-pdf-controls{align-items:center;justify-content:center;flex-wrap:wrap}
+#document-preview .shift-form-actions{flex-wrap:wrap}
+#document-preview .btn{text-decoration:none;min-height:44px;white-space:normal}

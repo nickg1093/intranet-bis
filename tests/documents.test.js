@@ -42,6 +42,8 @@ test('Documenti HTTP: solo account approvati, CRUD amministratore, file non pubb
  const raw=(revision,body,bytes,id=aid)=>({method:'POST',headers:{'Content-Type':'application/octet-stream','X-Documents-Revision':String(revision),'X-Documents-Account':String(id),'X-Documents-Metadata':Buffer.from(JSON.stringify(body)).toString('base64')},body:bytes});
  try{
   const guest=await call('/documenti','',{headers:{Accept:'text/html'}});assert.equal(guest.status,302);assert.equal(guest.headers.get('location'),'/login.html?returnTo=%2Fdocumenti');
+  const guestView=await call('/?view=documenti','',{headers:{Accept:'text/html'}});assert.equal(guestView.status,302);assert.equal(guestView.headers.get('location'),'/login.html?returnTo=%2Fdocumenti');
+  const alias=await call('/documenti',member,{headers:{Accept:'text/html'}});assert.equal(alias.status,302);assert.equal(alias.headers.get('location'),'/?view=documenti');
   assert.equal((await call('/api/documents')).status,401);assert.equal((await call('/documenti?gestione=1',member,{headers:{Accept:'text/html'}})).status,403);
   assert.equal((await call('/api/documents',member,raw(0,{title:'Non consentito'},PNG,mid))).status,403);
   assert.equal((await call('/api/documents',admin,raw(0,{title:'File'},PNG,mid))).status,409);
@@ -49,9 +51,12 @@ test('Documenti HTTP: solo account approvati, CRUD amministratore, file non pubb
   const bytes=makePdf(3*1024*1024);const post=await call('/api/documents',admin,raw(0,{title:'PDF di prova',description:'Test',visible:true},bytes));assert.equal(post.status,201,await post.text());
   const li=await (await call('/api/documents',member)).json();const id=li.items[0].id;assert.equal(li.revision,undefined);assert.equal(li.items[0].chunks,undefined);
   assert.equal((await call('/api/documents/'+id+'/file')).status,401);
+  assert.equal((await call('/api/documents/'+id+'/download')).status,401);
+  const download=await call('/api/documents/'+id+'/download',member);assert.equal(download.status,200);assert.match(download.headers.get('content-disposition'),/^attachment;/);assert.match(download.headers.get('cache-control'),/no-store/);assert.deepEqual(Buffer.from(await download.arrayBuffer()),bytes);
   const file=await call('/api/documents/'+id+'/file',member);assert.equal(file.status,200);assert.equal(file.headers.get('content-type'),'application/pdf');assert.match(file.headers.get('cache-control'),/no-store/);assert.deepEqual(Buffer.from(await file.arrayBuffer()),bytes);
   const patch=await call('/api/documents/'+id,admin,{method:'PATCH',headers:{'Content-Type':'application/json','X-Documents-Revision':'1','X-Documents-Account':String(aid)},body:JSON.stringify({visible:false})});assert.equal(patch.status,200);
   assert.equal((await call('/api/documents/'+id+'/file',member)).status,404);
+  assert.equal((await call('/api/documents/'+id+'/download',member)).status,404);
   assert.equal((await call('/api/documents/'+id+'/file',admin)).status,200);
   db.prepare('UPDATE users SET active=0 WHERE id=?').run(mid);assert.equal((await call('/api/documents',member)).status,401);
   db.prepare('UPDATE users SET active=1,approved_at=NULL WHERE id=?').run(mid);assert.equal((await call('/api/documents',member)).status,401);

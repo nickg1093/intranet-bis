@@ -3,13 +3,14 @@ import {createHash} from 'node:crypto';
 import {createDocumentStore} from '../src/services/documents-store.js';
 export const TEST_KEY=Buffer.alloc(32,27);
 export const PNG=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64');
-export function makePdf(size=3*1024*1024){
+export function makePdf(size=3*1024*1024,pages=1){
  // Structurally valid small PDF plus a large comment; fixture is never a real document.
  const prefix='%PDF-1.4\n';
  let text=prefix+'%'+('x'.repeat(size-prefix.length-1024))+'\n',offsets=[0];
- for(const obj of ['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>']){offsets.push(Buffer.byteLength(text));text+=offsets.length-1+' 0 obj\n'+obj+'\nendobj\n';}
+ const pageObjects=Array.from({length:pages},()=> '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>');
+ for(const obj of ['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids ['+pageObjects.map((_,i)=>(i+3)+' 0 R').join(' ')+'] /Count '+pages+' >>',...pageObjects]){offsets.push(Buffer.byteLength(text));text+=offsets.length-1+' 0 obj\n'+obj+'\nendobj\n';}
  const xref=Buffer.byteLength(text);
- text+='xref\n0 4\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+ text+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
  return Buffer.from(text);
 }
 export function makeDocumentFixture(){
