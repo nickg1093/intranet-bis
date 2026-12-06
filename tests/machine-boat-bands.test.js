@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {machineContext,resolveAnchor,bandsFor,sliceBands,boatForInterval,serviceSeconds} from '../src/services/machine-boat-bands.js';
+import {machineContext,resolveAnchor,bandsFor,sliceBands,boatForInterval,serviceSeconds,manualContext,anchorValid} from '../src/services/machine-boat-bands.js';
 const stop=(name,time,sequence)=>({name,time,sequence,stopId:name});
 const trip=(id,stops)=>({id,machineShift:'X1',routeId:'B',origin:stops[0].name,destination:stops.at(-1).name,stops:stops.slice(0,-1),terminus:stops.at(-1)});
 const a=trip('a',[stop('Venezia','23:40:00',1),stop('Pontile','23:55:00',2),stop('Aeroporto','24:20:00',3)]);
@@ -11,14 +11,16 @@ const context=()=>machineContext(schedule,'X1');
 const row=(ctx,anchor,id)=>{const x=resolveAnchor(anchor,ctx);assert.ok(!x.error,x.error);return {...x,boat_id:id,nome:id?String(id):null,soglia_tronchetto:id===107?90:70};};
 test('boundaries are exact GTFS seconds, preserve midnight and reject silent relocation',()=>{
  const ctx=context();assert.equal(ctx.from,serviceSeconds('23:40'));assert.equal(ctx.to,serviceSeconds('25:05'));
- const during=resolveAnchor({kind:'time',time:'00:05',next_day:true},ctx);assert.equal(during.status,422);assert.ok(during.options.some(x=>x.trip_id==='b'&&x.kind==='departure'));
- assert.equal(resolveAnchor({kind:'time',time:'00:05'},ctx).status,400);
- const gap=resolveAnchor({kind:'time',time:'00:25',next_day:true},ctx);assert.equal(gap.anchor_kind,'time');assert.equal(gap.second,87900);
- assert.equal(resolveAnchor({kind:'stop',trip_id:'b',stop_sequence:2},ctx).second,89100);
+ assert.equal(resolveAnchor({kind:'time',time:'00:05',next_day:true},ctx).status,400);
+ assert.equal(resolveAnchor({kind:'time',time:'00:25',next_day:true},ctx).status,400);
+ assert.equal(resolveAnchor({kind:'stop',trip_id:'b',stop_sequence:2},ctx).status,400);
+ const manual=manualContext();assert.equal(resolveAnchor({kind:'time',time:'00:25',next_day:true},manual).second,87900);
+ assert.equal(resolveAnchor({kind:'departure',trip_id:'b',stop_sequence:1},manual).status,400);
  assert.equal(resolveAnchor({kind:'departure',trip_id:'x',stop_sequence:1},ctx).status,409);
 });
 test('multiple changes, half-open intervals, gaps, reanchoring and boat thresholds',()=>{
- const ctx=context(),first=row(ctx,{kind:'stop',trip_id:'a',stop_sequence:2},107),second=row(ctx,{kind:'departure',trip_id:'b',stop_sequence:1},110);
+ const ctx=context(),first={anchor_kind:'stop',trip_id:'a',stop_sequence:2,stop_id:'Pontile',anchor_time:'23:55:00',from_second:86100,boat_id:107,nome:'107',soglia_tronchetto:90},second=row(ctx,{kind:'departure',trip_id:'b',stop_sequence:1},110);
+ assert.ok(anchorValid(first,ctx));
  const bands=bandsFor(ctx,start,[second,first]);assert.deepEqual(bands.map(b=>[b.from,b.to,b.boat_id]),[[85200,86100,102],[86100,88200,107],[88200,90300,110]]);
  assert.equal(boatForInterval(bands,85200,86100).soglia_tronchetto,70);
  assert.equal(boatForInterval(bands,86100,87000).soglia_tronchetto,90);
@@ -30,3 +32,5 @@ test('multiple changes, half-open intervals, gaps, reanchoring and boat threshol
  const initial=row(ctx,{kind:'departure',trip_id:'a',stop_sequence:1},107);
  assert.equal(bandsFor(ctx,null,[initial])[0].boat_id,107);
 });
+
+test('manual service has ordered changes across midnight but no GTFS or invented duration',()=>{const ctx=manualContext();const a=row(ctx,{kind:'time',time:'14:30'},107),b=row(ctx,{kind:'time',time:'01:05',next_day:true},110);const bands=bandsFor(ctx,start,[a,b]);assert.equal(boatForInterval(bands,14*3600,52200).boat_id,102);assert.equal(boatForInterval(bands,52200,23*3600).boat_id,107);assert.equal(boatForInterval(bands,90300,90400).boat_id,110);assert.equal(ctx.trips.length,0);assert.equal(resolveAnchor({kind:'time',time:'25:00'},ctx).status,400);});

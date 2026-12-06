@@ -21,31 +21,31 @@ export function machineContext(schedule,machine) {
   options.push({kind:i===0?'departure':'stop',trip_id:t.trip.id,stop_sequence:Number(s.sequence),stop_id:s.stopId??null,anchor_time:s.time,second,stop_name:s.name,route:t.trip.routeId,origin:t.trip.origin,destination:t.trip.destination});
  }
  const ambiguous=trips.some((t,i)=>trips.slice(i+1).some(n=>n.from<t.to));
- return {from,to,trips,options:options.sort((a,b)=>a.second-b.second||a.trip_id.localeCompare(b.trip_id)||a.stop_sequence-b.stop_sequence),ambiguous};
+ return {from,to,passengerFrom:from,passengerTo:to,mode:'gtfs',trips,options:options.sort((a,b)=>a.second-b.second||a.trip_id.localeCompare(b.trip_id)||a.stop_sequence-b.stop_sequence),ambiguous};
 }
 const sameAnchor=(row,option)=>row.anchor_kind===option.kind&&row.trip_id===option.trip_id&&Number(row.stop_sequence)===option.stop_sequence&&String(row.stop_id??'')===String(option.stop_id??'')&&serviceSeconds(row.anchor_time)===option.second&&row.from_second===option.second;
 export function anchorValid(row,ctx){
- if(row.anchor_kind==='time')return row.from_second>=ctx.from&&row.from_second<ctx.to&&!ctx.trips.some(t=>t.from<row.from_second&&row.from_second<t.to);
+ if(row.anchor_kind==='time')return row.from_second>=(ctx.passengerFrom??ctx.from)&&row.from_second<(ctx.passengerTo??ctx.to)&&!ctx.trips.some(t=>t.from<row.from_second&&row.from_second<t.to);
  return ctx.options.some(o=>sameAnchor(row,o));
 }
 function error(message,status=400,options=[]){return {error:message,status,options};}
+// Manual coordinates describe ordering within the selected service date,
+// not an asserted beginning, end or duration of service.
+export const MANUAL_END=48*3600;
+export function manualContext(){return {from:0,to:MANUAL_END,mode:'manual',trips:[],options:[],ambiguous:false};}
 export function resolveAnchor(input,ctx){
- if(!ctx||ctx.ambiguous)return error('Turno macchina non determinabile dagli orari.',409);
+ if(!ctx||ctx.ambiguous||!['gtfs','manual'].includes(ctx.mode))return error('Turno macchina non determinabile dagli orari.',409);
  if(input?.kind==='initial')return {initial:true,second:ctx.from};
- if(input?.kind==='departure'||input?.kind==='stop'){
-  const matches=ctx.options.filter(o=>o.kind===input.kind&&o.trip_id===input.trip_id&&o.stop_sequence===Number(input.stop_sequence));
-  if(matches.length!==1)return error('Partenza o fermata non verificabile: ricarica gli orari.',409);
+ if(input?.kind==='departure'&&ctx.mode==='gtfs'){
+  const matches=ctx.options.filter(o=>o.kind==='departure'&&o.trip_id===input.trip_id&&o.stop_sequence===Number(input.stop_sequence));
+  if(matches.length!==1)return error('Partenza non verificabile: ricarica gli orari.',409);
   const a=matches[0];
   return {...a,anchor_kind:a.kind,from_second:a.second};
  }
- if(input?.kind!=='time'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(input.time||''))return error('Scegli una partenza o un orario valido.');
+ if(ctx.mode!=='manual'||input?.kind!=='time')return error('Decorrenza non consentita per questo turno.');
+ if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(input.time||'')||(input.next_day!==undefined&&typeof input.next_day!=='boolean'))return error('Scegli un orario valido.');
  const second=serviceSeconds(input.time)+(input.next_day===true?86400:0);
- if(second<ctx.from||second>=ctx.to)return error('Orario fuori dal servizio del turno macchina.');
- if(second===ctx.from)return {initial:true,second};
- const exact=ctx.options.filter(o=>o.second===second);
- if(exact.length===1)return {...exact[0],anchor_kind:exact[0].kind,from_second:second};
- if(exact.length>1)return error('Più fermate coincidono con questo orario. Scegli il riferimento preciso.',422,exact);
- if(ctx.trips.some(t=>t.from<second&&second<t.to))return error('L’orario cade durante una corsa. Scegli una fermata programmata o la partenza successiva.',422,ctx.options.filter(o=>o.second>=second));
+ if(second<=ctx.from||second>=ctx.to)return error('Orario fuori dal servizio del turno macchina. Per la barca iniziale usa Da inizio servizio.');
  return {anchor_kind:'time',from_second:second,second,trip_id:null,stop_sequence:null,stop_id:null,anchor_time:serviceTime(second)};
 }
 export function bandsFor(ctx,initial,changes=[]){
@@ -58,7 +58,7 @@ export function bandsFor(ctx,initial,changes=[]){
   const entry={...row,verified:!ctx.ambiguous&&anchorValid(row,ctx),recorded:true};
   if(row.from_second===ctx.from)boundaries[0]=entry;else boundaries.push(entry);
  }
- return boundaries.map((b,i)=>({...b,from:b.from_second,to:boundaries[i+1]?.from_second??ctx.to,boat_id:b.verified?b.boat_id:null,nome:b.verified?b.nome:null})).filter(b=>b.to>b.from);
+ return boundaries.map((b,i)=>({...b,from:b.from_second,to:boundaries[i+1]?.from_second??ctx.to,stored_name:b.nome??null,boat_id:b.verified?b.boat_id:null,nome:b.verified?b.nome:null})).filter(b=>b.to>b.from);
 }
 export function sliceBands(bands,from,to){
  if(!Number.isFinite(from)||!Number.isFinite(to)||to<=from)return [];

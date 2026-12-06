@@ -2013,3 +2013,6 @@ html.ui-detail-open{overflow:hidden;overscroll-behavior:none}
 #machine-editor-dialog p{overflow-wrap:break-word}
 .boat-discussion-summary .btn,#boat-summary button{min-height:44px}
 #home-discussion-unread-action{min-height:44px}
+
+/* Shared inline choice pattern, derived from vessel-suggestions. No native popup. */
+.shared-choice{width:100%;max-width:none;min-width:0;display:grid;gap:6px}.shared-choice-trigger{width:100%;min-height:44px;text-align:left;justify-content:flex-start;white-space:normal;overflow-wrap:anywhere;line-height:1.35;height:auto}.shared-choice-panel{display:grid;gap:6px;min-width:0}.shared-choice-list.vessel-suggestions{position:static;max-height:min(45dvh,340px);width:100%;min-width:0;box-shadow:none}.shared-choice-list .shared-choice-option{white-space:normal;overflow-wrap:anywhere;word-break:normal;line-height:1.35;display:block;height:auto;min-height:44px;text-align:left}.shared-choice-option[aria-selected=true]{background:var(--accent-soft);font-weight:700}.shared-choice-panel input{width:100%;min-width:0}.shared-choice-trigger[aria-expanded=true]{border-color:var(--accent)}

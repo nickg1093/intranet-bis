@@ -218,6 +218,13 @@ export function transitAlerts(schedules, assignments, tide, now = Date.now()) {
       if (!window.machine) { unresolved.add(`${schedule.serviceDate}:${window.tripId}`); unresolvedByLine[window.line]?.add(`${schedule.serviceDate}:${window.tripId}`);continue; }
       const boat = typeof assignments==='function'?assignments(window):assignments.get(`${schedule.serviceDate}:${window.machine}`);
       if (!boat) { if (window.machine) {unassigned.add(`${schedule.serviceDate}:${window.machine}`);missingByLine[window.line]?.add(`${schedule.serviceDate}:${window.machine}`);} continue; }
+      if(boat.assignmentUnresolved){
+        const key=`${schedule.serviceDate}:${window.machine}:${window.from}:${window.to}`;
+        unresolved.add(key);unresolvedByLine[window.line]?.add(key);
+        if(line)line.unknown++;
+        items.push({...window,status:'unknown',assignmentUnresolved:true,boat:'Assegnazione da verificare',boatId:null,threshold:null,action:'verifica_assegnazione',continuity:null});
+        continue;
+      }
       const rawThreshold = boat[window.location === 'Guglie' ? 'soglia_guglie' : 'soglia_tronchetto'];
       const threshold = rawThreshold == null || String(rawThreshold).trim()==='' ? NaN : Number(rawThreshold);
       const directStatus = evaluatePassage(window, tide, threshold, now);

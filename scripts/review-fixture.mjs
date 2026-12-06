@@ -18,6 +18,7 @@ const {recordSwapConsent,swapPolicy,swapPolicyHash}=await import('../src/service
 const {syncBoatsFromCsv}=await import('../src/services/boats-csv.js');
 const {getDepartures}=await import('../src/services/gtfs.service.js');
 const {transitAlerts}=await import('../src/services/schedule-transit.service.js');
+const {machineContext}=await import('../src/services/machine-boat-bands.js');
 // Baseline worktree may predate the band resolver; exercise the real new one on the candidate.
 const machineResolver=await import('../src/services/machine-boat-plans.js').catch(e=>{if(e.code==='ERR_MODULE_NOT_FOUND'&&String(e.message).includes('machine-boat-plans.js'))return null;throw e;});
 const {tideInternals}=await import('../src/services/tide.service.js');
@@ -58,8 +59,10 @@ db.prepare('UPDATE boats SET attributes_json=? WHERE id=?').run(JSON.stringify([
 for(const machine of new Set(getDepartures('2026-11-24').trips.map(trip=>trip.machineShift).filter(Boolean)))
   db.prepare('INSERT INTO machine_boats(service_date,machine_code,boat_id,updated_by) VALUES(?,?,?,?)').run('2026-11-24',machine,boat.id,user);
 let scenario={level:90,available:true},revision=1;
+// Additional real-feed date is isolated from the older audit scenarios.
+if(db.prepare("SELECT name FROM sqlite_master WHERE name='machine_operational_days'").get())for(const machine of new Set(getDepartures('2026-12-06').trips.map(t=>t.machineShift).filter(Boolean)))db.prepare('INSERT INTO machine_boats(service_date,machine_code,boat_id,updated_by) VALUES(?,?,?,?)').run('2026-12-06',machine,boat.id,user);
 function tide(){
-  const now=instant,value=scenario.level;
+  const now=scenario.transitNow??instant,value=scenario.level;
   const forecast=[2,8,14,20].map((hours,index)=>({time:new Date(now+hours*3600000),value:index%2?value-30:value+8,type:index%2?'min':'max'}));
   const anchors=[{time:new Date(now),value},...forecast];
   const observations=Array.from({length:24},(_,index)=>({time:new Date(now-(24-index)*15*60000).toISOString(),
@@ -78,15 +81,24 @@ fixture.get('/__qa/clock.js',(_req,res)=>res.type('js').send(`const NativeDate=D
 fixture.put('/__qa/scenario',(req,res)=>{
   if(req.body.level!=null&&Number.isFinite(req.body.level))scenario.level=req.body.level;
   if(typeof req.body.available==='boolean')scenario.available=req.body.available;
+  if(Number.isFinite(req.body.transitNow))scenario.transitNow=req.body.transitNow;
   revision++;res.json({scenario,revision});
+});
+fixture.put('/__qa/legacy-machine-change',requireAuth,(req,res)=>{
+ if(req.user.role!=='admin')return res.sendStatus(403);
+ const {service_date,machine_code,trip_id,stop_sequence,boat_id}=req.body;
+ const anchor=machineContext(getDepartures(service_date),machine_code)?.options.find(o=>o.kind==='stop'&&o.trip_id===trip_id&&o.stop_sequence===stop_sequence);
+ if(!anchor||!db.prepare('SELECT id FROM boats WHERE id=?').get(boat_id))return res.sendStatus(400);
+ db.prepare('INSERT INTO machine_boat_changes(service_date,machine_code,from_second,boat_id,anchor_kind,trip_id,stop_sequence,stop_id,anchor_time,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?)').run(service_date,machine_code,anchor.second,boat_id,'stop',anchor.trip_id,anchor.stop_sequence,anchor.stop_id,anchor.anchor_time,req.user.id);
+ res.json({success:true,anchor});
 });
 fixture.get('/api/tide/version',requireAuth,(_req,res)=>res.json({version:'review-'+revision,checked_at:new Date().toISOString()}));
 fixture.get('/api/tide',requireAuth,(_req,res)=>res.json(tide()));
 fixture.get('/api/machine-boats/alerts',requireAuth,(_req,res)=>{
-  const schedule=getDepartures('2026-11-24'),assigned=new Map(db.prepare(`SELECT m.service_date,m.machine_code,b.* FROM machine_boats m JOIN boats b ON b.id=m.boat_id`).all()
+  const schedule=getDepartures(scenario.transitNow?'2026-12-06':'2026-11-24'),assigned=new Map(db.prepare(`SELECT m.service_date,m.machine_code,b.* FROM machine_boats m JOIN boats b ON b.id=m.boat_id`).all()
     .map(row=>[row.service_date+':'+row.machine_code,row]));
   const plan=machineResolver?.machinePlans(schedule.serviceDate,schedule);
-  const summary=transitAlerts([schedule],plan?window=>machineResolver.passageBoat(plan,window):assigned,tide(),instant);
+  const summary=transitAlerts([schedule],plan?window=>machineResolver.passageBoat(plan,window):assigned,tide(),scenario.transitNow??instant);
   res.json({...summary,updated_at:new Date().toISOString(),tide_updated_at:tide().updated_at,forecast_updated_at:tide().forecast_updated_at,
     tide_available:scenario.available,forecast_available:scenario.available,tripAlerts:summary.items.filter(item=>item.kind==='corsa').map(item=>({...item,serviceDate:item.serviceDate,tripId:item.tripId}))});
 });

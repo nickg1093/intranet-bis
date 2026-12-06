@@ -32,7 +32,7 @@ try{
   try{
    await page.locator('[data-open-view="flotta"]').click();await page.locator('#fleet-vessel').waitFor();await shot(page,'prima-flotta');
    await page.locator('#btn-back').click();await page.locator('#dashboard').waitFor();
-   await assignments(page);await shot(page,'prima-assegnazioni');await page.locator('#machine-assignments-form').scrollIntoViewIfNeeded();await shot(page,'prima-modulo-generico');
+   await assignments(page);await shot(page,'prima-assegnazioni');await page.locator('button[data-machine-plan]').first().click();await page.locator('#machine-editor-dialog').waitFor();await page.locator('#machine-boat option').nth(1).waitFor({state:'attached'});await shot(page,'prima-editor-v125');
   }finally{await context.close();}
  }
  let changed=false;
@@ -48,7 +48,14 @@ try{
    const dialog=page.locator('#machine-editor-dialog');await dialog.waitFor();await dialog.locator('#machine-boat option').nth(1).waitFor({state:'attached'});
    assert.equal(await dialog.locator('#machine-assignments-form').isVisible(),true,'Administrator must see editing controls');
    assert.equal(await dialog.locator('#machine-anchor-kind').inputValue(),'departure');
-   assert.equal(await dialog.locator('#machine-anchor').isVisible(),true,'All departure choices must be accessible');
+   assert.equal(await dialog.locator('#machine-anchor-trigger').isVisible(),true,'All departure choices must be accessible');
+   assert.deepEqual(await dialog.locator('#machine-anchor-kind option').evaluateAll(ns=>ns.map(n=>n.value)),['initial','departure']);
+   await dialog.locator('#machine-anchor-trigger').click();
+   const open=dialog.locator('#machine-anchor-choices');await open.waitFor();
+   await open.locator('button').first().waitFor();
+   assert.ok(await open.locator('button').evaluateAll(ns=>ns.every(n=>n.scrollWidth<=n.clientWidth+1&&n.scrollHeight<=n.clientHeight+1&&n.getBoundingClientRect().height>=44&&getComputedStyle(n).whiteSpace==='normal')),'Departure options must wrap and be fully readable');
+   await shot(page,'dopo-'+key+'-partenze-aperte');
+   await page.keyboard.press('Escape');await open.waitFor({state:'hidden'});assert.equal(await dialog.isVisible(),true);
    assert.equal(await page.locator('dialog[open]').count(),1);
    const overflow=await dialog.evaluate(e=>({scroll:e.scrollWidth,client:e.clientWidth,window:document.documentElement.scrollWidth,viewport:innerWidth}));
    assert.ok(overflow.scroll<=overflow.client+1&&overflow.window<=overflow.viewport+1,JSON.stringify(overflow));
@@ -60,14 +67,17 @@ try{
     const options=await dialog.locator('#machine-anchor option[value]:not([value=""])').evaluateAll(nodes=>nodes.map(o=>({value:JSON.parse(o.value),label:o.textContent,group:o.parentElement.label})));
     assert.deepEqual(options.map(o=>o.value.trip_id).sort(),expected,'Every trip of the machine shift must be selectable, including elapsed departures');
     assert.ok(options.every(o=>o.value.kind==='departure'&&o.label.includes('→')&&!o.label.includes(o.value.trip_id)));
-    assert.equal(await dialog.locator('#machine-anchor-count').innerText(),expected.length+' partenze programmate · intero servizio');
+    assert.equal(await dialog.locator('#machine-anchor-count').innerText(),expected.length+' '+(expected.length===1?'partenza programmata':'partenze programmate')+' · intero servizio');
     for(const group of new Set(options.map(o=>o.group))){
       const times=options.filter(o=>o.group===group).map(o=>plan.options.find(p=>p.trip_id===o.value.trip_id&&p.kind==='departure').second);
       assert.deepEqual(times,times.slice().sort((a,b)=>a-b));
     }
     const departure=plan.options.find(o=>o.kind==='departure'&&o.second>plan.from),other=data.boats.find(b=>b.id!==plan.bands[0].boat_id);assert.ok(departure&&other);
-    await dialog.locator('#machine-anchor').selectOption(JSON.stringify({kind:'departure',trip_id:departure.trip_id,stop_sequence:departure.stop_sequence}));
-    await dialog.locator('#machine-boat').selectOption(String(other.id));await dialog.locator('#machine-editor-submit').click();
+    await dialog.locator('#machine-anchor-trigger').click();
+    await dialog.locator('#machine-anchor-choices button').evaluateAll((nodes,value)=>nodes.find(n=>n.dataset.value===value)?.click(),JSON.stringify({kind:'departure',trip_id:departure.trip_id,stop_sequence:departure.stop_sequence}));
+    await dialog.locator('#machine-boat-trigger').click();
+    await dialog.locator('#machine-boat-choices input').fill(other.nome);
+    await dialog.locator('#machine-boat-choices button').filter({hasText:other.nome}).first().click();await dialog.locator('#machine-editor-submit').click();
     await dialog.locator('#machine-editor-preview').waitFor();await shot(page,'dopo-anteprima-cambio');
     await dialog.locator('#machine-editor-confirm').click();await dialog.waitFor({state:'hidden'});
     const after=await (await context.request.get(base+'/api/machine-boats/'+p.machine+'/plan?date='+date)).json();
@@ -85,7 +95,7 @@ try{
   await page.locator('button[data-machine-plan]').first().click();await page.locator('#machine-editor-dialog').waitFor();
   await page.locator('#machine-editor-bands p').first().waitFor();assert.equal(await page.locator('#machine-assignments-form').isHidden(),true);
  }finally{await context.close();}
- // Exercise the real map timer with a real, fixture-only change at a programmed stop.
+ // Exercise the map timer with a preserved historical, fixture-only stop anchor.
  const markerSession=await session(base,390,'dark',100,'BOATQA');
  try{
   const {context,page}=markerSession;
@@ -95,7 +105,8 @@ try{
   let sample=null;
   for(const plan of data.plans.filter(p=>p.hasAssignments&&!p.ambiguous)){
    const current=await (await context.request.get(base+'/api/machine-boats/'+plan.machine+'/plan?date='+date)).json();
-   for(const anchor of current.options.filter(o=>o.kind==='stop'&&o.second<86400)){
+   const legacyOptions=schedule.trips.filter(t=>t.machineShift===plan.machine).flatMap(t=>t.stops.slice(1).map(s=>({kind:'stop',trip_id:t.id,stop_sequence:s.sequence,second:toSeconds(s.time)})));
+   for(const anchor of legacyOptions.filter(o=>o.second<86400)){
     const trip=schedule.trips.find(t=>t.id===anchor.trip_id);
     const previous=current.bands.find(b=>b.verified&&b.boat_id&&b.from<anchor.second&&anchor.second<b.to);
     if(!trip||!previous||anchor.second<=toSeconds(trip.departureTime)||anchor.second>=toSeconds(trip.terminus?.time||trip.stops.at(-1).time))continue;
@@ -105,7 +116,9 @@ try{
   }
   assert.ok(sample,'Synthetic fixture must have a mid-trip stop suitable for a vessel change');
   const {current,anchor,previous,boat,trip}=sample;
-  const saved=await context.request.put(base+'/api/machine-boats/'+current.machine+'/plan',{data:{service_date:date,revision:current.revision,operation:'add',start:{kind:'stop',trip_id:anchor.trip_id,stop_sequence:anchor.stop_sequence},boat_id:boat.id}});
+  const rejected=await context.request.put(base+'/api/machine-boats/'+current.machine+'/plan',{data:{service_date:date,revision:current.revision,operation:'add',start:{kind:'stop',trip_id:anchor.trip_id,stop_sequence:anchor.stop_sequence},boat_id:boat.id,confirmed:true}});
+  assert.equal(rejected.status(),400);
+  const saved=await context.request.put(base+'/__qa/legacy-machine-change',{data:{service_date:date,machine_code:current.machine,trip_id:anchor.trip_id,stop_sequence:anchor.stop_sequence,boat_id:boat.id}});
   assert.equal(saved.status(),200);
   const localMidnight=Date.parse(date+'T00:00:00+01:00');
   await page.evaluate(ms=>globalThis.__qaSetClock(ms),localMidnight+(anchor.second-1)*1000);
@@ -117,7 +130,46 @@ try{
   await page.evaluate(ms=>globalThis.__qaSetClock(ms),localMidnight+anchor.second*1000);
   await page.waitForFunction(({id,date,name})=>[...document.querySelectorAll('.schedule-marker-wrap')].some(e=>e.dataset.tripId===id&&e.dataset.serviceDate===date&&e.querySelector('strong')?.textContent===name),{id:trip.id,date,name:boat.nome},{timeout:20000});
   assert.equal(await marker.innerText(),boat.nome);await shot(page,'mappa-dopo-il-cambio');
-  checks.push('marker updates at programmed stop without reload');
+  checks.push('marker preserves historical programmed stop and updates without reload');
  }finally{await markerSession.context.close();}
+ // New no-GTFS flow, real confirmation via the authenticated UI.
+ const manualSession=await session(base,390,'light',100,'BOATQA');
+ try{
+  const {context,page}=manualSession;await assignments(page);
+  await page.locator('#machine-operational-code-trigger').click();
+  await page.locator('#machine-operational-code-choices button').filter({hasText:'DIB0'}).click();
+  await page.locator('#machine-operational-confirm').click();
+  await page.locator('.ui-confirm-actions button').last().click();
+  const button=page.locator('button[data-machine-plan="DIB0"]');await button.waitFor();await button.click();
+  const dialog=page.locator('#machine-editor-dialog');
+  await dialog.locator('#machine-boat-trigger').waitFor();
+  assert.deepEqual(await dialog.locator('#machine-anchor-kind option').evaluateAll(ns=>ns.map(n=>n.value)),['initial','time']);
+  assert.equal(await dialog.locator('#machine-anchor-kind').inputValue(),'initial');
+  const data=await (await context.request.get(base+'/api/machine-boats?date='+date)).json();
+  const a=data.boats[0],b=data.boats[1];
+  async function pickBoat(boat){
+   await dialog.locator('#machine-boat-trigger').click();await dialog.locator('#machine-boat-choices input').fill(boat.nome);
+   await dialog.locator('#machine-boat-choices button').filter({hasText:boat.nome}).first().click();
+  }
+  await pickBoat(a);await dialog.locator('#machine-editor-submit').click();await dialog.locator('#machine-editor-confirm').waitFor();
+  await dialog.locator('#machine-editor-confirm').click();await dialog.waitFor({state:'hidden'});
+  await button.click();await dialog.locator('#machine-time').waitFor();
+  await dialog.locator('#machine-time').fill('14:30');await dialog.locator('#machine-time').dispatchEvent('change');
+  await pickBoat(b);await dialog.locator('#machine-editor-submit').click();await dialog.locator('#machine-editor-preview').waitFor();
+  assert.match(await dialog.locator('#machine-editor-preview').innerText(),/Fino alle 14:30/);await shot(page,'manuale-anteprima-1430');
+  await dialog.locator('#machine-editor-confirm').click();await dialog.waitFor({state:'hidden'});
+  const p=await (await context.request.get(base+'/api/machine-boats/DIB0/plan?date='+date)).json();
+  assert.deepEqual(p.bands.map(b=>[b.from,b.boat_id]),[[0,a.id],[52200,b.id]]);
+  await button.click();await dialog.locator('#machine-editor-bands p').first().waitFor();await shot(page,'manuale-fasce');
+  await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+  // Screenshot of the concrete December 6 transit cases with fixture tide.
+  const instant=Date.parse('2026-12-06T08:25:00+01:00');
+  await context.request.put(base+'/__qa/scenario',{data:{transitNow:instant,level:100}});
+  await page.locator('#schedule-tab-transit').click();
+  await page.locator('#schedule-transit-alerts .schedule-alert-item[data-kind="vuoto_stimato"]').first().waitFor();
+  await shot(page,'transiti-06-12-vuoti');
+  checks.push('manual operational confirmation and 14:30 change; December 6 transits');
+ }finally{await manualSession.context.close();}
+
  console.log('MACHINE_BOAT_BROWSER_OK '+JSON.stringify(checks));
 }finally{await writeFile(path.join(output,'results.json'),JSON.stringify({checks,files},null,2));await browser.close();}
