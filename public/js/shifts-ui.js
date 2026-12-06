@@ -1,4 +1,5 @@
-import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js?v=3';
+import {boatSummary} from './machine-boat-display.js';
+import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js?v=4';
 import {openCatalogContribution} from './shift-catalog-reports-ui.js?v=65';
 import { getUiPreferences, refreshUiPreferences } from './preferences-ui.js';
 import { colorPreferenceKey } from './shift-colors.js';
@@ -240,13 +241,10 @@ async function showAssignedBoats(date, labels, request) {
   try {
     const response = await fetch(`/api/machine-boats?compact=1&date=${encodeURIComponent(date)}`, { cache:'no-store' });
     if (!response.ok) return;
-    const { assignments } = await response.json();
+    const { tripAssignments } = await response.json();
     if (request !== detailRequest) return;
-    const boats = new Map(assignments.map(assignment => [assignment.machine_code, assignment.nome]));
-    for (const [machine, label] of labels) {
-      const name = boats.get(machine);
-      if (!name) continue;
-      label.textContent = `Barca assegnata: ${name}`;
+    for (const [trip, label] of labels) {
+      label.textContent = 'Barca: '+boatSummary(tripAssignments?.[trip.id],trip.start,trip.end);
       label.hidden = false;
     }
   } catch { /* Il prospetto resta disponibile anche se le assegnazioni non si caricano. */ }
@@ -296,11 +294,7 @@ async function showShiftDetail(item) {
       if (!value) continue;
       const box = detailField(label, value);
       metadata.append(box);
-      if (isMachine) {
-        const boat = detailNode('small', '', 'shift-run-boat'); boat.hidden = true;
-        box.querySelector('dd').append(boat);
-        boatLabels.push([value, boat]);
-      }
+      // The reference machine is not a time-specific boat assignment.
     }
     const source = detailNode('p', `Fonte: ${detail.source}. Mezzo e cambi possono variare nella giornata effettiva.`, 'shift-detail-source');
     catalogDetail.replaceChildren(title, metadata);
@@ -329,7 +323,7 @@ async function showShiftDetail(item) {
       if (trip.machineShift) {
         const boat = detailNode('small', '', 'shift-run-boat'); boat.hidden = true;
         context.append(boat);
-        boatLabels.push([trip.machineShift, boat]);
+        boatLabels.push([trip, boat]);
       }
       summary.append(context); card.append(summary);
       const codes=detailNode('div','','crew-code-line');codes.innerHTML='Personale '+crewCodesHTML((trip.duties||[]).map(d=>d.code),item.shift_date,trip.id);card.append(codes);

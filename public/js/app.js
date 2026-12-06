@@ -1,4 +1,4 @@
-import {initCrewUI} from './crew-ui.js?v=3';
+import {initCrewUI} from './crew-ui.js?v=4';
 import {initDetailDialogs,closeDetailDialog} from './detail-dialog.js?v=2';
 import {initHeaderNavigation} from './header-navigation.js?v=2';
 import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=71';
@@ -19,8 +19,8 @@ import { initAppUpdates } from './app-update.js';
 import { renderTideChart } from './tide-chart.js';
 import { loadVisibility } from './visibility.js?v=3';
 import { moseEventTime } from './mose-event.js';
-import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded } from './schedule-ui.js?v=4';
-import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-ui.js?v=4';
+import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded } from './schedule-ui.js?v=5';
+import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-ui.js?v=5';
 import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=75';
 import { askConfirm, showNotice, beginAction, withLoading } from './ui-feedback.js';
 import { initOnboarding } from './onboarding.js';
@@ -30,7 +30,7 @@ import { initPrivacy, ensurePrivacy, openCrewPrivacy } from './privacy-ui.js?v=7
 import { initReminders, showReminder } from './reminders.js';
 import { initContentGuard } from './content-guard.js';
 import { discussionSummaryClient } from './discussion-summary.js';
-import { initDiscussionBadges, setDiscussionBadgeUser, isBoatUnread, showUnreadDiscussions } from './discussion-badges.js?v=2';
+import { initDiscussionBadges, setDiscussionBadgeUser, isBoatUnread, showUnreadDiscussions } from './discussion-badges.js?v=3';
 
 function syncReportProtection() {
   deactivateReportWatermarks();
@@ -161,6 +161,7 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('focus',()=>void refreshPersonalTheme());
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshPersonalTheme();});
   window.addEventListener('online', () => { checkTide(); loadMose(true); loadVisibility(true); void refreshPersonalTheme(); });
+  document.addEventListener('discussionboatselected',e=>{const id=Number(e.detail);if(id&&id!==selectedBoatId)selectBoat(id,{syncDiscussion:false});});
   document.addEventListener('discussionchange', () => {
     discussionSummaryCache = null; discussionSummaryTime = 0;
     renderBoatSummary();
@@ -208,10 +209,13 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('shift-editor').open = true;
   });
 
+  document.getElementById('home-discussion-unread-action').addEventListener('click',()=>void openUnreadDiscussion());
   document.querySelectorAll('[data-open-view]').forEach(button => button.addEventListener('click', async () => {
-    if(button.dataset.openView==='flotta' && !document.getElementById('home-discussion-unread').hidden) return openUnreadDiscussion();
-    openView(button.dataset.openView);
+    // Choose the Home destination tab before asynchronous activation. Never
+    // reset a tab the user has selected while data is loading.
+    if(button.dataset.openView==='flotta')void showFleetTab('vessel');
     if(button.dataset.openView==='orari')document.getElementById('schedule-tab-transit').click();
+    await openView(button.dataset.openView);
     if(button.hasAttribute('data-focus-mose')) requestAnimationFrame(()=>{const panel=document.getElementById('mose-panel');panel.scrollIntoView({block:'center'});panel.focus({preventScroll:true});});
   }));
   document.addEventListener('calendar-swap-start',e=>{if(['captain','sailor'].includes(currentUser?.professional_role)&&!document.querySelector('[data-view="turni"]').hidden)openView('cambi',e.detail);});
@@ -392,7 +396,7 @@ async function showView(name,swapContext=null) {
   document.getElementById('view-toolbar').hidden = !active;
   document.getElementById('nav-section-actions').hidden=!active;
   syncHeaderNavigation();
-  document.getElementById('view-title').textContent = active === 'visibilita' ? 'Meteo lagunare' : active==='cambi'?'Cambio turno':active ? active[0].toLocaleUpperCase('it') + active.slice(1) : '';
+  document.getElementById('view-title').textContent = active === 'visibilita' ? 'Meteo lagunare' : active==='cambi'?'Cambio turno':active==='turni'?'Calendario turni':active ? active[0].toLocaleUpperCase('it') + active.slice(1) : '';
   document.querySelectorAll('.app-view').forEach(panel => { panel.hidden = panel.dataset.view !== active; });
   if ((!active || active === 'marea' || active === 'flotta') && Date.now() - tideCheckedAt > 60_000) checkTide();
   if ((!active || active === 'marea') && Date.now() - moseLoadedAt > 4 * 60_000) loadMose();
@@ -426,7 +430,7 @@ async function showFleetTab(name, focusSearch = false) {
     tab.tabIndex = active ? 0 : -1;
     document.getElementById(`fleet-${key}`).hidden = !active;
   }
-  if (name === 'reports') { await withLoading('Caricamento discussioni…',()=>loadAllReports()); showChatGuidance(); }
+  if (name === 'reports') { await withLoading('Caricamento discussioni…',async()=>{await loadAllReports();if(selectedBoatId)await openDiscussion(selectedBoatId);}); showChatGuidance(); }
   if (focusSearch) document.getElementById('vessel-query').focus();
   syncReportProtection();
 }
@@ -759,7 +763,7 @@ function renderVesselSuggestions(key = 'vessel') {
   list.querySelectorAll('button').forEach(button => button.addEventListener('click', () => selectBoat(Number(button.dataset.boatId))));
 }
 
-function selectBoat(id) {
+function selectBoat(id,{syncDiscussion=true}={}) {
   const boat = boatRecords.find(item => Number(item.id) === id);
   if (!boat) return;
   selectedBoatId = id;
@@ -771,6 +775,7 @@ function selectBoat(id) {
   renderTideSVG();
   renderTideTransitCards();
   loadSelectedReports();
+  if(syncDiscussion&&!document.getElementById('fleet-reports').hidden)void openDiscussion(id);
 }
 
 function renderFavorites() {
@@ -846,7 +851,7 @@ async function appendBoatDiscussion(container, boatId) {
     const count = Number(entry?.message_count || 0);
     const label = document.createElement('strong'); label.textContent = `${count} ${count === 1 ? 'messaggio' : 'messaggi'} nella discussione`;
     const link = document.createElement('button'); link.type = 'button'; link.className = 'btn btn-primary btn-sm'; link.textContent = 'Apri Discussione';
-    link.addEventListener('click', () => { openDiscussion(boatId); showFleetTab('reports'); });
+    link.addEventListener('click', () => { selectBoat(Number(boatId)); void showFleetTab('reports'); });
     box.replaceChildren(label, link);
   } catch { if (box.isConnected) box.textContent = 'Riepilogo discussione non disponibile.'; }
 }
