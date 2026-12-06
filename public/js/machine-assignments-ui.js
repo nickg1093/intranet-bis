@@ -8,7 +8,7 @@ import { transitAlertCopy } from './transit-alert-copy.js';
 import { askConfirm, showNotice, beginAction } from './ui-feedback.js';
 import {openDetailDialog,closeDetailDialog} from './detail-dialog.js?v=2';
 import {bandClock,bandName} from './machine-boat-display.js';
-import {setupChoicePicker,syncChoicePicker,closeChoicePickers} from './choice-picker.js?v=3';
+import {setupChoicePicker,syncChoicePicker,closeChoicePickers} from './choice-picker.js?v=4';
 
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char =>
@@ -29,6 +29,7 @@ function renderAssignments(data) {
   current=data;loadedAt=Date.now();
   const plans=data.plans||[];
   $('machine-operational-add').hidden=role!=='admin'||!data.feedAvailable||!data.availableCodes?.length;
+   if($('machine-operational-add').hidden)$('machine-operational-add').open=false;
   const codes=data.availableCodes||[],codeKey=JSON.stringify(codes),sameDate=lastRenderedDate===data.serviceDate;
   if(!sameDate||lastCodes!==codeKey){
    const select=$('machine-operational-code'),previous=sameDate?select.value:'';
@@ -41,10 +42,12 @@ function renderAssignments(data) {
     const assigned=p.bands.filter(b=>b.nome&&b.verified),changes=assigned.slice(1).filter((b,i)=>b.boat_id!==assigned[i].boat_id).length;
     const c=veniceClock(),now=secondsForService(data.serviceDate,c);
     const active=now===null||p.mode!=='gtfs'?null:p.bands.find(b=>b.from<=now&&now<b.to);
-    const summary=active?'Barca prevista adesso: '+bandName(active):p.bands.length?p.bands.map(b=>bandName(b)).join(' → '):'Barca non assegnata';
+    const summary=active?bandName(active):p.bands.length?p.bands.map(b=>bandName(b)).join(' → '):'Barca non assegnata';
+    const count=changes?' ('+changes+' '+(changes===1?'modifica':'modifiche')+')':'';
+    const warning=p.mode==='manual'?'Nessuna corsa associata':p.mode==='unavailable'?'Orari non disponibili':p.ambiguous||p.warnings.length?'Da verificare':'';
     const action=role==='admin'?(p.hasAssignments?'Modifica':'Assegna'):'Dettagli';
     const actionIcon=action==='Modifica'?'i-edit':action==='Assegna'?'i-plus':'i-chevron-right';
-    return '<div class="machine-assignment-row"><strong>'+esc(p.machine)+'</strong><div class="machine-assignment-summary"><span>'+ esc(summary)+'</span><small>'+esc(changes?changes+' '+(changes===1?'cambio barca':'cambi barca'):'')+(p.mode==='manual'?' · Nessuna corsa associata':p.mode==='unavailable'?' · Orari non disponibili':p.ambiguous||p.warnings.length?' · Da verificare':'')+'</small></div><button type="button" class="btn btn-secondary" data-machine-plan="'+esc(p.machine)+'" data-reading-key="machine-'+esc(p.machine)+'" aria-label="'+esc(action+' '+p.machine)+'"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#'+actionIcon+'"/></svg> '+action+'</button></div>';
+    return '<div class="machine-assignment-row"><strong>'+esc(p.machine)+'</strong><div class="machine-assignment-summary"><span>'+esc(summary+count)+'</span>'+(warning?'<small>'+esc(warning)+'</small>':'')+'</div><button type="button" class="btn btn-secondary" data-machine-plan="'+esc(p.machine)+'" data-reading-key="machine-'+esc(p.machine)+'" aria-label="'+esc(action+' '+p.machine)+'"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#'+actionIcon+'"/></svg> '+action+'</button></div>';
   }).join('')||'<p class="muted">Nessun turno macchina previsto per questa data.</p>';
   // Do not detach focused rows on repeated responses for the same service.
   const list=$('machine-assignments-list');
@@ -281,7 +284,7 @@ export function initMachineAssignments(callback){
   if(!await askConfirm('Confermi che il turno macchina '+machine+' è operativo il '+dateLabel(date)+' senza corse associate?','Conferma turno'))return;
   if(date!==toIsoDate($('machine-service-date').value))return;
   const done=beginAction($('machine-operational-confirm'),'Salvataggio…');if(!done)return;
-  try{await jsonRequest('/api/machine-boats/confirm-operational',post('POST',{service_date:date,machine_code:machine}));await loadMachineAssignments(date);}catch(e){showNotice(e.message,'error');}finally{done();}
+  try{await jsonRequest('/api/machine-boats/confirm-operational',post('POST',{service_date:date,machine_code:machine}));await loadMachineAssignments(date);$('machine-operational-add').open=false;}catch(e){showNotice(e.message,'error');}finally{done();}
  });
  $('machine-editor-cancel').addEventListener('click',()=>closeDetailDialog());
  $('machine-service-date').value=formatDate(veniceClock().date);

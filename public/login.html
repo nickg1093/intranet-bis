@@ -34,7 +34,7 @@
       </div>
       <button type="submit" class="btn btn-primary">Accedi</button>
       <div class="auth-switch">
-        <span>Non hai un account? <a href="#" id="show-register">Registrati</a></span>
+        <span>Non hai un account? <a href="#" id="show-register">Registrati</a></span><small class="muted">Registrazione → verifica via email → approvazione.</small>
       </div>
     </form>
 
@@ -61,7 +61,7 @@
         <small id="reg-password-hint" class="field-hint">Da 8 a 128 caratteri, con almeno una lettera maiuscola e un carattere speciale.</small>
       </div>
       <label class="shift-extra-flag"><input id="reg-privacy-ack" type="checkbox" required><span>Ho letto l’<a href="/legal.html" target="_blank" rel="noopener">informativa privacy</a> e le avvertenze sull’app indipendente.</span></label>
-      <button type="submit" class="btn btn-primary">Richiedi Codice OTP</button>
+      <button type="submit" class="btn btn-primary">Invia codice via email</button>
       <div class="auth-switch">
         <span>Hai già un account? <a href="#" id="show-login">Accedi</a></span>
       </div>
@@ -70,7 +70,7 @@
     <form id="form-otp" class="auth-form" hidden>
       <p class="muted">Inserisci il codice di sicurezza a 6 cifre inviato via mail.</p>
       <div class="field">
-        <label for="otp-code">Codice OTP</label>
+        <label for="otp-code">Codice ricevuto via email</label>
         <input type="text" id="otp-code" maxlength="6" required inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" placeholder="123456" class="otp-input">
       </div>
       <button type="submit" class="btn btn-primary">Conferma Registrazione</button>

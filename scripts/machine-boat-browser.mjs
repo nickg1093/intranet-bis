@@ -123,6 +123,7 @@ async function auditChoice(page,id,key,{back=false,search=false}={}){
 async function auditRows(page){
  const rows=await page.locator('#machine-assignments-list').evaluate(list=>{const p=list.getBoundingClientRect();return [...list.querySelectorAll('.machine-assignment-row')].map(n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,b:r.bottom,pw:p.width,commands:n.querySelectorAll('button[data-machine-plan]').length,overflow:n.scrollWidth-n.clientWidth};});});
  assert.ok(rows.length>1);
+ assert.equal(await page.locator('#machine-assignments-list .machine-assignment-summary span').filter({hasText:'Barca prevista adesso:'}).count(),0);
  for(let i=0;i<rows.length;i++){const r=rows[i];assert.ok(Math.abs(r.w-r.pw)<=1&&r.commands===1&&r.overflow<=1,JSON.stringify(r));if(i)assert.ok(r.y>=rows[i-1].b-1&&Math.abs(r.x-rows[0].x)<=1,'One full-width machine per row');}
 }
 
@@ -143,7 +144,7 @@ try{
    await page.locator('[data-open-view="flotta"]').click();await page.locator('#fleet-vessel').waitFor();
    assert.equal(await page.locator('#vessel-query').isVisible(),true);await shot(page,'dopo-'+key+'-flotta');
    await page.locator('#btn-back').click();await page.locator('#dashboard').waitFor();
-   await assignments(page);await auditRows(page);geometryChecks.push(await auditChoice(page,'machine-operational-code',key,{back:true}));await shot(page,'dopo-'+key+'-assegnazioni');
+   await assignments(page);await auditRows(page);await page.locator('#machine-operational-add summary').click();geometryChecks.push(await auditChoice(page,'machine-operational-code',key,{back:true}));await shot(page,'dopo-'+key+'-assegnazioni');
    const data=await (await context.request.get(base+'/api/machine-boats?date='+date)).json(),p=data.plans.find(p=>p.hasAssignments&&!p.ambiguous);
    assert.ok(p);const button=page.locator('button[data-machine-plan="'+p.machine+'"]');await button.scrollIntoViewIfNeeded();await button.click();
    const dialog=page.locator('#machine-editor-dialog');await dialog.waitFor();await dialog.locator('#machine-boat option').nth(1).waitFor({state:'attached'});
@@ -192,6 +193,7 @@ try{
     await dialog.locator('#machine-editor-confirm').click();await dialog.waitFor({state:'hidden'});
     const after=await (await context.request.get(base+'/api/machine-boats/'+p.machine+'/plan?date='+date)).json();
     assert.equal(after.bands.find(b=>b.from===departure.second).boat_id,other.id);assert.equal(after.bands[0].boat_id,plan.bands[0].boat_id);
+    const summary=button.locator('..').locator('.machine-assignment-summary span');await summary.filter({hasText:'(1 modifica)'}).waitFor();assert.ok(!(await summary.innerText()).includes('Barca prevista adesso:'));await shot(page,'dopo-conteggio-modifiche');
     changed=true;
    }else{await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});}
    assert.ok(await button.evaluate(e=>e===document.activeElement));
@@ -246,7 +248,7 @@ try{
  const manualSession=await session(base,390,'light',100,'BOATQA');
  try{
   const {context,page}=manualSession;await assignments(page);
-  await page.locator('#machine-operational-code-trigger').click();
+  await page.locator('#machine-operational-add summary').click();await page.locator('#machine-operational-code-trigger').click();
   await page.locator('#machine-operational-code-choices button').filter({hasText:'DIB0'}).click();
   await page.locator('#machine-operational-confirm').click();
   await page.locator('.ui-confirm-actions button').last().click();

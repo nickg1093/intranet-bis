@@ -109,7 +109,7 @@ try{
    if(!await page.locator('#nav-more').evaluate(e=>e.open))await page.locator('#nav-more summary').click();
    await page.locator('#btn-admin').click();await page.locator('#admin-users .admin-user').first().waitFor();await page.locator('#ui-loading').waitFor({state:'hidden'});
    assert.equal(await page.locator('.admin-service-tools').evaluate(e=>e.open),false);
-   const row=page.locator('.admin-user').filter({hasText:'DEMO2@example.invalid'});await row.waitFor();const group=row.locator('[data-field=group]'),original=await group.inputValue();
+   const row=page.locator('.admin-user').filter({hasText:'DEMO2@example.invalid'});await row.waitFor();if(!await row.locator('details').evaluate(n=>n.open))await row.locator('summary').click();const group=row.locator('[data-field=group]'),original=await group.inputValue();
    await group.fill('Gruppo QA non salvato');assert.equal(await row.locator('.admin-draft-status').isVisible(),true);await capture(page,'E14-modifica-non-salvata',width,theme);
    await group.fill(original);assert.equal(await row.locator('.admin-draft-status').isHidden(),true);
    await page.locator('.admin-service-tools summary').click();await capture(page,'E14-strumenti-servizio',width,theme);await page.locator('.modal-close-admin').click();
