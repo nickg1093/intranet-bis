@@ -179,7 +179,7 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
   const details=node('div',null,'swap-bundle-list');
   for(const [i,x] of result.exchanges.entries())details.append(pairCard(x,i));
   details.append(comparison(result.comparison,result.allowance_items||[]));
-  showReview({title:'Controlla la proposta',rows:[reviewRow('Collega',m.peer.name),reviewRow('Scambi',String(result.exchanges.length))],comparison:details,label:'Invia proposta',note:result.complete?'Il collega potrà accettare o modificare l’intero pacchetto.':'Il collega dovrà completare i turni mancanti. Nessun calendario viene modificato.',action:async()=>{
+  showReview({title:'Controlla la proposta',rows:[reviewRow('Collega',m.peer.name),reviewRow('Scambi',String(result.exchanges.length))],comparison:details,label:'Invia proposta',note:result.complete?'Il collega potrà accettare o modificare l’intero pacchetto. Dopo l’accordo, il mittente incaricato potrà aggiornare entrambi i calendari confermando l’invio dell’email.':'Il collega dovrà completare i turni mancanti. Nessun calendario viene modificato fino alla conferma finale del mittente.',action:async()=>{
    const p=m.pending;if(model!==m||!p?.result)throw Error('Riapri la verifica.');
    try{await api('/operations/recovery','POST',{id:p.operation_id});}catch(e){throw Error('Non è stato possibile registrare il riferimento di recupero. Nessuna nuova proposta inviata.');}
    try{await api('/bundles','POST',{...p.request,operation_id:p.operation_id,review_token:p.result.review_token});}
@@ -193,15 +193,17 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
  }
  function label(t){
   if(t.status==='pending')return t.mine_author?'In attesa del collega':t.complete?'Proposta ricevuta':'Completa la proposta';
-  if(t.status==='agreed')return !t.mail_sent?'Accordo tra colleghi':'In attesa dell’esito aziendale';
-  if(t.status==='approved')return 'Autorizzazione dichiarata da entrambi';
+  if(['agreed','approved'].includes(t.status))return t.mail_sent?'Mail inviata · calendari da aggiornare':'Accordo tra colleghi';
   return ({completed:'Calendari aggiornati',refused:'Esito negativo',cancelled:'Annullata',rejected:'Rifiutata',expired:'Scaduta'})[t.status]||t.status;
  }
  async function mail(t){
   const d=await api('/bundles/'+t.id+'/mail'),content=node('div',null,'swap-form-section'),area=node('textarea',null,'swap-copy-text');area.readOnly=true;area.rows=9;area.value=d.body;area.setAttribute('aria-label','Testo della richiesta email');
-  content.append(area,btn('Copia email completa',async()=>{try{await navigator.clipboard.writeText(formatMailDraft(d));showNotice('Email copiata.');}catch{area.value=formatMailDraft(d);area.focus();area.select();}},false,'copy'));
-  showReview({title:'Richiesta via email',rows:[reviewRow('A',d.to),reviewRow('Cc',d.cc||'Non autorizzata'),reviewRow('Oggetto',d.subject)],comparison:content,note:'Invia la bozza nella tua app di posta. L’apertura non dimostra l’invio.',action:null});
-  const link=document.getElementById('swap-review-mail-link');link.href=buildMailDraftLink(d);link.hidden=false;document.getElementById('swap-review-confirm').hidden=true;document.getElementById('swap-review-cancel').querySelector('span').textContent='Chiudi';link.focus({preventScroll:true});
+  const copy=async value=>{try{await navigator.clipboard.writeText(value);area.value=d.body;showNotice('Testo copiato.');}catch{area.value=value;area.focus();area.select();}};
+  const buttons=node('div',null,'shift-form-actions');buttons.append(btn('Copia email completa',()=>copy(formatMailDraft(d)),false,'copy'),btn('Copia solo il testo',()=>copy(d.body),false,'copy'));
+  content.append(area,buttons);
+  showReview({title:t.mail_sent?'Riepilogo della richiesta':'Richiesta via email',rows:[reviewRow('A',d.to),reviewRow('Cc',d.cc||'Non autorizzata'),reviewRow('Oggetto',d.subject)],comparison:content,note:t.mail_sent?'Testo ricostruito dai dati della pratica, non copia della posta già spedita. Non reinviare automaticamente la richiesta.':'Invia la bozza nella tua app di posta. Aprire o copiare la bozza non modifica lo stato.',action:null});
+  const link=document.getElementById('swap-review-mail-link');if(!t.mail_sent){link.href=buildMailDraftLink(d);link.hidden=false;}
+  document.getElementById('swap-review-confirm').hidden=true;const close=document.getElementById('swap-review-cancel');close.querySelector('span').textContent='Chiudi';(t.mail_sent?close:link).focus({preventScroll:true});
  }
  async function calendarReview(t,options){
   const path='/bundles/'+t.id,body={revision:t.revision,...(options===undefined?{}:{options})},p=await api(path+'/calendar-preview','POST',body);
@@ -220,11 +222,16 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
    automatic.addEventListener('change',update);for(const [,check] of checks)check.addEventListener('change',update);allowances.append(field);
   }
   content.append(totals,stale,sheetButton('Modifica indennità',()=>allowances,'edit'),recalculate);
-  showReview({title:'Controlla il mio calendario',rows:p.changes.map(x=>reviewRow(fmt(x.date),x.from+' → '+x.to+(x.kind==='work'?' · '+x.start+'–'+x.end:''))),comparison:content,label:'Conferma calendario',note:'Le scelte sulle indennità sono private. Entrambi devono confermare: il server aggiornerà tutti i turni dei due calendari insieme.',action:async()=>{
+  showReview({title:'Conferma finale del cambio',rows:p.days.map(day=>{const row=reviewRow(fmt(day.date),'');const value=row.lastElementChild;value.replaceChildren(...day.people.map(person=>node('div',person.name+': da '+person.before+' a '+person.after)));return row;}),comparison:content,label:'Ho inviato l’email e confermo il cambio',note:'Con questa conferma aggiorni entrambi i calendari. Le indennità che puoi modificare sono soltanto le tue.',action:async()=>{
    if(dirty)throw Error('Aggiorna prima il riepilogo.');
-   const result=await api(path+'/calendar','POST',{revision:t.revision,token:p.token,options});
-   hideModal('review-modal');await finish(t.id);if(result.status==='completed'){document.dispatchEvent(new Event('personalshiftschange'));showNotice('Entrambi i calendari aggiornati.');}
-   else if(result.review_required)showNotice('I dati sono cambiati. Entrambi devono confermare di nuovo.','warning');else showNotice('Conferma registrata. In attesa del collega.');
+   let result;
+   try{result=await api(path+'/calendar','POST',{revision:t.revision,token:p.token,options,email_confirmed:true});}
+   catch(e){
+    if(e.uncertain){try{result=await api(path);}catch{}if(result?.status!=='completed')throw Object.assign(Error('Invio email già dichiarato. Non reinviarla. '+(result?'I calendari non risultano aggiornati; riapri il riepilogo e riprova la conferma.':'Esito del salvataggio non verificabile: controlla I miei cambi e riprova la stessa conferma.')),{uncertain:true});}
+    else throw Error('Calendari non aggiornati. Se hai già inviato l’email, non reinviarla automaticamente. '+e.message);
+   }
+   if(result?.status!=='completed')throw Error('Calendari non aggiornati. Riapri il riepilogo, senza reinviare l’email.');
+   document.dispatchEvent(new Event('personalshiftschange'));hideModal('review-modal');await finish(t.id);showNotice('Calendari aggiornati.');
   }});
  }
  function card(t,openCounter){
@@ -237,22 +244,24 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
   if(t.status==='pending'){
    if(!t.mine_author){
     text=t.complete?'Controlla tutto il pacchetto.':'Completa le giornate mancanti con una controproposta.';
-    if(t.complete)actions.append(btn('Controlla e accetta',()=>showReview({title:'Accetta l’intero pacchetto',rows:[reviewRow('Collega',t.peer.name),reviewRow('Scambi',String(t.exchanges.length))],comparison:(()=>{const list=node('div',null,'swap-bundle-list');for(const [i,x] of t.exchanges.entries())list.append(pairCard(x,i));list.append(comparison(t.comparison,t.allowance_items||[]));return list;})(),label:'Accetta tutti gli scambi',action:async()=>{await act(t,'accept');hideModal('review-modal');}}),true,'check'));
+    if(t.complete)actions.append(btn('Controlla e accetta',()=>showReview({title:'Accetta l’intero pacchetto',rows:[reviewRow('Collega',t.peer.name),reviewRow('Scambi',String(t.exchanges.length))],comparison:(()=>{const list=node('div',null,'swap-bundle-list');for(const [i,x] of t.exchanges.entries())list.append(pairCard(x,i));list.append(comparison(t.comparison,t.allowance_items||[]));return list;})(),label:'Accetta tutti gli scambi',note:'Accettando l’intero pacchetto concordi anche l’aggiornamento di entrambi i calendari dopo la conferma dell’invio dell’email da parte di '+t.sender_name+'. Nessuna giornata cambia adesso.',action:async()=>{await act(t,'accept');hideModal('review-modal');}}),true,'check'));
     actions.append(btn(t.complete?'Controproponi':'Completa proposta',()=>openCounter(t),!t.complete,'exchange'));action('Rifiuta','reject',false,'close');
    }else{text='Attendi la risposta del collega.';actions.append(btn('Modifica proposta',()=>openCounter(t),false,'edit'));action('Ritira','cancel',false,'close');}
-  }else if(t.status==='agreed'){
-   if(!t.mail_sent){
-    if(t.sender){text='Prepara la richiesta unica all’ufficio, poi registra l’invio.';actions.append(btn('Prepara email',()=>mail(t),true,'mail'));action('Mail inviata','mail_sent');}
-    else{text='Attendi l’invio da parte del collega. L’indirizzo in Cc è facoltativo.';action(t.cc_allowed?'Revoca Cc':'Autorizza Cc',t.cc_allowed?'cc_revoke':'cc_allow',false,'mail');}
-    action('Ritira accordo','cancel',false,'close');
-   }else if(!t.outcome){text='Registra l’esito effettivo comunicato dall’ufficio.';action('Autorizzazione ricevuta','company_yes',true);action('Esito negativo','company_no',false,'close');}
-   else text='Esito positivo registrato. Attendi la conferma del collega.';
-  }else if(t.status==='approved'){
-   if(!t.confirmed){text='Verifica le giornate e le tue indennità. Il salvataggio avviene solo dopo entrambe le conferme.';actions.append(btn('Controlla e conferma calendario',()=>calendarReview(t),true,'calendar'));}
-   else{text='Hai confermato. Attendi la verifica del collega.';actions.append(btn('Rivedi conferma',()=>calendarReview(t),false,'calendar'));}
+  }else if(['agreed','approved'].includes(t.status)){
+   text='Email a cura di '+t.sender_name+'. ';
+   if(t.sender){
+    text+=t.mail_sent?'Invio già dichiarato: verifica e conferma l’aggiornamento dei calendari. Non reinviare automaticamente.':'Prepara la richiesta e inviala dalla tua app di posta. Dopo l’invio, conferma il cambio.';
+    if(!t.mail_sent)actions.append(btn('Prepara email',()=>mail(t),true,'mail'));
+    actions.append(btn('Ho inviato l’email e confermo il cambio',()=>calendarReview(t),true,'check'));
+    if(t.mail_sent)actions.append(btn('Consulta richiesta',()=>mail(t),false,'mail'));
+   }else{
+    text+=t.mail_sent?'Attendi la conferma finale dell’incaricato.':'Attendi che il collega invii l’email e confermi il cambio. L’indirizzo in Cc è facoltativo.';
+    if(!t.mail_sent&&t.status==='agreed')action(t.cc_allowed?'Revoca Cc':'Autorizza Cc',t.cc_allowed?'cc_revoke':'cc_allow',false,'mail');
+   }
+   if(!t.mail_sent&&t.status==='agreed'&&!t.outcome&&!t.other_outcome)action('Ritira accordo','cancel',false,'close');
   }
   if(text){next.textContent=text;c.append(next);}
-  if(actions.childElementCount){secondaryActions(actions,{preferFirst:true});c.append(actions);}
+  if(actions.childElementCount){if(['agreed','approved'].includes(t.status)&&t.sender){const primary=[...actions.children].filter(b=>b.classList.contains('btn-primary'));for(const button of primary.slice(1))button.remove();secondaryActions(actions,{preferFirst:true});for(const button of primary.slice(1))actions.insertBefore(button,actions.querySelector('.swap-action-menu'));}else secondaryActions(actions,{preferFirst:true});c.append(actions);}
   return c;
  }
  return {start,clear,card,label,active:()=>!!model,uncertain:()=>!!model?.pending?.uncertain};

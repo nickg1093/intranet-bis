@@ -1,4 +1,4 @@
-import { exportSwaps, unlinkSwapCalendar, swapPolicy, swapPolicyHash, swapPolicyMailNotice, swapConsent, recordSwapConsent, rosterPolicy, rosterPolicyHash, rosterConsent, recordRosterConsent, contactPolicy, contactPolicyHash, contactConsent, recordContactConsent } from '../services/shift-swaps-privacy.service.js';
+import { exportSwaps, unlinkSwapCalendar, swapPolicy, swapPolicyHash, swapPolicyDisplayText, swapPolicyMailNotice, swapConsent, recordSwapConsent, rosterPolicy, rosterPolicyHash, rosterConsent, recordRosterConsent, contactPolicy, contactPolicyHash, contactConsent, recordContactConsent } from '../services/shift-swaps-privacy.service.js';
 import { operationScope, accessRevision, rosterChoice, setPrefs } from '../services/shift-swaps.service.js';
 import { userPreferences } from '../services/user-preferences.js';
 import { Router } from 'express';
@@ -10,7 +10,7 @@ const router = Router();
 // records. No parallel consent rows in privacy_events and no new access grant.
 const swapKeys=new Set(['shift_swaps','shift_swap_roster','shift_swap_contact']);
 const swapPolicies={
- shift_swaps:{...swapPolicy,hash:swapPolicyHash,icon:'i-exchange',kind:'consent',notice_url:'/legal.html#shift_swaps',supplement:swapPolicyMailNotice.text},
+ shift_swaps:{...swapPolicy,display_text:swapPolicyDisplayText,hash:swapPolicyHash,icon:'i-exchange',kind:'consent',notice_url:'/legal.html#shift_swaps',supplement:swapPolicyMailNotice.text},
  shift_swap_roster:{...rosterPolicy,title:'Condivisione dei turni con i colleghi',hash:rosterPolicyHash,icon:'i-calendar-grid',kind:'consent',notice_url:'/legal.html#shift_swap_roster',no_deny:true},
  shift_swap_contact:{...contactPolicy,title:'Reperibilità per proposte dirette',hash:contactPolicyHash,icon:'i-users',kind:'consent',notice_url:'/legal.html#shift_swap_contact',no_deny:true}
 };

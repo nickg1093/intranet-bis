@@ -33,7 +33,7 @@ async function choose(key, managing = false) {
     const use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href',`/icons/sprite.svg#${policy.icon}`);icon.append(use);
     const title=element('h2',policy.title);title.id='privacy-dialog-title';
     const kind=element('p',policy.kind==='acknowledgement'?'Presa visione · non è un consenso privacy':policy.kind==='explicit_consent'?'Consenso esplicito facoltativo · dati particolari':'Consenso facoltativo e separato','privacy-kind');
-    const text=element('p',[policy.text,policy.supplement].filter(Boolean).join('\n\n'),'privacy-copy');
+    const text=element('p',[policy.display_text||policy.text,policy.supplement].filter(Boolean).join('\n\n'),'privacy-copy');
     const link=element('a','Apri l’informativa completa in una nuova scheda');link.href=policy.notice_url || '/legal.html';link.target='_blank';link.rel='noopener';
     const references = element('ul','','privacy-references');
     for (const ref of policy.references || []) {

@@ -1,5 +1,5 @@
 import {setupChoicePicker,syncChoicePicker,closeChoicePickers} from './choice-picker.js?v=5';
-import {createBundleUI} from './shift-swap-bundles-ui.js?v=7';
+import {createBundleUI} from './shift-swap-bundles-ui.js?v=8';
 import {createSwapSheets} from './shift-swap-sheets.js?v=2';
 import {applyShiftColor} from './shift-colors.js?v=2';
 import {legacyBounds,validBounds,matchesTime} from './shift-swap-time.js?v=47';
@@ -61,7 +61,7 @@ let data=null,consent=null,catalog=[],catalogReady=false,tab='board',proposal=nu
 let accessGeneration=0;
 let draftRevision=null;
 import {applyAccountTheme} from './account-theme.js?v=60';
-import {buildMailDraftLink,formatMailDraft} from './shift-swap-mail.js?v=61';
+import {buildMailDraftLink,formatMailDraft,formatOfferAnnouncement} from './shift-swap-mail.js?v=62';
 function clearPrivateView(){
  sheets.closeAll(false);
  calendarEntryContext=null;rosterEntry=null;
@@ -139,7 +139,7 @@ function choice(){return consent.state.choice;}
 async function loadConsent(snapshot=null){
  const fresh=snapshot||await api('/consent');if(data&&(!fresh.eligible||fresh.state.choice!=='accept'||fresh.account_scope!==consent?.account_scope||fresh.access_revision!==consent?.access_revision))clearPrivateView();consent=fresh;accessRetryAt=0;applyAccountTheme(fresh.theme);
  if(calendarEntryContext){if(calendarEntryContext.scope&&calendarEntryContext.scope!==fresh.account_scope)calendarEntryContext=null;else calendarEntryContext.scope=fresh.account_scope;}
- $('policy').textContent=[consent.policy.text,consent.mail_notice?.text].filter(Boolean).join('\n\n');
+ $('policy').textContent=[consent.policy.display_text||consent.policy.text,consent.mail_notice?.text].filter(Boolean).join('\n\n');
  $('choice-state').textContent='Versione '+consent.policy.version+' · Stato: '+({accept:'Attivo',deny:'Rifiutato',revoke:'Revocato',unset:'Da esprimere'}[choice()]||'Da esprimere')+(consent.state.created_at?' · '+formatInstant(consent.state.created_at):'');
  $('consent').hidden=choice()==='accept'&&consent.eligible;
  $('accept').hidden=!consent.eligible||choice()==='accept';$('deny').hidden=choice()==='accept'||consent.state.previous==='accept';$('revoke').hidden=consent.state.previous!=='accept'&&choice()!=='accept';$('consent-close').hidden=choice()!=='accept'||!consent.eligible;
@@ -243,7 +243,7 @@ function reqCard(r,mine){
  const head=node('header'),h=node('h3');h.append(svg(r.wanted.mode==='rest'?'calendar-grid':'exchange'),node('span',('Cambio turno')+' · '+r.offer.code+(r.offer.line?' · '+r.offer.line:'')));head.append(h,node('time',fmt(r.offer.from),'swap-card-date'));card.append(head);const meta=node('p',null,'swap-meta');meta.append(svg('user'),node('span',r.owner.name+' · '+role(r.owner.qualification)));card.append(meta,pairText(r.offer,r.wanted,{wanted:true}));
  if(r.offer.kind==='work'&&(r.offer.pontile||r.offer.cavana))card.append(node('p',[r.offer.pontile&&'Cambio: '+r.offer.pontile,r.offer.cavana&&'Cavana: '+r.offer.cavana].filter(Boolean).join(' · '),'muted'));
  const a=node('div',null,'swap-actions');
- if(mine){a.append(node('strong',r.status==='open'?(r.expired?'Scaduta':r.stale?'Da aggiornare':states[r.status]):states[r.status]));if(r.stale)card.append(node('p','Il turno, il periodo o le date disponibili non sono più validi. Modifica la richiesta se possibile, oppure annullala e pubblicane una nuova.','muted'));if(r.status==='open'&&!r.expired&&!r.stale)a.append(btn('Copia per WhatsApp',async()=>{const message='Cerco un cambio: offro '+offerText(r.offer)+'; cerco '+wantedText(r.wanted)+'. '+location.origin+'/cambi?richiesta='+encodeURIComponent(r.id);try{await navigator.clipboard.writeText(message);showNotice('Testo copiato per WhatsApp.','success',{context:'copy'});}catch{let area=node('textarea',message,'swap-copy-text');area.setAttribute('aria-label','Testo da copiare per WhatsApp');area.readOnly=true;area.value=message;card.append(area);area.focus();area.select();}},false,'copy'));if(r.editable)a.append(btn('Modifica richiesta',async()=>openEdit(await api('/requests/'+r.id+'/edit')),false,'edit'));if(r.status==='open'&&!r.expired)a.append(btn('Annulla',async()=>{if(await askConfirm('Annullare questa richiesta?','Annulla richiesta')){await api('/requests/'+r.id+'/cancel','POST',{});await refresh();}},false,'trash'));}
+ if(mine){a.append(node('strong',r.status==='open'?(r.expired?'Scaduta':r.stale?'Da aggiornare':states[r.status]):states[r.status]));if(r.stale)card.append(node('p','Il turno, il periodo o le date disponibili non sono più validi. Modifica la richiesta se possibile, oppure annullala e pubblicane una nuova.','muted'));if(r.status==='open'&&!r.expired&&!r.stale)a.append(btn('Copia per WhatsApp',async()=>{const message=formatOfferAnnouncement(r.offer,r.wanted,location.origin+'/cambi?richiesta='+encodeURIComponent(r.id));try{await navigator.clipboard.writeText(message);showNotice('Testo copiato per WhatsApp.','success',{context:'copy'});}catch{let area=card.querySelector('textarea[data-whatsapp-copy]');if(!area){area=node('textarea',null,'swap-copy-text');area.dataset.whatsappCopy='true';area.setAttribute('aria-label','Testo da copiare per WhatsApp');area.readOnly=true;card.append(area);}area.value=message;area.focus();area.select();}},false,'copy'));if(r.editable)a.append(btn('Modifica richiesta',async()=>openEdit(await api('/requests/'+r.id+'/edit')),false,'edit'));if(r.status==='open'&&!r.expired)a.append(btn('Annulla',async()=>{if(await askConfirm('Annullare questa richiesta?','Annulla richiesta')){await api('/requests/'+r.id+'/cancel','POST',{});await refresh();}},false,'trash'));}
  else a.append(btn('Proponi cambio',()=>openProposal(r),true,'exchange'));
  if(mine)secondaryActions(a,{preferFirst:true});card.append(a);return card;
 }

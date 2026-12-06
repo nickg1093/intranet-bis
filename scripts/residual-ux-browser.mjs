@@ -54,7 +54,8 @@ async function departures(p,label,strict){
  const row=p.locator('#gtfs-list button[data-trip]').first();await row.waitFor();await row.click();await p.locator('#schedule-rail').waitFor();await p.locator('#ui-loading').waitFor({state:'hidden'});await p.locator('#schedule-rail-close').click();await p.locator('#btn-back').click();await p.locator('#schedule-list-panel').waitFor();assert.equal(await all.getAttribute('aria-pressed'),'true');await now.click();assert.equal(await now.getAttribute('aria-pressed'),'true');
 }
 async function swaps(p,label,strict,width){
- await home(p);await p.locator('#home-cambi').click();await p.locator('#swap-main').waitFor();const filter=p.locator('#swap-filter-toggle');await filter.click();const sheet=p.locator('.swap-sheet-dialog');await sheet.waitFor();const t=p.locator('#swap-filter-kind-trigger');await t.scrollIntoViewIfNeeded();await t.click();const panel=p.locator(strict?'#swap-filter-kind-choices':'#swap-filter-kind-options');await panel.waitFor();await shot(p,label+'-filtri-aperti');
+ await home(p);await p.locator('#home-cambi').click();await p.locator('#swap-main').waitFor();const filter=p.locator('#swap-filter-toggle');await filter.click();const sheet=p.locator('.swap-sheet-dialog');await sheet.waitFor();const t=p.locator('#swap-filter-kind-trigger');await t.scrollIntoViewIfNeeded();await t.click();// The baseline can already include the v130 shared-choice control.
+ const panel=p.locator(strict?'#swap-filter-kind-choices':'#swap-filter-kind-options:visible, #swap-filter-kind-choices:visible');await panel.waitFor();await shot(p,label+'-filtri-aperti');
  await p.keyboard.press('Escape');await panel.waitFor({state:'hidden'});if(strict)await p.waitForFunction(()=>!history.state?.aliChoice);
  const focus=await p.evaluate(()=>document.activeElement?.id||document.activeElement?.tagName);results.push({label,swapEscapeFocus:focus});await shot(p,label+'-filtri-escape');
  if(!strict)return;

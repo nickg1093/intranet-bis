@@ -240,8 +240,7 @@ export function makeBundleEngine(d){
  function bucket(t,id){
   if(expired(t)||['completed','rejected','cancelled','refused'].includes(t.status))return 'closed';
   if(t.status==='pending')return t.author_id!==id?'todo':'active';
-  if(t.status==='agreed')return !t.mail_sent?t.sender_id===id?'todo':'active':!t['outcome_'+side(t,id)]?'todo':'active';
-  if(t.status==='approved')return !t['confirm_'+side(t,id)]?'todo':'active';
+  if(['agreed','approved'].includes(t.status))return t.sender_id===id?'todo':'active';
   return 'active';
  }
  // Only the authenticated participant's previously confirmed choices are reused.
@@ -254,7 +253,7 @@ export function makeBundleEngine(d){
   const exchanges=parse(t.exchanges_json),s=side(t,id);
   let comparison=null;
   if(['pending','agreed','approved'].includes(t.status)&&!expired(t)&&exchanges.every(complete))try{const p=plan(t,id,exchanges,ownConfirmedOptions(t,id),true);comparison={impact:p.impact,months:p.months};}catch(e){if(!e.swapStatus)throw e;}
-  return {id:t.id,revision:t.revision,peer:{key:contactKey(peer.id),...name(peer)},origin:t.origin,status:expired(t)?'expired':t.status,bucket:bucket(t,id),mine_author:t.author_id===id,sender:t.sender_id===id,complete:exchanges.every(complete),exchanges:exchanges.map(x=>orient(t,x,id)),comparison,allowance_items:allowanceItems,offer_id:t.offer_id||null,mail_sent:!!t.mail_sent,cc_allowed:!!t.cc_allowed,outcome:t['outcome_'+s],other_outcome:t['outcome_'+other(s)],confirmed:t.status==='completed'||!!t['confirm_'+s],other_confirmed:t.status==='completed'||!!t['confirm_'+other(s)],created_at:t.updated_at};
+  return {id:t.id,revision:t.revision,peer:{key:contactKey(peer.id),...name(peer)},origin:t.origin,status:expired(t)?'expired':t.status,bucket:bucket(t,id),mine_author:t.author_id===id,sender:t.sender_id===id,sender_name:name(enabled(t.sender_id)).name,complete:exchanges.every(complete),exchanges:exchanges.map(x=>orient(t,x,id)),comparison,allowance_items:allowanceItems,offer_id:t.offer_id||null,mail_sent:!!t.mail_sent,cc_allowed:!!t.cc_allowed,outcome:t['outcome_'+s],other_outcome:t['outcome_'+other(s)],confirmed:t.status==='completed'||!!t['confirm_'+s],other_confirmed:t.status==='completed'||!!t['confirm_'+other(s)],created_at:t.updated_at};
  }
  function list(id){
   const me=assertMe(id);
@@ -286,71 +285,73 @@ export function makeBundleEngine(d){
    }else if(a==='cc_allow'||a==='cc_revoke'){
     if(t.status!=='agreed'||t.mail_sent||id===t.sender_id)fail('Autorizzazione Cc non modificabile.',403);
     prepare('UPDATE shift_swap_threads SET cc_allowed=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(a==='cc_allow'?1:0,t.id);
-   }else if(a==='mail_sent'){
-    if(t.status!=='agreed'||id!==t.sender_id)fail('Invio riservato al collega incaricato.',403);
-    if(t.mail_sent)return view(id,t);
-    prepare('UPDATE shift_swap_threads SET mail_sent=1,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(t.id);
-   }else if(a==='company_yes'||a==='company_no'){
-    if(!t.mail_sent||!['agreed','approved'].includes(t.status))fail('Registra prima l’invio della richiesta.');
-    const value=a==='company_yes'?'yes':'no',field='outcome_'+s;
-    if(t[field]===value)return view(id,t);
-    if(t[field])fail('Esito già registrato.');
-    prepare('UPDATE shift_swap_threads SET '+field+'=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(value,t.id);
-    const fresh=get(t.id);
-    if(value==='no'||fresh.outcome_a==='yes'&&fresh.outcome_b==='yes')prepare('UPDATE shift_swap_threads SET status=? WHERE id=?').run(value==='no'?'refused':'approved',t.id);
+   }else if(['mail_sent','company_yes','company_no'].includes(a)){
+    fail('Procedura aggiornata: apri il nuovo riepilogo e usa la conferma unica dopo l’email.',410);
    }else fail('Azione non valida.',400);
    const next=get(t.id);addEvent(next,id,a);return view(id,next);
   })();
  }
+ const civil=date=>date.slice(8,10)+'/'+date.slice(5,7)+'/'+date.slice(0,4);
+ const describe=o=>o.kind==='comp_rest'?'RC':o.kind==='rest'?'R':o.code+' ('+o.start_time+'–'+o.end_time+')';
+ function publicChanges(t){
+  const names=[name(enabled(t.a_id)).name,name(enabled(t.b_id)).name];
+  return parse(t.exchanges_json).flatMap(x=>{
+   const a=x.a.offer,b=x.b.offer;
+   const row=(date,af,at,bf,bt)=>{const people=[{name:names[0],before:describe(af),after:describe(at)},{name:names[1],before:describe(bf),after:describe(bt)}];return {date,people:t.sender_id===t.a_id?people:people.reverse()};};
+   return x.a_date===x.b_date?[row(x.a_date,a,b,b,a)]:[row(x.a_date,a,x.a_rest.offer,x.b_rest.offer,a),row(x.b_date,x.a_rest.offer,b,b,x.b_rest.offer)];
+  }).sort((a,b)=>a.date.localeCompare(b.date));
+ }
  function mail(id,tid){
   const t=thread(id,tid);
-  if(t.sender_id!==id||t.status!=='agreed'||t.mail_sent||expired(t))fail('Bozza non disponibile.',403);
-  const a=enabled(t.a_id),b=enabled(t.b_id),person=u=>u.nome+' '+u.cognome;
-  const dt=date=>date.slice(8,10)+'/'+date.slice(5,7)+'/'+date.slice(0,4);
-  const fmt=o=>o.code+(o.kind==='work'?' ('+o.start_time+'–'+o.end_time+(o.end_time<=o.start_time?' del giorno successivo':'')+')':'');
-  const lines=parse(t.exchanges_json).flatMap(x=>x.a_date===x.b_date?[dt(x.a_date)+': '+person(a)+' da '+fmt(x.a.offer)+' a '+fmt(x.b.offer)+'; '+person(b)+' da '+fmt(x.b.offer)+' a '+fmt(x.a.offer)+'.']:[dt(x.a_date)+': '+person(a)+' da '+fmt(x.a.offer)+' a '+fmt(x.a_rest.offer)+'; '+person(b)+' da '+fmt(x.b_rest.offer)+' a '+fmt(x.a.offer)+'.',dt(x.b_date)+': '+person(a)+' da '+fmt(x.a_rest.offer)+' a '+fmt(x.b.offer)+'; '+person(b)+' da '+fmt(x.b.offer)+' a '+fmt(x.b_rest.offer)+'.']);
+  if(t.sender_id!==id||!['agreed','approved'].includes(t.status)||expired(t))fail('Bozza non disponibile.',403);
+  const blocks=publicChanges(t),count=parse(t.exchanges_json).length;
+  const dates=blocks.map(x=>civil(x.date));
+  const dateLabel=dates.length===2&&dates[0].slice(3)===dates[1].slice(3)?dates[0].slice(0,2)+' e '+dates[1]:dates.join(' e ');
   let cc='';
   if(t.cc_allowed){const value=prepare('SELECT email FROM users WHERE id=?').get(peerId(t,id))?.email;if(typeof value!=='string'||value.length>254||!/^[^\s@,;<>?&#%]+@[^\s@,;<>?&#%]+\.[^\s@,;<>?&#%]+$/.test(value))fail('Indirizzo Cc non valido.');cc=value;}
-  return {to:'cambioturno@alilaguna.it',cc,subject:'Richiesta cambio turno – '+parse(t.exchanges_json).length+' scambi',body:['Buongiorno,','','chiediamo l’autorizzazione ai seguenti scambi concordati:',...lines,'','Restiamo in attesa di conferma.','Grazie e cordiali saluti.','',person(enabled(id))].join('\r\n')};
+  const peer=name(enabled(peerId(t,id))).name,sender=name(enabled(id)).name;
+  const opening=(count===1?'si richiede il cambio turno con il collega ':'si richiedono i seguenti cambi turno con il collega ')+peer+(cc?', in copia.':'.');
+  const body=['Buongiorno,','',opening,'',...blocks.flatMap(b=>[civil(b.date),...b.people.map(p=>p.name+': da '+p.before+' a '+p.after),'']),'Grazie,',sender].join('\r\n');
+  return {to:'cambioturno@alilaguna.it',cc,subject:count===1?'Richiesta cambio turno | '+dateLabel:'Richiesta cambi turno | '+count+' cambi',body};
+ }
+ function finalPlans(t,id,body){
+  if(t.sender_id!==id)fail('Conferma riservata al collega incaricato dell’email.',403);
+  if(t.revision!==body.revision)fail('La revisione è cambiata. Riapri la pratica.');
+  if(!['agreed','approved'].includes(t.status)||expired(t)||!canCalendar(t.a_id)||!canCalendar(t.b_id))fail('Accordo o consensi non più validi. Nessun calendario aggiornato.');
+  const x=parse(t.exchanges_json);
+  // Only the sender may edit their own options; the other account's choices
+  // come exclusively from its previously authenticated confirmation, if any.
+  const own=body.options===undefined?ownConfirmedOptions(t,id):body.options;
+  const aOptions=t.a_id===id?own:ownConfirmedOptions(t,t.a_id);
+  const bOptions=t.b_id===id?own:ownConfirmedOptions(t,t.b_id);
+  const a=plan(t,t.a_id,x,aOptions),b=plan(t,t.b_id,x,bOptions);
+  return {x,a,b,own,token:createHmac('sha256',getJwtSecret()).update('shift-swaps/final-confirmation/v1/').update(reviewToken([t.id,t.revision,t.sender_id,a.token,b.token])).digest('hex')};
  }
  function calendarPreview(id,tid,body={}){
-  const t=thread(id,tid);
-  if(t.revision!==body.revision||t.status!=='approved'||expired(t))fail('Serve l’esito aziendale positivo dichiarato da entrambi.');
-  const options=body.options===undefined?ownConfirmedOptions(t,id):body.options;
-  const p=plan(t,id,parse(t.exchanges_json),options);
-  return {token:p.token,options,impact:p.impact,months:p.months,allowance_items:p.allowance_items,changes:p.items.map(c=>({date:c.row.shift_date,from:c.row.code,to:c.next.code,kind:c.next.kind,start:c.next.start_time,end:c.next.end_time,paid_minutes:c.next.paid_minutes,extras:parse(c.next.extras_json),series_exception:!!c.row.series_id}))};
+  const t=thread(id,tid),p=finalPlans(t,id,body),own=id===t.a_id?p.a:p.b;
+  return {token:p.token,options:p.own,impact:own.impact,months:own.months,allowance_items:own.allowance_items,days:publicChanges(t),changes:own.items.map(c=>({date:c.row.shift_date,from:c.row.code,to:c.next.code,kind:c.next.kind,start:c.next.start_time,end:c.next.end_time,paid_minutes:c.next.paid_minutes,extras:parse(c.next.extras_json),series_exception:!!c.row.series_id}))};
  }
  function apply(id,tid,body){
   let applied=null;
   const result=db.transaction(()=>{
    const t=thread(id,tid);
+   if(t.sender_id!==id)fail('Conferma riservata al collega incaricato dell’email.',403);
    if(t.revision!==body.revision)fail('Revisione non corrente.');
+   if(body.email_confirmed!==true)fail('Dichiara esplicitamente di aver inviato l’email.',400);
    if(t.status==='completed')return view(id,t);
-   if(t.status!=='approved'||expired(t)||!canCalendar(t.a_id)||!canCalendar(t.b_id))fail('Servono entrambi i consensi Calendario e l’autorizzazione dichiarata.');
-   const exchanges=parse(t.exchanges_json),options=body.options===undefined?ownConfirmedOptions(t,id):body.options,p=plan(t,id,exchanges,options);
-   if(p.token!==body.token)fail('Il calendario è cambiato. Riapri il riepilogo.');
-   const s=side(t,id);
-   prepare('UPDATE shift_swap_threads SET confirm_'+s+'=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(JSON.stringify({token:p.token,options}),t.id);
-   const next=get(t.id);
-   if(!next.confirm_a||!next.confirm_b){addEvent(next,id,'calendar_ready');return view(id,next);}
-   const da=parse(next.confirm_a),dbb=parse(next.confirm_b);
-   let ap,bp;try{ap=plan(next,next.a_id,exchanges,da.options);bp=plan(next,next.b_id,exchanges,dbb.options);}catch(e){if(!e.swapStatus)throw e;}
-   if(!ap||!bp||ap.token!==da.token||bp.token!==dbb.token){
-    prepare('UPDATE shift_swap_threads SET confirm_a=NULL,confirm_b=NULL WHERE id=?').run(t.id);
-    addEvent(next,id,'calendar_changed');return {...view(id,get(t.id)),review_required:true};
-   }
-   const dates=exchanges.flatMap(datesOf).sort(),from=addDays(dates[0],-2),to=addDays(dates.at(-1),2);
-   // Materialization and both sets of writes are inside the same transaction.
-   materializeRules(user(next.a_id),from,to);materializeRules(user(next.b_id),from,to);
-   const finalA=plan(next,next.a_id,exchanges,da.options),finalB=plan(next,next.b_id,exchanges,dbb.options);
-   if(finalA.token!==da.token||finalB.token!==dbb.token)fail('Il calendario è cambiato durante la preparazione. Nessuna giornata aggiornata.');
+   const p=finalPlans(t,id,body);
+   if(p.token!==body.token)fail('I calendari sono cambiati. Riapri il riepilogo. Nessuna giornata aggiornata.');
+   const dates=p.x.flatMap(datesOf).sort(),from=addDays(dates[0],-2),to=addDays(dates.at(-1),2);
+   materializeRules(user(t.a_id),from,to);materializeRules(user(t.b_id),from,to);
+   const final=finalPlans(t,id,body);
+   if(final.token!==p.token)fail('Il calendario è cambiato durante la preparazione. Nessuna giornata aggiornata.');
    const update=prepare('UPDATE personal_shifts SET kind=?,code=?,start_time=?,end_time=?,paid_minutes=?,break_start=NULL,break_end=NULL,extras_json=?,color=?,series_id=NULL WHERE id=? AND user_id=?');
-   for(const [uid,planned] of [[next.a_id,finalA],[next.b_id,finalB]])for(const {row,next:change} of planned.items){
+   for(const [uid,planned] of [[t.a_id,final.a],[t.b_id,final.b]])for(const {row,next:change} of planned.items){
     if(row.series_id)prepare('INSERT OR IGNORE INTO shift_recurrence_exceptions(series_id,shift_date) VALUES(?,?)').run(row.series_id,row.shift_date);
     if(update.run(change.kind,change.code,change.start_time,change.end_time,change.paid_minutes,change.extras_json,change.color,row.id,uid).changes!==1)fail('Giornata modificata durante il salvataggio.');
    }
-   prepare("UPDATE shift_swap_threads SET status='completed',confirm_a=NULL,confirm_b=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?").run(t.id);
-   addEvent(get(t.id),id,'calendar_applied');applied=[next.a_id,next.b_id];return view(id,get(t.id));
+   prepare("UPDATE shift_swap_threads SET status='completed',mail_sent=1,confirm_a=NULL,confirm_b=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=?").run(t.id);
+   addEvent(get(t.id),id,'calendar_applied');applied=[t.a_id,t.b_id];return view(id,get(t.id));
   })();
   if(applied)for(const uid of applied)syncAutoRosterAfterCalendar(uid);
   return result;
@@ -360,7 +361,7 @@ export function makeBundleEngine(d){
   const threads=prepare('SELECT * FROM shift_swap_threads WHERE a_id=? OR b_id=?').all(id,id).filter(t=>compatibleProfiles(me,enabled(peerId(t,id))));
   for(const t of threads)visible.set(t.id,t);
   const events=prepare('SELECT e.*,EXISTS(SELECT 1 FROM shift_swap_thread_reads r WHERE r.user_id=? AND r.event_id=e.id) AS is_read FROM shift_swap_thread_events e JOIN shift_swap_threads t ON t.id=e.thread_id WHERE (t.a_id=? OR t.b_id=?) AND e.actor_id<>? ORDER BY e.id DESC LIMIT 200').all(id,id,id,id).filter(e=>visible.has(e.thread_id));
-  return {actions:threads.filter(t=>bucket(t,id)==='todo').length,events:events.map(e=>({id:e.id,thread_id:e.thread_id,type:e.event_type,created_at:e.created_at,read:!!e.is_read,detail:parse(visible.get(e.thread_id).exchanges_json).length+' scambi'}))};
+  return {actions:threads.filter(t=>bucket(t,id)==='todo').length,events:events.map(e=>({id:e.id,thread_id:e.thread_id,type:e.event_type,created_at:e.created_at,read:!!e.is_read,detail:(()=>{const n=parse(visible.get(e.thread_id).exchanges_json).length;return n+' '+(n===1?'cambio':'cambi');})()}))};
  }
  return {get,thread,view,list,ownRows,visiblePeers,peerRows,preview,save,action,mail,calendarPreview,apply,activity,locked:validBundleLocks,contactKey};
 }

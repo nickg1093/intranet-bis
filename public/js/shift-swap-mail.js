@@ -10,3 +10,14 @@ export function formatMailDraft(draft){
  buildMailDraftLink(draft);
  return ['A: '+draft.to,...(draft.cc?['Cc: '+draft.cc]:[]),'Oggetto: '+draft.subject,'',draft.body].join('\r\n');
 }
+
+ // Public offer announcement: explicit public fields only, never serialize a negotiation.
+export function formatOfferAnnouncement(offer,wanted,link){
+ const date=d=>d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4);
+ const code=o=>o.kind==='comp_rest'?'RC':o.kind==='rest'?'R':o.code;
+ const off=[date(offer.from),code(offer),offer.kind==='work'?offer.start_time+'–'+offer.end_time:null].filter(Boolean).join(' · ');
+ const criteria=[wanted.code,wanted.line,wanted.band&&({morning:'Mattina',afternoon:'Pomeriggio',evening:'Sera'}[wanted.band]),wanted.start&&'inizio dalle '+wanted.start,wanted.start_before&&'inizio entro '+wanted.start_before,wanted.end&&'fine entro '+wanted.end].filter(Boolean);
+ const dates=[...new Set(wanted.rest_dates||[wanted.from])].filter(Boolean).sort().map(d=>date(d)+(wanted.comp_rest_dates?.includes(d)?' (RC)':' (R)'));
+ const seek=wanted.mode==='same'?'Cerco: un turno nella stessa giornata.':wanted.mode==='rest'?'Cerco un turno '+(dates.length>1?'il '+dates.join(' oppure il '):'il '+dates[0])+'.':'Cerco: un turno nel periodo '+date(wanted.from)+' – '+date(wanted.to)+'.';
+ return ['Cerco un cambio turno.','Offro: '+off,seek,...(criteria.length?['Vincoli: '+criteria.join(' · ')]:[]),'','Per proporre un cambio, apri l’offerta:',link].join('\n');
+}

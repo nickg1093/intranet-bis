@@ -4,6 +4,7 @@ import { mkdir,rm,mkdtemp } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createServer } from 'node:http';
+import {randomUUID} from 'node:crypto';
 import { chromium } from 'playwright';
 import bcrypt from 'bcryptjs';
 const date=new Date('2026-12-04T10:00:00Z').valueOf();
@@ -34,6 +35,7 @@ insertShift.run(other,'2026-12-13','Malattia','sickness','00:00','00:00',0,'Nota
 insertShift.run(u,'2026-12-14','Ferie','vacation','00:00','00:00',0,'');
 insertShift.run(u,'2026-12-15','Ferie','vacation','00:00','00:00',0,'');
 insertShift.run(u,'2026-12-19','Riposo compensativo','comp_rest','00:00','00:00',0,'');
+insertShift.run(u,'2026-12-20','Riposo','rest','00:00','00:00',0,'');
 insertShift.run(u,'2026-12-17','CODICE PRIVATO XYZ','work','06:30','14:00',450,'Nota privata fuori catalogo');
 insertShift.run(u,'2027-01-08','LAA3','work','18:00','00:20',380,'');
 for(const id of [u,other])rosterChoice(id,{choice:'accept',version:rosterPolicy.version,hash:rosterPolicyHash});
@@ -250,6 +252,30 @@ try{
   assert.equal(await page.locator('#swap-from').inputValue(),'08/12/2026');assert.equal(await page.locator('#swap-wanted-from').inputValue(),'08/12/2026');assert.equal(await page.locator('#swap-mode').inputValue(),'same');
   await page.locator('#swap-wanted-from').fill('19/12/2026');await page.locator('#swap-wanted-from').dispatchEvent('change');assert.equal(await page.locator('#swap-mode').inputValue(),'rest');await audit('offer-auto-type');await page.locator('#swap-wanted-advanced-open').click();await page.locator('.swap-sheet-overlay').waitFor();assert.equal(await page.locator('#swap-view').evaluate(e=>e.inert),true);await page.locator('#swap-start').fill('06:00');await page.locator('#swap-start').dispatchEvent('change');await page.locator('.swap-sheet-overlay .swap-icon-action').click();await page.locator('.swap-sheet-overlay').waitFor({state:'hidden'});assert.equal(await page.locator('#swap-wanted-advanced').isHidden(),true);assert.equal(await page.locator('#swap-wanted-count').textContent(),'1');assert.equal(await page.locator('#swap-start').inputValue(),'06:00');await page.locator('#swap-more-editor').click();await page.locator('.swap-sheet-overlay').getByRole('button',{name:'Salva bozza privata',exact:true}).waitFor();await page.keyboard.press('Escape');
   await page.locator('#swap-cancel-bottom').click();
+  if(width===390&&theme==='dark'){
+   const api=base+'/api/shift-swaps',consent=await (await context.request.get(api+'/consent')).json(),headers={'X-Shift-Swap-Account':consent.account_scope,'X-Shift-Swap-Access':consent.access_revision};
+   const offer={id:randomUUID(),offer:{kind:'work',from:'2026-12-11',code:'LAA2'},wanted:{mode:'rest',from:'2026-12-19',to:'2026-12-20',rest_dates:['2026-12-19','2026-12-20'],comp_rest_dates:['2026-12-19']},calendar:true,rest_confirmed:true};
+   const previewResponse=await context.request.post(api+'/requests/preview',{headers,data:offer});assert.equal(previewResponse.status(),200,await previewResponse.text());
+   const preview=await previewResponse.json();const publish=await context.request.post(api+'/requests',{headers,data:{...offer,review_token:preview.review_token}});assert.equal(publish.status(),200,await publish.text());
+   await page.goto(base+'/cambi?richiesta='+offer.id);await page.locator('#swap-main').waitFor();
+   const copy=page.getByRole('button',{name:'Copia per WhatsApp',exact:true});await copy.waitFor();
+   await page.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__whatsapp=text;}}});});
+   await copy.click();const expected=['Cerco un cambio turno.','Offro: 11/12/2026 · LAA2 · 10:15–18:10','Cerco un turno il 19/12/2026 (RC) oppure il 20/12/2026 (R).','','Per proporre un cambio, apri l’offerta:',base+'/cambi?richiesta='+offer.id].join('\n');
+   assert.equal(await page.evaluate(()=>window.__whatsapp),expected);
+   await page.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('denied');}}});});
+   await copy.click();await copy.click();const fallback=page.getByRole('textbox',{name:'Testo da copiare per WhatsApp',exact:true});assert.equal(await fallback.count(),1);assert.equal(await fallback.inputValue(),expected);
+   await page.screenshot({path:path.join(output,width+'-'+theme+'-whatsapp.png')});
+   const guest=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});await mockShell(guest);
+   try{
+    const gp=await guest.newPage();await gp.goto(base+'/cambi?richiesta='+offer.id);assert.match(gp.url(),/login\.html/);assert.equal(new URL(gp.url()).searchParams.get('returnTo'),'/cambi?richiesta='+offer.id);
+    assert.equal((await guest.request.post(base+'/api/auth/login',{data:{matricola:'SWOTHER',password:'Password!8'}})).status(),200);
+    await gp.goto(base+new URL(gp.url()).searchParams.get('returnTo'));await gp.getByRole('button',{name:'Proponi cambio',exact:true}).waitFor();
+    assert.equal((await context.request.post(api+'/requests/'+offer.id+'/cancel',{headers,data:{}})).status(),200);
+    await gp.reload();await gp.getByText('La richiesta condivisa non è più disponibile, è scaduta oppure non appartiene alla tua qualifica.',{exact:true}).waitFor();
+   }finally{await guest.close();}
+   console.log('WHATSAPP_BROWSER_OK '+expected.replace(base,'https://example.invalid'));
+   await page.goto(base+'/cambi');await page.locator('#swap-main').waitFor();
+  }
   await page.locator('#swap-tab-roster').click();await page.locator('[data-roster-mode=week]').click();
   await page.locator('#swap-roster-period-open').click();if(width<=390){await page.locator('#swap-roster-period-fields .shift-picker-trigger').click();const day=page.locator('.swap-sheet-overlay .swap-picker-list .shift-picker-day').first();await day.waitFor();const bounds=await day.boundingBox();assert.ok(bounds.width>=44&&bounds.height>=44);await page.keyboard.press('Escape');}await page.locator('#swap-roster-date').fill('08/12/2026');await page.locator('#swap-roster-date').dispatchEvent('change');await page.locator('.swap-sheet-footer').getByRole('button',{name:'Chiudi',exact:true}).click();
   await page.locator('.swap-roster-table').waitFor();
@@ -348,10 +374,22 @@ try{
     assert.deepEqual(db.prepare('SELECT user_id,shift_date,code,paid_minutes FROM personal_shifts WHERE user_id IN (?,?) ORDER BY user_id,shift_date').all(u,other),before);
     await card.getByRole('button',{name:'Prepara email',exact:true}).click();await page.locator('#swap-review-modal').waitFor();
     assert.match(await page.locator('#swap-review-comparison textarea').inputValue(),/08\/12\/2026/);assert.match(await page.locator('#swap-review-comparison textarea').inputValue(),/11\/12\/2026/);
-    await page.locator('#swap-review-cancel').click();await card.getByRole('button',{name:'Altre azioni',exact:true}).click();await page.locator('.swap-sheet-overlay').getByRole('button',{name:'Mail inviata',exact:true}).click();
-    await card.getByRole('button',{name:'Autorizzazione ricevuta',exact:true}).click();
-    await refreshFromFocus(p2);await p2.locator('[data-practice=todo]').click();await card2.getByRole('button',{name:'Autorizzazione ricevuta',exact:true}).click();
-    await refreshFromFocus(page);await page.locator('[data-practice=todo]').click();await card.getByRole('button',{name:'Controlla e conferma calendario',exact:true}).click();await page.locator('#swap-review-modal').waitFor();
+    const mailArea=page.locator('#swap-review-comparison textarea'),body=await mailArea.inputValue();
+    const mailto=new URL(await page.locator('#swap-review-mail-link').getAttribute('href'));assert.equal(mailto.searchParams.get('body').replace(/\r\n/g,'\n'),body);
+    assert.equal(mailto.searchParams.get('subject'),'Richiesta cambi turno | 2 cambi');
+    await page.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__copied=text;}}});});
+    await page.getByRole('button',{name:'Copia solo il testo',exact:true}).click();assert.equal((await page.evaluate(()=>window.__copied)).replace(/\r\n/g,'\n'),body);
+    await page.getByRole('button',{name:'Copia email completa',exact:true}).click();assert.match(await page.evaluate(()=>window.__copied),/^A: cambioturno@alilaguna.it/);
+    await page.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('denied');}}});});
+    await page.getByRole('button',{name:'Copia email completa',exact:true}).click();await page.getByRole('button',{name:'Copia solo il testo',exact:true}).click();assert.equal(await mailArea.count(),1);assert.equal(await mailArea.inputValue(),body);
+    await page.screenshot({path:path.join(output,width+'-'+theme+'-email.png')});
+    await page.locator('#swap-review-cancel').click();
+    assert.deepEqual(db.prepare('SELECT user_id,shift_date,code,paid_minutes FROM personal_shifts WHERE user_id IN (?,?) ORDER BY user_id,shift_date').all(u,other),before);
+    await refreshFromFocus(p2);await p2.locator('[data-practice=active]').click();await card2.waitFor();assert.equal(await card2.getByRole('button',{name:'Ho inviato l’email e confermo il cambio',exact:true}).count(),0);
+    await card.getByRole('button',{name:'Ho inviato l’email e confermo il cambio',exact:true}).click();await page.locator('#swap-review-modal').waitFor();
+    assert.match(await page.locator('#swap-review-data').innerText(),/Utente Test/);assert.match(await page.locator('#swap-review-data').innerText(),/Collega Test/);
+    assert.match(await page.locator('#swap-review-note').innerText(),/Con questa conferma aggiorni entrambi i calendari/);
+    await page.screenshot({path:path.join(output,width+'-'+theme+'-conferma-finale.png')});
     const review=page.locator('#swap-review-modal');
     await review.getByRole('button',{name:'Modifica indennità',exact:true}).click();
     const extraDialog=page.getByRole('dialog',{name:'Modifica indennità',exact:true});
@@ -364,8 +402,7 @@ try{
     await review.locator('.swap-bundle-comparison').waitFor({state:'visible'});
     assert.equal(await page.locator('#swap-review-confirm').isEnabled(),true);
     await page.locator('#swap-review-confirm').click();await page.locator('#swap-review-modal').waitFor({state:'hidden'});
-    assert.deepEqual(db.prepare('SELECT user_id,shift_date,code,paid_minutes FROM personal_shifts WHERE user_id IN (?,?) ORDER BY user_id,shift_date').all(u,other),before,'First confirmation must not write either calendar');
-    await refreshFromFocus(p2);await p2.locator('[data-practice=todo]').click();await card2.getByRole('button',{name:'Controlla e conferma calendario',exact:true}).click();await p2.locator('#swap-review-confirm').click();await p2.locator('#swap-review-modal').waitFor({state:'hidden'});
+    await refreshFromFocus(p2);
     await p2.locator('[data-practice=closed]').click();await card2.getByText('Calendari aggiornati',{exact:true}).waitFor();
     const result=db.prepare('SELECT status,revision FROM shift_swap_threads WHERE id=?').get(tid);assert.deepEqual(result,{status:'completed',revision:2});
     assert.equal(db.prepare("SELECT code FROM personal_shifts WHERE user_id=? AND shift_date='2026-12-08'").get(u).code,'LAA2');

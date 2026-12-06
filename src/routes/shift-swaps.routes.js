@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { swapPolicy,swapPolicyHash,swapPolicyMailNotice,swapConsent,recordSwapConsent,rosterConsent,exportSwaps } from '../services/shift-swaps-privacy.service.js';
+import { swapPolicy,swapPolicyHash,swapPolicyDisplayText,swapPolicyMailNotice,swapConsent,recordSwapConsent,rosterConsent,exportSwaps } from '../services/shift-swaps-privacy.service.js';
 import { hasPrivacyConsent } from '../services/privacy.js';
 import { todayRome } from '../services/shift-matching.service.js';
 import { addDays } from '../services/shift-math.js';
@@ -15,7 +15,7 @@ router.use((req,res,next)=>{
  if(revision!==undefined&&revision!==accessRevision(req.user.id,req.user.professional_role))return res.status(409).json({error:'Le autorizzazioni dell’area personale sono cambiate. Aggiorna prima di continuare.',code:'SWAP_ACCESS_CHANGED'});
  next();
 });
-router.get('/consent',(req,res)=>res.json({policy:swapPolicy,mail_notice:swapPolicyMailNotice,hash:swapPolicyHash,state:swapConsent(req.user.id),account_scope:operationScope(req.user.id),access_revision:accessRevision(req.user.id,req.user.professional_role),theme:accountTheme(req.user.id),eligible:['captain','sailor'].includes(req.user.professional_role),qualification:req.user.professional_role,calendar:hasPrivacyConsent(req.user.id,'calendar'),roster:rosterConsent(req.user.id).choice}));
+router.get('/consent',(req,res)=>res.json({policy:{...swapPolicy,display_text:swapPolicyDisplayText},mail_notice:swapPolicyMailNotice,hash:swapPolicyHash,state:swapConsent(req.user.id),account_scope:operationScope(req.user.id),access_revision:accessRevision(req.user.id,req.user.professional_role),theme:accountTheme(req.user.id),eligible:['captain','sailor'].includes(req.user.professional_role),qualification:req.user.professional_role,calendar:hasPrivacyConsent(req.user.id,'calendar'),roster:rosterConsent(req.user.id).choice}));
 router.put('/consent',(req,res)=>{
  if(req.body.choice==='accept'&&!['captain','sailor'].includes(req.user.professional_role))return res.status(403).json({error:'Funzione non disponibile per questa qualifica.'});
  if(!recordSwapConsent(req.user.id,req.body.choice,req.body.version,req.body.hash))return res.status(400).json({error:'Scelta non valida. Rileggi l’informativa.'});
