@@ -56,7 +56,10 @@ async function geometry(page,selector,strict,key,label){
  return data;
 }
 async function tap(page,locator,strict,label){
+ await page.locator('#ui-loading').waitFor({state:'hidden'});
  await locator.scrollIntoViewIfNeeded();
+ // Let layout settle after navigation and screenshot capture; retain the hit check.
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
  const data=await locator.evaluate(e=>{
   const r=e.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
   return {hit:hit===e||e.contains(hit),x:r.x,y:r.y,width:r.width,height:r.height,viewport:innerHeight};
