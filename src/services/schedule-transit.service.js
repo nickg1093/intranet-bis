@@ -216,15 +216,17 @@ export function transitAlerts(schedules, assignments, tide, now = Date.now()) {
     for (const window of windows) {
       const line=byLine[window.line];
       if (!window.machine) { unresolved.add(`${schedule.serviceDate}:${window.tripId}`); unresolvedByLine[window.line]?.add(`${schedule.serviceDate}:${window.tripId}`);continue; }
-      const boat = assignments.get(`${schedule.serviceDate}:${window.machine}`);
+      const boat = typeof assignments==='function'?assignments(window):assignments.get(`${schedule.serviceDate}:${window.machine}`);
       if (!boat) { if (window.machine) {unassigned.add(`${schedule.serviceDate}:${window.machine}`);missingByLine[window.line]?.add(`${schedule.serviceDate}:${window.machine}`);} continue; }
       const rawThreshold = boat[window.location === 'Guglie' ? 'soglia_guglie' : 'soglia_tronchetto'];
       const threshold = rawThreshold == null || String(rawThreshold).trim()==='' ? NaN : Number(rawThreshold);
       const directStatus = evaluatePassage(window, tide, threshold, now);
       const feeder = window.feeder && allWindows.find(candidate => candidate.tripId === window.feeder.tripId &&
         candidate.kind === window.feeder.kind && candidate.from === window.feeder.from && candidate.to === window.feeder.to);
-      const feederBlocked = feeder && (observedBlock(feeder, tide, threshold, now) ||
-        evaluatePassage(feeder, tide, threshold, now) === 'blocked');
+      const feederBoat=feeder?(typeof assignments==='function'?assignments(feeder):boat):null;
+      const feederThreshold=feederBoat&&feederBoat.id===boat.id?threshold:NaN;
+      const feederBlocked = feeder && Number.isFinite(feederThreshold) && (observedBlock(feeder, tide, feederThreshold, now) ||
+        evaluatePassage(feeder, tide, feederThreshold, now) === 'blocked');
       const status = feederBlocked && directStatus !== 'blocked' ? 'replacement' : directStatus;
       if (status !== 'past') assessed[window.location]++;
       if(line && status!=='past'){line.assessed++;if(status in line)line[status]++;}

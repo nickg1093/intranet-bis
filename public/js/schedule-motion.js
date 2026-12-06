@@ -29,10 +29,11 @@ export function personnelAt(trip, serviceSeconds = null) {
   return { codes: activeCodes, label: activeCodes.length ? `Personale ${activeCodes.join(' / ')}` : 'Personale non indicato per questo tratto', uncertain: false };
 }
 
+export const HANDOVER_LABELS=Object.freeze({through:'Smonta',from:'Monta'});
 export function tripHandovers(duties, stops) {
   const stopNames = new Map(stops.map(stop => [stop.time?.slice(0, 5), stop.name]));
   const entries = new Map();
-  for (const [field, action] of [['through', 'Smonta'], ['from', 'Monta']]) {
+  for (const [field, action] of Object.entries(HANDOVER_LABELS)) {
     for (const duty of duties || []) {
       const time = duty[field];
       if (!time) continue;
