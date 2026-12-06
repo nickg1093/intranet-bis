@@ -7,6 +7,8 @@ on:
       - 'public/js/login.js'
       - 'public/js/documents-ui.js'
       - 'public/css/**'
+      - 'public/icons/sprite.svg'
+      - 'public/manifest.webmanifest'
       - 'src/views/documenti.html'
       - 'src/services/documents-store.js'
       - 'src/routes/documents.routes.js'

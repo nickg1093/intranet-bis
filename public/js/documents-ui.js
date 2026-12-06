@@ -34,8 +34,18 @@ function render(){
   const type=make('p',(d.mime==='application/pdf'?'PDF':'Immagine')+' · '+size(d.size)+(management&&!d.visible?' · Nascosto':''),'measurement-meta');
   row.append(make('h2',d.title),type);if(d.description)row.append(make('p',d.description,'muted'));
   const actions=make('div',null,'shift-form-actions');
-  if(d.mime==='application/pdf'){const open=make('a','Apri PDF','btn btn-primary');open.href=fileURL(d.id);open.target='_blank';open.rel='noopener';actions.append(open);}
-  else actions.append(button('Apri immagine',b=>viewImage(d,b),'btn btn-primary','folder'));
+  if(d.mime==='application/pdf'){
+   const open=make('a',null,'btn btn-primary');
+   open.href=fileURL(d.id);open.target='_blank';open.rel='noopener';
+   open.setAttribute('aria-label','Apri file PDF: '+d.title+' (nuova scheda)');
+   open.append(icon('file-pdf'),make('span','Apri file'));
+   actions.append(open);
+  }else{
+   const open=button('Apri file',b=>viewImage(d,b),'btn btn-primary','file-image');
+   open.setAttribute('aria-label','Apri file immagine: '+d.title);
+   open.setAttribute('aria-haspopup','dialog');
+   actions.append(open);
+  }
   if(management){actions.append(button('Modifica',()=>edit(d)),button('Elimina',async b=>{if(await askConfirm('Rimuovere '+d.title+' dalla raccolta?','Elimina'))await mutate(b,'/'+d.id,{method:'DELETE'});},'btn btn-secondary','trash'));
    for(const [delta,label,glyph] of [[-1,'Sposta su',null],[1,'Sposta giù',null]]){const move=button(label,async b=>{const ids=items.map(x=>x.id);[ids[i],ids[i+delta]]=[ids[i+delta],ids[i]];await mutate(b,'/order',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids})});},'btn btn-secondary',glyph);move.disabled=i+delta<0||i+delta>=items.length;move.setAttribute('aria-label',label+' '+d.title);actions.append(move);}
   }row.append(actions);list.append(row);
