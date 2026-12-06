@@ -85,10 +85,15 @@ export function resolveCrew({trip,date,code,at=null,rows,template=shiftTemplate,
   const prev=ambiguous?[]:(before?.people||[]).filter(p=>!blocked.has(p.id));
   const next=ambiguous?[]:(after?.people||[]).filter(p=>!blocked.has(p.id));
   const prevIds=new Set(prev.map(p=>p.id)),nextIds=new Set(next.map(p=>p.id));
-  result.handover={time:clock(time),stopName:stopAt(time),before:before?{state:before.state,count:before.people.length}:null,after:after?{state:after.state,count:after.people.length}:null,
+  // A missing participant is not an inferred crew change. Only a known
+  // account attached to an explicit ending/starting duty supports a variation.
+  const ending=new Set(applicable.filter(d=>d.through&&d.toSecond===time).map(d=>d.code));
+  const starting=new Set(applicable.filter(d=>d.from&&d.fromSecond===time).map(d=>d.code));
+  const supports=(p,codes,side)=>candidates.some(r=>r.user_id===p.id&&codes.has(r.code)&&r.from<=side&&side<r.to);
+  result.handover={time:clock(time),stopName:stopAt(time),before:before?{...publicState(before),count:before.people.length}:null,after:after?{...publicState(after),count:after.people.length}:null,
    state:ambiguous||blocked.size?'uncertain':'resolved',
-   leaves:prev.filter(p=>!nextIds.has(p.id)).map(publicPerson),
-   joins:next.filter(p=>!prevIds.has(p.id)).map(publicPerson),
+   leaves:prev.filter(p=>!nextIds.has(p.id)&&supports(p,ending,time-1)).map(publicPerson),
+   joins:next.filter(p=>!prevIds.has(p.id)&&supports(p,starting,time)).map(publicPerson),
    stays:next.filter(p=>prevIds.has(p.id)).map(publicPerson)};
 
  }

@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {machineContext,resolveAnchor,bandsFor,sliceBands,boatForInterval,serviceSeconds} from '../src/services/machine-boat-bands.js';
+const stop=(name,time,sequence)=>({name,time,sequence,stopId:name});
+const trip=(id,stops)=>({id,machineShift:'X1',routeId:'B',origin:stops[0].name,destination:stops.at(-1).name,stops:stops.slice(0,-1),terminus:stops.at(-1)});
+const a=trip('a',[stop('Venezia','23:40:00',1),stop('Pontile','23:55:00',2),stop('Aeroporto','24:20:00',3)]);
+const b=trip('b',[stop('Aeroporto','24:30:00',1),stop('Pontile','24:45:00',2),stop('Venezia','25:05:00',3)]);
+const schedule={trips:[a,b]};
+const start={boat_id:102,nome:'102',soglia_tronchetto:70};
+const context=()=>machineContext(schedule,'X1');
+const row=(ctx,anchor,id)=>{const x=resolveAnchor(anchor,ctx);assert.ok(!x.error,x.error);return {...x,boat_id:id,nome:id?String(id):null,soglia_tronchetto:id===107?90:70};};
+test('boundaries are exact GTFS seconds, preserve midnight and reject silent relocation',()=>{
+ const ctx=context();assert.equal(ctx.from,serviceSeconds('23:40'));assert.equal(ctx.to,serviceSeconds('25:05'));
+ const during=resolveAnchor({kind:'time',time:'00:05',next_day:true},ctx);assert.equal(during.status,422);assert.ok(during.options.some(x=>x.trip_id==='b'&&x.kind==='departure'));
+ assert.equal(resolveAnchor({kind:'time',time:'00:05'},ctx).status,400);
+ const gap=resolveAnchor({kind:'time',time:'00:25',next_day:true},ctx);assert.equal(gap.anchor_kind,'time');assert.equal(gap.second,87900);
+ assert.equal(resolveAnchor({kind:'stop',trip_id:'b',stop_sequence:2},ctx).second,89100);
+ assert.equal(resolveAnchor({kind:'departure',trip_id:'x',stop_sequence:1},ctx).status,409);
+});
+test('multiple changes, half-open intervals, gaps, reanchoring and boat thresholds',()=>{
+ const ctx=context(),first=row(ctx,{kind:'stop',trip_id:'a',stop_sequence:2},107),second=row(ctx,{kind:'departure',trip_id:'b',stop_sequence:1},110);
+ const bands=bandsFor(ctx,start,[second,first]);assert.deepEqual(bands.map(b=>[b.from,b.to,b.boat_id]),[[85200,86100,102],[86100,88200,107],[88200,90300,110]]);
+ assert.equal(boatForInterval(bands,85200,86100).soglia_tronchetto,70);
+ assert.equal(boatForInterval(bands,86100,87000).soglia_tronchetto,90);
+ assert.equal(boatForInterval(bands,86099,86101),null);
+ const gap=bandsFor(ctx,start,[{...first,boat_id:null,nome:null},second]);assert.equal(boatForInterval(gap,86100,87000),null);assert.equal(boatForInterval(gap,88200,89000).boat_id,110);
+ assert.equal(bandsFor(ctx,null,[first])[0].boat_id,null);
+ assert.equal(bandsFor(ctx,start,[{...first,trip_id:'changed'},second])[1].verified,false);
+ assert.equal(sliceBands(bands,85000,85400)[0].boat_id,null);
+ const initial=row(ctx,{kind:'departure',trip_id:'a',stop_sequence:1},107);
+ assert.equal(bandsFor(ctx,null,[initial])[0].boat_id,107);
+});

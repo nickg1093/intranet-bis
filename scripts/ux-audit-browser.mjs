@@ -87,7 +87,7 @@ try{
    assert.equal(await page.locator('.discussion-history').isHidden(),true);assert.equal(await page.locator('#discussion-compose').isHidden(),true);
    await capture(page,'E05-discussioni-senza-barca',width,theme);
    const id=await page.locator('#discussion-boat option').nth(1).getAttribute('value');
-   await page.locator('#discussion-boat').selectOption(id);
+   await page.locator('#discussion-boat').evaluate((node,id)=>{node.value=id;node.dispatchEvent(new Event('change',{bubbles:true}));},id);
    await page.locator('#discussion-compose').waitFor({state:'visible'});
    assert.match(await page.locator('#discussion-status').innerText(),/Nessun messaggio/);
    assert.equal(await page.locator('#discussion-text').isEnabled(),true);
@@ -142,7 +142,7 @@ try{
   await page.unroute('**/api/chat/messages',failedSend);
   const failedRead=route=>route.fulfill({status:503,json:{error:'Errore sintetico lettura'}});
   await page.route('**/api/chat/messages?*',failedRead);
-  await page.locator('#discussion-boat').selectOption(String(second));
+  await page.locator('#discussion-boat').evaluate((node,id)=>{node.value=id;node.dispatchEvent(new Event('change',{bubbles:true}));},String(second));
   await page.locator('#discussion-status').filter({hasText:'Errore sintetico lettura'}).waitFor();
   assert.equal(await page.locator('.discussion-history').isHidden(),true);assert.equal(await page.locator('#discussion-compose').isHidden(),true);
   await page.unroute('**/api/chat/messages?*',failedRead);
@@ -161,6 +161,9 @@ try{
     const unread=page.locator('#home-discussion-unread');
     await unread.waitFor({state:'visible'});
     await page.locator('[data-open-view="flotta"]').click();
+    await page.locator('#fleet-vessel').waitFor({state:'visible'});
+    await page.locator('#btn-back').click();
+    await page.locator('#home-discussion-unread-action').click();
     const chooser=page.getByRole('dialog',{name:'Discussioni non lette',exact:true});
     await chooser.waitFor({state:'visible'});
     await page.screenshot({path:path.join(output,'390-light-E05-inspector-unread-chooser.png')});

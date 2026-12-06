@@ -362,7 +362,7 @@ if (!nativeDb.prepare("SELECT 1 FROM app_settings WHERE key = 'chat_import_v1'")
   chatImported = true;
 }
 // Storico assegnazioni macchina: indipendente dal sistema notifiche eliminato.
-const assignmentHistoryMissing = !existingSchemaObjects.has('machine_assignment_events');
+const assignmentHistoryMissing = !existingSchemaObjects.has('machine_assignment_events') || !existingSchemaObjects.has('machine_boat_changes') || !existingSchemaObjects.has('machine_assignment_band_events');
 nativeDb.exec(`
   CREATE TABLE IF NOT EXISTS machine_assignment_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -376,6 +376,32 @@ nativeDb.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_machine_assignment_events_day
     ON machine_assignment_events(service_date, id DESC);
+
+  CREATE TABLE IF NOT EXISTS machine_boat_changes (
+    service_date TEXT NOT NULL,
+    machine_code TEXT NOT NULL,
+    from_second INTEGER NOT NULL CHECK(from_second >= 0),
+    boat_id INTEGER REFERENCES boats(id) ON DELETE RESTRICT,
+    anchor_kind TEXT NOT NULL CHECK(anchor_kind IN ('departure','stop','time')),
+    trip_id TEXT,
+    stop_sequence INTEGER,
+    stop_id TEXT,
+    anchor_time TEXT,
+    updated_by INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY(service_date,machine_code,from_second),
+    CHECK((anchor_kind='time' AND trip_id IS NULL AND stop_sequence IS NULL) OR
+          (anchor_kind IN ('departure','stop') AND trip_id IS NOT NULL AND stop_sequence IS NOT NULL AND anchor_time IS NOT NULL))
+  );
+  CREATE INDEX IF NOT EXISTS idx_machine_boat_changes_day ON machine_boat_changes(service_date,machine_code);
+  CREATE TABLE IF NOT EXISTS machine_assignment_band_events (
+    event_id INTEGER PRIMARY KEY REFERENCES machine_assignment_events(id) ON DELETE CASCADE,
+    operation TEXT NOT NULL CHECK(operation IN ('add','correct','remove')),
+    from_second INTEGER NOT NULL,
+    through_second INTEGER NOT NULL,
+    before_json TEXT NOT NULL,
+    after_json TEXT NOT NULL
+  );
 `);
 nativeDb.exec(`CREATE TABLE IF NOT EXISTS user_notice_preferences (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
