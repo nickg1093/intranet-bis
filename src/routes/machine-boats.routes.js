@@ -5,15 +5,16 @@ import { getDepartures } from '../services/gtfs.service.js';
 import { addDays, validDate } from '../services/shift-math.js';
 import { getTideData } from '../services/tide.service.js';
 import { transitAlerts } from '../services/schedule-transit.service.js';
+import { machinePlans, publicPlan, projectTripAssignments, passageBoat, previewMachineOperation, commitMachineOperation } from '../services/machine-boat-plans.js';
+import { createHash } from 'node:crypto';
 
 const router = Router();
 const list = db.prepare(`SELECT mb.service_date, mb.machine_code, mb.boat_id, mb.updated_at,
   b.nome, b.soglia_tronchetto, u.nome AS editor_nome, u.cognome AS editor_cognome
   FROM machine_boats mb JOIN boats b ON b.id = mb.boat_id
   JOIN users u ON u.id = mb.updated_by WHERE mb.service_date = ? ORDER BY mb.machine_code`);
-const allForDay = db.prepare(`SELECT mb.service_date, mb.machine_code, b.id, b.nome, b.soglia_tronchetto, b.soglia_guglie
-  FROM machine_boats mb JOIN boats b ON b.id = mb.boat_id WHERE mb.service_date = ?`);
-let alertCache = null;
+let alertCache = null,assignmentGeneration=0;
+function invalidateAlerts(){alertCache=null;assignmentGeneration++;}
 const dateOrError = req => String(req.query.date || req.body?.service_date || '');
 // La mappa e l'elenco ricevono solo gli identificativi delle corse critiche.
 // I trasferimenti a vuoto non hanno un elemento da selezionare sulla mappa.
@@ -32,15 +33,17 @@ router.get('/alerts', async (req, res) => {
   const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const dates = [addDays(date, -1), date, addDays(date, 1)];
   const schedules = dates.map(getDepartures).filter(schedule => schedule.available);
-  const assigned = new Map(dates.flatMap(day => allForDay.all(day))
-    .map(row => [`${row.service_date}:${row.machine_code}`, row]));
+  const generation=assignmentGeneration;
+  let plans = new Map(schedules.map(schedule=>[schedule.serviceDate,machinePlans(schedule.serviceDate,schedule)]));
+  const assigned = window=>plans.has(window.serviceDate)?passageBoat(plans.get(window.serviceDate),window):null;
   const tide = await getTideData();
+  if(generation!==assignmentGeneration)plans=new Map(schedules.map(schedule=>[schedule.serviceDate,machinePlans(schedule.serviceDate,schedule)]));
   const summary = transitAlerts(schedules, assigned, tide);
   const data = { ...summary, updated_at: new Date().toISOString(),
     tide_updated_at:tide.updated_at,forecast_updated_at:tide.forecast_updated_at,
     tide_available: tide.available, forecast_available: tide.forecast_available };
   alertCache = { at: Date.now(), data };
-  res.set('Cache-Control', 'private, max-age=45')
+  res.set('Cache-Control', 'private, no-store')
     .json(req.query.detail === '1' ? detailedAlerts(data) : compactAlerts(data));
 });
 
@@ -49,20 +52,18 @@ router.get('/', (req, res) => {
   if (!validDate(date)) return res.status(400).json({ error: 'Data di servizio non valida.' });
   const schedule = getDepartures(date);
   if (!schedule.available) return res.status(400).json({ error: schedule.message });
+  const state=machinePlans(date,schedule),tripAssignments=projectTripAssignments(state);
   if (req.query.compact === '1') return res.set('Cache-Control', 'no-store, private')
-    .json({ serviceDate: date, assignments: list.all(date) });
-  const machines = [...new Set(schedule.trips.map(trip => trip.machineShift).filter(Boolean))].sort();
+    .json({ serviceDate: date, assignments: list.all(date), tripAssignments });
+  const machines = [...state.plans.keys()];
   const boats = db.prepare('SELECT id, nome, soglia_tronchetto FROM boats ORDER BY nome COLLATE NOCASE').all();
-  res.set('Cache-Control', 'no-store, private').json({ serviceDate: date, machines, boats, assignments: list.all(date) });
+  res.set('Cache-Control', 'no-store, private').json({ serviceDate: date, machines, boats, assignments: list.all(date), tripAssignments, plans:[...state.plans.values()].map(p=>publicPlan(p)) });
 });
 
 // Anteprima e copia del giorno precedente, solo per amministratori.
 // La copia riguarda esclusivamente codici turno presenti nel servizio
 // selezionato e ancora senza barca. Mai sovrascrivere assegnazioni esistenti.
-const previousAssignments = db.prepare(`SELECT mb.machine_code, mb.boat_id, b.nome
-  FROM machine_boats mb JOIN boats b ON b.id = mb.boat_id
-  WHERE mb.service_date = ? ORDER BY mb.machine_code`);
-const targetCodes = db.prepare('SELECT machine_code FROM machine_boats WHERE service_date = ?');
+const targetCodes = db.prepare('SELECT machine_code FROM machine_boats WHERE service_date = ? UNION SELECT machine_code FROM machine_boat_changes WHERE service_date = ?');
 const copyInsert = db.prepare(`INSERT OR IGNORE INTO machine_boats
   (service_date, machine_code, boat_id, updated_by) VALUES (?, ?, ?, ?)`);
 
@@ -71,11 +72,14 @@ function previousDayPreview(date) {
   if (!schedule.available) return { error: schedule.message, status: 400 };
   const previousDate = addDays(date, -1);
   const validMachines = new Set(schedule.trips.map(trip => trip.machineShift).filter(Boolean));
-  const assigned = new Set(targetCodes.all(date).map(row => row.machine_code));
-  const previous = previousAssignments.all(previousDate);
+  const assigned = new Set(targetCodes.all(date,date).map(row => row.machine_code));
+  const previousState=machinePlans(previousDate);
+  const previous = [...previousState.plans.values()].filter(p=>p.bands[0]?.verified&&p.bands[0].boat_id).map(p=>({machine_code:p.machine,boat_id:p.bands[0].boat_id,nome:p.bands[0].nome}));
+  const lateOnlyCount=previousState.changes.filter((row,i,all)=>!previous.some(p=>p.machine_code===row.machine_code)&&all.findIndex(r=>r.machine_code===row.machine_code)===i).length;
   const matching = previous.filter(row => validMachines.has(row.machine_code));
   const eligible = matching.filter(row => !assigned.has(row.machine_code));
-  return { date, previousDate, previousCount: previous.length,
+  const revision=createHash('sha256').update(JSON.stringify([date,previousDate,previous,Array.from(assigned).sort(),[...validMachines].sort(),lateOnlyCount])).digest('hex');
+  return { date, previousDate, revision, lateOnlyCount, previousCount: previous.length+lateOnlyCount,
     matchingCount: matching.length, preservedCount: matching.length - eligible.length,
     unmatchedCount: previous.length - matching.length, eligible, status: 200 };
 }
@@ -84,9 +88,10 @@ router.get('/changes', requireAdmin, (req,res)=>{
   const date=dateOrError(req);
   if(!validDate(date))return res.status(400).json({error:'Data non valida.'});
   const items=db.prepare(`SELECT e.id,e.machine_code,e.service_date,e.created_at,e.source,
-    before.nome old_boat,after.nome new_boat,
+    before.nome old_boat,after.nome new_boat,band.operation,band.from_second,band.through_second,
     u.nome editor_name,u.cognome editor_surname
     FROM machine_assignment_events e
+    LEFT JOIN machine_assignment_band_events band ON band.event_id=e.id
     LEFT JOIN boats before ON before.id=e.old_boat_id
     LEFT JOIN boats after ON after.id=e.new_boat_id
     JOIN users u ON u.id=e.changed_by
@@ -101,7 +106,7 @@ router.get('/copy-previous', requireAdmin, (req, res) => {
   if (preview.error) return res.status(preview.status).json({ error: preview.error });
   res.set('Cache-Control', 'no-store, private').json({
     serviceDate: preview.date, previousDate: preview.previousDate,
-    previousCount: preview.previousCount, eligibleCount: preview.eligible.length,
+    previousCount: preview.previousCount, eligibleCount: preview.eligible.length, revision:preview.revision, lateOnlyCount:preview.lateOnlyCount,
     preservedCount: preview.preservedCount, unmatchedCount: preview.unmatchedCount,
     items: preview.eligible.map(({ machine_code, nome }) => ({ machine_code, nome }))
   });
@@ -115,6 +120,7 @@ router.post('/copy-previous', requireAdmin, (req, res) => {
   const copy = db.transaction(() => {
     const preview = previousDayPreview(date);
     if (preview.error) return { error: preview.error, status: preview.status };
+    if(req.body.revision!=null&&req.body.revision!==preview.revision)return {error:'Assegnazioni cambiate. Ripeti l’anteprima.',status:409};
     let copied = 0;
     for (const row of preview.eligible) {
       const changed=copyInsert.run(date, row.machine_code, row.boat_id, req.user.id).changes;
@@ -128,9 +134,32 @@ router.post('/copy-previous', requireAdmin, (req, res) => {
   })();
   if (copy.error) return res.status(copy.status).json({ error: copy.error });
   if (copy.copied){
-    alertCache = null;
+    invalidateAlerts();
   }
   res.set('Cache-Control', 'no-store, private').json(copy);
+});
+
+
+router.get('/:machine/plan',(req,res)=>{
+ const date=dateOrError(req),machine=String(req.params.machine||'');
+ if(!validDate(date)||!/^[A-Z0-9]{2,20}$/.test(machine))return res.status(400).json({error:'Data o turno non validi.'});
+ const p=machinePlans(date).plans.get(machine);
+ if(!p)return res.status(404).json({error:'Turno macchina non disponibile.'});
+ res.set('Cache-Control','private,no-store').json(publicPlan(p,req.user.role==='admin'));
+});
+router.post('/:machine/preview',requireAdmin,(req,res)=>{
+ const date=dateOrError(req),machine=String(req.params.machine||'');
+ if(!validDate(date)||!/^[A-Z0-9]{2,20}$/.test(machine))return res.status(400).json({error:'Data o turno non validi.'});
+ const result=previewMachineOperation(machinePlans(date).plans.get(machine),req.body||{});
+ if(result.error)return res.status(result.status).json(result);
+ res.set('Cache-Control','private,no-store').json({from:result.from,to:result.to,before:result.before,after:result.after,revision:result.revision});
+});
+router.put('/:machine/plan',requireAdmin,(req,res)=>{
+ const date=dateOrError(req),machine=String(req.params.machine||'');
+ if(!validDate(date)||!/^[A-Z0-9]{2,20}$/.test(machine))return res.status(400).json({error:'Data o turno non validi.'});
+ const result=commitMachineOperation(date,machine,req.body||{},req.user.id);
+ if(result.error)return res.status(result.status).json(result);
+ alertCache=null;res.json(result);
 });
 
 router.put('/:machine', requireAdmin, (req, res) => {
@@ -143,6 +172,7 @@ router.put('/:machine', requireAdmin, (req, res) => {
     return res.status(400).json({ error: 'Turno macchina assente nel servizio scelto.' });
   if (!db.prepare('SELECT 1 FROM boats WHERE id = ?').get(boatId))
     return res.status(404).json({ error: 'Imbarcazione non trovata.' });
+  if(db.prepare('SELECT 1 FROM machine_boat_changes WHERE service_date=? AND machine_code=?').get(date,machine))return res.status(409).json({error:'Aggiorna l’app: il turno contiene fasce di assegnazione.'});
   const oldAssignment=db.prepare('SELECT boat_id FROM machine_boats WHERE service_date=? AND machine_code=?').get(date,machine);
   if(oldAssignment?.boat_id===boatId)return res.json({success:true,unchanged:true});
   const eventId=db.transaction(()=>{
@@ -153,7 +183,7 @@ router.put('/:machine', requireAdmin, (req, res) => {
     return db.prepare("INSERT INTO machine_assignment_events (service_date,machine_code,old_boat_id,new_boat_id,changed_by,source) VALUES (?,?,?,?,?,'manual')")
       .run(date,machine,oldAssignment?.boat_id??null,boatId,req.user.id).lastInsertRowid;
   })();
-  alertCache = null;
+  invalidateAlerts();
   res.json({ success: true });
 });
 
@@ -161,6 +191,7 @@ router.delete('/:machine', requireAdmin, (req, res) => {
   const date = dateOrError(req), machine = String(req.params.machine || '');
   if (!validDate(date) || !/^[A-Z0-9]{2,20}$/.test(machine))
     return res.status(400).json({ error: 'Data o turno macchina non validi.' });
+  if(db.prepare('SELECT 1 FROM machine_boat_changes WHERE service_date=? AND machine_code=?').get(date,machine))return res.status(409).json({error:'Aggiorna l’app: il turno contiene fasce di assegnazione.'});
   const old=db.prepare('SELECT boat_id FROM machine_boats WHERE service_date=? AND machine_code=?').get(date,machine);
   if(!old)return res.status(404).json({error:'Assegnazione non trovata.'});
   const id=db.transaction(()=>{
@@ -168,7 +199,7 @@ router.delete('/:machine', requireAdmin, (req, res) => {
     return db.prepare("INSERT INTO machine_assignment_events (service_date,machine_code,old_boat_id,new_boat_id,changed_by,source) VALUES (?,?,?,NULL,?,'manual')")
       .run(date,machine,old.boat_id,req.user.id).lastInsertRowid;
   })();
-  alertCache=null;
+  invalidateAlerts();
   res.json({success:true});
 });
 

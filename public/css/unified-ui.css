@@ -2003,3 +2003,13 @@ html.ui-detail-open{overflow:hidden;overscroll-behavior:none}
 /* Names-only crew list; preserve shared consultation spacing and typography. */
 .crew-people{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:6px;min-width:0}
 .crew-people li{padding-block:4px;overflow-wrap:break-word;font-weight:650;line-height:1.35}
+
+/* Assignment editor: existing field and button system; no alternate modal. */
+.machine-assignment-row .btn{grid-column:1/-1;min-height:44px;justify-self:start}
+#machine-editor-dialog .machine-assignments-form{display:grid;grid-template-columns:minmax(0,1fr);align-items:start}
+#machine-editor-dialog .machine-assignments-form[hidden]{display:none}
+#machine-editor-dialog .field{min-width:0}
+#machine-editor-dialog select{width:100%;max-width:100%;min-width:0}
+#machine-editor-dialog p{overflow-wrap:break-word}
+.boat-discussion-summary .btn,#boat-summary button{min-height:44px}
+#home-discussion-unread-action{min-height:44px}

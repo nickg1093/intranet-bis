@@ -45,6 +45,28 @@ test('assegnazioni condivise per data di servizio, modificabili solo da admin', 
     assert.equal((await call(`${url}?date=2026-11-16`, 'DELETE', null, admin)).status, 200);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM machine_boats').get().n, 0);
 
+
+    // New editor uses the authoritative, versioned plan. Every action is previewed
+    // and stale revisions cannot overwrite a later administrator's change.
+    const planUrl=url+'/plan?date=2026-11-16';
+    const getPlan=async()=>await (await call(planUrl,'GET',null,admin)).json();
+    const p0=await getPlan();const later=p0.options.find(o=>o.kind==='departure'&&o.second>p0.from);
+    assert.ok(later);
+    const input={service_date:'2026-11-16',revision:p0.revision,operation:'add',start:{kind:'departure',trip_id:later.trip_id,stop_sequence:later.stop_sequence},boat_id:Number(boat)};
+    assert.equal((await call(url+'/preview','POST',input,member)).status,403);
+    const previewBand=await (await call(url+'/preview','POST',input,admin)).json();
+    assert.equal(previewBand.after[0].boat_id,null);
+    assert.equal(previewBand.after[1].boat_id,Number(boat));
+    assert.equal((await call(url+'/plan','PUT',input,admin)).status,200);
+    assert.equal((await call(url+'/plan','PUT',input,admin)).status,409);
+    const p1=await getPlan();assert.equal(p1.bands[0].boat_id,null);assert.equal(p1.bands[1].boat_id,Number(boat));
+    const remove={service_date:'2026-11-16',revision:p1.revision,operation:'remove',target_start:later.second};
+    assert.equal((await call(url+'/plan','PUT',remove,member)).status,403);
+    assert.equal((await call(url+'/plan','PUT',remove,admin)).status,200);
+    assert.equal((await getPlan()).bands[1].boat_id,null);
+    // Reset synthetic rows only, to preserve the independent legacy-copy test.
+    db.prepare('DELETE FROM machine_boat_changes WHERE service_date=? AND machine_code=?').run('2026-11-16','LBD0');
+
     // Copia sicura: sole macchine presenti nei due giorni, assegnazioni
     // esistenti rispettate, autorizzazione amministrativa e idempotenza.
     const day16 = await (await call('/api/machine-boats?date=2026-11-16', 'GET', null, admin)).json();
