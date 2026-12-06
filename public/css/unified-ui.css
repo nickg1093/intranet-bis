@@ -692,8 +692,14 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 .ui-confirm h2 { margin: 0px 0px 8px; font-size: var(--fs-lg); }
 .ui-confirm p { margin: 0px 0px 18px; }
 .ui-confirm-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
-.login-page { display: grid; place-items: center; min-height: 100dvh; padding: clamp(12px, 3vw, 24px); }
-.auth-card { width: min(100%, 430px); max-height: calc(100dvh - 24px); overflow: auto; padding: clamp(18px, 4vw, 30px); }
+.login-page { display:flex; flex-direction:column; align-items:center; justify-content:flex-start; height:auto; min-height:100dvh; overflow-y:auto; gap:12px; padding: max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); }
+.auth-card { width:min(100%,430px); min-width:0; flex:none; margin-top:auto; padding:clamp(16px,4vw,30px); overflow-wrap:anywhere; }
+.login-page .legal-footer{position:static; flex:none; max-width:100%; margin-bottom:auto}
+.auth-card .field input,.auth-card .password-control{width:100%;min-width:0}
+.auth-card .btn{white-space:normal;overflow-wrap:normal;padding-block:8px;max-width:100%}
+.auth-switch{display:grid;gap:6px}
+.auth-documents-link{display:flex;width:100%;margin:16px auto 0;text-decoration:none}
+#home-documenti{text-decoration:none}
 .auth-header { text-align: center; margin-bottom: 20px; }
 .auth-header h2 { margin: 8px 0px 4px; }
 .auth-form { display: grid; gap: 12px; }
@@ -2049,3 +2055,24 @@ button.home-panel .home-panel-title::after{content:'›';font-size:1.35em;margin
 .admin-user-edit{grid-column:1/-1;width:100%}.admin-user-edit>summary{cursor:pointer;min-height:44px;display:list-item;padding:12px 0;font-weight:650}.admin-user-edit-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}.admin-user-edit-fields .admin-user-actions{grid-column:1/-1}.admin-user>.measurement-meta,.admin-user>.admin-draft-status{grid-column:1/-1;margin:0}
 
 .privacy-summary{padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius,12px);margin:8px 0}.privacy-summary p{margin:4px 0 8px}.privacy-summary p:last-child{margin-bottom:0}.meteo-reading-state{display:inline-flex;align-items:center;gap:4px}.meteo-reading-state .ic{flex:none}
+
+/* Document collection: layout only; typography, fields, buttons and borders use the shared design system. */
+.documents-page .app-view{min-width:0}
+.documents-list{display:grid;gap:12px;min-width:0}
+.document-row{display:grid;gap:8px;min-width:0;padding:12px;overflow-wrap:anywhere}
+.document-row h2,.document-row p{margin:0}
+.document-row h2{font-size:var(--fs-lg)}
+.document-row .shift-form-actions{flex-wrap:wrap}
+.document-row .btn,.documents-page .btn{min-height:44px;white-space:normal;overflow-wrap:normal}
+.document-row a.btn,.documents-page a.btn{text-decoration:none}
+.document-file-name{overflow-wrap:anywhere;white-space:normal}
+.documents-page .field textarea{min-width:0;width:100%}
+.documents-page [hidden]{display:none!important}
+.document-image{display:block;width:auto;max-width:100%;height:auto;margin-inline:auto}
+.document-preview-area{overflow:auto;max-height:68dvh;overscroll-behavior:contain}
+.document-preview-area[data-zoom='true'] .document-image{max-width:none;width:180%;margin:0}
+.documents-page .shift-extra-flag{min-width:0}
+
+/* Only placement, no separate visual vocabulary. */
+.documents-page .shift-form{display:grid;gap:12px;min-width:0}
+.documents-page .document-row .shift-form-actions{margin-top:4px}

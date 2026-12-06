@@ -26,6 +26,7 @@ function showForm(form) {
   [formLogin, formRegister, formOtp].forEach(item => { item.hidden = item !== form; });
   document.dispatchEvent(new Event('authformchange'));
   showMessage('');
+  window.scrollTo({top:0,behavior:'instant'});
 }
 
 async function postJson(url, payload) {
@@ -66,7 +67,7 @@ formLogin.addEventListener('submit', async event => {
     });
     const destination=new URLSearchParams(window.location.search).get('returnTo')||'';
     const safe=/^\/cambi(?:\?richiesta=[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})?$/i.test(destination);
-    window.location.replace(safe?destination:'/');
+    window.location.replace(safe||destination==='/documenti'?destination:'/');
   } catch (error) {
     showMessage(error.message);
   } finally { finish(); }

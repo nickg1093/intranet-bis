@@ -2,7 +2,7 @@ import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=5';
 import {boatSummary} from './machine-boat-display.js';
 import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js?v=4';
 import {openCatalogContribution} from './shift-catalog-reports-ui.js?v=65';
-import { getUiPreferences, refreshUiPreferences } from './preferences-ui.js?v=61';
+import { getUiPreferences, refreshUiPreferences } from './preferences-ui.js?v=62';
 import { colorPreferenceKey } from './shift-colors.js?v=2';
 import { formatCivilDate } from './date-format.js';
 import { applyShiftColor, initShiftPalette, setShiftColorValue } from './shift-colors.js?v=2';

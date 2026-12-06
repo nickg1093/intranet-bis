@@ -3,6 +3,7 @@ import { getJwtSecret } from '../config/security.js';
 import db from '../config/database.js';
 
 function loginDestination(req){
+ if(req.path==='/documenti'||req.path==='/documenti/')return '/login.html?returnTo=%2Fdocumenti';
  if(req.path!=='/cambi'&&req.path!=='/cambi/'&&!(req.path==='/'&&req.query?.view==='cambi'))return '/login.html';
  const id=req.query?.richiesta;
  const valid=typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
@@ -10,7 +11,7 @@ function loginDestination(req){
 }
 export function requireAuth(req, res, next) {
   const token = req.cookies?.auth_token;
-  const pageNavigation = (req.path === '/' || req.path === '/cambi' || req.path === '/cambi/' || req.path === '/ordinanze' || req.path === '/ordinanze/' || req.path.endsWith('.html'))
+  const pageNavigation = (req.path === '/' || req.path === '/cambi' || req.path === '/cambi/' || req.path === '/documenti' || req.path === '/documenti/' || req.path === '/ordinanze' || req.path === '/ordinanze/' || req.path.endsWith('.html'))
     && req.get('Accept')?.includes('text/html');
 
   const publicPaths = [

@@ -1,3 +1,4 @@
+import documentsRoutes from './routes/documents.routes.js';
 import notificationRoutes from './routes/notifications.routes.js';
 // Carica la configurazione locale prima dei moduli che leggono le variabili d'ambiente.
 import 'dotenv/config';
@@ -133,6 +134,7 @@ app.use('/api/auth', authRoutes);
 
 app.use(requireAuth);
 app.get('/cambi', (req,res) => {const id=req.query.richiesta;const valid=typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);return res.set('Cache-Control','no-store, private').set('X-Robots-Tag','noindex, nofollow').redirect('/?view=cambi'+(valid?'&richiesta='+encodeURIComponent(id):''));});
+app.get('/documenti', (req,res)=>{if(req.query.gestione==='1'&&req.user.role!=='admin')return res.status(403).send('Accesso riservato agli amministratori.');res.set('Cache-Control','no-store, private').set('X-Robots-Tag','noindex, nofollow').sendFile(path.join(__dirname,'views/documenti.html'));});
 app.get('/ordinanze', (_req,res) => res.set('Cache-Control','no-store, private').set('X-Robots-Tag','noindex, nofollow').sendFile(path.join(__dirname,'views/ordinanze.html')));
 app.use('/api', (req, res, next) => {
   if(!req.user)return next();
@@ -146,6 +148,7 @@ app.use('/media', express.static(path.join(__dirname, '../public/media'), { maxA
 app.get('/legal.html',(_req,res)=>res.set('Cache-Control','no-store').type('html').send(legalNotice.html.replace('<a class="btn btn-secondary" href="/login.html">Torna all’accesso</a>','<a id="legal-return" class="btn btn-secondary" href="/login.html">Torna all’accesso</a><script src="/js/legal-return.js" defer></script>')));
 app.use(express.static(path.join(__dirname, '../public')));
 
+app.use('/api/documents', documentsRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/privacy', privacyRoutes);
 app.use('/api/preferences', preferencesRoutes);

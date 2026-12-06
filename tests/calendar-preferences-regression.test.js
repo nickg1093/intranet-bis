@@ -123,7 +123,7 @@ test('CRUD transazionale, ricorrenze e preferenze account: regressioni HTTP',asy
     await t.test('home valida, normalizza nuovi pannelli, persiste dopo riapertura SQLite e isola gli utenti',async()=>{
       assert.equal((await call(a,'/api/preferences/home','PUT',{home_order:['tpl','turni']})).status,200);
       const result=(await call(a,'/api/preferences')).data;
-      assert.deepEqual(result.home_order,['tpl','turni','marea','visibilita','flotta','orari','cambi']);
+      assert.deepEqual(result.home_order,['tpl','turni','marea','visibilita','flotta','orari','cambi','documenti']);
       assert.equal((await call(b,'/api/preferences')).data.home_order[0],'marea');
       assert.deepEqual((await call(aSecond,'/api/preferences')).data,result);
       const wrong=await fetch(base+'/api/preferences/home',{method:'PUT',headers:{Cookie:b,'Content-Type':'application/json','X-Preference-Account':String(userId)},body:JSON.stringify({home_order:['turni']})});

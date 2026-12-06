@@ -4,7 +4,7 @@ let preferences={home_order:[],colors:[]},flight=null,editing=false,accountId=nu
 export function setPreferenceAccount(id){if(accountId===id)return;accountId=id;generation++;preferences={home_order:[],colors:[]};void refreshUiPreferences().catch(()=>{});}
 function accountHeaders(id=accountId){if(!Number.isSafeInteger(id))throw Error('Account non disponibile.');return {'X-Preference-Account':String(id)};}
 const panels=()=>[...document.querySelectorAll('#dashboard > .home-panel')];
-const defaultOrder=['marea','visibilita','flotta','orari','turni','cambi','tpl'];
+const defaultOrder=['marea','visibilita','flotta','orari','turni','cambi','tpl','documenti'];
 export const getUiPreferences=()=>preferences;
 export async function refreshUiPreferences({afterWrite=false}={}){
   if(accountId===null)return preferences;

@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import bcrypt from 'bcryptjs';
+import db from '../src/config/database.js';
+import app from '../src/app.js';
+import {grantFixturePrivacy} from '../scripts/privacy-test-fixture.mjs';
+import {createDocumentStore,setDocumentStoreForTest,encryptDocument,decryptDocument,documentMime,MAX_DOCUMENT_BYTES} from '../src/services/documents-store.js';
+import {makeDocumentFixture,PNG,makePdf,TEST_KEY} from '../scripts/document-store-fixture.mjs';
+test('Documenti: blocchi cifrati, persistenza, revisioni e rollback',async()=>{
+ const f=makeDocumentFixture(),s=f.store,pdf=makePdf();
+ assert.deepEqual(await s.list(true),{revision:0,items:[],admin:true});
+ assert.equal(documentMime(pdf),'application/pdf');assert.equal(documentMime(PNG),'image/png');
+ assert.throws(()=>documentMime(Buffer.from('<svg></svg>')),e=>e.documentStatus===415);
+ assert.throws(()=>documentMime(Buffer.alloc(MAX_DOCUMENT_BYTES+1)),e=>e.documentStatus===413);
+ await s.upload(0,{title:'Documento da 3 MB',description:'Metadati riservati',visible:true},pdf);
+ const a=await s.list(true),id=a.items[0].id;
+ assert.equal(a.revision,1);assert.equal(a.items[0].size,pdf.length);assert.equal(a.items[0].chunks,undefined);
+ assert.ok(f.blobs.size>=4);
+ for(const b of f.blobs.values()){assert.equal(b.subarray(0,8).toString(),'ALIDOC01');assert.equal(b.includes(Buffer.from('%PDF-')),false);assert.equal(b.includes(Buffer.from('Metadati riservati')),false);}
+ assert.deepEqual((await f.newStore().file(id)).bytes,pdf);
+ await assert.rejects(s.edit(0,id,{title:'Vecchia revisione'}),e=>e.documentStatus===409);
+ f.failWrite();await assert.rejects(s.edit(1,id,{title:'Fallimento'}));assert.equal((await s.list(true)).items[0].title,'Documento da 3 MB');
+ await s.upload(1,{title:'Immagine',visible:false},PNG);const b=await s.list(true),image=b.items[1].id;
+ assert.equal((await s.list()).items.length,1);await assert.rejects(s.file(image),e=>e.documentStatus===404);assert.deepEqual((await s.file(image,true)).bytes,PNG);
+ await s.reorder(2,[image,id]);assert.equal((await s.list(true)).items[0].id,image);
+ await s.edit(3,image,{visible:true});assert.equal((await s.list()).items.length,2);
+ await s.upload(4,{title:'File sostituito'},PNG,id);assert.deepEqual((await f.newStore().file(id)).bytes,PNG);
+ await s.remove(5,image);await assert.rejects(s.file(image,true),e=>e.documentStatus===404);
+ const encrypted=encryptDocument(PNG,TEST_KEY,'a');encrypted[40]^=1;assert.throws(()=>decryptDocument(encrypted,TEST_KEY,'a'));
+ console.log('DOCUMENT_STORE_OK '+JSON.stringify({pdfBytes:pdf.length,encryptedChunks:true,restart:true,rollback:true}));
+});
+test('Documenti HTTP: solo account approvati, CRUD amministratore, file non pubblici',async()=>{
+ const f=makeDocumentFixture();setDocumentStoreForTest(f.store);
+ for(const [matricola,role] of [['DOCADMIN','admin'],['DOCMEMBER','member']])db.prepare("INSERT INTO users(matricola,nome,cognome,email,password_hash,role,professional_role,verified,approved_at) VALUES(?,'Utente','Test',?,?,?,'captain',1,CURRENT_TIMESTAMP)").run(matricola,matricola+'@example.invalid',bcrypt.hashSync('DocTest!8',4),role);
+ grantFixturePrivacy(db);
+ const server=createServer(app);await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
+ const login=async matricola=>{const r=await fetch(base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({matricola,password:'DocTest!8'})});assert.equal(r.status,200);return r.headers.get('set-cookie').split(';')[0];};
+ const admin=await login('DOCADMIN'),member=await login('DOCMEMBER'),aid=db.prepare("SELECT id FROM users WHERE matricola='DOCADMIN'").get().id;
+ const mid=db.prepare("SELECT id FROM users WHERE matricola='DOCMEMBER'").get().id;
+ const call=(path,cookie='',options={})=>fetch(base+path,{redirect:'manual',...options,headers:{Cookie:cookie,...options.headers}});
+ const raw=(revision,body,bytes,id=aid)=>({method:'POST',headers:{'Content-Type':'application/octet-stream','X-Documents-Revision':String(revision),'X-Documents-Account':String(id),'X-Documents-Metadata':Buffer.from(JSON.stringify(body)).toString('base64')},body:bytes});
+ try{
+  const guest=await call('/documenti','',{headers:{Accept:'text/html'}});assert.equal(guest.status,302);assert.equal(guest.headers.get('location'),'/login.html?returnTo=%2Fdocumenti');
+  assert.equal((await call('/api/documents')).status,401);assert.equal((await call('/documenti?gestione=1',member,{headers:{Accept:'text/html'}})).status,403);
+  assert.equal((await call('/api/documents',member,raw(0,{title:'Non consentito'},PNG,mid))).status,403);
+  assert.equal((await call('/api/documents',admin,raw(0,{title:'File'},PNG,mid))).status,409);
+  assert.equal((await call('/api/documents',admin,raw(0,{title:'Non valido'},Buffer.from('<html>')))).status,415);
+  const bytes=makePdf(3*1024*1024);const post=await call('/api/documents',admin,raw(0,{title:'PDF di prova',description:'Test',visible:true},bytes));assert.equal(post.status,201,await post.text());
+  const li=await (await call('/api/documents',member)).json();const id=li.items[0].id;assert.equal(li.revision,undefined);assert.equal(li.items[0].chunks,undefined);
+  assert.equal((await call('/api/documents/'+id+'/file')).status,401);
+  const file=await call('/api/documents/'+id+'/file',member);assert.equal(file.status,200);assert.equal(file.headers.get('content-type'),'application/pdf');assert.match(file.headers.get('cache-control'),/no-store/);assert.deepEqual(Buffer.from(await file.arrayBuffer()),bytes);
+  const patch=await call('/api/documents/'+id,admin,{method:'PATCH',headers:{'Content-Type':'application/json','X-Documents-Revision':'1','X-Documents-Account':String(aid)},body:JSON.stringify({visible:false})});assert.equal(patch.status,200);
+  assert.equal((await call('/api/documents/'+id+'/file',member)).status,404);
+  assert.equal((await call('/api/documents/'+id+'/file',admin)).status,200);
+  db.prepare('UPDATE users SET active=0 WHERE id=?').run(mid);assert.equal((await call('/api/documents',member)).status,401);
+  db.prepare('UPDATE users SET active=1,approved_at=NULL WHERE id=?').run(mid);assert.equal((await call('/api/documents',member)).status,401);
+  console.log('DOCUMENT_HTTP_OK '+JSON.stringify({unauthenticated:401,memberWrite:403,hidden:404,bytes:bytes.length}));
+ }finally{await new Promise(r=>server.close(r));}
+});
