@@ -26,13 +26,64 @@ async function assignments(page){
  await page.locator('#machine-service-date').fill('24/11/2026');await page.locator('#machine-service-date').dispatchEvent('change');
  await page.locator('#machine-assignments-list .machine-assignment-row').first().waitFor();
 }
+// Compare layout in CSS pixels, including scroll offsets and the actual final button.
+async function geometry(page,id){
+ return page.evaluate(id=>{
+  const field=document.getElementById(id+'-trigger'),dialog=field.closest('dialog'),submit=document.getElementById(dialog?'machine-editor-submit':'machine-operational-confirm');
+  const box=n=>{const r=n.getBoundingClientRect();return [r.x,r.y,r.width,r.height];};
+  return {dialog:dialog?box(dialog):null,field:box(field),submit:box(submit),scroll:dialog?.scrollTop??window.scrollY,view:[innerWidth,innerHeight],value:document.getElementById(id).value};
+ },id);
+}
+function unchanged(a,b,label){
+ for(const k of ['dialog','field','submit','view'])if(a[k])assert.ok(a[k].every((v,i)=>Math.abs(v-b[k][i])<=1),label+' '+k+' '+JSON.stringify([a[k],b[k]]));
+ assert.ok(Math.abs(a.scroll-b.scroll)<=1,label+' scroll '+a.scroll+' '+b.scroll);
+ assert.equal(a.value,b.value,label+' value');
+}
+async function auditChoice(page,id,key,{back=false,search=false}={}){
+ const trigger=page.locator('#'+id+'-trigger'),panel=page.locator('#'+id+'-choices');
+ await trigger.evaluate(n=>n.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
+ const before=await geometry(page,id);await shot(page,'v127-'+key+'-'+id+'-chiuso');
+ await trigger.click();await panel.waitFor();await page.waitForFunction(id=>document.getElementById(id+'-trigger').getAttribute('aria-expanded')==='true',id);
+ const during=await geometry(page,id);unchanged(before,during,key+' '+id+' open');
+ const bounds=await panel.evaluate(p=>{const r=p.getBoundingClientRect(),d=p.closest('dialog')?.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,minLeft:Math.max(0,d?.left??0),maxRight:Math.min(innerWidth,d?.right??innerWidth),minTop:Math.max(0,d?.top??0),maxBottom:Math.min(innerHeight,d?.bottom??innerHeight),height:r.height,placement:p.dataset.placement};});
+ assert.ok(bounds.height>0&&bounds.left>=bounds.minLeft-1&&bounds.right<=bounds.maxRight+1&&bounds.top>=bounds.minTop-1&&bounds.bottom<=bounds.maxBottom+1,key+' '+id+' bounds '+JSON.stringify(bounds));
+ assert.ok(await panel.locator('[role=option]').evaluateAll(ns=>ns.every(n=>n.scrollWidth<=n.clientWidth+1&&n.scrollHeight<=n.clientHeight+1&&n.getBoundingClientRect().height>=44)),key+' '+id+' readable');
+ const list=panel.locator('[role=listbox]');
+ const scrollable=await list.evaluate(n=>n.scrollHeight>n.clientHeight+1);
+ if(scrollable){
+  await list.evaluate(n=>{n.scrollTop=n.scrollHeight;});
+  assert.ok(await list.evaluate(n=>n.scrollTop>0),key+' '+id+' list scroll');
+  unchanged(before,await geometry(page,id),key+' '+id+' after list scroll');
+  await list.evaluate(n=>{n.scrollTop=0;});
+ }
+ if(search){await panel.locator('input').fill('ZZ IMBARCAZIONE');assert.ok(await panel.locator('[role=option]').count());unchanged(before,await geometry(page,id),key+' '+id+' search');}
+ await shot(page,'v127-'+key+'-'+id+'-aperto');
+ if(back)await page.evaluate(()=>history.back());
+ else if(id==='machine-operation'){
+  // Click a visible point in the editor outside both the anchor and overlay.
+  const point=await page.evaluate(id=>{const d=document.getElementById('machine-editor-dialog'),r=d.getBoundingClientRect(),p=document.getElementById(id+'-choices');for(let y=r.top+8;y<r.bottom-8;y+=12){const x=r.left+3,n=document.elementFromPoint(x,y);if(n&&d.contains(n)&&!p.contains(n)&&!n.closest('.shared-choice'))return {x,y};}return null;},id);
+  assert.ok(point,'Outside dismissal point');
+  if(key.startsWith('320-')||key.startsWith('390-'))await page.touchscreen.tap(point.x,point.y);else await page.mouse.click(point.x,point.y);
+ }else await page.keyboard.press('Escape');
+ await panel.waitFor({state:'hidden'});await page.waitForFunction(()=>!history.state?.aliChoice);
+ const after=await geometry(page,id);unchanged(before,after,key+' '+id+' closed');
+ const maxDeltaPx=Math.max(...[during,after].flatMap(b=>['dialog','field','submit','view'].flatMap(k=>before[k]?before[k].map((v,i)=>Math.abs(v-b[k][i])):[])),Math.abs(before.scroll-during.scroll),Math.abs(before.scroll-after.scroll));
+ return {id,key,before,during,after,maxDeltaPx,placement:bounds.placement,scrollable};
+}
+async function auditRows(page){
+ const rows=await page.locator('#machine-assignments-list .machine-assignment-row').evaluateAll(ns=>ns.map(n=>{const r=n.getBoundingClientRect(),p=n.parentElement.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,b:r.bottom,pw:p.width,commands:n.querySelectorAll('button[data-machine-plan]').length,overflow:n.scrollWidth-n.clientWidth};}));
+ assert.ok(rows.length>1);
+ for(let i=0;i<rows.length;i++){const r=rows[i];assert.ok(Math.abs(r.w-r.pw)<=1&&r.commands===1&&r.overflow<=1,JSON.stringify(r));if(i)assert.ok(r.y>=rows[i-1].b-1&&Math.abs(r.x-rows[0].x)<=1,'One full-width machine per row');}
+}
+
+const geometryChecks=[];
 try{
  if(before){
   const {context,page}=await session(before,390,'light',100);
   try{
    await page.locator('[data-open-view="flotta"]').click();await page.locator('#fleet-vessel').waitFor();await shot(page,'prima-flotta');
    await page.locator('#btn-back').click();await page.locator('#dashboard').waitFor();
-   await assignments(page);await shot(page,'prima-assegnazioni');await page.locator('button[data-machine-plan]').first().click();await page.locator('#machine-editor-dialog').waitFor();await page.locator('#machine-boat option').nth(1).waitFor({state:'attached'});await shot(page,'prima-editor-v125');
+   await assignments(page);await shot(page,'prima-assegnazioni');await page.locator('button[data-machine-plan]').first().click();await page.locator('#machine-editor-dialog').waitFor();await page.locator('#machine-boat option').nth(1).waitFor({state:'attached'});await shot(page,'prima-editor-v126');
   }finally{await context.close();}
  }
  let changed=false;
@@ -42,7 +93,7 @@ try{
    await page.locator('[data-open-view="flotta"]').click();await page.locator('#fleet-vessel').waitFor();
    assert.equal(await page.locator('#vessel-query').isVisible(),true);await shot(page,'dopo-'+key+'-flotta');
    await page.locator('#btn-back').click();await page.locator('#dashboard').waitFor();
-   await assignments(page);await shot(page,'dopo-'+key+'-assegnazioni');
+   await assignments(page);await auditRows(page);geometryChecks.push(await auditChoice(page,'machine-operational-code',key,{back:true}));await shot(page,'dopo-'+key+'-assegnazioni');
    const data=await (await context.request.get(base+'/api/machine-boats?date='+date)).json(),p=data.plans.find(p=>p.hasAssignments&&!p.ambiguous);
    assert.ok(p);const button=page.locator('button[data-machine-plan="'+p.machine+'"]');await button.scrollIntoViewIfNeeded();await button.click();
    const dialog=page.locator('#machine-editor-dialog');await dialog.waitFor();await dialog.locator('#machine-boat option').nth(1).waitFor({state:'attached'});
@@ -50,6 +101,10 @@ try{
    assert.equal(await dialog.locator('#machine-anchor-kind').inputValue(),'departure');
    assert.equal(await dialog.locator('#machine-anchor-trigger').isVisible(),true,'All departure choices must be accessible');
    assert.deepEqual(await dialog.locator('#machine-anchor-kind option').evaluateAll(ns=>ns.map(n=>n.value)),['initial','departure']);
+   for(const id of ['machine-operation','machine-anchor-kind','machine-anchor','machine-boat'])geometryChecks.push(await auditChoice(page,id,key,{back:id==='machine-anchor',search:id==='machine-boat'}));
+   await dialog.locator('#machine-operation-trigger').click();await dialog.locator('#machine-operation-choices [data-value=correct]').click();await page.waitForFunction(()=>!history.state?.aliChoice);
+   geometryChecks.push(await auditChoice(page,'machine-target',key,{back:true}));
+   await dialog.locator('#machine-operation-trigger').click();await dialog.locator('#machine-operation-choices [data-value=add]').click();await page.waitForFunction(()=>!history.state?.aliChoice);
    const departureTrigger=dialog.locator('#machine-anchor-trigger');
    if(width<500)await departureTrigger.tap();else {await departureTrigger.focus();await page.keyboard.press('ArrowDown');}
    const open=dialog.locator('#machine-anchor-choices');await open.waitFor();
@@ -206,5 +261,6 @@ try{
   }finally{await context.close();}
  }
 
+ console.log('CHOICE_GEOMETRY_OK '+JSON.stringify({checks:geometryChecks.length,maxDeltaPx:Math.max(...geometryChecks.map(c=>c.maxDeltaPx)),placements:[...new Set(geometryChecks.map(c=>c.placement))]}));
  console.log('MACHINE_BOAT_BROWSER_OK '+JSON.stringify(checks));
-}finally{await writeFile(path.join(output,'results.json'),JSON.stringify({checks,files},null,2));await browser.close();}
+}finally{await writeFile(path.join(output,'results.json'),JSON.stringify({checks,files,geometryChecks},null,2));await browser.close();}

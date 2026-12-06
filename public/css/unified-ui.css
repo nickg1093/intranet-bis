@@ -586,7 +586,10 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 .schedule-rail-head-main { display: grid; gap: 2px; min-width: 0px; }
 .schedule-rail-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
 .schedule-rail-destination { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.schedule-rail-head .ibtn { flex: 0 0 auto; width: 36px; height: 36px; font-size: 1.25rem; }
+.schedule-rail-title { position:sticky; top:0; z-index:6; background:var(--surface); display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0; border-bottom:1px solid var(--line); }
+.schedule-rail-title h2 { font-size:var(--fs-md); margin:0; min-width:0; }
+.schedule-rail-title .detail-control { flex:none; width:44px; height:44px; min-width:44px; min-height:44px; padding:0; }
+.schedule-rail-title .detail-control>.ic { width:20px; height:20px; }
 .schedule-rail-head strong { font-size: var(--fs-md); }
 .schedule-rail-head small { color: var(--muted); font-size: var(--fs-xs); line-height: 1.25; }
 .schedule-route-label { display: inline-grid; place-items: center; justify-self: start; min-width: 32px; padding: 4px 7px; border-radius: 8px; color: var(--route-text,#fff); font-size: var(--fs-sm); font-weight: 850; }
@@ -1045,11 +1048,11 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 .schedule-transit-panel > p, .schedule-assignments > p { margin: 5px 0px 12px; font-size: var(--fs-sm); }
 .schedule-assignments .card-h { gap: 8px; flex-wrap: wrap; }
 .schedule-assignments > .field { max-width: 18rem; }
-.machine-assignments-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin: 12px 0px; }
-.machine-assignment-row { display: grid; grid-template-columns: auto minmax(0px, 1fr); gap: 2px 8px; align-items: center; padding: 9px 2px; border-top: 0px; border-right: 0px; border-left: 0px; border-image: none; border-radius: 0px; background: transparent; font-size: var(--fs-sm); }
-.machine-assignment-row strong { color: var(--accent); }
-.machine-assignment-row span { min-width: 0px; overflow-wrap: anywhere; }
-.machine-assignment-row small { grid-column: 1 / -1; color: var(--muted); }
+.machine-assignments-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: 12px 0px; }
+.machine-assignment-row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 9px 2px; border-top: 0px; border-right: 0px; border-left: 0px; border-image: none; border-radius: 0px; background: transparent; font-size: var(--fs-sm); }
+.machine-assignment-row>strong { color: var(--accent); flex: 0 0 4.5em; overflow-wrap: anywhere; }
+.machine-assignment-summary { flex: 1 1 8em; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.machine-assignment-summary small { color: var(--muted); }
 .machine-assignments-form { display: flex; flex-wrap: wrap; gap: 9px; align-items: end; padding: 12px 0px; border-right: 0px; border-bottom: 0px; border-left: 0px; border-image: none; border-radius: 0px; background: transparent; }
 .machine-assignments-form[hidden] { display: none; }
 .machine-assignments-form .field { flex: 1 1 180px; margin: 0px; }
@@ -1969,10 +1972,10 @@ html.ui-detail-open{overflow:hidden;overscroll-behavior:none}
 .schedule-rail-head{position:static;flex-wrap:wrap}
 .schedule-rail-head-main{flex:1 1 100%}
 .schedule-rail-actions{justify-content:flex-start}
-.schedule-rail{scroll-padding-block:12px;overscroll-behavior:contain}
+.schedule-rail{scroll-padding-block:56px 12px;overscroll-behavior:contain}
 .crew-code{scroll-margin-block:8px}
 .schedule-rail-actions{display:flex;align-items:center;flex-wrap:wrap;gap:4px;justify-content:flex-end;min-width:0}
-.schedule-rail-actions .ibtn{width:44px;min-width:44px;height:44px;min-height:44px}
+
 .schedule-rail-head .schedule-rail-destination{display:block;overflow:visible;white-space:normal;overflow-wrap:normal}
 .schedule-handover-frame,.schedule-handover-frame .schedule-handover{white-space:normal;max-width:100%;width:auto;overflow:visible}
 .schedule-handover-frame.is-overflowing .schedule-handover{animation:none}
@@ -2005,7 +2008,7 @@ html.ui-detail-open{overflow:hidden;overscroll-behavior:none}
 .crew-people li{padding-block:4px;overflow-wrap:break-word;font-weight:650;line-height:1.35}
 
 /* Assignment editor: existing field and button system; no alternate modal. */
-.machine-assignment-row .btn{grid-column:1/-1;min-height:44px;justify-self:start}
+.machine-assignment-row>.btn{flex:0 0 auto;min-height:44px;max-width:100%;margin-inline-start:auto;white-space:normal}
 #machine-editor-dialog .machine-assignments-form{display:grid;grid-template-columns:minmax(0,1fr);align-items:start}
 #machine-editor-dialog .machine-assignments-form[hidden]{display:none}
 #machine-editor-dialog .field{min-width:0}
@@ -2015,7 +2018,7 @@ html.ui-detail-open{overflow:hidden;overscroll-behavior:none}
 #home-discussion-unread-action{min-height:44px}
 
 /* Shared inline choice pattern, derived from vessel-suggestions. No native popup. */
-.shared-choice{width:100%;max-width:none;min-width:0;display:grid;gap:6px}.shared-choice-trigger{width:100%;min-height:44px;text-align:left;justify-content:space-between;white-space:normal;overflow-wrap:anywhere;line-height:1.35;height:auto;padding:10px 14px}.shared-choice-value{min-width:0;flex:1;white-space:normal;overflow-wrap:anywhere}.shared-choice-trigger>.ic{flex:0 0 var(--ui-control-icon);width:var(--ui-control-icon);height:var(--ui-control-icon);color:var(--accent)}.shared-choice-panel{display:grid;gap:6px;min-width:0}.shared-choice-list.vessel-suggestions{position:static;max-height:min(45dvh,340px);width:100%;min-width:0;box-shadow:none}.shared-choice-list .shared-choice-option{white-space:normal;overflow-wrap:anywhere;word-break:normal;line-height:1.35;display:block;height:auto;min-height:44px;text-align:left}.shared-choice-option[aria-selected=true]{background:var(--accent-soft);font-weight:700}.shared-choice-panel input{width:100%;min-width:0}.shared-choice-trigger[aria-expanded=true]{border-color:var(--accent)}
+.shared-choice{width:100%;max-width:none;min-width:0;display:grid;gap:6px}.shared-choice-trigger{width:100%;min-height:44px;text-align:left;justify-content:space-between;white-space:normal;overflow-wrap:anywhere;line-height:1.35;height:auto;padding:10px 14px}.shared-choice-value{min-width:0;flex:1;white-space:normal;overflow-wrap:anywhere}.shared-choice-trigger>.ic{flex:0 0 var(--ui-control-icon);width:var(--ui-control-icon);height:var(--ui-control-icon);color:var(--accent)}.shared-choice-panel{position:fixed;z-index:30;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;min-width:0;overflow:hidden;padding:6px;background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--r-sm);box-shadow:var(--shadow)}.shared-choice-panel[hidden]{display:none}.shared-choice-list.vessel-suggestions{position:static;flex:1 1 auto;min-height:0;max-height:340px;width:100%;min-width:0;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;border:0;padding:2px;box-shadow:none}.shared-choice-list .shared-choice-option{white-space:normal;overflow-wrap:anywhere;word-break:normal;line-height:1.35;display:block;height:auto;min-height:44px;text-align:left}.shared-choice-option[aria-selected=true]{background:var(--accent-soft);font-weight:700}.shared-choice-panel input{flex:0 0 auto;width:100%;min-width:0;font-size:max(16px,1em)}.shared-choice-trigger[aria-expanded=true]{border-color:var(--accent)}
 
 /* Shared destructive action uses the same danger token as Calendar deletion. */
 .btn.btn-destructive{color:var(--late);border-color:var(--late)}

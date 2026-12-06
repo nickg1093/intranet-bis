@@ -8,7 +8,7 @@ import { transitAlertCopy } from './transit-alert-copy.js';
 import { askConfirm, showNotice, beginAction } from './ui-feedback.js';
 import {openDetailDialog,closeDetailDialog} from './detail-dialog.js?v=2';
 import {bandClock,bandName} from './machine-boat-display.js';
-import {setupChoicePicker,syncChoicePicker,closeChoicePickers} from './choice-picker.js?v=2';
+import {setupChoicePicker,syncChoicePicker,closeChoicePickers} from './choice-picker.js?v=3';
 
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char =>
@@ -37,7 +37,7 @@ function renderAssignments(data) {
     const summary=active?'Barca prevista adesso: '+bandName(active):p.bands.length?p.bands.map(b=>bandName(b)).join(' → '):'Barca non assegnata';
     const action=role==='admin'?(p.hasAssignments?'Modifica':'Assegna'):'Dettagli';
     const actionIcon=action==='Modifica'?'i-edit':action==='Assegna'?'i-plus':'i-chevron-right';
-    return '<div class="machine-assignment-row"><strong>'+esc(p.machine)+'</strong><span>'+ esc(summary)+'</span><small>'+esc(changes?changes+' '+(changes===1?'cambio barca':'cambi barca'):'')+(p.mode==='manual'?' · Nessuna corsa associata':p.mode==='unavailable'?' · Orari non disponibili':p.ambiguous||p.warnings.length?' · Da verificare':'')+'</small><button type="button" class="btn btn-secondary" data-machine-plan="'+esc(p.machine)+'" data-reading-key="machine-'+esc(p.machine)+'" aria-label="'+esc(action+' '+p.machine)+'"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#'+actionIcon+'"/></svg> '+action+'</button></div>';
+    return '<div class="machine-assignment-row"><strong>'+esc(p.machine)+'</strong><div class="machine-assignment-summary"><span>'+ esc(summary)+'</span><small>'+esc(changes?changes+' '+(changes===1?'cambio barca':'cambi barca'):'')+(p.mode==='manual'?' · Nessuna corsa associata':p.mode==='unavailable'?' · Orari non disponibili':p.ambiguous||p.warnings.length?' · Da verificare':'')+'</small></div><button type="button" class="btn btn-secondary" data-machine-plan="'+esc(p.machine)+'" data-reading-key="machine-'+esc(p.machine)+'" aria-label="'+esc(action+' '+p.machine)+'"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#'+actionIcon+'"/></svg> '+action+'</button></div>';
   }).join('')||'<p class="muted">Nessun turno macchina previsto per questa data.</p>';
   onUpdate(data);
 }
