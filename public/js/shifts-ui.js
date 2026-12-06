@@ -1,4 +1,4 @@
-import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=4';
+import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=5';
 import {boatSummary} from './machine-boat-display.js';
 import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js?v=4';
 import {openCatalogContribution} from './shift-catalog-reports-ui.js?v=65';

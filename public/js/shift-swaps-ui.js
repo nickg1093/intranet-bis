@@ -1,3 +1,4 @@
+import {setupChoicePicker,syncChoicePicker,closeChoicePickers} from './choice-picker.js?v=5';
 import {createBundleUI} from './shift-swap-bundles-ui.js?v=7';
 import {createSwapSheets} from './shift-swap-sheets.js?v=2';
 import {applyShiftColor} from './shift-colors.js?v=2';
@@ -46,8 +47,9 @@ function setupMenu(id){
  options.addEventListener('keydown',e=>{const a=[...options.querySelectorAll('button:not(:disabled)')],i=a.indexOf(document.activeElement);if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(true);}else if(e.key==='Tab'){close(true);}else if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();a[e.key==='Home'?0:e.key==='End'?a.length-1:(i+(e.key==='ArrowDown'?1:-1)+a.length)%a.length]?.focus();}});
  select.addEventListener('change',sync);menus.push({wrap,close,sync,options,trigger});sync();
 }
-function closeAllMenus(){for(const m of menus)m.close();closeCodeOptions();}
-function syncMenus(){for(const m of menus)m.sync();syncRosterControls();}
+const sharedFilterIds=['filter-month','filter-kind','filter-line'];
+function closeAllMenus(){closeChoicePickers();for(const m of menus)m.close();closeCodeOptions();}
+function syncMenus(){for(const id of sharedFilterIds)syncChoicePicker($(id).id);for(const m of menus)m.sync();syncRosterControls();}
 const fmt=v=>formatDate(v)||'';
 const role=v=>v==='captain'?'Comandante':'Marinaio';
 const min=v=>v==null?'—':Math.floor(v/60)+'h '+String(v%60).padStart(2,'0')+'m';
@@ -766,7 +768,8 @@ function formChange(id){
 const closePickers=setupShiftPickers([['swap-filter-date','date'],['swap-from','date'],['swap-wanted-from','date'],['swap-start','time'],['swap-end','time'],['swap-start-before','time'],['swap-filter-start','time'],['swap-filter-start-before','time'],['swap-filter-end','time'],['swap-roster-start','time'],['swap-roster-start-before','time'],['swap-roster-end','time'],['swap-roster-date','date'],['swap-rest-extra-date','date'],['swap-manual-start','time'],['swap-manual-end','time']]);
 for(let m=monthStart(tomorrow());m<=monthStart(dayAdd(today(),366));m=monthMove(m,1)){const label=monthLabel(m);$('filter-month').append(new Option(label,m.slice(5,7)+'/'+m.slice(0,4)));}
 for(let m=monthStart(tomorrow());m<=monthStart(dayAdd(today(),366));m=monthMove(m,1))$('roster-month').append(new Option(monthLabel(m),m));
-for(const id of ['filter-month','filter-kind','filter-line','kind','wanted-line','wanted-code','roster-month'])setupMenu(id);
+for(const id of sharedFilterIds)setupChoicePicker($(id).id,{allowEmpty:true});
+for(const id of ['kind','wanted-line','wanted-code','roster-month'])setupMenu(id);
 document.addEventListener('click',e=>{if(!e.target.closest('.shift-code-search'))closeCodeOptions();for(const m of menus)if(!m.wrap.contains(e.target))m.close();});
 function repositionMenus(){for(const m of menus)if(!m.options.hidden)positionOptions(m.options,m.trigger);if(!$('code-options').hidden)positionOptions($('code-options'),$('code'));}
 window.addEventListener('resize',repositionMenus);window.visualViewport?.addEventListener('resize',repositionMenus);

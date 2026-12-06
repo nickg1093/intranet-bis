@@ -12,6 +12,7 @@ on:
       - 'scripts/shift-color-browser.mjs'
       - 'scripts/browser-choice.mjs'
       - 'scripts/navigation-audit-browser.mjs'
+      - 'scripts/residual-ux-browser.mjs'
       - 'public/js/reminders.js'
       - 'public/js/legal-preview.js'
       - 'public/js/legal-return.js'
@@ -83,12 +84,28 @@ jobs:
           done
           curl -fsS http://127.0.0.1:3136/login.html >/dev/null
           status=0
+          REVIEW_BASELINE_URL=http://127.0.0.1:3136 node scripts/residual-ux-browser.mjs || status=1
           node scripts/crew-privacy-browser.mjs || status=1
           REVIEW_BASELINE_URL=http://127.0.0.1:3136 node scripts/design-system-browser.mjs || status=1
           node scripts/ux-audit-browser.mjs || status=1
           REVIEW_BASELINE_URL=http://127.0.0.1:3136 node scripts/crew-browser.mjs || status=1
           REVIEW_BASELINE_URL=http://127.0.0.1:3136 node scripts/machine-boat-browser.mjs || status=1
           node scripts/shift-color-browser.mjs || status=1
+          # Navigation has its own disposable DB and account request budgets.
+          # Earlier matrix suites must not consume this suite's API quota.
+          kill "$fixture_pid" "$baseline_pid" 2>/dev/null || true
+          wait "$fixture_pid" "$baseline_pid" 2>/dev/null || true
+          node --import ./scripts/isolated-env.mjs scripts/review-fixture.mjs >work/ux-audit-browser/navigation-fixture.log 2>&1 &
+          fixture_pid=$!
+          (cd "$baseline"; exec env REVIEW_PORT=3136 node --import ./scripts/isolated-env.mjs scripts/review-fixture.mjs) >work/ux-audit-browser/navigation-baseline.log 2>&1 &
+          baseline_pid=$!
+          for port in 3135 3136; do
+            for i in $(seq 1 60); do
+              if curl -fsS "http://127.0.0.1:$port/login.html" >/dev/null; then break; fi
+              sleep 1
+            done
+            curl -fsS "http://127.0.0.1:$port/login.html" >/dev/null
+          done
           REVIEW_BASELINE_URL=http://127.0.0.1:3136 node scripts/navigation-audit-browser.mjs || status=1
           exit "$status"
       - uses: actions/upload-artifact@v4
@@ -103,4 +120,5 @@ jobs:
             work/machine-boat-browser/
             work/shift-color-browser/
             work/navigation-audit-browser/
+            work/residual-ux-browser/
           if-no-files-found: warn

@@ -76,13 +76,14 @@ try{
   results.push('first access sequential, reversible notice and optional calendar refusal');
  }
  for(const width of [320,390,1280])for(const theme of ['light','dark'])for(const zoom of [100,200]){
-  const label=width+'-'+theme+'-'+zoom,{page}=await session(base,'DEMO',width,theme,zoom);
-  await open(page,'orari');await page.locator('#schedule-tab-list').click();
+  const label=width+'-'+theme+'-'+zoom,{page}=await session(base,'DEMO',width,theme,zoom);console.log('NAVIGATION_MATRIX '+label);
+  const feed=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/gtfs/departures');
+  await open(page,'orari');const response=await feed;assert.equal(response.status(),200,label+' GTFS response');assert.equal((await response.json()).available,true,label+' GTFS availability');await page.locator('#schedule-tab-list').click();
   await page.locator('#gtfs-line-filter option').nth(1).waitFor({state:'attached'});
   for(const id of ['gtfs-line-filter','gtfs-machine-filter','gtfs-duty-filter'])await chooseGeometry(page,id,label);
   const line=await page.locator('#gtfs-line-filter option').nth(1).getAttribute('value');
-  await pickChoice(page,'gtfs-line-filter',line);await page.locator('#gtfs-scope').click();
-  assert.ok(await page.locator('#gtfs-scope').evaluate(n=>n.getBoundingClientRect().height>=44));
+  await pickChoice(page,'gtfs-line-filter',line);await page.locator('#gtfs-scope [data-scope=all]').click();
+  assert.ok(await page.locator('#gtfs-scope [data-scope=all]').evaluate(n=>n.getBoundingClientRect().height>=44));
   const row=page.locator('#gtfs-list button[data-trip]').first();await row.waitFor();await row.scrollIntoViewIfNeeded();const trip=await row.getAttribute('data-trip');
   await row.click();await page.locator('#schedule-rail').waitFor();await page.locator('#ui-loading').waitFor({state:'hidden'});
   await page.locator('#schedule-rail-close').click();await page.locator('#schedule-rail').waitFor({state:'hidden'});
