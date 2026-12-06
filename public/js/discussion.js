@@ -11,7 +11,7 @@ async function api(path, options) {
   const data = await r.json(); if (!r.ok) throw Error(data.error || 'Discussione non disponibile.'); return data;
 }
 export function setDiscussionUser(value) { user = value; }
-export function openDiscussion(id) { if (sending) return; const next=String(id||'');if(next===boat&&loadedBoat===boat)return;boat=next;document.dispatchEvent(new CustomEvent('discussionboatselected',{detail:boat}));if (initialized) { $('discussion-boat').value=boat;return changeBoat(); } }
+export function openDiscussion(id) { if (sending) return; const next=String(id||'');if(next===boat&&loadedBoat===boat)return true;boat=next;document.dispatchEvent(new CustomEvent('discussionboatselected',{detail:boat}));if (initialized) { $('discussion-boat').value=boat;return changeBoat(); } }
 // Il compositore resta un normale textarea accessibile, esterno alla filigrana.
 function fitComposer() {
   const input = $('discussion-text');
@@ -109,7 +109,7 @@ function render() {
     }
     row.append(actions); list.append(row);
   }
-  if (!messages.length) list.append(node('p', 'Inizia la discussione su questa imbarcazione.', 'muted'));
+  if (!messages.length) list.append(node('p', 'Nessun messaggio per questa imbarcazione.', 'muted'));
 }
 function changeBoat() {
   request++; reply = null; before = null; messages = []; snapshot = ''; loadedBoat='';
@@ -126,7 +126,7 @@ export async function activateDiscussion() {
     initialized = true;
     const host = $('fleet-reports'); for (const child of [...host.children]) child.hidden = true;
     const shell = node('section', '', 'discussion-surface');
-    shell.innerHTML = `<div class="field" hidden><label for="discussion-boat">Discussione imbarcazione</label><select id="discussion-boat"><option value="">Scegli un’imbarcazione</option></select></div><p id="discussion-status" class="muted" role="status">Scegli un’imbarcazione</p><button id="discussion-older" class="btn btn-secondary btn-sm" type="button" hidden>Messaggi precedenti</button><div id="discussion-log" class="discussion-log" role="log" aria-label="Messaggi della discussione" aria-live="polite"></div><button id="discussion-new" class="btn btn-secondary btn-sm" type="button" hidden>Nuovi messaggi</button><form id="discussion-compose"><div id="discussion-reply" class="discussion-reply" hidden><span id="discussion-reply-text"></span><button id="discussion-reply-cancel" type="button" aria-label="Annulla risposta">×</button></div><label for="discussion-text" class="muted">Messaggio</label><textarea id="discussion-text" rows="2" minlength="2" maxlength="2000" required disabled placeholder="Scrivi ai colleghi…"></textarea><button id="discussion-send" class="btn btn-primary" type="submit" disabled>Invia</button></form><p class="muted">Non sostituisce i canali ufficiali. Solo badge grafici all’interno dell’app, senza notifiche esterne o suoni. Conservazione: 30 giorni dopo la risposta più recente della catena. Ogni risposta rinnova la durata della catena.</p>`;
+    shell.innerHTML = `<div class="field" hidden><label for="discussion-boat">Discussione imbarcazione</label><select id="discussion-boat"><option value="">Scegli un’imbarcazione</option></select></div><p id="discussion-status" class="muted" role="status">Scegli un’imbarcazione</p><button id="discussion-older" class="btn btn-secondary btn-sm" type="button" hidden>Messaggi precedenti</button><div id="discussion-log" class="discussion-log" role="log" aria-label="Messaggi della discussione" aria-live="polite"></div><button id="discussion-new" class="btn btn-secondary btn-sm" type="button" hidden>Nuovi messaggi</button><form id="discussion-compose"><div id="discussion-reply" class="discussion-reply" hidden><span id="discussion-reply-text"></span><button id="discussion-reply-cancel" type="button" aria-label="Annulla risposta">×</button></div><label for="discussion-text" class="muted">Messaggio</label><textarea id="discussion-text" rows="2" minlength="2" maxlength="2000" required disabled placeholder="Scrivi ai colleghi…"></textarea><p class="measurement-meta">Visibile ai colleghi autorizzati alle Discussioni (comandanti e ispettori).</p><button id="discussion-send" class="btn btn-primary" type="submit" disabled>Invia</button></form><details class="meteo-sources-details"><summary>Informazioni sui messaggi</summary><p class="muted">Non sostituisce i canali ufficiali. Solo badge grafici all’interno dell’app, senza notifiche esterne o suoni. Conservazione: 30 giorni dopo la risposta più recente della catena. Ogni risposta rinnova la durata della catena.</p></details>`;
     host.append(shell);
     const history = node('div', '', 'discussion-history');
     for (const id of ['discussion-older','discussion-log','discussion-new']) history.append($(id));
