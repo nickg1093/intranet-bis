@@ -57,6 +57,7 @@ function render() {
   if (tab) {tab.hidden = !allowed || !count;tab.textContent = count > 99 ? '99+' : String(count);}
   const home=$('home-discussion-unread');
   if(home){home.hidden=!allowed||!count;home.textContent=count+' '+(count===1?'discussione con novità':'discussioni con novità');}
+  const action=$('home-discussion-unread-action');if(action)action.hidden=!allowed||!count;
   const countLabel=`${count} ${count===1?'discussione':'discussioni'} con messaggi non letti`;
   $('fleet-tab-reports')?.setAttribute('aria-label', count ? `Discussione: ${countLabel}` : 'Discussione');
   if(unreadModal && !unreadModal.hidden)renderUnreadList();

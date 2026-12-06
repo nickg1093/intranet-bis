@@ -18,13 +18,15 @@ const {recordSwapConsent,swapPolicy,swapPolicyHash}=await import('../src/service
 const {syncBoatsFromCsv}=await import('../src/services/boats-csv.js');
 const {getDepartures}=await import('../src/services/gtfs.service.js');
 const {transitAlerts}=await import('../src/services/schedule-transit.service.js');
+// Baseline worktree may predate the band resolver; exercise the real new one on the candidate.
+const machineResolver=await import('../src/services/machine-boat-plans.js').catch(e=>{if(e.code==='ERR_MODULE_NOT_FOUND'&&String(e.message).includes('machine-boat-plans.js'))return null;throw e;});
 const {tideInternals}=await import('../src/services/tide.service.js');
 const {default:express}=await import('express');
 const {default:cookieParser}=await import('cookie-parser');
 const {requireAuth}=await import('../src/middleware/auth.js');
 const {default:app}=await import('../src/app.js');
 await syncBoatsFromCsv(db,path.join(root,'resources/boats.csv'));
-for(const [matricola,role,profession] of [['DEMO','admin','captain'],['DEMO2','member','sailor'],['DEMO3','member','captain'],['DEMO4','member','inspector'],...Array.from({length:16},(_,i)=>['QA'+String(i+1).padStart(2,'0'),'admin','captain'])]){
+for(const [matricola,role,profession] of [['DEMO','admin','captain'],['DEMO2','member','sailor'],['DEMO3','member','captain'],['DEMO4','member','inspector'],['BOATQA','admin','captain'],['BOATREAD','member','sailor'],...Array.from({length:16},(_,i)=>['QA'+String(i+1).padStart(2,'0'),'admin','captain'])]){
   const user=db.prepare(`INSERT INTO users(matricola,nome,cognome,email,password_hash,verified,approved_at,professional_role,role)
     VALUES(?,'Utente','Dimostrazione',?,?,1,CURRENT_TIMESTAMP,?,?)`).run(matricola,matricola+'@example.invalid',bcrypt.hashSync('DemoPassword!8',4),profession,role).lastInsertRowid;
   for(const [purpose,policy]of Object.entries(policies))db.prepare('INSERT INTO privacy_events(user_id,purpose,choice,version,policy_hash,policy_text) VALUES(?,?,?,?,?,?)')
@@ -72,7 +74,7 @@ function tide(){
     punti:scenario.available?[...observations,...predictions]:[]};
 }
 const fixture=express();fixture.use(express.json());fixture.use(cookieParser());
-fixture.get('/__qa/clock.js',(_req,res)=>res.type('js').send(`const NativeDate=Date;const instant=${instant};globalThis.Date=class extends NativeDate{constructor(...args){super(...(args.length?args:[instant]));}static now(){return instant;}};`));
+fixture.get('/__qa/clock.js',(_req,res)=>res.type('js').send(`const NativeDate=Date;let instant=${instant};globalThis.__qaSetClock=value=>{instant=Number(value);};globalThis.Date=class extends NativeDate{constructor(...args){super(...(args.length?args:[instant]));}static now(){return instant;}};`));
 fixture.put('/__qa/scenario',(req,res)=>{
   if(req.body.level!=null&&Number.isFinite(req.body.level))scenario.level=req.body.level;
   if(typeof req.body.available==='boolean')scenario.available=req.body.available;
@@ -83,7 +85,8 @@ fixture.get('/api/tide',requireAuth,(_req,res)=>res.json(tide()));
 fixture.get('/api/machine-boats/alerts',requireAuth,(_req,res)=>{
   const schedule=getDepartures('2026-11-24'),assigned=new Map(db.prepare(`SELECT m.service_date,m.machine_code,b.* FROM machine_boats m JOIN boats b ON b.id=m.boat_id`).all()
     .map(row=>[row.service_date+':'+row.machine_code,row]));
-  const summary=transitAlerts([schedule],assigned,tide(),instant);
+  const plan=machineResolver?.machinePlans(schedule.serviceDate,schedule);
+  const summary=transitAlerts([schedule],plan?window=>machineResolver.passageBoat(plan,window):assigned,tide(),instant);
   res.json({...summary,updated_at:new Date().toISOString(),tide_updated_at:tide().updated_at,forecast_updated_at:tide().forecast_updated_at,
     tide_available:scenario.available,forecast_available:scenario.available,tripAlerts:summary.items.filter(item=>item.kind==='corsa').map(item=>({...item,serviceDate:item.serviceDate,tripId:item.tripId}))});
 });
