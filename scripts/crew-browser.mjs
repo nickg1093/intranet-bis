@@ -1,3 +1,4 @@
+import {pickChoice} from './browser-choice.mjs';
 import assert from 'node:assert/strict';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';import path from 'node:path';import {chromium} from 'playwright';
 const base=process.env.REVIEW_BASE_URL||'http://127.0.0.1:3135',before=process.env.REVIEW_BASELINE_URL;
@@ -33,30 +34,30 @@ async function mapCase(version,url,width,theme,zoom,i){
   const compare=strict&&key==='390-dark-100';
   if(compare)await page.route('**/api/machine-boats/alerts*',async route=>{const response=await route.fetch(),data=await response.json();const alert={kind:'corsa',tripId:trip,serviceDate:date,line:'B',machine:'LBA0',personnel:'LBA1 / LBA2',status:'unknown',from:date+'T05:30:00+01:00',to:date+'T06:00:00+01:00',location:'Transito fixture',boat:'Unità fixture',direction:'Fixture',threshold:null};await route.fulfill({response,json:{...data,items:[alert,...data.items],tripAlerts:[alert,...(data.tripAlerts||[])]}});});
   await page.locator('[data-open-view="orari"]').click();await page.locator('#schedule-tab-list').click();await page.locator('#gtfs-duty-filter option[value=LBA1]').waitFor({state:'attached'});
-  await page.locator('#gtfs-duty-filter').selectOption('LBA1');await page.locator('#gtfs-scope').click();
+  await pickChoice(page,'gtfs-duty-filter','LBA1');await page.locator('#gtfs-scope').click();
   const row=page.locator('#gtfs-list button[data-trip="'+trip+'"]').first();await row.waitFor();const entry=row.locator('..');
   if(strict){const code=entry.locator('button[data-crew-code=LBA1]').first();await code.waitFor();const body=await openCrew(page,code,version,key,'equipaggio-partenze');if(compare){referenceBody=body;assert.match(body,/Mario EsempioA/);assert.match(body,/Luca EsempioM/);assert.doesNotMatch(body,/Assegnazione da verificare|Equipaggio potenzialmente incompleto/);}}else{await row.scrollIntoViewIfNeeded();await shot(page,version,key,'equipaggio-partenze');}
   await row.click();await page.locator('#schedule-rail').waitFor();await page.locator('#ui-loading').waitFor({state:'hidden'});
   await page.locator('#schedule-map').scrollIntoViewIfNeeded();await shot(page,version,key,'mappa-mobile');
   if(strict){
-   assert.equal(await page.locator('#gtfs-duty-filter').inputValue(),'LBA1');assert.ok(await page.locator('#gtfs-duty-filter').isVisible());
+   assert.equal(await page.locator('#gtfs-duty-filter').inputValue(),'LBA1');assert.ok(await page.locator('#gtfs-duty-filter-trigger').isVisible());
    await page.locator('#schedule-rail-center').click();
    if(compare){const body=await openCrew(page,page.locator('#schedule-rail-crew button[data-crew-code=LBA1]'),version,key,'equipaggio-mappa');assert.equal(body,referenceBody);}
    const change=page.locator('#schedule-rail button[data-crew-code=LBA1][data-crew-at="06:51"]').first();
    const hand=await openCrew(page,change,version,key,'avvicendamento');assert.match(hand,/06:51/);assert.match(hand,/Smonta\s+Mario EsempioA\s+Luca EsempioM/);assert.match(hand,/Monta\s+Andrea EsempioB\s+Paolo EsempioN/);
    await page.locator('#schedule-tab-list').click();assert.equal(await page.locator('#gtfs-duty-filter').inputValue(),'LBA1');
-   await page.locator('#schedule-tab-map').click();await page.locator('#gtfs-duty-filter').selectOption('LBA2');
+   await page.locator('#schedule-tab-map').click();await pickChoice(page,'gtfs-duty-filter','LBA2');
    assert.equal(await page.locator('#gtfs-duty-filter').inputValue(),'LBA2');
    await page.locator('#schedule-tab-transit').click();
    if(compare){const code=page.locator('#schedule-transit-alerts button[data-crew-trip="'+trip+'"][data-crew-code=LBA1]').first();await code.waitFor();assert.equal(await openCrew(page,code,version,key,'equipaggio-transiti'),referenceBody);
-    await page.locator('#schedule-tab-map').click();await page.locator('#gtfs-line-filter').selectOption({label:await page.locator('#gtfs-line-filter option').filter({hasText:/Arancio/i}).first().innerText()});
+    await page.locator('#schedule-tab-map').click();await pickChoice(page,'gtfs-line-filter',{label:await page.locator('#gtfs-line-filter option').filter({hasText:/Arancio/i}).first().innerText()});
     await page.locator('#schedule-tab-transit').click();await page.locator('#schedule-transit-alerts button[data-trip="'+trip+'"]').first().click();await page.locator('#schedule-map-filter-status').waitFor();assert.match(await page.locator('#schedule-map-filter-status').innerText(),/esclusa dai filtri/);assert.ok(await page.locator('#schedule-rail').isHidden());
    }else{const code=page.locator('#schedule-transit-alerts button[data-crew-code]').first();if(await code.count()){await code.click();await page.locator('#crew-panel').waitFor();await page.keyboard.press('Escape');await page.locator('#crew-panel').waitFor({state:'hidden'});}}
    assert.ok(!(await page.locator('.schedule-view').innerText()).match(names));
    // Reopen a known trip, with the normal UI, and check close stays reachable.
    await page.locator('#schedule-tab-list').click();
-   await page.locator('#gtfs-line-filter').selectOption('');
-   await page.locator('#gtfs-duty-filter').selectOption('LBA1');
+   await pickChoice(page,'gtfs-line-filter','');
+   await pickChoice(page,'gtfs-duty-filter','LBA1');
    const tripRow=page.locator('#gtfs-list button[data-trip="'+trip+'"]').first();
    if(await tripRow.count()){
     await tripRow.click();const rail=page.locator('#schedule-rail');await rail.waitFor();

@@ -95,12 +95,12 @@ export function syncChoicePicker(id){
  p.trigger.disabled=p.select.disabled;
  if(active===p){p.render();position(p);}
 }
-export function setupChoicePicker(id,{search=false}={}){
+export function setupChoicePicker(id,{search=false,allowEmpty=false}={}){
  const select=document.getElementById(id);if(instances.has(id))return;
  const label=document.querySelector('label[for="'+id+'"]'),wrap=el('div','shared-choice vessel-search');
  select.before(wrap);wrap.append(select);select.hidden=true;select.tabIndex=-1;
  const trigger=el('button','btn btn-secondary shared-choice-trigger');trigger.type='button';trigger.id=id+'-trigger';
- trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-controls',id+'-choices');if(label){label.id||=id+'-label';label.htmlFor=trigger.id;trigger.setAttribute('aria-labelledby',label.id+' '+trigger.id);}
+ trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-controls',id+'-choices');trigger.setAttribute('aria-haspopup','listbox');if(select.hasAttribute('aria-describedby'))trigger.setAttribute('aria-describedby',select.getAttribute('aria-describedby'));if(label){label.id||=id+'-label';label.htmlFor=trigger.id;trigger.setAttribute('aria-labelledby',label.id+' '+trigger.id);}
  const value=el('span','shared-choice-value');
  const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('class','ic sm');icon.setAttribute('aria-hidden','true');
  const use=document.createElementNS(icon.namespaceURI,'use');use.setAttribute('href','/icons/sprite.svg#i-chevron-down');icon.append(use);trigger.append(value,icon);
@@ -113,7 +113,7 @@ export function setupChoicePicker(id,{search=false}={}){
  function render(){
   list.replaceChildren();let group=null;const filter=query?.value.trim().toLocaleLowerCase('it')||'';
   for(const option of select.options){
-   if(!option.value||option.disabled||!option.textContent.toLocaleLowerCase('it').includes(filter))continue;
+   if((!option.value&&!allowEmpty)||option.disabled||!option.textContent.toLocaleLowerCase('it').includes(filter))continue;
    const name=option.parentElement.tagName==='OPTGROUP'?option.parentElement.label:'';
    if(name&&name!==group){group=name;const h=el('p','measurement-meta');h.textContent=name;h.setAttribute('aria-hidden','true');list.append(h);}
    const button=el('button','shared-choice-option');button.type='button';button.setAttribute('role','option');button.setAttribute('aria-selected',String(option.selected));button.dataset.value=option.value;button.textContent=option.textContent;

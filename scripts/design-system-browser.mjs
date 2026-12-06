@@ -1,3 +1,4 @@
+import {pickChoice} from './browser-choice.mjs';
 // Reproducible viewport-only before/after screenshots. Synthetic loopback only.
 import assert from 'node:assert/strict';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
@@ -174,7 +175,7 @@ async function run(version,url,width,theme,zoom){
     }else{await page.locator('.ux-source-checks summary').click();await photograph(page,version,key,'fonti-meteo');await page.locator('[data-reading-key^="visibilita:"]').first().click();await page.locator('#meteo-history-visibilita').waitFor();await page.locator('#meteo-history-visibilita .meteo-history-svg').waitFor();await photograph(page,version,key,'storico-meteo');}
    }else{
     await page.locator('#tide-chart-svg').scrollIntoViewIfNeeded();await photograph(page,version,key,'grafico-marea');
-    if(strict){await detailCheck(page,version,key,'tide-sources-dialog','[data-detail-dialog="tide-sources-dialog"]','fonti-marea');await page.locator('#tide-interval').selectOption('48');await page.locator('[data-detail-dialog="tide-enlarge-dialog"]').click();await page.locator('#tide-enlarge-dialog[open] #tide-chart-svg').waitFor();check(await page.locator('#tide-interval').inputValue()==='48',key+' tide enlarge interval');await photograph(page,version,key,'marea-ingrandita');await page.keyboard.press('Escape');await page.locator('#tide-enlarge-dialog').waitFor({state:'hidden'});check(await page.locator('.app-view[data-view=marea] #tide-chart-svg').isVisible()&&await page.locator('#tide-interval').inputValue()==='48',key+' tide chart restored');}
+    if(strict){await detailCheck(page,version,key,'tide-sources-dialog','[data-detail-dialog="tide-sources-dialog"]','fonti-marea');await pickChoice(page,'tide-interval','48');await page.locator('[data-detail-dialog="tide-enlarge-dialog"]').click();await page.locator('#tide-enlarge-dialog[open] #zoom-tide-chart-svg').waitFor();check(await page.locator('.app-view[data-view=marea] #tide-chart-svg').count()===1,key+' main tide chart stays in its section');check(await page.locator('#tide-interval').inputValue()==='48',key+' tide enlarge interval');await photograph(page,version,key,'marea-ingrandita');await page.keyboard.press('Escape');await page.locator('#tide-enlarge-dialog').waitFor({state:'hidden'});check(await page.locator('.app-view[data-view=marea] #tide-chart-svg').isVisible()&&await page.locator('#tide-interval').inputValue()==='48',key+' tide chart restored');}
     else if(await page.locator('[data-detail-dialog="tide-sources-dialog"]').count())await detailCheck(page,version,key,'tide-sources-dialog','[data-detail-dialog="tide-sources-dialog"]','fonti-marea');
     else{await page.locator('.tide-data-notes summary').click();await photograph(page,version,key,'fonti-marea');}
    }

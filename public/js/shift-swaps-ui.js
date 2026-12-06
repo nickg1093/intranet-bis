@@ -381,13 +381,13 @@ async function openEntryChooser(context=null){
  openEditor();$('form').hidden=true;$('editor-title').textContent='Nuovo cambio';$('view-title').textContent='Nuovo cambio';const host=$('bundle-panel');host.hidden=false;host.replaceChildren(node('h3','Come vuoi iniziare?'));
  if(context)host.append(node('p','Dal tuo calendario · '+fmt(context.date),'swap-entry-summary'));
  const action=(label,description,icon,fn)=>{const b=btn(label,fn,false,icon);b.className='shift-control swap-entry-choice';b.querySelector('span').append(node('small',description));b.append(svg('chevron-right'));host.append(b);};
- action('Offri un turno in Bacheca','Offerta pubblica per i colleghi della tua mansione','inbox',()=>openPublicOffer(context));
+ action('Offri un turno','Offerta pubblica per i colleghi della tua mansione','inbox',()=>openPublicOffer(context));
  action('Cerca nel prospetto','Consulta i turni condivisi, poi scegli un collega','calendar-grid',()=>{closeEditor();rosterEntry=context;tab='roster';if(context)$('roster-date').value=fmt(context.date);setTabs();$('tab-roster').focus();});
  action('Proponi a un collega','Trattativa privata con una persona','user',()=>chooseBundlePeer(context));
  host.append(btn('Annulla',leaveEditor,false,'close'));host.querySelector('button').focus({preventScroll:true});
 }
 async function openPublicOffer(context){
- openEditor();setEditorIntent('offer');$('editor-title').textContent='Offri un turno in Bacheca';$('view-title').textContent='Offri un turno in Bacheca';$('guide-hint').textContent='Scegli il turno che cedi e la data del turno desiderato. Gli altri criteri sono facoltativi.';
+ openEditor();setEditorIntent('offer');$('editor-title').textContent='Offri un turno';$('view-title').textContent='Offri un turno';$('guide-hint').textContent='Scegli il turno che cedi e la data del turno desiderato. Gli altri criteri sono facoltativi.';
  if(context){
   if(context.kind==='work'){$('from').value=fmt(context.date);$('wanted-from').value=fmt(context.date);formVisibility();await prefillCalendar(context.date);}
   else{$('wanted-from').value=fmt(context.date);$('mode').value='rest';formVisibility();await openCalendar();}
@@ -484,7 +484,7 @@ async function discardPrivateDraft(){
  await api('/draft/discard','POST',{revision});data.draft=null;renderDraft();$('new').focus();showNotice('Bozza eliminata.');
 }
 function reviewRow(label,value){const r=node('div');r.append(node('span',label),node('strong',value));return r;}
-function showReview({title,rows,comparison=null,label='Conferma',note='Accordo fra colleghi: non sostituisce l’autorizzazione dell’azienda.',action}){ $('review-mail-link').removeAttribute('href');$('review-mail-link').hidden=true;$('review-confirm').hidden=false;$('review-cancel').querySelector('span').textContent='Modifica';$('review-confirm').disabled=false;$('review-title').textContent=title;$('review-data').replaceChildren(...rows);$('review-comparison').replaceChildren();if(comparison)$('review-comparison').append(comparison);$('review-confirm').querySelector('span').textContent=label;$('review-note').textContent=note;reviewAction=action;localError('review-error','');openModal('review-modal');}
+function showReview({title,rows,comparison=null,label='Conferma',note='Accordo fra colleghi: non sostituisce l’autorizzazione dell’azienda.',action}){ $('review-mail-link').removeAttribute('href');$('review-mail-link').hidden=true;$('review-confirm').hidden=false;$('review-cancel').querySelector('span').textContent='Modifica';$('review-confirm').disabled=false;$('review-title').textContent=title;$('review-data').replaceChildren(...rows);$('review-comparison').replaceChildren();if(comparison)$('review-comparison').append(comparison);$('review-confirm').querySelector('span').textContent=label;$('review-note').textContent='Cosa succede dopo: '+note;reviewAction=action;localError('review-error','');openModal('review-modal');}
 async function submit(){
  closeAllMenus();localError('form-error','');
  const body=submissionPayload();const signature=JSON.stringify(body);
@@ -493,7 +493,7 @@ async function submit(){
  const preview=await api(editing?'/requests/'+editing.id+'/edit-preview':proposal?.direct?'/direct/preview':proposal?'/requests/'+proposal.id+'/preview':'/requests/preview','POST',body);
  if(proposal?.direct&&preview.linked_request){const selected=chosenCalendar;await reviewSearchMatch(preview.linked_request,body,selected);return;}
  const offered=preview.offer;
- const reviewRows=[reviewRow('Offri',offerText(offered)),reviewRow('Cerchi',proposal?offerText(proposal.offer):wantedText(preview.wanted)),reviewRow('Origine',offered.kind==='vacation'?'Prospetto aziendale · assegnazione dichiarata':body.calendar?'Calendario personale':offered.manual_declared?'Turno fuori catalogo · assegnazione dichiarata':'Catalogo turni')];
+ const reviewRows=[reviewRow('Cedi',offerText(offered)),reviewRow('Ricevi',proposal?offerText(proposal.offer):wantedText(preview.wanted)),reviewRow('Origine',offered.kind==='vacation'?'Prospetto aziendale · assegnazione dichiarata':body.calendar?'Calendario personale':offered.manual_declared?'Turno fuori catalogo · assegnazione dichiarata':'Catalogo turni')];
  if(offered.kind==='work')reviewRows.push(reviewRow('Ore retribuite',min(preview.offered.paid_minutes)));
  if((proposal?.wanted.mode||preview.wanted?.mode)==='rest'){if(proposal)reviewRows.push(...restRows(offered,proposal.offer,preview.rest));else for(const d of preview.wanted.rest_dates||[preview.wanted.from]){const kind=preview.wanted.comp_rest_dates?.includes(d)?'comp_rest':'rest';reviewRows.push(reviewRow('Alternativa · '+fmt(d),restLabel(kind)+' → turno del collega; '+fmt(offered.from)+' → '+restLabel(kind)));}}
  if(!proposal&&offered.kind==='work')reviewRows.push(reviewRow('Indennità suggerite',allowanceText(preview.offered)));

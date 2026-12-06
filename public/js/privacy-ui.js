@@ -2,6 +2,8 @@
 // sul server: nascondere il dialogo non abilita le API.
 import { beginAction, showNotice } from './ui-feedback.js';
 import {openDetailDialog} from './detail-dialog.js?v=2';
+import {showReminder} from './reminders.js?v=2';
+import {renderLegalPreview} from './legal-preview.js?v=1';
 const originalFetch = window.fetch.bind(window);
 let data = null, active = null;
 const denied = new Set();
@@ -20,6 +22,7 @@ async function choose(key, managing = false) {
   if(active) return choose(key,managing);
   if(!managing && data.state[key]?.choice==='accept')return true;
   if(!managing && denied.has(key))return false;
+  if(!managing){await showReminder('access');if(active)return choose(key,managing);if(data.state[key]?.choice==='accept')return true;if(denied.has(key))return false;}
   const policy = data.policies[key]; if (!policy) return false;
   active = new Promise(resolve => {
     const previous = document.activeElement;
@@ -38,21 +41,17 @@ async function choose(key, managing = false) {
     }
     const full=element('button','Leggi l’informativa completa','btn btn-secondary privacy-notice-open');full.type='button';full.setAttribute('aria-haspopup','dialog');
     let noticeWindow=null;
-    const closeNotice=(restore=true)=>{if(!noticeWindow)return;noticeWindow.remove();noticeWindow=null;overlay.inert=false;if(restore)full.focus({preventScroll:true});};
+    const closeNotice=(restore=true)=>{if(!noticeWindow)return;noticeWindow.remove();noticeWindow=null;overlay.hidden=false;if(restore)full.focus({preventScroll:true});};
     full.addEventListener('click',async()=>{
       if(noticeWindow)return;
       const window=element('div','','privacy-screen'),panel=element('section','','privacy-dialog surface privacy-notice-window'),header=element('div','','modal-header'),heading=element('h2','Informativa completa'),close=element('button','','ibtn'),done=element('button','Chiudi','btn btn-primary'),content=element('div','Caricamento informativa…','privacy-notice-content');
-      heading.id='privacy-full-title';heading.tabIndex=-1;panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-labelledby',heading.id);close.type=done.type='button';close.setAttribute('aria-label','Chiudi informativa');close.innerHTML='<svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg>';header.append(heading,close);panel.append(header,content,done);window.append(panel);noticeWindow=window;overlay.inert=true;document.body.append(window);heading.focus({preventScroll:true});
+      heading.id='privacy-full-title';heading.tabIndex=-1;panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-labelledby',heading.id);close.type=done.type='button';close.setAttribute('aria-label','Chiudi informativa');close.innerHTML='<svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg>';header.append(heading,close);panel.append(header,content,done);window.append(panel);noticeWindow=window;overlay.hidden=true;document.body.append(window);heading.focus({preventScroll:true});
       close.addEventListener('click',()=>closeNotice());done.addEventListener('click',()=>closeNotice());
       window.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeNotice();}else if(e.key==='Tab'){const items=[...panel.querySelectorAll('a[href],button:not(:disabled)')].filter(n=>n.getClientRects().length),index=items.indexOf(document.activeElement);if(e.shiftKey&&index<=0){e.preventDefault();items.at(-1)?.focus();}else if(!e.shiftKey&&(index<0||index===items.length-1)){e.preventDefault();items[0]?.focus();}}});
       try{
         const response=await originalFetch('/api/privacy/notice',{cache:'no-store'}),notice=await response.json();
         if(!response.ok||notice.hash!==policy.notice_hash)throw Error('L’informativa è cambiata: chiudi e riapri Privacy prima di scegliere.');
-        const documentCopy=new DOMParser().parseFromString(notice.html,'text/html'),main=documentCopy.querySelector('main');if(!main)throw Error('Informativa non disponibile. Usa il collegamento alla pagina completa.');
-        main.querySelectorAll('script,style,iframe,form,input,button,nav,a.btn').forEach(n=>n.remove());
-        for(const n of main.querySelectorAll('*'))for(const attr of [...n.attributes])if(!['href','target','rel'].includes(attr.name))n.removeAttribute(attr.name);
-        for(const a of main.querySelectorAll('a[href^="#"]'))a.href='/legal.html'+a.getAttribute('href');
-        if(noticeWindow===window)content.replaceChildren(...main.childNodes);
+        if(noticeWindow===window)renderLegalPreview(content,notice.html);
       }catch(error){if(noticeWindow===window)content.textContent=error.message;}
     });
     const warning=element('p','La cifratura protegge l’archivio remoto, ma il servizio deve decifrarlo per funzionare. Non equivale ad anonimato o accesso impossibile agli operatori tecnici.','legal-notice');
@@ -88,7 +87,9 @@ async function choose(key, managing = false) {
       });if(data.state[key]?.choice!=='accept')actions.append(accept);actions.append(revoke);
     } else actions.append(accept,reject);
     if(data.state[key]?.available===false)status.textContent=data.state[key].reason;
-    actions.append(cancel);dialog.append(icon,kind,title,text,warning,references,full,link);
+    actions.append(cancel);dialog.append(icon,kind,title);
+    if(key==='calendar'){const summary=element('div','','privacy-summary');summary.append(element('strong','A cosa serve'),element('p','Registri e consulti i tuoi turni e il riepilogo delle ore.'),element('strong','Chi vede cosa'),element('p','Il Calendario è personale. La condivisione di turni e la visualizzazione del nominativo nell’Equipaggio richiedono scelte separate.'));dialog.append(summary);}
+    dialog.append(text,warning,references,full,link);
     if(['calendar','operational'].includes(key)){const crew=element('a','Equipaggio da calendario · Informativa');crew.href='/legal.html#crew-calendar';crew.target='_blank';crew.rel='noopener';dialog.append(crew);}
     dialog.append(status,actions);overlay.append(dialog);document.body.append(overlay);
     overlay.addEventListener('keydown',event=>{

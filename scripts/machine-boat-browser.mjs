@@ -143,7 +143,7 @@ try{
    await page.locator('[data-open-view="flotta"]').click();await page.locator('#fleet-vessel').waitFor();
    assert.equal(await page.locator('#vessel-query').isVisible(),true);await shot(page,'dopo-'+key+'-flotta');
    await page.locator('#btn-back').click();await page.locator('#dashboard').waitFor();
-   await assignments(page);await auditRows(page);geometryChecks.push(await auditChoice(page,'machine-operational-code',key,{back:true}));await shot(page,'dopo-'+key+'-assegnazioni');
+   await assignments(page);await auditRows(page);await page.locator('#machine-operational-add summary').click();geometryChecks.push(await auditChoice(page,'machine-operational-code',key,{back:true}));await shot(page,'dopo-'+key+'-assegnazioni');
    const data=await (await context.request.get(base+'/api/machine-boats?date='+date)).json(),p=data.plans.find(p=>p.hasAssignments&&!p.ambiguous);
    assert.ok(p);const button=page.locator('button[data-machine-plan="'+p.machine+'"]');await button.scrollIntoViewIfNeeded();await button.click();
    const dialog=page.locator('#machine-editor-dialog');await dialog.waitFor();await dialog.locator('#machine-boat option').nth(1).waitFor({state:'attached'});
@@ -246,7 +246,7 @@ try{
  const manualSession=await session(base,390,'light',100,'BOATQA');
  try{
   const {context,page}=manualSession;await assignments(page);
-  await page.locator('#machine-operational-code-trigger').click();
+  await page.locator('#machine-operational-add summary').click();await page.locator('#machine-operational-code-trigger').click();
   await page.locator('#machine-operational-code-choices button').filter({hasText:'DIB0'}).click();
   await page.locator('#machine-operational-confirm').click();
   await page.locator('.ui-confirm-actions button').last().click();

@@ -167,7 +167,7 @@ html, body { background: var(--bg); font: 400 var(--fs-md)/1.4 system-ui, -apple
 .tide-card { background: var(--surface); }
 .tide-chart-container { background: var(--surface-2); }
 .tide-chart-container svg { -webkit-user-select:none; }
-#tide-chart-svg:focus-visible { outline:3px solid var(--accent); }
+:is(#tide-chart-svg,#zoom-tide-chart-svg):focus-visible { outline:3px solid var(--accent); }
 .tide-chart-legend i { border-top:3px solid var(--accent); }
 .tide-chart-markers i { border-top:2px dashed var(--late); }
 .tide-marker-bridge-0 i { border-color:var(--late); }
@@ -916,8 +916,8 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 }
 .tide-chart-container { height: auto; padding: 10px; overflow: hidden; }
 .tide-chart-container svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; cursor: crosshair; user-select: none; }
-#tide-chart-svg { width: 100%; height: auto; }
-#tide-chart-svg:focus-visible { outline-offset: 3px; }
+:is(#tide-chart-svg,#zoom-tide-chart-svg) { width: 100%; height: auto; }
+:is(#tide-chart-svg,#zoom-tide-chart-svg):focus-visible { outline-offset: 3px; }
 .tide-chart-readout { margin: 10px 0px 6px; font-weight: 800; font-size: var(--fs-lg); font-variant-numeric: tabular-nums; color: var(--fg); }
 .tide-chart-legend { display: flex; gap: 18px; margin: 10px 0px 0px; color: var(--muted); font-size: var(--fs-sm); }
 .tide-chart-legend span { display: flex; align-items: center; gap: 6px; }
@@ -927,7 +927,7 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 .tide-axis { fill: var(--fg); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .tide-observed, .tide-forecast { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .tide-forecast { stroke-dasharray: 7, 5; }
-#tide-chart-svg .tide-now { stroke: var(--fg); stroke-width: 1.5; stroke-dasharray: 2, 4; opacity: 0.8; }
+:is(#tide-chart-svg,#zoom-tide-chart-svg) .tide-now { stroke: var(--fg); stroke-width: 1.5; stroke-dasharray: 2, 4; opacity: 0.8; }
 .tide-cursor { stroke: var(--fg); stroke-width: 1.8; opacity: 0.95; }
 .tide-cursor-dot { fill: var(--accent); stroke: var(--surface); stroke-width: 3; }
 .tide-extreme { fill: var(--surface); stroke: var(--accent); stroke-width: 2.4; }
@@ -2022,3 +2022,23 @@ html.ui-detail-open{overflow:hidden;overscroll-behavior:none}
 
 /* Shared destructive action uses the same danger token as Calendar deletion. */
 .btn.btn-destructive{color:var(--late);border-color:var(--late)}
+
+/* UX audit v128: shared controls and explicit action/state labels. */
+#gtfs-scope{min-height:44px;white-space:normal}
+.tide-interval .shared-choice{width:auto;min-width:7rem;max-width:100%}
+.meteo-reading-interactive{padding-inline-end:0}
+.meteo-history-hint{display:flex;align-items:center;gap:4px;justify-content:flex-end;color:var(--accent);font-size:var(--fs-xs);font-weight:650;margin-top:4px}
+.meteo-history-hint .meteo-reading-chevron{position:static;transform:none;width:18px;height:18px}
+.meteo-warning{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;max-width:100%;overflow-wrap:anywhere}
+.meteo-reading-top{flex-wrap:wrap}
+#machine-operational-add>summary{min-height:44px;display:flex;align-items:center}
+#machine-operational-add[hidden],.privacy-screen[hidden]{display:none}
+
+/* Home navigation and consultation actions */
+button.home-panel .home-panel-title::after{content:'›';font-size:1.35em;margin-inline-start:auto;color:var(--muted);line-height:1}
+#shift-preview-actions:not([hidden]){margin-top:12px;padding-top:12px;border-top:1px solid var(--border);justify-content:flex-end;flex-wrap:wrap}
+#shift-preview-delete{color:var(--danger,#b42318)}
+
+.admin-user-edit{grid-column:1/-1;width:100%}.admin-user-edit>summary{cursor:pointer;min-height:44px;display:list-item;padding:12px 0;font-weight:650}.admin-user-edit-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}.admin-user-edit-fields .admin-user-actions{grid-column:1/-1}.admin-user>.measurement-meta,.admin-user>.admin-draft-status{grid-column:1/-1;margin:0}
+
+.privacy-summary{padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius,12px);margin:8px 0}.privacy-summary p{margin:4px 0 8px}.privacy-summary p:last-child{margin-bottom:0}.meteo-reading-state{display:inline-flex;align-items:center;gap:4px}.meteo-reading-state .ic{flex:none}

@@ -61,12 +61,12 @@ function between(points, time, maxGap = Infinity) {
   return null;
 }
 
-export function renderTideChart(data, boat = null, mose = null, {bridgeKey = null, futureHours = TIDE_HORIZONS[0]} = {}) {
-  const svg = document.getElementById('tide-chart-svg');
+export function renderTideChart(data, boat = null, mose = null, {bridgeKey = null, futureHours = TIDE_HORIZONS[0], idPrefix = ''} = {}) {
+  const svg = document.getElementById(idPrefix+'tide-chart-svg');
   if (svg) clearChartPointer(svg);
-  const readout = document.getElementById('tide-cursor-value');
+  const readout = document.getElementById(idPrefix+'tide-cursor-value');
   const historyNote = document.getElementById('tide-history-note');
-  const markerList = document.getElementById('tide-chart-markers');
+  const markerList = document.getElementById(idPrefix+'tide-chart-markers');
   if (!svg || !readout) return;
   const now = Date.now();
   const hours = TIDE_HORIZONS.includes(futureHours) ? futureHours : TIDE_HORIZONS[0];
@@ -90,8 +90,8 @@ export function renderTideChart(data, boat = null, mose = null, {bridgeKey = nul
     if (boundary !== null) forecast.push({ t:to, v:boundary });
   }
   const rangeLabel = `6 ore precedenti e ${hours} ore successive`;
-  document.getElementById('tide-chart-window').textContent = rangeLabel;
-  const coverage = document.getElementById('tide-chart-coverage');
+  document.getElementById(idPrefix+'tide-chart-window').textContent = rangeLabel;
+  const coverage = document.getElementById(idPrefix+'tide-chart-coverage');
   const lastForecast = forecast.at(-1)?.t;
   coverage.textContent = lastForecast && lastForecast < to ? `Previsione disponibile fino al ${formatInstant(lastForecast)}.` : '';
   coverage.hidden = !coverage.textContent;
@@ -170,7 +170,7 @@ export function renderTideChart(data, boat = null, mose = null, {bridgeKey = nul
   svg.setAttribute('width', String(width));
   svg.setAttribute('height', String(height));
   const chartLabel = `Marea. ${rangeLabel}. Riferimento MOSE ${MOSE_REFERENCE_CM} centimetri.${planned ? ` Sollevamento programmato alle ${hhmm(eventTime)}.` : ''}`;
-  svg.innerHTML = `<title>Livello di marea osservato e previsto</title>${focusBand}${grid}${thresholds}${moseLines}<line class="tide-now" x1="${X(now)}" x2="${X(now)}" y1="${T}" y2="${height - B}"/>${obsPaths}${forecastPath}${marks}<line id="tide-cursor-line" class="tide-cursor" y1="${T}" y2="${height - B}"/><circle id="tide-cursor-dot" class="tide-cursor-dot" r="6"/>`;
+  svg.innerHTML = `<title>Livello di marea osservato e previsto</title>${focusBand}${grid}${thresholds}${moseLines}<line class="tide-now" x1="${X(now)}" x2="${X(now)}" y1="${T}" y2="${height - B}"/>${obsPaths}${forecastPath}${marks}<line id="${idPrefix}tide-cursor-line" class="tide-cursor" y1="${T}" y2="${height - B}"/><circle id="${idPrefix}tide-cursor-dot" class="tide-cursor-dot" r="6"/>`;
   if (markerList) {
     const markers = [{ className: 'tide-marker-mose', text: `MOSE · riferimento ${signed(MOSE_REFERENCE_CM)} cm` },
       ...bridgeLines.map((line, index) => ({ className: `tide-marker-bridge tide-marker-bridge-${index}`, text: `${line.label} ${signed(line.value)} cm` }))];
@@ -190,9 +190,9 @@ export function renderTideChart(data, boat = null, mose = null, {bridgeKey = nul
     const value = t <= lastObserved ? between(observed, t, 20 * MINUTE) : between(forecastStart, t, 30 * MINUTE);
     const kind = t <= lastObserved ? 'osservato' : 'previsto';
     const px = X(t);
-    svg.querySelector('#tide-cursor-line').setAttribute('x1', px);
-    svg.querySelector('#tide-cursor-line').setAttribute('x2', px);
-    const dot = svg.querySelector('#tide-cursor-dot');
+    svg.querySelector('#'+idPrefix+'tide-cursor-line').setAttribute('x1', px);
+    svg.querySelector('#'+idPrefix+'tide-cursor-line').setAttribute('x2', px);
+    const dot = svg.querySelector('#'+idPrefix+'tide-cursor-dot');
     dot.toggleAttribute('hidden', value == null);
     if (value != null) { dot.setAttribute('cx', px); dot.setAttribute('cy', Y(value)); }
     const label = formatInstant(t,{shortDate:true});
