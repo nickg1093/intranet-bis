@@ -1,7 +1,7 @@
 name: Cambi turno browser
 on:
   push:
-    branches: ['main','beta-cambi-*']
+    branches: ['main','beta-cambi-*','release-candidate/**']
     paths:
       - 'public/index.html'
       - 'public/js/app.js'

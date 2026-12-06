@@ -26,6 +26,7 @@ import machineBoatsRoutes from './routes/machine-boats.routes.js';
 import privacyRoutes from './routes/privacy.routes.js';
 import preferencesRoutes from './routes/preferences.routes.js';
 import { requirePrivacy } from './services/privacy.js';
+import { legalNotice } from './services/legal-notice.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -142,6 +143,7 @@ app.use('/api', (req, res, next) => {
 // Le anteprime hanno nomi versionati e sono identiche per tutti: il browser le
 // conserva sul dispositivo, evitando nuovi trasferimenti a ogni accesso.
 app.use('/media', express.static(path.join(__dirname, '../public/media'), { maxAge: '30d', immutable: true }));
+app.get('/legal.html',(_req,res)=>res.set('Cache-Control','no-store').type('html').send(legalNotice.html.replace('<a class="btn btn-secondary" href="/login.html">Torna all’accesso</a>','<a id="legal-return" class="btn btn-secondary" href="/login.html">Torna all’accesso</a><script src="/js/legal-return.js" defer></script>')));
 app.use(express.static(path.join(__dirname, '../public')));
 
 app.use('/api/notifications', notificationRoutes);

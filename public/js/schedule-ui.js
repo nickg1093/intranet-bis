@@ -1,9 +1,10 @@
-import {crewCodesHTML} from './crew-ui.js?v=3';
+import {crewCodesHTML} from './crew-ui.js?v=4';
 import { withLoading } from './ui-feedback.js';
 import { formatCivilDate } from './date-format.js';
 import { futureDepartures, groupTripsByDestination, hhmm, routeStyle, secondsForService, secondsOf, veniceClock } from './schedule-motion.js';
-import { getTripAlerts, initMachineAssignments, refreshAssignmentsIfNeeded, refreshTransitAlerts } from './machine-assignments-ui.js?v=4';
+import { getTripAlerts, initMachineAssignments, refreshAssignmentsIfNeeded, refreshTransitAlerts } from './machine-assignments-ui.js?v=5';
 import { transitAlertCopy } from './transit-alert-copy.js';
+import {boatAt} from './machine-boat-display.js';
 
 const $ = id => document.getElementById(id);
 const formatFeedDate = value => /^\d{8}$/.test(value || '') ? `${value.slice(6, 8)}/${value.slice(4, 6)}/${value.slice(0, 4)}` : '—';
@@ -59,7 +60,7 @@ const tripButton = (trip, time = trip.departureTime, description = '') => {
   return `<div class="schedule-trip-entry"><button class="schedule-trip-row" type="button" data-trip="${esc(trip.id)}" aria-label="Apri corsa ${esc(route.shortName || trip.routeId)}, macchina ${esc(trip.machineShift || 'non associata')}, ${esc(trip.origin)} verso ${esc(trip.destination)}${tronchetto ? `; ${esc(transitAlertCopy(tronchetto).short)}` : ''}">
     <span class="gtfs-route-badge" style="${routeStyle(route)}">${esc(route.shortName || trip.routeId)}</span>
     <span class="schedule-machine-badge">${esc(trip.machineShift || '—')}</span>
-    <span class="schedule-trip-copy"><strong>${esc(description || `${trip.origin} → ${trip.destination}`)}</strong><small>${esc(trip.boatName || 'Barca da assegnare')} · programmato</small>${warning}</span>
+    <span class="schedule-trip-copy"><strong>${esc(description || `${trip.origin} → ${trip.destination}`)}</strong><small>${esc(boatAt(trip.boatBands,time,{arrival:true}))} · programmato</small>${warning}</span>
     <time>${esc(hhmm(time))}</time></button><div class="schedule-duty-label crew-code-line">${trip.duties?.some(d=>d.status==='cambio_da_verificare')?'Cambio da verificare: ':'Personale '}${crewCodesHTML((trip.duties||[]).map(d=>d.code),schedule.serviceDate,trip.id)}</div></div>`;
 };
 
@@ -85,9 +86,9 @@ function refreshLineFilters() {
 }
 
 function applyAssignments(data) {
+  mapModule?.updateBoatAssignments(data.serviceDate,data.tripAssignments||{});
   if (!schedule?.available || data.serviceDate !== schedule.serviceDate) return;
-  const names = new Map(data.assignments.map(item => [item.machine_code, item.nome]));
-  for (const trip of schedule.trips) trip.boatName = names.get(trip.machineShift) || null;
+  for (const trip of schedule.trips) trip.boatBands=data.tripAssignments?.[trip.id]||[];
   renderList();
 }
 async function refreshCurrentAssignments() {
@@ -229,7 +230,7 @@ async function selectTab(next) {
   }
   if (next !== 'map') { mapModule?.setMapActive(false); return; }
   if (!schedule?.available) return;
-  if (!mapLoading) mapLoading = import('./schedule-map.js?v=4').then(module => { mapModule = module; return module; });
+  if (!mapLoading) mapLoading = import('./schedule-map.js?v=6').then(module => { mapModule = module; return module; });
   try {
     const module = await mapLoading;
     module.setMapFilters(mapFilters());

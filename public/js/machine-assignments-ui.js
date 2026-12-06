@@ -1,4 +1,4 @@
-import {crewCodesHTML} from './crew-ui.js?v=3';
+import {crewCodesHTML} from './crew-ui.js?v=4';
 import { formatInstant } from './date-format.js';
 import { signalIcon } from './transit-table.js';
 import { operationalLineState } from './operational-summary.js?v=2';
@@ -6,6 +6,8 @@ import { formatDate, setupShiftPickers, toIsoDate } from './shift-pickers.js';
 import { veniceClock } from './schedule-motion.js';
 import { transitAlertCopy } from './transit-alert-copy.js';
 import { askConfirm, showNotice, beginAction } from './ui-feedback.js';
+import {openDetailDialog,closeDetailDialog} from './detail-dialog.js?v=2';
+import {bandClock,bandName} from './machine-boat-display.js';
 
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char =>
@@ -22,16 +24,17 @@ let current = null, onUpdate = () => {}, role = 'member', loadedAt = 0, alertReq
 export const getTripAlerts = (date, tripId) => tripAlerts.filter(item => item.serviceDate === date && item.tripId === tripId);
 
 function renderAssignments(data) {
-  current = data; loadedAt = Date.now();
-  const byMachine = new Map(data.assignments.map(item => [item.machine_code, item]));
-  $('machine-assignments-status').textContent = `${data.assignments.length} ${data.assignments.length === 1 ? 'barca assegnata' : 'barche assegnate'} per il servizio ${dateLabel(data.serviceDate)}.`;
-  $('machine-assignments-list').innerHTML = data.machines.map(code => {
-    const item = byMachine.get(code);
-    return `<div class="machine-assignment-row"><strong>${esc(code)}</strong><span>${item ? esc(item.nome) : 'Barca non assegnata'}</span>${item ? `<small>Inserita da ${esc(item.editor_nome)} ${esc(item.editor_cognome)}</small>` : ''}</div>`;
-  }).join('') || '<p class="muted">Nessun turno macchina previsto per questa data.</p>';
-  $('machine-code').innerHTML = '<option value="">Scegli il turno</option>' + data.machines.map(code => `<option value="${esc(code)}">${esc(code)}</option>`).join('');
-  $('machine-boat').innerHTML = '<option value="">Scegli la barca</option>' + data.boats.map(boat => `<option value="${boat.id}">${esc(boat.nome)}</option>`).join('');
-  $('machine-clear').disabled = true;
+  current=data;loadedAt=Date.now();
+  const plans=data.plans||[];
+  $('machine-assignments-status').textContent=plans.filter(p=>p.hasAssignments).length+' turni con barca assegnata · '+dateLabel(data.serviceDate);
+  $('machine-assignments-list').innerHTML=plans.map(p=>{
+    const assigned=p.bands.filter(b=>b.nome&&b.verified),changes=assigned.slice(1).filter((b,i)=>b.boat_id!==assigned[i].boat_id).length;
+    const c=veniceClock(),now=c.date===data.serviceDate?c.seconds:null;
+    const active=now===null?null:p.bands.find(b=>b.from<=now&&now<b.to);
+    const summary=active?'Barca prevista adesso: '+bandName(active):p.bands.length?p.bands.map(b=>bandName(b)).join(' → '):'Barca non assegnata';
+    const action=role==='admin'?(p.hasAssignments?'Modifica':'Assegna'):'Dettagli';
+    return '<div class="machine-assignment-row"><strong>'+esc(p.machine)+'</strong><span>'+ esc(summary)+'</span><small>'+esc(changes?changes+' '+(changes===1?'cambio barca':'cambi barca'):'')+(p.warnings.length?' · Da verificare':'')+'</small><button type="button" class="btn btn-secondary" data-machine-plan="'+esc(p.machine)+'" data-reading-key="machine-'+esc(p.machine)+'" aria-label="'+esc(action+' '+p.machine)+'">'+action+'</button></div>';
+  }).join('')||'<p class="muted">Nessun turno macchina previsto per questa data.</p>';
   onUpdate(data);
 }
 export async function loadMachineAssignments(date = toIsoDate($('machine-service-date').value)) {
@@ -95,57 +98,157 @@ export async function refreshTransitAlerts(detailed = false) {
 }
 
 export function setAssignmentRole(nextRole) {
-  role = nextRole;
-  $('machine-assignments-form').hidden = role !== 'admin';
-  $('machine-copy-previous').hidden = role !== 'admin';
-  $('machine-changes-details').hidden = role !== 'admin';
+  role=nextRole;
+  $('machine-copy-previous').hidden=role!=='admin';
+  $('machine-changes-details').hidden=role!=='admin';
+  if(current)renderAssignments(current);
 }
-
-
+let editor=null,editorGeneration=0,pending=null;
+const planPath=machine=>'/api/machine-boats/'+encodeURIComponent(machine);
+async function jsonRequest(url,options={}){
+ const response=await fetch(url,{cache:'no-store',...options}),data=await response.json();
+ if(!response.ok){const error=Error(data.error||'Operazione non disponibile.');error.options=data.options;error.status=response.status;throw error;}
+ return data;
+}
+const post=(method,body)=>({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+function bandText(b){return bandClock(b.from)+'–'+bandClock(b.to)+' · '+bandName(b);}
+function paintBands(host,bands){
+ host.replaceChildren();
+ for(const b of bands){
+  const row=document.createElement('p');row.className='measurement-meta';
+  row.textContent=bandText(b)+(b.anchor_kind==='stop'?' · Fermata programmata':b.anchor_kind==='departure'?' · Partenza programmata':'');
+  if(b.stop_name)row.textContent+=' · '+b.stop_name+(b.route?' · '+lineLabel(b.route):'');
+  host.append(row);
+ }
+}
+function selectOptions(items){
+ const select=$('machine-anchor');select.replaceChildren(new Option('Scegli una partenza o fermata',''));
+ const fromVenice=o=>/ferrovia|maria del giglio|giudecca|san marco|rialto|zattere|fondamente nove|madonna dell.orto/i.test(o.origin||'');
+ const ordered=items.slice().sort((a,b)=>Number(fromVenice(b))-Number(fromVenice(a))||a.second-b.second||a.trip_id.localeCompare(b.trip_id));
+ for(const [label,group] of [['Da Venezia',ordered.filter(fromVenice)],['Altre partenze',ordered.filter(o=>!fromVenice(o))]]){
+  if(!group.length)continue;
+  const optgroup=document.createElement('optgroup');optgroup.label=label;
+  for(const o of group){
+   const text=o.kind==='departure'?bandClock(o.second)+' · '+lineLabel(o.route)+' · '+o.origin+' → '+o.destination:bandClock(o.second)+' · '+o.stop_name+' · '+lineLabel(o.route)+' · '+o.origin+' → '+o.destination;
+   optgroup.append(new Option(text,JSON.stringify({kind:o.kind,trip_id:o.trip_id,stop_sequence:o.stop_sequence})));
+  }
+  select.append(optgroup);
+ }
+ updateAnchorPreview();
+}
+function updateAnchorPreview(){const selected=$('machine-anchor').selectedOptions[0];$('machine-anchor-preview').textContent=selected?.value?selected.textContent:'';}
+function paintEditor(){
+ const {plan}=editor,admin=role==='admin';
+ $('machine-editor-reload').hidden=true;
+ $('machine-editor-title').textContent='Turno macchina '+plan.machine;
+ $('machine-editor-context').textContent='Servizio '+dateLabel(editor.date);
+ paintBands($('machine-editor-bands'),plan.bands);
+ $('machine-editor-warning').textContent=plan.warnings.map(w=>w.time+' · '+w.message).join(' ');
+ $('machine-assignments-form').hidden=!admin||plan.ambiguous;
+ $('machine-operation').replaceChildren(new Option(plan.hasAssignments?'Aggiungi cambio barca':'Assegna barca','add'),new Option('Correggi assegnazione','correct'),new Option('Rimuovi assegnazione','remove'));
+ $('machine-target').replaceChildren(...plan.bands.filter(b=>b.recorded||b.from===plan.from).map(b=>new Option(bandText(b),String(b.from))));
+ $('machine-boat').replaceChildren(new Option('Scegli la barca',''),...current.boats.map(b=>new Option(b.nome,String(b.id))));
+ $('machine-anchor-kind').value=plan.hasAssignments?'departure':'initial';
+ $('machine-time').value='';$('machine-next-day').checked=false;
+ pending=null;$('machine-editor-preview').hidden=true;$('machine-editor-confirm').hidden=true;$('machine-editor-submit').hidden=false;
+ $('machine-editor-status').textContent='';
+ updateEditorFields();
+}
+function updateEditorFields(){
+ if(!editor)return;
+ const op=$('machine-operation').value,kind=$('machine-anchor-kind').value;
+ $('machine-target-field').hidden=op==='add';$('machine-anchor-fields').hidden=op!=='add';
+ $('machine-anchor-field').hidden=op!=='add'||!['departure','stop'].includes(kind);
+ $('machine-time-fields').hidden=op!=='add'||kind!=='time';
+ $('machine-boat-field').hidden=op==='remove';$('machine-boat').required=op!=='remove';
+ $('machine-anchor').required=op==='add'&&['departure','stop'].includes(kind);
+ $('machine-target').required=op!=='add';
+ $('machine-time').required=op==='add'&&kind==='time';
+ if(['departure','stop'].includes(kind))selectOptions((editor.plan.options||[]).filter(o=>o.kind===kind));
+ if(op==='correct'){$('machine-boat').value=String(editor.plan.bands.find(b=>b.from===Number($('machine-target').value))?.boat_id||'');}
+ pending=null;$('machine-editor-preview').hidden=true;$('machine-editor-confirm').hidden=true;$('machine-editor-submit').hidden=false;
+}
+async function openEditor(button){
+ const machine=button.dataset.machinePlan,date=current?.serviceDate;if(!date)return;
+ if(!openDetailDialog('machine-editor-dialog',button))return;
+ const token=++editorGeneration;editor=null;pending=null;
+ $('machine-editor-title').textContent='Turno macchina '+machine;$('machine-editor-context').textContent='Servizio '+dateLabel(date);
+ $('machine-editor-bands').replaceChildren();$('machine-editor-warning').textContent='';$('machine-editor-preview').hidden=true;$('machine-assignments-form').hidden=true;$('machine-editor-status').textContent='Caricamento fasce…';
+ try{const plan=await jsonRequest(planPath(machine)+'/plan?date='+encodeURIComponent(date));if(token!==editorGeneration||!$('machine-editor-dialog').open)return;editor={date,plan};paintEditor();}
+ catch(e){if(token===editorGeneration)$('machine-editor-status').textContent=e.message;}
+}
+function currentOperation(){
+ const operation=$('machine-operation').value,kind=$('machine-anchor-kind').value;
+ let start=null;
+ if(operation==='add'){
+  if(kind==='initial')start={kind};
+  else if(kind==='time')start={kind,time:$('machine-time').value,next_day:$('machine-next-day').checked};
+  else start=JSON.parse($('machine-anchor').value||'null');
+ }
+ return {service_date:editor.date,revision:editor.plan.revision,operation,start,target_start:Number($('machine-target').value),boat_id:Number($('machine-boat').value)};
+}
+async function previewEditor(event){
+ event.preventDefault();if(!editor||role!=='admin')return;
+ const token=editorGeneration,body=currentOperation(),button=$('machine-editor-submit'),release=beginAction(button,'Verifica…',[button]);
+ if(!release)return;
+ try{
+  const result=await jsonRequest(planPath(editor.plan.machine)+'/preview',post('POST',body));
+  if(token!==editorGeneration||!$('machine-editor-dialog').open)return;
+  pending=body;
+  const host=$('machine-editor-preview');host.replaceChildren();
+  const heading=document.createElement('h3');heading.textContent='Anteprima · '+bandClock(result.from)+'–'+bandClock(result.to);host.append(heading);
+  for(const [label,bands] of [['Prima',result.before],['Dopo',result.after]]){
+   const h=document.createElement('h4');h.textContent=label;host.append(h);
+   const detail=document.createElement('div');paintBands(detail,bands);host.append(detail);
+  }
+  host.hidden=false;$('machine-editor-submit').hidden=true;$('machine-editor-confirm').hidden=false;
+  $('machine-editor-status').textContent='Conferma solo se le fasce corrispondono alla modifica desiderata.';
+ }catch(error){if(token===editorGeneration){$('machine-editor-status').textContent=error.message;
+   if(error.options?.length){$('machine-anchor-kind').value='stop';updateEditorFields();selectOptions(error.options);$('machine-anchor').focus();}
+   if(error.status===409)$('machine-editor-reload').hidden=false;
+ }}finally{release();}
+}
+async function saveEditor(){
+ if(!editor||!pending||role!=='admin')return;
+ const body=pending,machine=editor.plan.machine,date=editor.date,token=editorGeneration,button=$('machine-editor-confirm'),release=beginAction(button,'Salvataggio…',[button]);
+ if(!release)return;
+ try{
+  await jsonRequest(planPath(machine)+'/plan',post('PUT',body));
+  await loadMachineAssignments(date);await refreshTransitAlerts();
+  if(token===editorGeneration){closeDetailDialog();showNotice('Assegnazione aggiornata.');}
+ }catch(e){if(token===editorGeneration){$('machine-editor-status').textContent=e.message;if(e.status===409)$('machine-editor-reload').hidden=false;}}finally{release();}
+}
 async function loadMachineChanges(){
-  if(role!=='admin')return;
-  const date=toIsoDate($('machine-service-date').value);
-  const list=$('machine-changes-list');
-  list.replaceChildren();
-  const note=document.createElement('p');note.className='muted';note.textContent='Caricamento modifiche…';list.append(note);
-  try{
-    const response=await fetch('/api/machine-boats/changes?date='+encodeURIComponent(date),{cache:'no-store'});
-    const data=await response.json();
-    if(!response.ok)throw Error(data.error||'Storico non disponibile.');
-    list.replaceChildren();
-    if(!data.items?.length){note.textContent='Nessuna modifica registrata per questa data.';list.append(note);return;}
-    for(const item of data.items){
-      const row=document.createElement('div');row.className='machine-change-entry';
-      const title=document.createElement('strong');
-      title.textContent=item.machine_code+' · '+(item.old_boat||'Non assegnata')+' → '+(item.new_boat||'Non assegnata');
-      const detail=document.createElement('small');
-      detail.textContent=(item.source==='copy'?'Copia':'Modifica')+' · '+
-        item.editor_name+' '+item.editor_surname+' · '+formatInstant(item.created_at);
-      row.append(title,detail);list.append(row);
-    }
-  }catch(error){note.textContent=error.message;list.append(note);}
+ if(role!=='admin')return;
+ const date=toIsoDate($('machine-service-date').value),list=$('machine-changes-list');
+ $('machine-history-context').textContent='Servizio '+dateLabel(date);
+ list.textContent='Caricamento modifiche…';
+ try{const data=await jsonRequest('/api/machine-boats/changes?date='+encodeURIComponent(date));
+  if(!$('machine-history-dialog').open)return;list.replaceChildren();
+  if(!data.items?.length){list.textContent='Nessuna modifica registrata per questa data.';return;}
+  for(const item of data.items){
+   const row=document.createElement('div');row.className='machine-change-entry';
+   const title=document.createElement('strong');title.textContent=item.machine_code+' · '+(item.old_boat||'Non assegnata')+' → '+(item.new_boat||'Non assegnata');
+   const detail=document.createElement('small');detail.textContent=(item.source==='copy'?'Copia':'Modifica')+' · '+(item.from_second!=null?bandClock(item.from_second)+'–'+bandClock(item.through_second)+' · ':'')+item.editor_name+' '+item.editor_surname+' · '+formatInstant(item.created_at);
+   row.append(title,detail);list.append(row);
+  }
+ }catch(e){list.textContent=e.message;}
 }
-
-export function initMachineAssignments(callback) {
-  onUpdate = callback;
-  setupShiftPickers([['machine-service-date', 'date']]);
-  $('machine-service-date').value = formatDate(veniceClock().date);
-  $('machine-service-date').addEventListener('change', () => {
-    if($('machine-changes-details').open)void loadMachineChanges();
-    loadMachineAssignments().catch(error => {
-    $('machine-assignments-status').textContent = error.message;
-    $('machine-assignments-list').replaceChildren();
-    });
-  });
-  $('machine-code').addEventListener('change', () => {
-    const item = current?.assignments.find(row => row.machine_code === $('machine-code').value);
-    $('machine-boat').value = item ? String(item.boat_id) : '';
-    $('machine-clear').disabled = !item;
-  });
-
-  $('machine-changes-details').addEventListener('toggle',()=>{
-    if($('machine-changes-details').open)void loadMachineChanges();
-  });
+export function initMachineAssignments(callback){
+ onUpdate=callback;setupShiftPickers([['machine-service-date','date'],['machine-time','time']]);
+ $('machine-service-date').value=formatDate(veniceClock().date);
+ $('machine-service-date').addEventListener('change',()=>loadMachineAssignments().catch(e=>{$('machine-assignments-status').textContent=e.message;$('machine-assignments-list').replaceChildren();}));
+ $('machine-assignments-list').addEventListener('click',e=>{const b=e.target.closest('button[data-machine-plan]');if(b)void openEditor(b);});
+ $('machine-editor-dialog').addEventListener('detailclosed',()=>{editorGeneration++;editor=null;pending=null;});
+ $('machine-changes-details').addEventListener('click',()=>{if(role==='admin'&&openDetailDialog('machine-history-dialog',$('machine-changes-details')))void loadMachineChanges();});
+ $('machine-operation').addEventListener('change',updateEditorFields);
+ $('machine-anchor-kind').addEventListener('change',updateEditorFields);
+ $('machine-target').addEventListener('change',updateEditorFields);
+ $('machine-anchor').addEventListener('change',updateAnchorPreview);
+ for(const id of ['machine-boat','machine-anchor','machine-time','machine-next-day'])$(id).addEventListener('change',()=>{pending=null;$('machine-editor-preview').hidden=true;$('machine-editor-confirm').hidden=true;$('machine-editor-submit').hidden=false;});
+ $('machine-assignments-form').addEventListener('submit',previewEditor);
+ $('machine-editor-confirm').addEventListener('click',saveEditor);
+ $('machine-editor-reload').addEventListener('click',async()=>{if(!editor)return;try{editor.plan=await jsonRequest(planPath(editor.plan.machine)+'/plan?date='+encodeURIComponent(editor.date));$('machine-editor-reload').hidden=true;paintEditor();}catch(e){$('machine-editor-status').textContent=e.message;}});
   $('machine-copy-previous').addEventListener('click', async () => {
     if (role !== 'admin') return;
     const button = $('machine-copy-previous');
@@ -175,6 +278,8 @@ export function initMachineAssignments(callback) {
       `Copiare ${preview.eligibleCount} assegnazioni da ${dateLabel(preview.previousDate)} a ${dateLabel(date)}?\n` +
       `Le ${preview.preservedCount} assegnazioni già presenti non saranno modificate.\n` +
       `Turni non presenti nel giorno scelto: ${preview.unmatchedCount}.\n` +
+      `Turni senza barca iniziale: ${preview.lateOnlyCount||0}.\n` +
+      `Copie previste: ${preview.items.map(i=>i.machine_code+' '+i.nome).join(', ')}.\n` +
       'Potrai modificare ogni assegnazione dopo la copia.';
     if (!await askConfirm(explanation, 'Copia assegnazioni')) return;
     // Il giorno potrebbe essere cambiato mentre era aperta la conferma.
@@ -188,7 +293,7 @@ export function initMachineAssignments(callback) {
     try {
       const response = await fetch('/api/machine-boats/copy-previous', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ service_date: date })
+        body: JSON.stringify({ service_date: date, revision:preview.revision })
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Copia non riuscita.');
@@ -205,48 +310,7 @@ export function initMachineAssignments(callback) {
         : error.message, saved ? 'warning' : 'error');
     } finally { finish(); }
   });
-  $('machine-assignments-form').addEventListener('submit', async event => {
-    event.preventDefault();
-    if (role !== 'admin') return;
-    const button = event.submitter || event.currentTarget.querySelector('[type="submit"]'), date = toIsoDate($('machine-service-date').value), code = $('machine-code').value;
-    if (button.disabled) return;
-    const boatId = Number($('machine-boat').value);
-    const boatName = $('machine-boat').selectedOptions[0]?.textContent || 'imbarcazione selezionata';
-    if (!await askConfirm(`Associare ${boatName} al turno macchina ${code} del ${dateLabel(date)}?`, 'Salva assegnazione')) return;
-    const finish = beginAction(button, 'Salvataggio…', document.querySelectorAll('#machine-assignments-form input,#machine-assignments-form select,#machine-assignments-form button')); if (!finish) return;
-    let saved = false;
-    try {
-      const response = await fetch(`/api/machine-boats/${encodeURIComponent(code)}`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ service_date: date, boat_id: boatId })
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Salvataggio non riuscito.');
-      saved = true;
-      await loadMachineAssignments(date); await refreshTransitAlerts();
-      $('machine-code').value = code; $('machine-code').dispatchEvent(new Event('change'));
-      showNotice('Imbarcazione assegnata al turno macchina.');
-    } catch (error) { const message = saved ? 'Assegnazione salvata. Aggiornamento della vista temporaneamente non disponibile.' : error.message; $('machine-assignments-status').textContent = message; showNotice(message, saved ? 'warning' : 'error'); }
-    finally { finish(); $('machine-clear').disabled = !current?.assignments.some(item => item.machine_code === $('machine-code').value); }
-  });
-  $('machine-clear').addEventListener('click', async () => {
-    if (role !== 'admin') return;
-    const date = toIsoDate($('machine-service-date').value), code = $('machine-code').value;
-    if (!code || !await askConfirm(`Rimuovere l’imbarcazione dal turno ${code} del ${dateLabel(date)}?`, 'Rimuovi assegnazione')) return;
-    const finish = beginAction($('machine-clear'), 'Rimozione…', document.querySelectorAll('#machine-assignments-form input,#machine-assignments-form select,#machine-assignments-form button')); if (!finish) return;
-    let saved = false;
-    try {
-      const response = await fetch(`/api/machine-boats/${encodeURIComponent(code)}?date=${encodeURIComponent(date)}`, { method: 'DELETE' });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Rimozione non riuscita.');
-      saved = true;
-      await loadMachineAssignments(date); await refreshTransitAlerts();
-      $('machine-code').value = code; $('machine-code').dispatchEvent(new Event('change'));
-      showNotice('Assegnazione rimossa.');
-    } catch (error) { const message = saved ? 'Assegnazione rimossa. Aggiornamento della vista temporaneamente non disponibile.' : error.message; $('machine-assignments-status').textContent = message; showNotice(message, saved ? 'warning' : 'error'); }
-    finally { finish(); $('machine-clear').disabled = !current?.assignments.some(item => item.machine_code === $('machine-code').value); }
-  });
-  loadMachineAssignments().catch(error => { $('machine-assignments-status').textContent = error.message; });
+  loadMachineAssignments().catch(error=>{$('machine-assignments-status').textContent=error.message;});
   refreshTransitAlerts();
 }
 

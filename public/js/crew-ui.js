@@ -1,6 +1,7 @@
 // Names live only in the active shared consultation panel. Never persisted.
 import {openDetailDialog,openDetailPanel,closeDetailDialog} from './detail-dialog.js?v=2';
 import {formatCivilDate} from './date-format.js';
+import {HANDOVER_LABELS} from './schedule-motion.js?v=3';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 let enabled=false,ready=false,request=0,controller=null;
 const panel=()=>document.getElementById('crew-panel'),result=()=>document.getElementById('crew-result');
@@ -14,7 +15,7 @@ export function crewCodesHTML(codes,date,trip){
 }
 export function crewHandoverHTML(event,duties,date,trip){
  const parts=[];
- for(const [field,label] of [['through','Smonta'],['from','Monta']])for(const code of new Set((duties||[]).filter(d=>d[field]===event.time).map(d=>d.code)))parts.push(esc(label)+' '+crewCodeHTML(code,date,trip,event.time));
+ for(const [field,label] of Object.entries(HANDOVER_LABELS))for(const code of new Set((duties||[]).filter(d=>d[field]===event.time).map(d=>d.code)))parts.push(esc(label)+' '+crewCodeHTML(code,date,trip,event.time));
  return (parts.length?parts.join(' · '):esc(event.text))+(event.uncertain?' · Cambio da verificare':'');
 }
 function element(tag,text,cls){const node=document.createElement(tag);if(text!=null)node.textContent=text;if(cls)node.className=cls;return node;}
@@ -33,23 +34,30 @@ function render(data){
  const host=result();host.replaceChildren();
  const trip=data.trip;host.append(element('p',formatCivilDate(data.serviceDate)+' · Linea '+trip.line+' · Turno '+data.code,'measurement-meta'),element('h3',trip.origin+' → '+trip.destination));
  if(data.handover){
-  const h=data.handover;host.append(element('h3','Avvicendamento '+h.time+(h.stopName?' · '+h.stopName:'')));
-  for(const [key,label] of [['leaves','Lascia'],['joins','Subentra'],['stays','Rimane in servizio']]){
-   const people=h[key];if(!people.length)continue;
-   const section=element('section',null,'crew-roles');section.append(element('h4',label),namesList(people));host.append(section);
-  }
+  const h=data.handover;host.append(element('h3',h.time+(h.stopName?' · '+h.stopName:' · Fermata da verificare')));
   for(const [key,label] of [['before','Prima del cambio'],['after','Dopo il cambio']]){
-   const side=h[key];if(side&&stateText[side.state])host.append(element('p',label+': '+stateText[side.state],'measurement-meta'));
+   const side=h[key],section=element('section',null,'crew-roles');section.append(element('h4',label));
+   if(side?.people?.length)section.append(namesList(side.people));
+   if(!side?.people?.length||stateText[side?.state])section.append(element('p',stateText[side?.state]||stateText.missing,'measurement-meta'));
+   host.append(section);
   }
-  if(h.state==='uncertain')host.append(element('p','Avvicendamento da verificare. Le assegnazioni incerte non sono attribuite.','measurement-meta'));
-  else if(!h.leaves.length&&!h.joins.length&&!h.stays.length)host.append(element('p','Nessun nominativo associato al cambio.','measurement-meta'));
+  const changes=element('section',null,'crew-roles');changes.append(element('h4','Variazioni'));
+  for(const [key,field,side] of [['leaves','through','before'],['joins','from','after']]){
+   const people=h[key],label=HANDOVER_LABELS[field];
+   changes.append(element('p',label,'measurement-meta'));
+   if(people.length)changes.append(namesList(people));
+   else changes.append(element('p',h.state==='uncertain'?stateText.uncertain:h[side]?.state==='missing'||!h[side]?stateText.missing:'Nessuna variazione identificata','measurement-meta'));
+  }
+  host.append(changes);
+  if(h.state==='uncertain')host.append(element('p','Assegnazione da verificare.','measurement-meta'));
   return;
  }
+ host.append(element('h3','Equipaggio della tratta'));
  for(const s of data.segments){
   const section=element('section',null,'crew-roles');
   section.append(element('h4',s.from+'–'+s.to));
   const stops=[s.fromStop,s.toStop].filter(Boolean).join(' → ');if(stops)section.append(element('p',stops,'measurement-meta'));
-  if(s.people.length)section.append(element('p','Personale associato','measurement-meta'),namesList(s.people));
+  if(s.people.length)section.append(namesList(s.people));
   if(stateText[s.state])section.append(element('p',stateText[s.state],'measurement-meta'));
   host.append(section);
  }

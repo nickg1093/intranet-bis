@@ -43,7 +43,7 @@ async function mapCase(version,url,width,theme,zoom,i){
    await page.locator('#schedule-rail-center').click();
    if(compare){const body=await openCrew(page,page.locator('#schedule-rail-crew button[data-crew-code=LBA1]'),version,key,'equipaggio-mappa');assert.equal(body,referenceBody);}
    const change=page.locator('#schedule-rail button[data-crew-code=LBA1][data-crew-at="06:51"]').first();
-   const hand=await openCrew(page,change,version,key,'avvicendamento');assert.match(hand,/06:51/);assert.match(hand,/Lascia\s+Mario EsempioA\s+Luca EsempioM/);assert.match(hand,/Subentra\s+Andrea EsempioB\s+Paolo EsempioN/);
+   const hand=await openCrew(page,change,version,key,'avvicendamento');assert.match(hand,/06:51/);assert.match(hand,/Smonta\s+Mario EsempioA\s+Luca EsempioM/);assert.match(hand,/Monta\s+Andrea EsempioB\s+Paolo EsempioN/);
    await page.locator('#schedule-tab-list').click();assert.equal(await page.locator('#gtfs-duty-filter').inputValue(),'LBA1');
    await page.locator('#schedule-tab-map').click();await page.locator('#gtfs-duty-filter').selectOption('LBA2');
    assert.equal(await page.locator('#gtfs-duty-filter').inputValue(),'LBA2');
