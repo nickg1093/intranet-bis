@@ -1,6 +1,6 @@
 import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js?v=4';
 import { hhmm, makeTrack, personnelAt, positionAt, routeStyle, secondsForService, tripHandovers, veniceClock } from './schedule-motion.js?v=3';
-import { getTripAlerts } from './machine-assignments-ui.js?v=8';
+import { getTripAlerts } from './machine-assignments-ui.js?v=10';
 import { transitAlertCopy } from './transit-alert-copy.js';
 import {boatAt,boatSummary,markerBoatName} from './machine-boat-display.js';
 
@@ -215,7 +215,7 @@ function updateRail(item, position, nowSeconds, align = false) {
   travel.style.top = `${start.y}px`;
   travel.style.height = `${Math.max(0, y - start.y)}px`;
   if (align || railAutoFollow) {
-    const viewportTarget = rail.clientHeight * .45;
+    const viewportTarget = Math.max(rail.clientHeight * .45,(rail.querySelector('.schedule-rail-title')?.offsetHeight||0)+16);
     rail.scrollTop = Math.max(0, timeline.offsetTop + y - viewportTarget);
   }
 }
@@ -284,7 +284,7 @@ export function openTrip(tripId, date = schedule?.serviceDate) {
   const handoverAt=stop=>handovers.get(stop.time?.slice(0,5));
   const otherEvents=events.filter(event=>!event.stopName);
   const rail = $('schedule-rail');
-  rail.innerHTML = `<div class="schedule-rail-head"><div class="schedule-rail-head-main"><div class="schedule-rail-tags"><span class="schedule-route-label" style="${routeStyle(route)}">${esc(route.shortName || trip.routeId)}</span><span class="schedule-rail-machine">Macchina ${esc(trip.machineShift || 'non associata')}</span></div><strong class="schedule-rail-destination">${esc(trip.origin)} → ${esc(trip.destination)}</strong><small id="schedule-rail-boat">${esc(boatSummary(trip.boatBands))}</small><div id="schedule-rail-crew" class="crew-code-line"></div><small>${track?.approximate?'Percorso approssimativo · geometria GTFS assente':'Posizione stimata da orario, non GPS'}</small></div><div class="schedule-rail-actions"><button id="schedule-rail-center" class="detail-control" type="button" aria-label="Ricentra corsa"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-map"/></svg><span>Ricentra</span></button><button id="schedule-rail-close" class="ibtn" type="button" aria-label="Chiudi dettaglio corsa"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div></div>
+  rail.innerHTML = `<div class="schedule-rail-title"><h2>Dettaglio corsa</h2><button id="schedule-rail-close" class="detail-control" type="button" aria-label="Chiudi dettaglio corsa"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div><div class="schedule-rail-head"><div class="schedule-rail-head-main"><div class="schedule-rail-tags"><span class="schedule-route-label" style="${routeStyle(route)}">${esc(route.shortName || trip.routeId)}</span><span class="schedule-rail-machine">Macchina ${esc(trip.machineShift || 'non associata')}</span></div><strong class="schedule-rail-destination">${esc(trip.origin)} → ${esc(trip.destination)}</strong><small id="schedule-rail-boat">${esc(boatSummary(trip.boatBands))}</small><div id="schedule-rail-crew" class="crew-code-line"></div><small>${track?.approximate?'Percorso approssimativo · geometria GTFS assente':'Posizione stimata da orario, non GPS'}</small></div><div class="schedule-rail-actions"><button id="schedule-rail-center" class="detail-control" type="button" aria-label="Ricentra corsa"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-map"/></svg><span>Ricentra</span></button></div></div>
     <div id="schedule-rail-timeline" class="schedule-rail-timeline" style="${routeStyle(route)}"><div id="schedule-rail-line" class="schedule-rail-line" aria-hidden="true"></div><div id="schedule-rail-travel" class="schedule-rail-travel" hidden></div><div id="schedule-rail-vehicle" class="schedule-rail-vehicle" aria-hidden="true" hidden>${esc(trip.machineShift || route.shortName || trip.routeId)}</div>${stops.map(stop => `<div class="schedule-rail-stop"><span class="schedule-rail-dot" aria-hidden="true"></span><div class="schedule-rail-stop-main"><div class="schedule-rail-stop-name"><strong>${esc(stop.name)}</strong></div>${handoverAt(stop) ? `<span class="schedule-handover-frame"><small class="schedule-handover">${crewHandoverHTML(handoverAt(stop),trip.duties,item.date,trip.id)}</small></span>` : ''}</div><time>${esc(hhmm(stop.time))}</time></div>`).join('')}</div>${otherEvents.length?'<div class="crew-other-handovers"><h4>Altri avvicendamenti</h4>'+otherEvents.map(event=>'<p>'+esc(event.time)+' · '+crewHandoverHTML(event,trip.duties,item.date,trip.id)+'</p>').join('')+'</div>':''}`;
   rail.hidden = false;
   railAutoFollow = true;

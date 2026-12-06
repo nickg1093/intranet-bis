@@ -53,6 +53,19 @@ async function mapCase(version,url,width,theme,zoom,i){
     await page.locator('#schedule-tab-transit').click();await page.locator('#schedule-transit-alerts button[data-trip="'+trip+'"]').first().click();await page.locator('#schedule-map-filter-status').waitFor();assert.match(await page.locator('#schedule-map-filter-status').innerText(),/esclusa dai filtri/);assert.ok(await page.locator('#schedule-rail').isHidden());
    }else{const code=page.locator('#schedule-transit-alerts button[data-crew-code]').first();if(await code.count()){await code.click();await page.locator('#crew-panel').waitFor();await page.keyboard.press('Escape');await page.locator('#crew-panel').waitFor({state:'hidden'});}}
    assert.ok(!(await page.locator('.schedule-view').innerText()).match(names));
+   // Reopen a known trip, with the normal UI, and check close stays reachable.
+   await page.locator('#schedule-tab-list').click();
+   await page.locator('#gtfs-line-filter').selectOption('');
+   await page.locator('#gtfs-duty-filter').selectOption('LBA1');
+   const tripRow=page.locator('#gtfs-list button[data-trip="'+trip+'"]').first();
+   if(await tripRow.count()){
+    await tripRow.click();const rail=page.locator('#schedule-rail');await rail.waitFor();
+    const close=rail.locator('#schedule-rail-close');
+    await rail.evaluate(n=>{n.dispatchEvent(new Event('wheel'));n.scrollTop=n.scrollHeight;});
+    const visible=await close.evaluate(n=>{const r=n.getBoundingClientRect(),p=n.closest('.schedule-rail').getBoundingClientRect();return r.width>=44&&r.height>=44&&r.top>=p.top-1&&r.bottom<=p.bottom+1&&r.right<=p.right+1&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')===n;});
+    assert.ok(visible,'Trip dismissal must remain reachable while scrolling');
+    await shot(page,version,key,'chiusura-dettaglio-corsa');await close.click();await rail.waitFor({state:'hidden'});
+   }
   }else{const hand=page.locator('#schedule-rail .schedule-handover').filter({hasText:'LBA1'}).first();await hand.scrollIntoViewIfNeeded();await shot(page,version,key,'avvicendamento');}
   console.log('CREW_MAP_MATRIX '+version+' '+key);
  }catch(e){failures.push({version,key,error:e.message});console.error('CREW_MAP_ERROR '+version+' '+key+' '+e.message);await shot(page,version,key,'errore').catch(()=>{});}finally{await context.close();}

@@ -19,8 +19,8 @@ import { initAppUpdates } from './app-update.js';
 import { renderTideChart } from './tide-chart.js';
 import { loadVisibility } from './visibility.js?v=3';
 import { moseEventTime } from './mose-event.js';
-import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded } from './schedule-ui.js?v=8';
-import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-ui.js?v=8';
+import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded } from './schedule-ui.js?v=10';
+import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-ui.js?v=10';
 import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=75';
 import { askConfirm, showNotice, beginAction, withLoading } from './ui-feedback.js';
 import { initOnboarding } from './onboarding.js';
@@ -398,6 +398,9 @@ async function showView(name,swapContext=null) {
   syncHeaderNavigation();
   document.getElementById('view-title').textContent = active === 'visibilita' ? 'Meteo lagunare' : active==='cambi'?'Cambio turno':active==='turni'?'Calendario turni':active ? active[0].toLocaleUpperCase('it') + active.slice(1) : '';
   document.querySelectorAll('.app-view').forEach(panel => { panel.hidden = panel.dataset.view !== active; });
+  // Reset only on navigation, never after a delayed data request: the user may
+  // already be reading, scrolling or opening a choice in the new view.
+  window.scrollTo({top:0,left:0,behavior:'instant'});
   if ((!active || active === 'marea' || active === 'flotta') && Date.now() - tideCheckedAt > 60_000) checkTide();
   if ((!active || active === 'marea') && Date.now() - moseLoadedAt > 4 * 60_000) loadMose();
   if ((!active || active === 'marea' || active === 'flotta') && Date.now() - boatsLoadedAt > 10 * 60_000) loadBoats();
@@ -409,8 +412,7 @@ async function showView(name,swapContext=null) {
   if (active === 'flotta' && !document.getElementById('fleet-reports').hidden) loadAllReports();
   if (active === 'turni') await withLoading('Caricamento calendario…',()=>activateShifts(currentUser));
   if(active==='cambi'){clearSwapActivityNotice();await withLoading('Caricamento cambi…',()=>activateSwapView(new URL(location.href).searchParams.get('richiesta'),swapContext));}
-  window.scrollTo(0, 0);
-  syncReportProtection();
+  if(revision===viewRevision)syncReportProtection();
 }
 function openView(name,swapContext=null) {
   if (!views.has(name)) return;
