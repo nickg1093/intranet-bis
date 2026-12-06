@@ -120,7 +120,7 @@ export function setupShiftPickers(fields = [['shift-date', 'date'], ['shift-unti
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
     const opened = all.find(item => !item.popup.hidden);
-    if (opened) { closeAll(); opened.trigger.focus(); }
+    if (opened) { event.preventDefault();event.stopPropagation();closeAll(); opened.trigger.focus(); }
   });
   return closeAll;
 }

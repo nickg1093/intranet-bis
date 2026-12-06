@@ -5,7 +5,7 @@ import { getDepartures } from '../services/gtfs.service.js';
 import { addDays, validDate } from '../services/shift-math.js';
 import { getTideData } from '../services/tide.service.js';
 import { transitAlerts } from '../services/schedule-transit.service.js';
-import { machinePlans, publicPlan, projectTripAssignments, passageBoat, previewMachineOperation, commitMachineOperation } from '../services/machine-boat-plans.js';
+import { machinePlans, publicPlan, projectTripAssignments, passageBoat, previewMachineOperation, commitMachineOperation, confirmOperationalMachine } from '../services/machine-boat-plans.js';
 import { createHash } from 'node:crypto';
 
 const router = Router();
@@ -51,13 +51,20 @@ router.get('/', (req, res) => {
   const date = dateOrError(req);
   if (!validDate(date)) return res.status(400).json({ error: 'Data di servizio non valida.' });
   const schedule = getDepartures(date);
-  if (!schedule.available) return res.status(400).json({ error: schedule.message });
   const state=machinePlans(date,schedule),tripAssignments=projectTripAssignments(state);
   if (req.query.compact === '1') return res.set('Cache-Control', 'no-store, private')
     .json({ serviceDate: date, assignments: list.all(date), tripAssignments });
   const machines = [...state.plans.keys()];
   const boats = db.prepare('SELECT id, nome, soglia_tronchetto FROM boats ORDER BY nome COLLATE NOCASE').all();
-  res.set('Cache-Control', 'no-store, private').json({ serviceDate: date, machines, boats, assignments: list.all(date), tripAssignments, plans:[...state.plans.values()].map(p=>publicPlan(p)) });
+  res.set('Cache-Control', 'no-store, private').json({ serviceDate: date, machines, boats, assignments: list.all(date), tripAssignments, plans:[...state.plans.values()].map(p=>publicPlan(p)),feedAvailable:schedule.available,feedMessage:schedule.message,availableCodes:req.user.role==='admin'?state.availableCodes:[] });
+});
+
+router.post('/confirm-operational',requireAdmin,(req,res)=>{
+ const date=dateOrError(req),machine=String(req.body?.machine_code||'');
+ if(!validDate(date)||!/^[A-Z0-9]{2,20}$/.test(machine))return res.status(400).json({error:'Data o turno non validi.'});
+ const result=confirmOperationalMachine(date,machine,req.user.id);
+ if(result.error)return res.status(result.status).json(result);
+ invalidateAlerts();res.json(result);
 });
 
 // Anteprima e copia del giorno precedente, solo per amministratori.
@@ -74,7 +81,7 @@ function previousDayPreview(date) {
   const validMachines = new Set([...machinePlans(date,schedule).plans.values()].filter(p=>!p.ctx.ambiguous).map(p=>p.machine));
   const assigned = new Set(targetCodes.all(date,date).map(row => row.machine_code));
   const previousState=machinePlans(previousDate);
-  const previous = [...previousState.plans.values()].filter(p=>p.bands[0]?.verified&&p.bands[0].boat_id).map(p=>({machine_code:p.machine,boat_id:p.bands[0].boat_id,nome:p.bands[0].nome}));
+  const previous = [...previousState.plans.values()].filter(p=>!p.ctx.ambiguous&&p.bands[0]?.verified&&p.bands[0].boat_id).map(p=>({machine_code:p.machine,boat_id:p.bands[0].boat_id,nome:p.bands[0].nome}));
   const lateOnlyCount=previousState.changes.filter((row,i,all)=>!previous.some(p=>p.machine_code===row.machine_code)&&all.findIndex(r=>r.machine_code===row.machine_code)===i).length;
   const matching = previous.filter(row => validMachines.has(row.machine_code));
   const eligible = matching.filter(row => !assigned.has(row.machine_code));

@@ -206,7 +206,7 @@ export function transitAlerts(schedules, assignments, tide, now = Date.now()) {
   const byLine=Object.fromEntries(['B','A'].map(code=>[code,{
     available:schedules.some(schedule=>(schedule.trips||[]).some(trip=>trip.routeId===code)),
     evidence_valid:Boolean(tide?.available!==false && evidence.available && evidence.forecast_available),
-    assessed:0,blocked:0,replacement:0,unknown:0,unassigned:0,unresolved:0
+    assessed:0,blocked:0,replacement:0,unknown:0,unassigned:0,unresolved:0,assignmentUnknown:0
   }]));
   const missingByLine={A:new Set(),B:new Set()},unresolvedByLine={A:new Set(),B:new Set()};
   for (const schedule of schedules) {
@@ -218,6 +218,13 @@ export function transitAlerts(schedules, assignments, tide, now = Date.now()) {
       if (!window.machine) { unresolved.add(`${schedule.serviceDate}:${window.tripId}`); unresolvedByLine[window.line]?.add(`${schedule.serviceDate}:${window.tripId}`);continue; }
       const boat = typeof assignments==='function'?assignments(window):assignments.get(`${schedule.serviceDate}:${window.machine}`);
       if (!boat) { if (window.machine) {unassigned.add(`${schedule.serviceDate}:${window.machine}`);missingByLine[window.line]?.add(`${schedule.serviceDate}:${window.machine}`);} continue; }
+      if(boat.assignmentUnresolved){
+        const key=`${schedule.serviceDate}:${window.machine}:${window.from}:${window.to}`;
+        unresolved.add(key);unresolvedByLine[window.line]?.add(key);
+        if(line){line.unknown++;line.assignmentUnknown++;}
+        items.push({...window,status:'unknown',assignmentUnresolved:true,boat:'Assegnazione da verificare',boatId:null,threshold:null,action:'verifica_assegnazione',continuity:null});
+        continue;
+      }
       const rawThreshold = boat[window.location === 'Guglie' ? 'soglia_guglie' : 'soglia_tronchetto'];
       const threshold = rawThreshold == null || String(rawThreshold).trim()==='' ? NaN : Number(rawThreshold);
       const directStatus = evaluatePassage(window, tide, threshold, now);
