@@ -47,14 +47,14 @@ test('crew: real Blu 06:51, authorization, conflicts, recurrence, midnight, same
   for(const who of ['A','B','I']){const r=await call(who,url);assert.equal(r.status,200);assert.match(r.headers.get('cache-control'),/no-store/);const data=await r.json();assert.deepEqual(data,expected);assert.doesNotMatch(JSON.stringify(data),/PRIVATE NOTE|matricola|email|user_id|extras_json|paid_minutes|professional_role|"roles?"|captain|sailor|Comandante|Marinaio/);}
   assert.equal((await call('X',url)).status,403);assert.equal((await call('',url)).status,401);
   const names=people=>people.map(p=>p.cognome);
-  assert.equal(expected.handover.time,'06:51');assert.deepEqual(names(expected.handover.leaves),['A','M']);assert.deepEqual(names(expected.handover.joins),['B','N']);assert.deepEqual(expected.handover.stays,[]);assert.equal(expected.segments[0].state,'resolved');assert.deepEqual(names(expected.segments[0].people),['A','M']);
+  assert.equal(expected.handover.time,'06:51');assert.deepEqual(names(expected.handover.before.people),['A','M']);assert.deepEqual(names(expected.handover.after.people),['B','N']);assert.deepEqual(names(expected.handover.leaves),['A','M']);assert.deepEqual(names(expected.handover.joins),['B','N']);assert.deepEqual(expected.handover.stays,[]);assert.equal(expected.segments[0].state,'resolved');assert.deepEqual(names(expected.segments[0].people),['A','M']);
   assert.ok(expected.segments.every(s=>s.people.every(p=>Object.keys(p).sort().join(',')==='cognome,nome')));
   assert.equal((await call('I',url.replace('06%3A51','06%3A52'))).status,404);
   db.prepare('DELETE FROM personal_shifts WHERE user_id=?').run(ids.N);
   assert.equal(crewForRequest(q).data.handover.after.state,'incomplete');assert.deepEqual(names(crewForRequest(q).data.handover.joins),['B']);
   add('N','LBA2',date,'vacation');assert.equal(crewForRequest(q).data.handover.after.state,'incomplete');
   const extra=add('B','LBA1');const many=crewForRequest(q).data;assert.equal(many.segments[0].state,'multiple');assert.deepEqual(names(many.segments[0].people),['A','B','M']);assert.deepEqual(names(many.handover.stays),['B']);db.prepare('DELETE FROM personal_shifts WHERE id=?').run(extra.lastInsertRowid);
-  db.prepare('UPDATE users SET active=0 WHERE id=?').run(ids.B);assert.equal(crewForRequest(q).data.handover.after.state,'missing');assert.deepEqual(crewForRequest(q).data.handover.joins,[]);assert.equal((await call('B',url)).status,401);
+  db.prepare('UPDATE users SET active=0 WHERE id=?').run(ids.B);assert.equal(crewForRequest(q).data.handover.after.state,'missing');assert.deepEqual(crewForRequest(q).data.handover.after.people,[]);assert.deepEqual(names(crewForRequest(q).data.handover.leaves),['A','M']);assert.deepEqual(crewForRequest(q).data.handover.joins,[]);assert.equal((await call('B',url)).status,401);
   const future='2026-11-25',series='crew-recurrence';
   db.prepare("INSERT INTO shift_recurrence_rules(series_id,user_id,start_date,interval_days,template_json,follow_catalog) VALUES(?,?,?,1,?,1)").run(series,ids.A,date,JSON.stringify({kind:'work',code:'LBA1',start_time:'03:15',end_time:'10:40',paid_minutes:415,note:'PRIVATE NOTE',extras_json:'{}'}));
   const count=()=>db.prepare('SELECT count(*) n FROM personal_shifts').get().n,before=count();

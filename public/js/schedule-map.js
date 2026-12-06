@@ -1,7 +1,8 @@
-import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js?v=3';
-import { hhmm, makeTrack, personnelAt, positionAt, routeStyle, secondsForService, tripHandovers, veniceClock } from './schedule-motion.js?v=2';
-import { getTripAlerts } from './machine-assignments-ui.js?v=4';
+import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js?v=4';
+import { hhmm, makeTrack, personnelAt, positionAt, routeStyle, secondsForService, tripHandovers, veniceClock } from './schedule-motion.js?v=3';
+import { getTripAlerts } from './machine-assignments-ui.js?v=5';
 import { transitAlertCopy } from './transit-alert-copy.js';
+import {boatAt,boatSummary} from './machine-boat-display.js';
 
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -172,7 +173,7 @@ function updateRail(item, position, nowSeconds, align = false) {
   const personnel=personnelAt(item.trip,position?nowSeconds:null),host=$('schedule-rail-crew');
   const key=personnel.codes.join('|')+'|'+personnel.uncertain;
   if(host.dataset.codes!==key){host.dataset.codes=key;host.innerHTML=(personnel.uncertain?'Cambio da verificare: ':'Personale ')+crewCodesHTML(personnel.codes,item.date,item.trip.id);}
-  $('schedule-rail-boat').textContent = item.trip.boatName ? `Barca ${item.trip.boatName}` : 'Barca non assegnata';
+  $('schedule-rail-boat').textContent = boatSummary(item.trip.boatBands)+(position?' · Prevista adesso: '+boatAt(item.trip.boatBands,nowSeconds):'');
   const vehicle = $('schedule-rail-vehicle');
   const travel = $('schedule-rail-travel');
   const line = $('schedule-rail-line');
@@ -239,7 +240,7 @@ function tick() {
     const route = routeOf(item.trip);
     const label = item.trip.machineShift || route.shortName || item.trip.routeId;
     const personnel = personnelAt(item.trip, nowSeconds);
-    const title = `${preview ? 'Fermata iniziale della corsa programmata. ' : ''}Turno macchina ${label}, ${item.trip.boatName ? `barca ${item.trip.boatName}, ` : ''}linea ${route.shortName || item.trip.routeId}, verso ${item.trip.destination}. ${personnel.label}`;
+    const title = `${preview ? 'Fermata iniziale della corsa programmata. ' : ''}Turno macchina ${label}, ${boatAt(item.trip.boatBands,position?nowSeconds:item.trip.departureTime)}, linea ${route.shortName || item.trip.routeId}, verso ${item.trip.destination}. ${personnel.label}`;
     let marker = markers.get(key);
     if (!marker) {
       const icon = window.L.divIcon({ className: 'schedule-marker-wrap', iconSize: [44, 44], iconAnchor: [22, 22],
@@ -277,7 +278,7 @@ export function openTrip(tripId, date = schedule?.serviceDate) {
   const handoverAt=stop=>handovers.get(stop.time?.slice(0,5));
   const otherEvents=events.filter(event=>!event.stopName);
   const rail = $('schedule-rail');
-  rail.innerHTML = `<div class="schedule-rail-head"><div class="schedule-rail-head-main"><div class="schedule-rail-tags"><span class="schedule-route-label" style="${routeStyle(route)}">${esc(route.shortName || trip.routeId)}</span><span class="schedule-rail-machine">Macchina ${esc(trip.machineShift || 'non associata')}</span></div><strong class="schedule-rail-destination">${esc(trip.origin)} → ${esc(trip.destination)}</strong><small id="schedule-rail-boat">${esc(trip.boatName ? `Barca ${trip.boatName}` : 'Barca non assegnata')}</small><div id="schedule-rail-crew" class="crew-code-line"></div><small>${track?.approximate?'Percorso approssimativo · geometria GTFS assente':'Posizione stimata da orario, non GPS'}</small></div><div class="schedule-rail-actions"><button id="schedule-rail-center" class="detail-control" type="button" aria-label="Ricentra corsa"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-map"/></svg><span>Ricentra</span></button><button id="schedule-rail-close" class="ibtn" type="button" aria-label="Chiudi dettaglio corsa"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div></div>
+  rail.innerHTML = `<div class="schedule-rail-head"><div class="schedule-rail-head-main"><div class="schedule-rail-tags"><span class="schedule-route-label" style="${routeStyle(route)}">${esc(route.shortName || trip.routeId)}</span><span class="schedule-rail-machine">Macchina ${esc(trip.machineShift || 'non associata')}</span></div><strong class="schedule-rail-destination">${esc(trip.origin)} → ${esc(trip.destination)}</strong><small id="schedule-rail-boat">${esc(boatSummary(trip.boatBands))}</small><div id="schedule-rail-crew" class="crew-code-line"></div><small>${track?.approximate?'Percorso approssimativo · geometria GTFS assente':'Posizione stimata da orario, non GPS'}</small></div><div class="schedule-rail-actions"><button id="schedule-rail-center" class="detail-control" type="button" aria-label="Ricentra corsa"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-map"/></svg><span>Ricentra</span></button><button id="schedule-rail-close" class="ibtn" type="button" aria-label="Chiudi dettaglio corsa"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div></div>
     <div id="schedule-rail-timeline" class="schedule-rail-timeline" style="${routeStyle(route)}"><div id="schedule-rail-line" class="schedule-rail-line" aria-hidden="true"></div><div id="schedule-rail-travel" class="schedule-rail-travel" hidden></div><div id="schedule-rail-vehicle" class="schedule-rail-vehicle" aria-hidden="true" hidden>${esc(trip.machineShift || route.shortName || trip.routeId)}</div>${stops.map(stop => `<div class="schedule-rail-stop"><span class="schedule-rail-dot" aria-hidden="true"></span><div class="schedule-rail-stop-main"><div class="schedule-rail-stop-name"><strong>${esc(stop.name)}</strong></div>${handoverAt(stop) ? `<span class="schedule-handover-frame"><small class="schedule-handover">${crewHandoverHTML(handoverAt(stop),trip.duties,item.date,trip.id)}</small></span>` : ''}</div><time>${esc(hhmm(stop.time))}</time></div>`).join('')}</div>${otherEvents.length?'<div class="crew-other-handovers"><h4>Altri avvicendamenti</h4>'+otherEvents.map(event=>'<p>'+esc(event.time)+' · '+crewHandoverHTML(event,trip.duties,item.date,trip.id)+'</p>').join('')+'</div>':''}`;
   rail.hidden = false;
   railAutoFollow = true;
@@ -360,4 +361,10 @@ export async function showScheduleMap(data) {
   } catch (error) {
     $('schedule-map-status').textContent = `Mappa non disponibile: ${error.message}. Usa la vista Elenco.`;
   }
+}
+
+export function updateBoatAssignments(date,projection){
+ if(!schedule)return;
+ for(const item of allTrips())if(item.date===date)item.trip.boatBands=projection[item.trip.id]||[];
+ if(active)tick();
 }

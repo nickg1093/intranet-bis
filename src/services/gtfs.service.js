@@ -134,6 +134,7 @@ export function getDepartures(requestedDate = dayInVenice()) {
     const isArrivalOnly = row.timeType === 'arrivo' || !row.time;
     if (isArrivalOnly) {
       if (row.stopSequence >= Math.max(0, ...trip.stops.map(stop => stop.sequence))) trip.destination ||= row.stopName;
+      if(trip.terminus?.stopId===row.stopId)trip.terminus={...trip.terminus,sequence:row.stopSequence};
       continue;
     }
     trip.stops.push({ stopId: row.stopId, name: row.stopName, time: row.time, sequence: row.stopSequence });
