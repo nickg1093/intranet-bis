@@ -381,13 +381,13 @@ async function openEntryChooser(context=null){
  openEditor();$('form').hidden=true;$('editor-title').textContent='Nuovo cambio';$('view-title').textContent='Nuovo cambio';const host=$('bundle-panel');host.hidden=false;host.replaceChildren(node('h3','Come vuoi iniziare?'));
  if(context)host.append(node('p','Dal tuo calendario · '+fmt(context.date),'swap-entry-summary'));
  const action=(label,description,icon,fn)=>{const b=btn(label,fn,false,icon);b.className='shift-control swap-entry-choice';b.querySelector('span').append(node('small',description));b.append(svg('chevron-right'));host.append(b);};
- action('Offri un turno in Bacheca','Offerta pubblica per i colleghi della tua mansione','inbox',()=>openPublicOffer(context));
+ action('Offri un turno','Offerta pubblica per i colleghi della tua mansione','inbox',()=>openPublicOffer(context));
  action('Cerca nel prospetto','Consulta i turni condivisi, poi scegli un collega','calendar-grid',()=>{closeEditor();rosterEntry=context;tab='roster';if(context)$('roster-date').value=fmt(context.date);setTabs();$('tab-roster').focus();});
  action('Proponi a un collega','Trattativa privata con una persona','user',()=>chooseBundlePeer(context));
  host.append(btn('Annulla',leaveEditor,false,'close'));host.querySelector('button').focus({preventScroll:true});
 }
 async function openPublicOffer(context){
- openEditor();setEditorIntent('offer');$('editor-title').textContent='Offri un turno in Bacheca';$('view-title').textContent='Offri un turno in Bacheca';$('guide-hint').textContent='Scegli il turno che cedi e la data del turno desiderato. Gli altri criteri sono facoltativi.';
+ openEditor();setEditorIntent('offer');$('editor-title').textContent='Offri un turno';$('view-title').textContent='Offri un turno';$('guide-hint').textContent='Scegli il turno che cedi e la data del turno desiderato. Gli altri criteri sono facoltativi.';
  if(context){
   if(context.kind==='work'){$('from').value=fmt(context.date);$('wanted-from').value=fmt(context.date);formVisibility();await prefillCalendar(context.date);}
   else{$('wanted-from').value=fmt(context.date);$('mode').value='rest';formVisibility();await openCalendar();}

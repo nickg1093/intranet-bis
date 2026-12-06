@@ -1,3 +1,4 @@
+import {pickChoice} from './browser-choice.mjs';
 // Real browser regression for account color suggestions, disposable loopback fixture only.
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
@@ -57,7 +58,7 @@ try{
  await p.locator('#shift-code').fill('LAA1');
  await p.locator('#shift-code-options button').filter({hasText:/^LAA1 ·/}).first().click();await expected(p,'green','catalog selection');
  for(const [kind,color] of [['rest','amber'],['comp_rest','slate'],['vacation','violet'],['absence','#345678'],['missed_rest','rose']]){
-  await p.locator('#shift-kind').selectOption(kind);await expected(p,color,'causale '+kind);
+  await pickChoice(p,'shift-kind',kind);await expected(p,color,'causale '+kind);
  }
  await p.locator('#shift-cancel').click();await p.locator('#shift-add').waitFor();
  await p.locator('[data-shift-item="'+old.id+'"]').click();await p.locator('#shift-preview-edit').click();
@@ -69,7 +70,7 @@ try{
  await second.page.locator('#shift-color-palette [data-color="amber"]').click();
  await releaseSecond();await expected(second.page,'amber','manual choice survives late preferences');
  await second.page.locator('#shift-code').fill('LBA1');await expected(second.page,'#123456','new key uses its own preference');
- await second.page.locator('#shift-kind').selectOption('rest');await expected(second.page,'amber','same account on second device');
+ await pickChoice(second.page,'shift-kind','rest');await expected(second.page,'amber','same account on second device');
  await second.page.locator('#shift-color-palette [data-color="green"]').click();
  await second.page.locator('#shift-date').evaluate(n=>{n.value='26/11/2026';n.dispatchEvent(new Event('change',{bubbles:true}));});
  await second.page.locator('#shift-form button[type=submit]').click();
@@ -78,7 +79,7 @@ try{
  await second.page.locator('#shift-pane-calendar').waitFor();await second.page.locator('#ui-loading').waitFor({state:'hidden'});
  const saved=(await (await second.context.request.get(base+'/api/shifts?from=2026-11-26&to=2026-11-30')).json()).items.filter(x=>x.kind==='rest'&&x.series_id);
  assert.equal(saved.length,3);assert.ok(saved.every(x=>x.color==='green'));results.push('recurrence stores selected color in every occurrence');
- await second.page.locator('#shift-add').click();await second.page.locator('#shift-kind').selectOption('rest');await expected(second.page,'green','new preference immediately after saving');
+ await second.page.locator('#shift-add').click();await pickChoice(second.page,'shift-kind','rest');await expected(second.page,'green','new preference immediately after saving');
  await second.page.screenshot({path:output+'/automatic-rest.png',fullPage:false});
  const separate=await session('QA15');await editor(separate);await separate.page.locator('#shift-code').fill('LAA1');await expected(separate.page,'blue','separate account has no inherited color');
  const existing=(await (await s.context.request.get(base+'/api/shifts?from='+date+'&to='+date)).json()).items.find(x=>x.id===old.id);

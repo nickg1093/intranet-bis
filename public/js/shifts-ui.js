@@ -1,3 +1,4 @@
+import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=4';
 import {boatSummary} from './machine-boat-display.js';
 import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js?v=4';
 import {openCatalogContribution} from './shift-catalog-reports-ui.js?v=65';
@@ -218,7 +219,7 @@ function render(from, to) {
 }
 function reset() {
   detailRequest++;
-  el('shift-form').reset(); el('shift-id').value = ''; setDate('shift-date', selected);
+  el('shift-form').reset(); syncChoicePicker('shift-kind');el('shift-id').value = ''; setDate('shift-date', selected);
   el('shift-id').dataset.series = '';
   preferenceIdentity=null;explicitColor=false;el('shift-color').value = 'blue';refreshPalette();
   el('shift-review-scope').value = 'single';
@@ -442,7 +443,7 @@ function edit(item) {
     'shift-start': item.start_time, 'shift-end': item.end_time, 'shift-paid': ['work', 'missed_rest'].includes(item.kind) ? fmt(item.paid_minutes) : '',
     'shift-note': item.note })) el(id).value = value;
   setShiftColorValue(el('shift-color'),item.color);
-  preferenceIdentity=colorPreferenceKey(item.kind,item.code);explicitColor=true;
+  preferenceIdentity=colorPreferenceKey(item.kind,item.code);explicitColor=true;syncChoicePicker('shift-kind');
   setDate('shift-date', item.shift_date);refreshPalette();
   for(const {id} of allowanceItems) {
     const input=document.querySelector('[data-extra-id="'+id+'"]');
@@ -560,7 +561,7 @@ function refreshCatalog(initial=false){
 }
 function init() {
   initialized = true;
-  setupShiftPickers();
+  setupShiftPickers();setupChoicePicker('shift-kind');
   refreshPalette=initShiftPalette(el('shift-color'),el('shift-color-palette'),()=>getUiPreferences().colors);
   el('shift-color').addEventListener('change',()=>{explicitColor=true;});
   document.addEventListener('uipreferenceschange',()=>{
@@ -654,7 +655,7 @@ function init() {
     for (const [label, value] of [['Data', formatDate(input.shift_date)], ['Giornata', el('shift-kind').selectedOptions[0].textContent],
       ...(working ? [['Turno', input.code || 'Turno libero']] : []), ...(working ? [['Orario', `${input.start_time}–${input.end_time}`], ['Retribuite', durationLabel(input.paid_minutes ?? span())]] : []),
       ['Serie', id ? el('shift-id').dataset.series ? 'Turno ripetuto' : 'Turno singolo' : 'Da scegliere qui sotto'],
-      ['Colore', el('shift-color').selectedOptions[0].textContent], ...(input.note ? [['Nota privata', input.note]] : [])]) {
+      ['Colore', el('shift-color').selectedOptions[0].textContent+(!explicitColor&&getUiPreferences().colors.some(item=>item.key===colorPreferenceKey(input.kind,input.code))?' · Ricordato per codice o causale':'')], ...(input.note ? [['Nota privata', input.note]] : [])]) {
       const row = document.createElement('div'); const title = document.createElement('span'); title.textContent = label;
       const content = document.createElement('strong'); content.textContent = value; row.append(title, content); details.append(row);
     }

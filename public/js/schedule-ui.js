@@ -1,8 +1,9 @@
+import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=4';
 import {crewCodesHTML} from './crew-ui.js?v=4';
 import { withLoading } from './ui-feedback.js';
 import { formatCivilDate } from './date-format.js';
 import { futureDepartures, groupTripsByDestination, hhmm, routeStyle, secondsForService, secondsOf, veniceClock } from './schedule-motion.js';
-import { getTripAlerts, initMachineAssignments, refreshAssignmentsIfNeeded, refreshTransitAlerts } from './machine-assignments-ui.js?v=10';
+import { getTripAlerts, initMachineAssignments, refreshAssignmentsIfNeeded, refreshTransitAlerts } from './machine-assignments-ui.js?v=11';
 import { transitAlertCopy } from './transit-alert-copy.js';
 import {boatAt} from './machine-boat-display.js';
 
@@ -14,6 +15,22 @@ const tabs = ['transit', 'map', 'list', 'assignments'];
 let schedule = null, loadedAt = 0, assignmentsLoadedAt = 0, active = false, tab = 'transit', visibleCount = 35, showAllTrips = false;
 let mapModule = null, mapLoading = null;
 let stopNames = [];
+let tripNavigation=null,tripSerial=0;
+const tripHistoryKey='aliScheduleTrip';
+function rememberTripNavigation(origin=null){
+ if(tripNavigation)return;
+ tripNavigation={origin,token:'trip-'+(++tripSerial),url:location.href};
+ history.pushState({...history.state,[tripHistoryKey]:tripNavigation.token},'',location.href);
+}
+function releaseTripNavigation(){if(!tripNavigation)return false;const entry=tripNavigation;entry.origin=null;mapModule?.closeRail();if(history.state?.[tripHistoryKey]===entry.token)history.back();else tripNavigation=null;return true;}
+export function handleScheduleBack(){if(!active||tab!=='map')return false;if(tripNavigation&&history.state?.[tripHistoryKey]===tripNavigation.token){history.back();return true;}if(!$('schedule-rail').hidden){mapModule?.closeRail();$('schedule-tab-map').focus({preventScroll:true});return true;}return false;}
+function restoreTripNavigation(event){
+ const entry=tripNavigation;if(!entry||event.state?.[tripHistoryKey]===entry.token)return;
+ tripNavigation=null;mapModule?.closeRail();if(location.href!==entry.url)return;
+ event.stopImmediatePropagation();
+ if(entry.origin){const {tab:previous,trip,scroll,origin}=entry.origin;void selectTab(previous).then(()=>{requestAnimationFrame(()=>{const target=origin?.isConnected&&origin.getClientRects().length?origin:[...document.querySelectorAll(previous==='list'?'#gtfs-list button[data-trip]':'#schedule-transit-alerts button[data-trip]')].find(n=>n.dataset.trip===trip);target?.focus({preventScroll:true});window.scrollTo({top:scroll,behavior:'instant'});});});}
+ else if(tab==='map')$('schedule-tab-map')?.focus({preventScroll:true});
+}
 
 const routeOf = trip => schedule?.routes.find(route => route.id === trip.routeId) || {};
 const lineValue = () => $('gtfs-line-filter').value;
@@ -82,6 +99,7 @@ function refreshLineFilters() {
     const codes = [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'it'));
     select.innerHTML = `<option value="">${label}</option>` + codes.map(code => `<option value="${esc(code)}">${esc(code)}</option>`).join('');
     if (codes.includes(previous)) select.value = previous;
+    syncChoicePicker(id);
   }
 }
 
@@ -125,7 +143,7 @@ function renderList() {
     (!duty || trip.duties?.some(assignment => assignment.code === duty)));
   const nowSeconds = secondsForService(schedule.serviceDate, veniceClock());
   const trips = query ? filtered : futureDepartures(filtered, schedule.serviceDate, veniceClock(), showAllTrips);
-  $('gtfs-scope').textContent = showAllTrips ? 'Solo da adesso' : 'Tutte le corse';
+  $('gtfs-scope').textContent = showAllTrips ? 'Tutte le corse · Mostra da ora' : 'Da ora · Tutte le corse';
   $('gtfs-scope').setAttribute('aria-pressed', String(showAllTrips));
   if (!query) {
     if (duty) {
@@ -212,6 +230,7 @@ async function loadSchedule() {
   $('gtfs-line-filter').innerHTML = '<option value="">Tutte le linee</option>' + data.routes.map(route =>
     `<option value="${esc(route.id)}">${esc(route.shortName)} · ${esc(route.longName)}</option>`).join('');
   if (data.routes.some(route => route.id === line)) $('gtfs-line-filter').value = line;
+  syncChoicePicker('gtfs-line-filter');
   refreshLineFilters();
   updateStopNames();
   $('gtfs-status').textContent = `${data.tripCount} corse · ${data.departureCount} partenze · servizio ${formatCivilDate(data.serviceDate)} · GTFS ${data.feedVersion || 'senza versione'}. Orari programmati, senza dati in tempo reale. Le ore oltre 24:00 indicano il giorno dopo.`;
@@ -230,7 +249,7 @@ async function selectTab(next) {
   }
   if (next !== 'map') { mapModule?.setMapActive(false); return; }
   if (!schedule?.available) return;
-  if (!mapLoading) mapLoading = import('./schedule-map.js?v=12').then(module => { mapModule = module; return module; });
+  if (!mapLoading) mapLoading = import('./schedule-map.js?v=13').then(module => { mapModule = module; return module; });
   try {
     const module = await mapLoading;
     module.setMapFilters(mapFilters());
@@ -241,7 +260,8 @@ async function selectTab(next) {
   catch { $('schedule-map-status').textContent = 'Mappa non disponibile. Usa la vista Elenco.'; }
 }
 
-async function openTripOnMap(tripId, serviceDate) {
+async function openTripOnMap(tripId, serviceDate, origin) {
+  if(tab!=='map')rememberTripNavigation({tab,trip:tripId,origin,scroll:window.scrollY});
   await selectTab('map');
   if (!mapModule || !active || tab !== 'map') return;
   try {
@@ -265,15 +285,20 @@ async function openTripOnMap(tripId, serviceDate) {
 
 export function initSchedule() {
   initMachineAssignments(applyAssignments);
+  for(const id of ['gtfs-line-filter','gtfs-machine-filter','gtfs-duty-filter'])setupChoicePicker(id,{allowEmpty:true});
+  if(history.state?.[tripHistoryKey]){const state={...history.state};delete state[tripHistoryKey];history.replaceState(state,'',location.href);}
+  window.addEventListener('popstate',restoreTripNavigation,true);
+  document.addEventListener('scheduletripopened',()=>{if(active&&tab==='map')rememberTripNavigation();});
+  document.addEventListener('scheduletripdismissed',()=>{if(tripNavigation&&!tripNavigation.origin)releaseTripNavigation();else $('schedule-tab-map').focus({preventScroll:true});});
   document.addEventListener('transitalertschange', () => { if (active && tab === 'list') renderList(); });
-  for (const key of tabs) $(`schedule-tab-${key}`).addEventListener('click', () => key==='map'?withLoading('Caricamento mappa…',()=>selectTab(key)):selectTab(key));
+  for (const key of tabs) $(`schedule-tab-${key}`).addEventListener('click', () => {if(key!==tab)releaseTripNavigation();return key==='map'?withLoading('Caricamento mappa…',()=>selectTab(key)):selectTab(key);});
   document.querySelector('.schedule-tabs').addEventListener('keydown', event => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
     const index = tabs.indexOf(tab);
     const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs.at(-1)
       : tabs[(index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
-    if(next==='map')void withLoading('Caricamento mappa…',()=>selectTab(next));else void selectTab(next); $(`schedule-tab-${next}`).focus();
+    if(next!==tab)releaseTripNavigation();if(next==='map')void withLoading('Caricamento mappa…',()=>selectTab(next));else void selectTab(next); $(`schedule-tab-${next}`).focus();
   });
   $('gtfs-line-filter').addEventListener('change', () => {
     visibleCount = 35; refreshLineFilters(); updateStopNames(); renderList(); updateMapFilters();
@@ -317,12 +342,12 @@ export function initSchedule() {
   $('schedule-transit-alerts').addEventListener('click', async event => {
     const button = event.target.closest('button[data-trip][data-service-date]');
     if (!button) return;
-    await withLoading('Apertura corsa…',()=>openTripOnMap(button.dataset.trip, button.dataset.serviceDate));
+    await withLoading('Apertura corsa…',()=>openTripOnMap(button.dataset.trip, button.dataset.serviceDate,button));
   });
   $('gtfs-list').addEventListener('click', async event => {
     const button = event.target.closest('[data-trip]');
     if (!button) return;
-    await withLoading('Apertura corsa…',()=>openTripOnMap(button.dataset.trip, schedule.serviceDate));
+    await withLoading('Apertura corsa…',()=>openTripOnMap(button.dataset.trip, schedule.serviceDate,button));
   });
 }
 
@@ -340,7 +365,7 @@ export async function activateSchedule() {
   }
 }
 
-export function deactivateSchedule() { active = false; mapModule?.setMapActive(false); }
+export function deactivateSchedule() { active = false; tripNavigation=null;mapModule?.setMapActive(false);mapModule?.closeRail(); }
 export function refreshScheduleIfNeeded() {
   const clock = veniceClock();
   const previous = clock.seconds < 3 * 3600 && schedule?.serviceDate === previousDate(clock.date);

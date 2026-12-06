@@ -67,7 +67,7 @@ function readingCard({ station, value, unit, observedAt, stale, valid, extra = [
     const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
     use.setAttribute('href', '/icons/sprite.svg#i-alert');
     icon.append(use);
-    warning.append(icon);
+    warning.append(icon,el('span','meteo-warning-label',alert.label));
     heading.append(warning);
   }
   card.append(heading);
@@ -118,7 +118,7 @@ function readingCard({ station, value, unit, observedAt, stale, valid, extra = [
     const chevronUse = document.createElementNS('http://www.w3.org/2000/svg', 'use');
     chevronUse.setAttribute('href', '/icons/sprite.svg#i-chart');
     chevron.append(chevronUse);
-    card.append(chevron);
+    const hint=el('span','meteo-history-hint','Storico');hint.append(chevron);card.append(hint);
   }
   return card;
 }

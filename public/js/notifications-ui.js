@@ -7,7 +7,7 @@ const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.
 function svg(name){const n=document.createElementNS('http://www.w3.org/2000/svg','svg'),u=document.createElementNS(n.namespaceURI,'use');n.setAttribute('class','ic');n.setAttribute('aria-hidden','true');u.setAttribute('href','/icons/sprite.svg#i-'+name);n.append(u);return n;}
 let user=null,epoch=0,flight=null,queued=false,reading=false,navigating=false,snapshot=null,filter='all',started=false,signature='',known=null,dismiss=null,openTarget=null,last=0;
 let homeFlight=null,homeChecked=new Set(),homePending=null,homeVisible=null;
-function close(){if($('modal-notifications').hidden)return;$('modal-notifications').hidden=true;$('btn-notifications').setAttribute('aria-expanded','false');if(!$('btn-notifications').hidden){const button=$('btn-notifications');if(button.getClientRects().length)button.focus();else document.querySelector('#nav-more summary')?.focus();}}
+function close(restoreFocus=true){if($('modal-notifications').hidden)return;$('modal-notifications').hidden=true;$('btn-notifications').setAttribute('aria-expanded','false');if(restoreFocus&&!$('btn-notifications').hidden){const button=$('btn-notifications');if(button.getClientRects().length)button.focus();else document.querySelector('#nav-more summary')?.focus();}}
 function status(message='',retry=false){$('notification-status').textContent=message;$('notification-retry').hidden=!retry;}
 function clearNotice(){dismiss?.();dismiss=null;}
 function hideHomeNotice(){homeVisible=null;$('home-notification-notice').hidden=true;$('home-notification-title').textContent='';$('home-notification-detail').textContent='';}
@@ -98,7 +98,7 @@ async function selectItem(item){
   await withLoading(item.target.kind==='notice'&&!item.target.section?'Registrazione lettura…':'Apertura notifica…',async()=>{
    if(!item.read&&!await mark([item.key]))return;
    if(epoch!==generation||$('modal-notifications').hidden||item.target.kind==='notice'&&!item.target.section)return;
-   close();await openTarget?.(item.target);
+   await openTarget?.(item.target);if(epoch===generation)close(false);
   });
  }catch(e){if(epoch===generation)showNotice(e.message||'Elemento non più disponibile.','warning');}finally{navigating=false;}
 }
@@ -108,7 +108,7 @@ export function initNotifications(navigate){
  $('home-notification-open').addEventListener('click',()=>{const item=homeVisible;if(!item)return;hideHomeNotice();$('home-customize').focus({preventScroll:true});void openTarget?.(item.target).catch(e=>showNotice(e.message,'warning'));if(!item.read)void mark([item.key]);});
  new MutationObserver(()=>void presentHomeNotice()).observe($('dashboard'),{attributes:true,attributeFilter:['hidden']});
  $('btn-notifications').addEventListener('click',()=>{clearNotice();signature='';$('modal-notifications').hidden=false;$('btn-notifications').setAttribute('aria-expanded','true');paint();if(!snapshot)status('Caricamento notifiche…');$('notification-close').focus();void refreshNotifications(true);});
- $('notification-close').addEventListener('click',close);
+ $('notification-close').addEventListener('click',()=>close());
  $('modal-notifications').addEventListener('click',e=>{if(e.target===$('modal-notifications'))close();});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('modal-notifications').hidden){e.preventDefault();e.stopImmediatePropagation();close();}},true);
  $('notification-filters').addEventListener('click',e=>{const b=e.target.closest('[data-notification-filter]');if(!b||b.disabled)return;filter=b.dataset.notificationFilter;signature='';paint();});

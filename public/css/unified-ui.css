@@ -2022,3 +2022,14 @@ html.ui-detail-open{overflow:hidden;overscroll-behavior:none}
 
 /* Shared destructive action uses the same danger token as Calendar deletion. */
 .btn.btn-destructive{color:var(--late);border-color:var(--late)}
+
+/* UX audit v128: shared controls and explicit action/state labels. */
+#gtfs-scope{min-height:44px;white-space:normal}
+.tide-interval .shared-choice{width:auto;min-width:7rem;max-width:100%}
+.meteo-reading-interactive{padding-inline-end:0}
+.meteo-history-hint{display:flex;align-items:center;gap:4px;justify-content:flex-end;color:var(--accent);font-size:var(--fs-xs);font-weight:650;margin-top:4px}
+.meteo-history-hint .meteo-reading-chevron{position:static;transform:none;width:18px;height:18px}
+.meteo-warning{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;max-width:100%;overflow-wrap:anywhere}
+.meteo-reading-top{flex-wrap:wrap}
+#machine-operational-add>summary{min-height:44px;display:flex;align-items:center}
+#machine-operational-add[hidden],.privacy-screen[hidden]{display:none}

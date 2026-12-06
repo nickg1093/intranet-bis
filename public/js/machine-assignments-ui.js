@@ -8,7 +8,7 @@ import { transitAlertCopy } from './transit-alert-copy.js';
 import { askConfirm, showNotice, beginAction } from './ui-feedback.js';
 import {openDetailDialog,closeDetailDialog} from './detail-dialog.js?v=2';
 import {bandClock,bandName} from './machine-boat-display.js';
-import {setupChoicePicker,syncChoicePicker,closeChoicePickers} from './choice-picker.js?v=3';
+import {setupChoicePicker,syncChoicePicker,closeChoicePickers} from './choice-picker.js?v=4';
 
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char =>
@@ -29,6 +29,7 @@ function renderAssignments(data) {
   current=data;loadedAt=Date.now();
   const plans=data.plans||[];
   $('machine-operational-add').hidden=role!=='admin'||!data.feedAvailable||!data.availableCodes?.length;
+   if($('machine-operational-add').hidden)$('machine-operational-add').open=false;
   const codes=data.availableCodes||[],codeKey=JSON.stringify(codes),sameDate=lastRenderedDate===data.serviceDate;
   if(!sameDate||lastCodes!==codeKey){
    const select=$('machine-operational-code'),previous=sameDate?select.value:'';
@@ -281,7 +282,7 @@ export function initMachineAssignments(callback){
   if(!await askConfirm('Confermi che il turno macchina '+machine+' è operativo il '+dateLabel(date)+' senza corse associate?','Conferma turno'))return;
   if(date!==toIsoDate($('machine-service-date').value))return;
   const done=beginAction($('machine-operational-confirm'),'Salvataggio…');if(!done)return;
-  try{await jsonRequest('/api/machine-boats/confirm-operational',post('POST',{service_date:date,machine_code:machine}));await loadMachineAssignments(date);}catch(e){showNotice(e.message,'error');}finally{done();}
+  try{await jsonRequest('/api/machine-boats/confirm-operational',post('POST',{service_date:date,machine_code:machine}));await loadMachineAssignments(date);$('machine-operational-add').open=false;}catch(e){showNotice(e.message,'error');}finally{done();}
  });
  $('machine-editor-cancel').addEventListener('click',()=>closeDetailDialog());
  $('machine-service-date').value=formatDate(veniceClock().date);

@@ -1,11 +1,11 @@
 import {initCrewUI} from './crew-ui.js?v=4';
 import {initDetailDialogs,closeDetailDialog} from './detail-dialog.js?v=2';
 import {initHeaderNavigation} from './header-navigation.js?v=2';
-import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=71';
+import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=72';
 import {initCatalogReports,openCatalogReports} from './shift-catalog-reports-ui.js?v=65';
 import {initSwapActivity,setSwapActivityUser,clearSwapActivityNotice} from './shift-swap-activity.js?v=66';
 import { formatInstant } from './date-format.js';
-import { activateSwapView, deactivateSwapView, handleSwapBack, requestSwapHome, openNotificationProposal } from './shift-swaps-ui.js?v=87';
+import { activateSwapView, deactivateSwapView, handleSwapBack, requestSwapHome, openNotificationProposal } from './shift-swaps-ui.js?v=88';
 import {applyAccountTheme,fetchThemeAccount,saveAccountTheme} from './account-theme.js?v=60';
 import { tideCategory } from './tide-category.js';
 import { initUiPreferences,setPreferenceAccount } from './preferences-ui.js?v=61';
@@ -17,17 +17,18 @@ import { initDisclosures } from './disclosures.js';
 import { initDialogFocus } from './dialog-focus.js';
 import { initAppUpdates } from './app-update.js';
 import { renderTideChart } from './tide-chart.js';
-import { loadVisibility } from './visibility.js?v=3';
+import { loadVisibility } from './visibility.js?v=4';
 import { moseEventTime } from './mose-event.js';
-import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded } from './schedule-ui.js?v=10';
-import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-ui.js?v=10';
-import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=76';
+import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded,handleScheduleBack } from './schedule-ui.js?v=11';
+import {setupChoicePicker} from './choice-picker.js?v=4';
+import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-ui.js?v=11';
+import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=77';
 import { askConfirm, showNotice, beginAction, withLoading } from './ui-feedback.js';
 import { initOnboarding } from './onboarding.js';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';
-import { activateDiscussion, setDiscussionUser, openDiscussion } from './discussion.js';
-import { initPrivacy, ensurePrivacy, openCrewPrivacy } from './privacy-ui.js?v=7';
-import { initReminders, showReminder } from './reminders.js';
+import { activateDiscussion, setDiscussionUser, openDiscussion } from './discussion.js?v=2';
+import { initPrivacy, ensurePrivacy, openCrewPrivacy } from './privacy-ui.js?v=8';
+import { initReminders, showReminder } from './reminders.js?v=2';
 import { initContentGuard } from './content-guard.js';
 import { discussionSummaryClient } from './discussion-summary.js';
 import { initDiscussionBadges, setDiscussionBadgeUser, isBoatUnread, showUnreadDiscussions } from './discussion-badges.js?v=3';
@@ -50,6 +51,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const placeholder=document.createElement('div');placeholder.hidden=true;placeholder.setAttribute('aria-hidden','true');chart.before(placeholder);
   enlarged.addEventListener('detailopened',()=>{placeholder.style.height=chart.getBoundingClientRect().height+'px';placeholder.hidden=false;document.getElementById('tide-enlarge-host').append(chart);enlargeButton.hidden=true;renderTideSVG();});
   enlarged.addEventListener('detailclosed',()=>{placeholder.after(chart);placeholder.hidden=true;enlargeButton.hidden=false;renderTideSVG();});
+  setupChoicePicker('tide-interval');
   document.getElementById('tide-interval').addEventListener('change', renderTideSVG);
   document.getElementById('tide-open-operational').addEventListener('click', () => {
     closeDetailDialog({navigate:true});
@@ -221,6 +223,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('calendar-swap-start',e=>{if(['captain','sailor'].includes(currentUser?.professional_role)&&!document.querySelector('[data-view="turni"]').hidden)openView('cambi',e.detail);});
   document.getElementById('btn-back').addEventListener('click', () => {
     if(closeDetailDialog())return;
+    if(handleScheduleBack())return;
     if(handleSwapBack())return;
     if (history.state?.view) return history.back();
     const url = new URL(location.href);
@@ -387,7 +390,7 @@ const views = new Set(['marea', 'flotta', 'orari', 'turni', 'visibilita','cambi'
 let viewRevision=0,syncHeaderNavigation=()=>{};
 async function showView(name,swapContext=null) {
   const revision=++viewRevision;
-  if(name==='turni' && !await ensurePrivacy('calendar')) { if(revision===viewRevision)showView(null); return; }
+  if(name==='turni' && !await ensurePrivacy('calendar')) { if(revision===viewRevision){const url=new URL(location.href);url.searchParams.delete('view');url.searchParams.delete('richiesta');history.replaceState({view:null},'',url);showView(null);} return; }
   if(revision!==viewRevision)return;
   deactivateReportWatermarks();
   const active = views.has(name) ? name : null;
@@ -808,8 +811,8 @@ function renderBoatSummary() {
   const isFavorite = favoriteBoatIds.has(Number(boat.id));
   container.innerHTML = `
     <div class="boat-summary-head"><div><h3>${escapeHtml(boat.nome)}</h3></div>
-      <button id="btn-boat-favorite" class="btn btn-secondary btn-sm" type="button" aria-pressed="${isFavorite}"><svg class="ic sm ${isFavorite ? 'is-favorite' : ''}" aria-hidden="true"><use href="/icons/sprite.svg#i-star"/></svg>${isFavorite ? 'Preferita' : 'Preferiti'}</button></div>
-    <dl class="boat-facts"><div class="boat-capacity"><dt>Portata passeggeri</dt><dd>${escapeHtml(boat.portata_passeggeri)}</dd></div><div><dt>Equipaggio</dt><dd>${boat.equipaggio == null ? 'Non indicato' : escapeHtml(boat.equipaggio)}</dd></div><div><dt>Targa</dt><dd>${boat.targa ? escapeHtml(boat.targa) : 'Non indicata'}</dd></div></dl>
+      <button id="btn-boat-favorite" class="btn btn-secondary btn-sm" type="button" aria-pressed="${isFavorite}"><svg class="ic sm ${isFavorite ? 'is-favorite' : ''}" aria-hidden="true"><use href="/icons/sprite.svg#i-star"/></svg>${isFavorite ? 'Rimuovi dai preferiti' : 'Aggiungi ai preferiti'}</button></div>
+    <dl class="boat-facts"><div class="boat-capacity"><dt>Portata passeggeri</dt><dd>${escapeHtml(boat.portata_passeggeri)}</dd></div><div><dt>Equipaggio (dato scheda)</dt><dd>${boat.equipaggio == null ? 'Non indicato' : escapeHtml(boat.equipaggio)}</dd></div><div><dt>Targa</dt><dd>${boat.targa ? escapeHtml(boat.targa) : 'Non indicata'}</dd></div></dl>
     <section class="boat-transit-section" aria-labelledby="boat-transit-title"><h4 id="boat-transit-title">Transiti sotto i ponti</h4><div class="transit-comparison" id="boat-transit-comparison"></div></section>`;
   const facts=container.querySelector('.boat-facts');
   for(const attribute of boat.attributes || []) {
@@ -1024,7 +1027,7 @@ function renderAdminUsers() {
     <label>Qualifica<select data-field="professional_role" data-id="${user.id}"><option value="sailor" ${user.professional_role === 'sailor' ? 'selected' : ''}>Marinaio</option><option value="captain" ${user.professional_role === 'captain' ? 'selected' : ''}>Comandante</option><option value="inspector" ${user.professional_role === 'inspector' ? 'selected' : ''}>Ispettore</option></select></label>
     <label>Accesso<select data-field="role" data-id="${user.id}"><option value="member" ${user.role === 'member' ? 'selected' : ''}>Utente</option><option value="admin" ${user.role === 'admin' ? 'selected' : ''}>Amministratore</option></select></label>
     <p class="admin-draft-status" role="status" ${adminDrafts.has(String(user.id))?'':'hidden'}>Modifiche non salvate</p>
-    <div class="admin-user-actions">${user.active && user.verified && !user.approved_at ? `<button class="btn btn-primary btn-sm" data-action="approve" data-id="${user.id}" type="button">Approva accesso</button>` : `<button class="btn btn-primary btn-sm" data-action="save" data-id="${user.id}" type="button">Salva</button>`}${user.id !== currentUser?.id ? `<button class="btn btn-secondary btn-sm" data-action="reset" data-id="${user.id}" type="button">Reset account</button><button class="btn btn-secondary btn-sm" data-action="delete" data-id="${user.id}" type="button">Elimina se senza cronologia</button>` : ''}</div>
+    <div class="admin-user-actions">${user.active && user.verified && !user.approved_at ? `<button class="btn btn-primary btn-sm" data-action="approve" data-id="${user.id}" type="button">Approva accesso</button>` : `<button class="btn btn-primary btn-sm" data-action="save" data-id="${user.id}" type="button">Salva</button>`}${user.id !== currentUser?.id ? `<button class="btn btn-secondary btn-sm" data-action="reset" data-id="${user.id}" type="button">Disattiva account</button><button class="btn btn-secondary btn-sm" data-action="delete" data-id="${user.id}" type="button">Elimina se senza cronologia</button>` : ''}</div>
   </article>`).join('');
   list.querySelectorAll('[data-field]').forEach(control => control.addEventListener('input', () => {
     const id = control.dataset.id, field = control.dataset.field === 'group' ? 'group_name' : control.dataset.field;

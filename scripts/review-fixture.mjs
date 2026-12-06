@@ -27,9 +27,10 @@ const {default:cookieParser}=await import('cookie-parser');
 const {requireAuth}=await import('../src/middleware/auth.js');
 const {default:app}=await import('../src/app.js');
 await syncBoatsFromCsv(db,path.join(root,'resources/boats.csv'));
-for(const [matricola,role,profession] of [['DEMO','admin','captain'],['DEMO2','member','sailor'],['DEMO3','member','captain'],['DEMO4','member','inspector'],['BOATQA','admin','captain'],['BOATREAD','member','sailor'],...Array.from({length:16},(_,i)=>['QA'+String(i+1).padStart(2,'0'),'admin','captain'])]){
+for(const [matricola,role,profession] of [['DEMO','admin','captain'],['DEMO2','member','sailor'],['DEMO3','member','captain'],['DEMO4','member','inspector'],['BOATQA','admin','captain'],['BOATREAD','member','sailor'],['FRESHQA','member','captain'],...Array.from({length:16},(_,i)=>['QA'+String(i+1).padStart(2,'0'),'admin','captain'])]){
   const user=db.prepare(`INSERT INTO users(matricola,nome,cognome,email,password_hash,verified,approved_at,professional_role,role)
     VALUES(?,'Utente','Dimostrazione',?,?,1,CURRENT_TIMESTAMP,?,?)`).run(matricola,matricola+'@example.invalid',bcrypt.hashSync('DemoPassword!8',4),profession,role).lastInsertRowid;
+  if(matricola==='FRESHQA')continue;
   for(const [purpose,policy]of Object.entries(policies))db.prepare('INSERT INTO privacy_events(user_id,purpose,choice,version,policy_hash,policy_text) VALUES(?,?,?,?,?,?)')
     .run(user,purpose,'accept',policy.version,policyHash(purpose),JSON.stringify(policy));
   if(['captain','sailor'].includes(profession))recordSwapConsent(Number(user),'accept',swapPolicy.version,swapPolicyHash);
