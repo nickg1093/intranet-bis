@@ -7,8 +7,8 @@ export function operationalLineState(line) {
   const details=[];
   if(critical)details.push(`${critical} ${critical===1?'passaggio da verificare':'passaggi da verificare'}`);
   if(line.unassigned)details.push(`${line.unassigned} ${line.unassigned===1?'turno macchina non assegnato':'turni macchina non assegnati'}`);
-  if(line.unknown)details.push('Marea o soglie insufficienti');
-  if(line.unresolved)details.push('Associazioni corse da completare');
+  if((line.unknown||0)>(line.assignmentUnknown||0))details.push('Marea o soglie insufficienti');
+  if(line.unresolved)details.push(line.assignmentUnknown?'Assegnazioni o associazioni da verificare':'Associazioni corse da completare');
   if(!line.evidence_valid && !line.unknown)details.push('Marea o previsione non aggiornate');
   if(critical)return {color:'red',title:'Verifiche necessarie',detail:details.join(' · ')};
   if(incomplete || !line.evidence_valid)return {color:'gray',title:'Valutazione incompleta',detail:details.join(' · ')};

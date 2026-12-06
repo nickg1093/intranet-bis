@@ -2,6 +2,7 @@
 // indicata come necessaria: l'app non conosce l'unità che verrà impiegata.
 export function transitAlertCopy(alert) {
   switch (alert?.action) {
+    case 'verifica_assegnazione': return {stop:null,short:'Assegnazione da verificare',detail:'La finestra di passaggio non è attribuibile con certezza a una sola barca.'};
     case 'frazionamento_arrivo':
       return { stop: 'Tronchetto', short: 'Frazionamento a Tronchetto · altra unità necessaria fino a Ferrovia',
         detail: 'Il tratto Tronchetto → Ferrovia richiede un’altra unità.' };

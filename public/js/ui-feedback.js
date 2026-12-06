@@ -110,6 +110,8 @@ function paintLoading(){
   panel.innerHTML='<svg class="ui-loading-icon ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" opacity=".22" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span></span>';
   loadingHost.append(panel);document.body.append(loadingHost);
  }
+ const host=document.querySelector('dialog[open]')||document.body;
+ if(loadingHost.parentNode!==host)host.append(loadingHost);
  loadingHost.querySelector('span').textContent=[...loadingOperations.values()].at(-1);loadingHost.hidden=false;
 }
 function syncLoading(){

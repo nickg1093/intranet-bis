@@ -56,15 +56,18 @@ test('assegnazioni condivise per data di servizio, modificabili solo da admin', 
     const getPlan=async()=>await (await call(planUrl,'GET',null,admin)).json();
     const p0=await getPlan();const later=p0.options.find(o=>o.kind==='departure'&&o.second>p0.from);
     assert.ok(later);
-    const input={service_date:'2026-11-16',revision:p0.revision,operation:'add',start:{kind:'departure',trip_id:later.trip_id,stop_sequence:later.stop_sequence},boat_id:Number(boat)};
+    const input={service_date:'2026-11-16',revision:p0.revision,operation:'add',start:{kind:'departure',trip_id:later.trip_id,stop_sequence:later.stop_sequence},boat_id:Number(boat),confirmed:true};
     assert.equal((await call(url+'/preview','POST',input,member)).status,403);
     const previewBand=await (await call(url+'/preview','POST',input,admin)).json();
     assert.equal(previewBand.after[0].boat_id,null);
     assert.equal(previewBand.after[1].boat_id,Number(boat));
+    assert.equal((await call(url+'/plan','PUT',{...input,start:{kind:'time',time:'14:30'}},admin)).status,400);
+    assert.equal((await call(url+'/plan','PUT',{...input,start:{kind:'stop',trip_id:later.trip_id,stop_sequence:later.stop_sequence}},admin)).status,400);
+    assert.equal((await call(url+'/plan','PUT',{...input,confirmed:false},admin)).status,400);
     assert.equal((await call(url+'/plan','PUT',input,admin)).status,200);
     assert.equal((await call(url+'/plan','PUT',input,admin)).status,409);
     const p1=await getPlan();assert.equal(p1.bands[0].boat_id,null);assert.equal(p1.bands[1].boat_id,Number(boat));
-    const remove={service_date:'2026-11-16',revision:p1.revision,operation:'remove',target_start:later.second};
+    const remove={service_date:'2026-11-16',revision:p1.revision,operation:'remove',target_start:later.second,confirmed:true};
     assert.equal((await call(url+'/plan','PUT',remove,member)).status,403);
     assert.equal((await call(url+'/plan','PUT',remove,admin)).status,200);
     assert.equal((await getPlan()).bands[1].boat_id,null);
@@ -121,6 +124,50 @@ test('assegnazioni condivise per data di servizio, modificabili solo da admin', 
     assert.ok(history.items.some(item=>item.source==='copy'&&item.machine_code===common[0]));
     assert.ok(history.items.some(item=>item.source==='manual'&&item.new_boat==='Barca già assegnata'));
     assert.equal(history.items.every(item=>item.editor_name==='Test'),true);
+    // Explicit, date-specific confirmation from the controlled machine catalog.
+    const manualCode='DIB0',d='2026-12-06',confirm='/api/machine-boats/confirm-operational';
+    const listManual=async(date=d)=>await (await call('/api/machine-boats?date='+date,'GET',null,admin)).json();
+    assert.ok((await listManual()).availableCodes.includes(manualCode));
+    assert.ok(!(await listManual()).machines.includes(manualCode));
+    assert.equal((await call(confirm,'POST',{service_date:d,machine_code:manualCode},member)).status,403);
+    assert.equal((await call(confirm,'POST',{service_date:d,machine_code:'DIB1'},admin)).status,409);
+    assert.equal((await call(confirm,'POST',{service_date:d,machine_code:'LBF0'},admin)).status,409);
+    assert.equal((await call(confirm,'POST',{service_date:d,machine_code:manualCode},admin)).status,200);
+    assert.equal((await call(confirm,'POST',{service_date:d,machine_code:manualCode},admin)).status,409);
+    const manualUrl='/api/machine-boats/'+manualCode+'/plan';
+    const manualPlan=async()=>await (await call(manualUrl+'?date='+d,'GET',null,admin)).json();
+    const addManual=async(start,id)=>{
+      const p=await manualPlan();
+      const result=await call(manualUrl,'PUT',{service_date:d,revision:p.revision,operation:'add',start,boat_id:Number(id),confirmed:true},admin);
+      assert.equal(result.status,200,await result.clone().text());return await result.json();
+    };
+    assert.equal((await manualPlan()).mode,'manual');
+    await addManual({kind:'initial'},boat);
+    await addManual({kind:'time',time:'14:30'},otherBoat);
+    await addManual({kind:'time',time:'01:05',next_day:true},boat);
+    const manual=await manualPlan();
+    assert.deepEqual(manual.bands.map(b=>[b.from,b.boat_id]),[[0,Number(boat)],[52200,Number(otherBoat)],[90300,Number(boat)]]);
+    assert.equal(manual.options.length,0);
+    assert.ok((await listManual()).machines.includes(manualCode));
+    assert.ok(!(await listManual('2026-12-07')).machines.includes(manualCode));
+    const noCopy=await (await call('/api/machine-boats/copy-previous?date=2026-12-07','GET',null,admin)).json();
+    assert.ok(!noCopy.items.some(r=>r.machine_code===manualCode));
+    assert.equal((await call(confirm,'POST',{service_date:'2026-12-07',machine_code:manualCode},admin)).status,200);
+    const copyManual=await (await call('/api/machine-boats/copy-previous?date=2026-12-07','GET',null,admin)).json();
+    assert.ok(copyManual.items.some(r=>r.machine_code===manualCode));
+    assert.equal((await call('/api/machine-boats/copy-previous','POST',{service_date:'2026-12-07',revision:copyManual.revision},admin)).status,200);
+    const copiedManual=(await listManual('2026-12-07')).plans.find(p=>p.machine===manualCode);
+    assert.equal(copiedManual.bands.length,1);assert.equal(copiedManual.bands[0].boat_id,Number(boat));
+    const {machinePlans,passageBoat}=await import('../src/services/machine-boat-plans.js');
+    const unavailable=machinePlans(d,{available:false,serviceDate:d,trips:[]}).plans.get(manualCode);
+    assert.equal(unavailable.ctx.mode,'unavailable');assert.equal(unavailable.ctx.ambiguous,true);
+    assert.equal(unavailable.rows.length,2);
+    assert.equal((await call(confirm,'POST',{service_date:'2030-01-01',machine_code:manualCode},admin)).status,409);
+    const {machinePassageWindows}=await import('../src/services/schedule-transit.service.js');
+    const state=machinePlans(d);assert.ok(!machinePassageWindows(state.schedule.trips,d).some(w=>w.machine===manualCode));
+    const memberList=await (await call('/api/machine-boats?date='+d,'GET',null,member)).json();
+    assert.deepEqual(memberList.availableCodes,[]);assert.ok(memberList.plans.some(p=>p.machine===manualCode&&p.bands.length===3));
+
     // Anche una sola modifica storica impedisce la cancellazione definitiva:
     // un ex amministratore può avere già perso la qualifica o le assegnazioni.
     const memberId=db.prepare("SELECT id FROM users WHERE matricola='MACHINEMEMBER'").get().id;
