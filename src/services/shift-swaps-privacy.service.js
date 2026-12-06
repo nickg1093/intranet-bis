@@ -7,7 +7,7 @@ export const swapPolicy = Object.freeze({
 });
 export const swapPolicyHash=createHash('sha256').update(JSON.stringify(swapPolicy)).digest('hex');
 // Keep the signed historical consent immutable; display the current procedure separately.
-export const swapPolicyDisplayText=swapPolicy.text.replace('Per completare una trattativa concordata nei calendari entrambi devono avere il Calendario attivo, dichiarare l’esito aziendale positivo e confermare la propria anteprima: tutte le giornate di entrambi vengono aggiornate insieme.','Per completare una trattativa concordata entrambi devono avere il Calendario attivo; dopo l’accordo, la conferma dell’invio dell’email da parte dell’incaricato aggiorna entrambi i calendari insieme.');
+export const swapPolicyDisplayText=swapPolicy.text.replace('Funzione facoltativa BETA,','Funzione facoltativa,').replace('Per completare una trattativa concordata nei calendari entrambi devono avere il Calendario attivo, dichiarare l’esito aziendale positivo e confermare la propria anteprima: tutte le giornate di entrambi vengono aggiornate insieme.','Per completare una trattativa concordata entrambi devono avere il Calendario attivo; dopo l’accordo, la conferma dell’invio dell’email da parte dell’incaricato aggiorna entrambi i calendari insieme.');
 // Information supplement only: the existing consent scope and hash are unchanged.
 // Permission to disclose the registered email is recorded separately per agreement.
 export const swapPolicyMailNotice=Object.freeze({

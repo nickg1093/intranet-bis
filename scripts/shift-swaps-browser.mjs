@@ -236,6 +236,14 @@ try{
   assert.equal(await page.locator('#swap-goals button').count(),1);
   assert.equal(await page.locator('#swap-new-rest').count(),0);
   assert.equal(await page.locator('#swap-new').innerText(),'Nuovo cambio');
+  assert.doesNotMatch(await page.locator('#home-cambi').textContent(),/\bBETA\b/i);
+  assert.doesNotMatch(await page.locator('#swap-view .swap-intro').textContent(),/\bBETA\b/i);
+  assert.match(await page.locator('#schedule-open-ordinances').textContent(),/\bBETA\b/);
+  const policyLabel=await (await context.request.get(base+'/api/shift-swaps/consent')).json();
+  assert.doesNotMatch(policyLabel.policy.display_text,/\bBETA\b/i);
+  assert.match(policyLabel.policy.text,/\bBETA\b/i,'Historical consent text is preserved');
+  const legalPage=await (await context.request.get(base+'/legal.html')).text();
+  assert.match(legalPage,/<h3 id="shift_swaps">Cambio turno<\/h3>/);
   await page.locator('#swap-new').click();
   const entry=page.locator('#swap-bundle-panel');await entry.waitFor();
   assert.equal(await entry.locator('.swap-entry-choice').count(),3);
