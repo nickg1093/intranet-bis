@@ -2095,3 +2095,31 @@ button.home-panel .home-panel-title::after{content:'›';font-size:1.35em;margin
 .document-pdf-controls{align-items:center;justify-content:center;flex-wrap:wrap}
 #document-preview .shift-form-actions{flex-wrap:wrap}
 #document-preview .btn{text-decoration:none;min-height:44px;white-space:normal}
+
+/* Guida all’uso: componenti comuni, impaginazione in flusso. */
+#usage-guide{width:min(calc(100% - 24px),680px)}
+#usage-guide .field{margin-bottom:6px}
+#usage-guide .guide-body{display:grid;gap:8px;min-width:0}
+#usage-guide .guide-body h3,#usage-guide .guide-body p,#usage-guide #guide-results{margin:0}
+#usage-guide .guide-body h3{margin-top:8px}
+#usage-guide .guide-list{display:grid;gap:8px;min-width:0}
+#usage-guide .guide-row{display:flex;flex-direction:column;align-items:flex-start;text-align:left;white-space:normal;overflow-wrap:anywhere;min-width:0;width:100%;min-height:44px;gap:4px}
+#usage-guide .guide-row small{font-weight:normal;line-height:1.35}
+#usage-guide .guide-steps{margin:0;padding-inline-start:1.5em}
+#usage-guide .guide-steps li+li{margin-top:.45em}
+#guide-context,.view-toolbar [data-usage-guide]{margin-inline-start:auto;flex-shrink:0;min-height:44px;white-space:normal}
+.guide-tour-panel{display:grid;gap:8px;padding:12px;margin:8px 0;min-width:0}
+.guide-tour-panel p,.guide-tour-panel h3{margin:0}
+.guide-tour-panel .shift-form-actions{flex-wrap:wrap}
+.guide-tour-panel .btn,.guide-tour-panel .detail-control{min-height:44px;white-space:normal}
+.guide-spotlight{outline:3px solid var(--accent);outline-offset:3px}
+@media(max-width:430px){#guide-context,.view-toolbar [data-usage-guide]{margin-inline-start:0}}
+
+/* Limit intrinsic widths at 320 px with text zoom; do not clip content. */
+#usage-guide{min-width:0;overflow-wrap:anywhere}
+#usage-guide .field{min-width:0;max-width:100%;width:100%}
+#usage-guide input{box-sizing:border-box;min-width:0;max-width:100%;width:100%}
+#usage-guide :is(h2,h3,p,ol,li,small,button){min-width:0;max-width:100%;overflow-wrap:anywhere}
+#usage-guide .guide-list,#usage-guide .guide-body{grid-template-columns:minmax(0,1fr)}
+#usage-guide #guide-back{max-width:100%;white-space:normal}
+#usage-guide .modal-header #guide-close{min-width:44px;width:44px;flex:none}

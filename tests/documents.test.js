@@ -49,7 +49,10 @@ test('Documenti HTTP: solo account approvati, CRUD amministratore, file non pubb
   assert.equal((await call('/api/documents',admin,raw(0,{title:'File'},PNG,mid))).status,409);
   assert.equal((await call('/api/documents',admin,raw(0,{title:'Non valido'},Buffer.from('<html>')))).status,415);
   const bytes=makePdf(3*1024*1024);const post=await call('/api/documents',admin,raw(0,{title:'PDF di prova',description:'Test',visible:true},bytes));assert.equal(post.status,201,await post.text());
-  const li=await (await call('/api/documents',member)).json();const id=li.items[0].id;assert.equal(li.revision,undefined);assert.equal(li.items[0].chunks,undefined);
+  const li=await (await call('/api/documents',member)).json();const id=li.items[0].id;
+  const notifications=async cookie=>(await (await call('/api/notifications',cookie)).json()).items.filter(x=>x.category==='documents');
+  const n=await notifications(member);assert.equal(n.length,1);assert.equal(n[0].target.id,id);assert.equal(n[0].read,false);assert.equal(n[0].detail,'PDF di prova');
+  const receipt=await call('/api/notifications/read',member,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({account_id:mid,keys:[n[0].key]})});assert.equal(receipt.status,200);assert.equal((await notifications(member))[0].read,true);assert.equal((await notifications(admin))[0].read,false);assert.equal(li.revision,undefined);assert.equal(li.items[0].chunks,undefined);
   assert.equal((await call('/api/documents/'+id+'/file')).status,401);
   assert.equal((await call('/api/documents/'+id+'/download')).status,401);
   const download=await call('/api/documents/'+id+'/download',member);assert.equal(download.status,200);assert.match(download.headers.get('content-disposition'),/^attachment;/);assert.match(download.headers.get('cache-control'),/no-store/);assert.deepEqual(Buffer.from(await download.arrayBuffer()),bytes);
@@ -58,6 +61,15 @@ test('Documenti HTTP: solo account approvati, CRUD amministratore, file non pubb
   assert.equal((await call('/api/documents/'+id+'/file',member)).status,404);
   assert.equal((await call('/api/documents/'+id+'/download',member)).status,404);
   assert.equal((await call('/api/documents/'+id+'/file',admin)).status,200);
+  assert.equal((await notifications(member)).length,0);
+  const meta=(rev,body)=>({method:'PATCH',headers:{'Content-Type':'application/json','X-Documents-Revision':String(rev),'X-Documents-Account':String(aid)},body:JSON.stringify(body)});
+  assert.equal((await call('/api/documents',admin,raw(2,{title:'Nascosto',visible:false},PNG))).status,201);assert.equal((await notifications(member)).length,0);
+  const hidden=(await (await call('/api/documents?gestione=1',admin)).json()).items.find(d=>d.title==='Nascosto').id;
+  assert.equal((await call('/api/documents/'+hidden,admin,meta(3,{visible:true}))).status,200);
+  const published=(await notifications(member))[0];assert.equal(published.target.id,hidden);assert.equal(published.read,false);
+  assert.equal((await call('/api/documents/'+hidden,admin,meta(4,{title:'Titolo corretto'}))).status,200);const renamed=await notifications(member);assert.equal(renamed.length,1);assert.equal(renamed[0].key,published.key);assert.equal(renamed[0].detail,'Titolo corretto');
+  assert.equal((await call('/api/documents/'+hidden,admin,{method:'DELETE',headers:{'X-Documents-Revision':'5','X-Documents-Account':String(aid)}})).status,200);assert.equal((await notifications(member)).length,0);
+  assert.equal((await call('/api/notifications')).status,401);
   db.prepare('UPDATE users SET active=0 WHERE id=?').run(mid);assert.equal((await call('/api/documents',member)).status,401);
   db.prepare('UPDATE users SET active=1,approved_at=NULL WHERE id=?').run(mid);assert.equal((await call('/api/documents',member)).status,401);
   console.log('DOCUMENT_HTTP_OK '+JSON.stringify({unauthenticated:401,memberWrite:403,hidden:404,bytes:bytes.length}));

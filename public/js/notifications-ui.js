@@ -1,8 +1,8 @@
 import {formatInstant,formatCivilDate} from './date-format.js';
 import {showNotice,withLoading} from './ui-feedback.js';
 const $=id=>document.getElementById(id);
-const categoryNames={swaps:'Cambi turno',discussion:'Discussioni',admin:'Amministrazione',system:'Sistema',operational:'Avvisi operativi'};
-const iconNames={swaps:'repeat',discussion:'chat',admin:'clipboard',system:'bell',operational:'bell'};
+const categoryNames={swaps:'Cambi turno',discussion:'Discussioni',admin:'Amministrazione',system:'Sistema',operational:'Avvisi operativi',documents:'Documenti utili'};
+const iconNames={swaps:'repeat',discussion:'chat',admin:'clipboard',system:'bell',operational:'bell',documents:'folder'};
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 function svg(name){const n=document.createElementNS('http://www.w3.org/2000/svg','svg'),u=document.createElementNS(n.namespaceURI,'use');n.setAttribute('class','ic');n.setAttribute('aria-hidden','true');u.setAttribute('href','/icons/sprite.svg#i-'+name);n.append(u);return n;}
 let user=null,epoch=0,flight=null,queued=false,reading=false,navigating=false,snapshot=null,filter='all',started=false,signature='',known=null,dismiss=null,openTarget=null,last=0;
@@ -37,10 +37,10 @@ function paint(){
  if(catalog){const n=snapshot?.tasks?.catalog||0;catalog.hidden=!n;catalog.textContent=String(n);}
  if($('modal-notifications').hidden)return;
  const items=(snapshot?.items||[]).filter(i=>filter==='all'||i.category===filter);
- const key=JSON.stringify([filter,items,reading,navigator.onLine]);if(key===signature)return;signature=key;
+ const key=JSON.stringify([filter,items,reading,navigator.onLine,snapshot?.documents_available]);if(key===signature)return;signature=key;
  const host=$('notification-items'),focus=document.activeElement?.dataset.notificationKey,scroll=host.scrollTop;
  host.replaceChildren();
- if(!items.length){host.append(node('p',snapshot?'Nessuna notifica in questa sezione.':'Caricamento notifiche…','muted'));return;}
+ if(!items.length){if(filter==='documents'&&snapshot?.documents_available===false){host.append(node('p','Archivio documenti non raggiungibile. Le altre notifiche restano disponibili.','muted'));const retry=node('button','Riprova','btn btn-secondary');retry.type='button';retry.addEventListener('click',()=>void refreshNotifications(true));host.append(retry);}else host.append(node('p',snapshot?'Nessuna notifica in questa sezione.':'Caricamento notifiche…','muted'));return;}
  for(const item of items){
   const button=node('button',null,'notification-item');button.type='button';button.dataset.notificationKey=item.key;button.dataset.unread=String(!item.read);button.disabled=reading||!item.read&&navigator.onLine===false;
   const content=node('span',null,'notification-item-content'),detail=item.category==='swaps'?item.detail.replace(/\d{4}-\d{2}-\d{2}/g,value=>formatCivilDate(value)):item.detail;

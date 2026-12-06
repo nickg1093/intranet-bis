@@ -203,7 +203,7 @@ async function refresh(){
 }
 async function mutate(b,path,options){
  if(busy||!active||!management||!account)return;busy=true;const operationEpoch=epoch;const finish=beginAction(b,'Salvataggio documento…',[...form.querySelectorAll('input,textarea,button'),...list.querySelectorAll('button')]);
- try{await api(path,{...options,headers:{...options.headers,'X-Documents-Revision':String(revision),'X-Documents-Account':String(account.id)}});if(active&&epoch===operationEpoch){reset();await load();showNotice('Raccolta aggiornata.');}}
+ try{await api(path,{...options,headers:{...options.headers,'X-Documents-Revision':String(revision),'X-Documents-Account':String(account.id)}});document.dispatchEvent(new Event('notificationrefresh'));if(active&&epoch===operationEpoch){reset();await load();showNotice('Raccolta aggiornata.');}}
  catch(e){if(active&&epoch===operationEpoch){showNotice(e.message,'error');try{await load();}catch{ready=false;stopThumbnails();list.replaceChildren();setStatus(e.message,true);}}}
  finally{finish?.();busy=false;}
 }
@@ -223,6 +223,14 @@ export async function activateDocuments(manage=false){
  if(active)deactivateDocuments();
  active=true;management=Boolean(manage);++epoch;setStatus('Caricamento documenti…');
  await refresh();
+}
+// A notification never bypasses the normal consultation list or the file ACL.
+export function revealPublishedDocument(id){
+ if(!active||!ready||!items.some(d=>d.id===id&&d.visible))throw Error('Documento non più disponibile. Ricarica la raccolta.');
+ $('documents-search').value='';$('documents-filter').value='all';syncChoicePicker('documents-filter');render();
+ const row=[...list.querySelectorAll('.document-row')].find(n=>n.dataset.documentId===id);
+ if(!row)throw Error('Documento non più disponibile.');
+ requestAnimationFrame(()=>{if(active&&row.isConnected){row.scrollIntoView({block:'center',behavior:'instant'});row.querySelector('button.btn-primary')?.focus({preventScroll:true});}});
 }
 export function endDocumentSession(){
  deactivateDocuments(true);

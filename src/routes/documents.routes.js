@@ -2,6 +2,7 @@ import {Router,raw} from 'express';
 import {requireAdmin} from '../middleware/auth.js';
 import {requirePrivacy} from '../services/privacy.js';
 import {getDocumentStore,MAX_DOCUMENT_BYTES} from '../services/documents-store.js';
+import {invalidateDocumentNotifications} from '../services/document-notifications.js';
 export function createDocumentsRouter(store=getDocumentStore){
  const router=Router(),admin=[requireAdmin,requirePrivacy('administrative')];
  let activeTransfers=0;
@@ -21,11 +22,11 @@ export function createDocumentsRouter(store=getDocumentStore){
  router.get('/:id/download',transfer,serveFile(true));
  const upload=raw({type:'application/octet-stream',limit:MAX_DOCUMENT_BYTES});
  const fileMeta=req=>{let body;try{body=JSON.parse(Buffer.from(req.get('X-Documents-Metadata')||'','base64').toString('utf8'));}catch{throw Object.assign(Error('Metadati non validi.'),{documentStatus:400});}return body;};
- router.post('/',...admin,transfer,upload,run(async(req,res,s)=>{await s.upload(revision(req),fileMeta(req),req.body);res.status(201).json({saved:true});}));
+ router.post('/',...admin,transfer,upload,run(async(req,res,s)=>{await s.upload(revision(req),fileMeta(req),req.body);invalidateDocumentNotifications();res.status(201).json({saved:true});}));
  router.put('/order',...admin,run(async(req,res,s)=>{await s.reorder(revision(req),req.body.ids);res.json({saved:true});}));
- router.put('/:id/file',...admin,transfer,upload,run(async(req,res,s)=>{await s.upload(revision(req),fileMeta(req),req.body,req.params.id);res.json({saved:true});}));
- router.patch('/:id',...admin,run(async(req,res,s)=>{await s.edit(revision(req),req.params.id,req.body);res.json({saved:true});}));
- router.delete('/:id',...admin,run(async(req,res,s)=>{await s.remove(revision(req),req.params.id);res.json({saved:true});}));
+ router.put('/:id/file',...admin,transfer,upload,run(async(req,res,s)=>{await s.upload(revision(req),fileMeta(req),req.body,req.params.id);invalidateDocumentNotifications();res.json({saved:true});}));
+ router.patch('/:id',...admin,run(async(req,res,s)=>{await s.edit(revision(req),req.params.id,req.body);invalidateDocumentNotifications();res.json({saved:true});}));
+ router.delete('/:id',...admin,run(async(req,res,s)=>{await s.remove(revision(req),req.params.id);invalidateDocumentNotifications();res.json({saved:true});}));
  router.use((err,req,res,next)=>{if(err.type==='entity.too.large')return res.status(413).json({error:'Il file supera 15 MB.'});next(err);});
  return router;
 }

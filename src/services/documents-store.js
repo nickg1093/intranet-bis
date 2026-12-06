@@ -24,6 +24,8 @@ function metadata(body,old={}){
  if(typeof title!=='string'||!title||title.length>120||description.length>1000||typeof visible!=='boolean')fail('Titolo, descrizione o visibilità non validi.');
  return {title,description,visible};
 }
+// A publication event is created only on transition to visible; ordinary edits retain it.
+function publication(info,old){return info.visible&&!old?.visible?{publication_id:randomUUID(),published_at:new Date().toISOString()}:{...(old?.publication_id?{publication_id:old.publication_id,published_at:old.published_at}:{})};}
 const publicRecord=({id,title,description,visible,mime,size,updated_at})=>({id,title,description,visible,mime,size,updated_at});
 export function createDocumentStore({request,encryptionKey=key}){
  let queue=Promise.resolve();
@@ -67,11 +69,12 @@ export function createDocumentStore({request,encryptionKey=key}){
    if(!chunks.length){for(let start=0,index=0;start<bytes.length;start+=CHUNK,index++){
     const path=PREFIX+newId+'/'+version+'/'+index+'.enc',sha=await putBlob(encryptDocument(bytes.subarray(start,start+CHUNK),encryptionKey(),path));chunks.push({path,sha});entries.push({path,mode:'100644',type:'blob',sha});
    }}
-   const item={id:newId,...info,mime,size:bytes.length,updated_at:new Date().toISOString(),hash:createHash('sha256').update(bytes).digest('hex'),chunks};
+   const item={id:newId,...info,...publication(info,old),mime,size:bytes.length,updated_at:new Date().toISOString(),hash:createHash('sha256').update(bytes).digest('hex'),chunks};
    return {items:old?items.map(d=>d.id===id?item:d):[...items,item],entries:[...entries,...(old?.chunks||[]).map(c=>({path:c.path,mode:'100644',type:'blob',sha:null}))]};
   });
  }
  return {
+  async publications(){const {data}=await head();return data.items.filter(d=>d.visible&&typeof d.publication_id==='string'&&typeof d.published_at==='string').map(({id,title,publication_id,published_at})=>({id,title,publication_id,published_at}));},
   async list(admin=false){const {data}=await head();return {revision:admin?data.revision:undefined,items:data.items.filter(d=>admin||d.visible).map(publicRecord),admin};},
   async file(id,admin=false){const {data}=await head(),item=data.items.find(d=>d.id===id&&(d.visible||admin));if(!item)fail('Documento non disponibile.',404);
    const parts=[];let size=0;for(const c of item.chunks){const part=decryptDocument(await readBlob(c.sha),encryptionKey(),c.path);size+=part.length;if(size>MAX_DOCUMENT_BYTES)throw Error('Limite archivio superato');parts.push(part);}
@@ -79,7 +82,7 @@ export function createDocumentStore({request,encryptionKey=key}){
    return {item:publicRecord(item),bytes};
   },
   upload,
-  async edit(revision,id,body){return change(revision,items=>{const old=items.find(d=>d.id===id);if(!old)fail('Documento non trovato.',404);return {items:items.map(d=>d.id===id?{...d,...metadata(body,old),updated_at:new Date().toISOString()}:d)};});},
+  async edit(revision,id,body){return change(revision,items=>{const old=items.find(d=>d.id===id);if(!old)fail('Documento non trovato.',404);const info=metadata(body,old);return {items:items.map(d=>d.id===id?{...d,...info,...publication(info,old),updated_at:new Date().toISOString()}:d)};});},
   async reorder(revision,ids){return change(revision,items=>{if(!Array.isArray(ids)||ids.length!==items.length||new Set(ids).size!==ids.length||ids.some(id=>!items.some(d=>d.id===id)))fail('Ordine non valido.');return {items:ids.map(id=>items.find(d=>d.id===id))};});},
   async remove(revision,id){return change(revision,items=>{const old=items.find(d=>d.id===id);if(!old)fail('Documento non trovato.',404);return {items:items.filter(d=>d.id!==id),entries:old.chunks.map(c=>({path:c.path,mode:'100644',type:'blob',sha:null}))};});}
  };

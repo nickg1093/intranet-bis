@@ -10,7 +10,7 @@ const bundleLabels={proposed:'Proposta di cambio ricevuta',counter:'Contropropos
 const canSwap=u=>['captain','sailor'].includes(u.professional_role)&&swapConsent(u.id).choice==='accept';
 const canDiscuss=u=>['captain','inspector'].includes(u.professional_role)&&hasPrivacyConsent(u.id,'discussion');
 const canAdmin=u=>u.role==='admin'&&hasPrivacyConsent(u.id,'administrative');
-export function notificationSnapshot(user){
+export function notificationSnapshot(user,documents={available:false,items:[]}){
  const id=user.id,items=[],categories=[],tasks={swaps:0,discussion:0,registration:0,catalog:0};
  let swaps=null,discussions=[];
  if(canSwap(user)){
@@ -34,6 +34,8 @@ export function notificationSnapshot(user){
   for(const row of reports){const key='catalog:'+row.id+':'+row.created_at;items.push({key,category:'admin',title:'Turno mancante segnalato',detail:row.code||'Turno da verificare',created_at:row.created_at,read:receipts.has(key),target:{kind:'catalog',id:row.id}});}
  }
  const noticeReads=new Set(db.prepare('SELECT notice_id FROM notification_notice_reads WHERE user_id=?').all(id).map(x=>x.notice_id));
+ categories.push('documents');
+ for(const item of documents.items)items.push({...item,read:noticeReads.has(item.key)});
  const homeShown=new Set(db.prepare('SELECT notice_id FROM notification_notice_presentations WHERE user_id=?').all(id).map(x=>x.notice_id));
  for(const notice of publishedNotices()){
   if(notice.category==='operational'&&!hasPrivacyConsent(id,'operational'))continue;
@@ -41,12 +43,12 @@ export function notificationSnapshot(user){
   items.push({key:'notice:'+notice.id,category:notice.category,title:notice.title,detail:notice.detail,created_at:notice.created_at,read:noticeReads.has(notice.id),target:{kind:'notice',...(notice.section?{section:notice.section}: {})},...(notice.action_label?{action_label:notice.action_label}:{}),...(notice.home_once?{home_once:true,home_shown:homeShown.has(notice.id)}:{})});
  }
  items.sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))||b.key.localeCompare(a.key));
- return {account_id:id,categories,items,unread:items.filter(i=>!i.read).length,tasks,discussions,swaps};
+ return {account_id:id,categories,documents_available:documents.available,items,unread:items.filter(i=>!i.read).length,tasks,discussions,swaps};
 }
-export function readNotifications(user,body){
+export function readNotifications(user,body,documents){
  if(body?.account_id!==user.id||!Array.isArray(body.keys)||body.keys.length>500||body.keys.some(k=>typeof k!=='string'||k.length>160))throw Object.assign(Error('Richiesta non valida per questo account.'),{status:400});
  return db.transaction(()=>{
-  const snapshot=notificationSnapshot(user),allowed=new Map(snapshot.items.map(i=>[i.key,i]));
+  const snapshot=notificationSnapshot(user,documents),allowed=new Map(snapshot.items.map(i=>[i.key,i]));
   const swapRead=db.prepare('INSERT OR IGNORE INTO shift_swap_activity_reads(user_id,event_id) VALUES(?,?)');
   const bundleRead=db.prepare('INSERT OR IGNORE INTO shift_swap_thread_reads(user_id,event_id) VALUES(?,?)');
   const discussionRead=db.prepare('INSERT INTO user_discussion_reads(user_id,boat_id,last_read_id) VALUES(?,?,?) ON CONFLICT(user_id,boat_id) DO UPDATE SET last_read_id=excluded.last_read_id WHERE excluded.last_read_id>user_discussion_reads.last_read_id');
@@ -58,6 +60,7 @@ export function readNotifications(user,body){
    if(item?.category==='swaps'){if(key.startsWith('bundle:'))bundleRead.run(user.id,Number(key.split(':')[1]));else swapRead.run(user.id,Number(key.split(':')[1]));}
    if(item?.category==='admin')adminRead.run(user.id,key);
    if(item?.target.kind==='notice')noticeRead.run(user.id,key.slice(7));
+   if(item?.target.kind==='document')noticeRead.run(user.id,key);
    // A newer message arriving between refresh and click must remain unread.
    // An older snapshot is accepted only for an existing non-deleted colleague
    // message in a discussion the authenticated user may access.
@@ -66,7 +69,7 @@ export function readNotifications(user,body){
     if(db.prepare('SELECT 1 FROM boat_chat_messages WHERE id=? AND boat_id=? AND user_id<>? AND deleted_at IS NULL').get(message,boat,user.id))discussionRead.run(user.id,boat,message);
    }
   }
-  return notificationSnapshot(user);
+  return notificationSnapshot(user,documents);
  })();
 }
 

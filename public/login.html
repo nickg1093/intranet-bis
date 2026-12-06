@@ -7,7 +7,7 @@
   <script src="/js/theme-init.js"></script>
   <script type="module" src="/js/app-update.js"></script>
   <link rel="stylesheet" href="/css/app.css">
-  <link rel="stylesheet" href="/css/unified-ui.css?v=17">
+  <link rel="stylesheet" href="/css/unified-ui.css?v=19">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/app-icon.svg?v=3" type="image/svg+xml">
   <link rel="icon" href="/icons/favicon-32.png?v=3" type="image/png" sizes="32x32">
@@ -79,12 +79,14 @@
 
     <div id="auth-error" class="alert-box error" hidden></div>
     <div id="auth-success" class="alert-box ok" hidden></div>
+  <button id="login-guide" class="btn btn-secondary auth-update-button" type="button" data-usage-guide="accesso"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-help"/></svg><span>Guida all’uso</span></button>
   <a id="login-documents" class="btn btn-secondary auth-documents-link" href="/documenti"><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-folder"/></svg><span>Documenti utili</span></a>
   <button class="btn btn-secondary auth-update-button" type="button" data-app-update><svg class="ic" aria-hidden="true"><use href="/icons/sprite.svg#i-refresh"/></svg> Aggiorna ALI Utility</button>
   </div>
   <footer class="legal-footer"><a href="/legal.html">Informativa privacy, avvertenze e crediti</a></footer>
 
   <script type="module" src="/js/login.js"></script>
+  <script type="module" src="/js/guide-login.js?v=1"></script>
   <script type="module" src="/js/password-controls.js"></script>
 </body>
 </html>

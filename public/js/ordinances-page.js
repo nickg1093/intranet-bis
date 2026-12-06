@@ -3,12 +3,14 @@ import {initHeaderNavigation} from './header-navigation.js?v=2';
 import {activateOrdinances} from './ordinances-ui.js?v=8';
 import {applyAccountTheme,fetchThemeAccount,saveAccountTheme} from './account-theme.js?v=60';
 import {beginAction,showNotice} from './ui-feedback.js';
+import {initGuide} from './guide-ui.js?v=1';
 initHeaderNavigation();
 initDetailDialogs();
 for(const id of ['ordinances-back','ordinances-home'])document.getElementById(id).addEventListener('click',event=>{if(closeDetailDialog())event.preventDefault();});
 const button=document.getElementById('ordinances-theme');
 if(new URLSearchParams(location.search).get('from')==='orari')document.getElementById('ordinances-back').href='/?view=orari';
 let account=null,flight=null,saving=false;
+initGuide({getAccount:()=>account,context:'ordinanze'});
 function syncTheme(){
  const dark=document.documentElement.dataset.theme==='dark';
  button.querySelector('use').setAttribute('href','/icons/sprite.svg#i-moon');

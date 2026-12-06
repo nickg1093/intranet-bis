@@ -1,8 +1,8 @@
 import {initCrewUI} from './crew-ui.js?v=4';
-import {initDocuments,activateDocuments,deactivateDocuments,endDocumentSession} from './documents-ui.js?v=3';
+import {initDocuments,activateDocuments,deactivateDocuments,endDocumentSession,revealPublishedDocument} from './documents-ui.js?v=4';
 import {initDetailDialogs,closeDetailDialog} from './detail-dialog.js?v=2';
 import {initHeaderNavigation} from './header-navigation.js?v=2';
-import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=72';
+import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=73';
 import {initCatalogReports,openCatalogReports} from './shift-catalog-reports-ui.js?v=65';
 import {initSwapActivity,setSwapActivityUser,clearSwapActivityNotice} from './shift-swap-activity.js?v=66';
 import { formatInstant } from './date-format.js';
@@ -25,7 +25,7 @@ import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=5';
 import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-ui.js?v=12';
 import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=79';
 import { askConfirm, showNotice, beginAction, withLoading } from './ui-feedback.js';
-import { initOnboarding } from './onboarding.js';
+import { initOnboarding } from './onboarding.js?v=2';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';
 import { activateDiscussion, setDiscussionUser, openDiscussion } from './discussion.js?v=3';
 import { initPrivacy, ensurePrivacy, openCrewPrivacy } from './privacy-ui.js?v=9';
@@ -104,7 +104,7 @@ document.addEventListener('DOMContentLoaded', () => {
       window.location.reload();
     }
   });
-  initOnboarding();
+  initOnboarding({getAccount:()=>currentUser});
   initAppUpdates();
 
   const btnTheme = document.getElementById('btn-theme');
@@ -318,6 +318,10 @@ const reportsReadOnly = () => !['captain', 'inspector'].includes(currentUser?.pr
 async function openNotificationTarget(target){
  if(!currentUser||!target)throw Error('Elemento non disponibile.');
  if(target.kind==='notice'&&target.section==='crew-calendar'){if(!openCrewPrivacy())throw Error('Chiudi la finestra aperta e riprova.');return;}
+ if(target.kind==='document'){
+  if(!document.getElementById('swap-view').hidden&&!document.getElementById('swap-editor').hidden)throw Error('Completa o chiudi la richiesta aperta, poi riapri la notifica.');
+  await openView('documenti');revealPublishedDocument(target.id);return;
+ }
  if(target.kind==='swap'){
   if(!document.getElementById('swap-view').hidden&&!document.getElementById('swap-editor').hidden)throw Error('Completa o chiudi la richiesta aperta, poi riapri la notifica.');
   await withLoading('Apertura pratica di cambio…',async()=>{await openView('cambi');await openNotificationProposal(target.id);});return;
