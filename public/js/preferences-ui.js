@@ -1,15 +1,17 @@
 import { showNotice, beginAction, askConfirm } from './ui-feedback.js';
-import { applyShiftColor,openColorDialog,setShiftColorValue } from './shift-colors.js';
+import { applyShiftColor,openColorDialog,setShiftColorValue } from './shift-colors.js?v=2';
 let preferences={home_order:[],colors:[]},flight=null,editing=false,accountId=null,generation=0;
 export function setPreferenceAccount(id){if(accountId===id)return;accountId=id;generation++;preferences={home_order:[],colors:[]};void refreshUiPreferences().catch(()=>{});}
 function accountHeaders(id=accountId){if(!Number.isSafeInteger(id))throw Error('Account non disponibile.');return {'X-Preference-Account':String(id)};}
 const panels=()=>[...document.querySelectorAll('#dashboard > .home-panel')];
 const defaultOrder=['marea','visibilita','flotta','orari','turni','cambi','tpl'];
 export const getUiPreferences=()=>preferences;
-export async function refreshUiPreferences(){
+export async function refreshUiPreferences({afterWrite=false}={}){
   if(accountId===null)return preferences;
-  if(flight)return flight;
   const epoch=generation;
+  // A GET started before a successful mutation may carry the old preference.
+  if(afterWrite&&flight){await flight.catch(()=>{});if(epoch!==generation)return preferences;}
+  if(flight)return flight;
   flight=(async()=>{
     const response=await fetch('/api/preferences',{cache:'no-store',headers:accountHeaders()});
     if(!response.ok)throw Error('Preferenze non disponibili.');
@@ -46,7 +48,7 @@ function renderColorSettings(){
         try{
           const response=await fetch('/api/preferences/colors/'+encodeURIComponent(item.key),{method:'PUT',headers:{'Content-Type':'application/json',...accountHeaders()},body:JSON.stringify({color:select.value})});
           if(!response.ok)throw Error('Colore non salvato.');
-          await refreshUiPreferences();showNotice('Preferenza aggiornata. I turni esistenti conservano il proprio colore.');
+          await refreshUiPreferences({afterWrite:true});showNotice('Preferenza aggiornata. I turni esistenti conservano il proprio colore.');
         }catch(error){showNotice(error.message,'error');}
       });
     });
@@ -58,7 +60,7 @@ function renderColorSettings(){
       try{
         const response=await fetch('/api/preferences/colors/'+encodeURIComponent(item.key),{method:'DELETE',headers:accountHeaders()});
         if(!response.ok)throw Error('Preferenza non ripristinata.');
-        await refreshUiPreferences();showNotice('Preferenza ripristinata.');
+        await refreshUiPreferences({afterWrite:true});showNotice('Preferenza ripristinata.');
       }catch(error){showNotice(error.message,'error');}finally{finish();}
     });
     row.append(sample,text,edit,reset);host.append(row);
@@ -80,7 +82,7 @@ export function initUiPreferences(){
     try{
       const response=await fetch('/api/preferences/colors',{method:'DELETE',headers:accountHeaders()});
       if(!response.ok)throw Error('Preferenze non ripristinate.');
-      await refreshUiPreferences();showNotice('Preferenze dei colori ripristinate.');
+      await refreshUiPreferences({afterWrite:true});showNotice('Preferenze dei colori ripristinate.');
     }catch(error){showNotice(error.message,'error');}finally{finish();}
   });
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshUiPreferences().catch(()=>{});});

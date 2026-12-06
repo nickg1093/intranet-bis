@@ -49,7 +49,14 @@ export function initShiftPalette(select,host,preferences=()=>[]) {
   const refresh=()=>{
     const saved=preferences(),recent=saved.slice(0,3),frequent=[...saved].sort((a,b)=>b.uses-a.uses);
     const quick=[...new Set([...recent,...frequent].map(item=>item.color))].slice(0,6);
-    const colors=quick.length?quick.map(id=>({...shiftColor(id),id})):SHIFT_COLORS;
+    // Keep the selected color visible even if it is not among the six
+    // recent/frequent colors. The palette retains the same maximum size.
+    if(quick.length&&validShiftColor(select.value)&&!quick.includes(select.value)){
+      if(quick.length===6)quick.pop();quick.push(select.value);
+    }
+    const colors=quick.length?quick.map(id=>({...shiftColor(id),id})):
+      validShiftColor(select.value)&&!SHIFT_COLORS.some(c=>c.id===select.value)?
+        [...SHIFT_COLORS.slice(0,5),shiftColor(select.value)]:SHIFT_COLORS;
     const signature=colors.map(item=>item.id).join(',');
     if(signature!==quickSignature){
       quickSignature=signature;host.querySelectorAll('[data-color]').forEach(button=>button.remove());

@@ -1,6 +1,6 @@
 import {createBundleUI} from './shift-swap-bundles-ui.js?v=7';
 import {createSwapSheets} from './shift-swap-sheets.js?v=2';
-import {applyShiftColor} from './shift-colors.js';
+import {applyShiftColor} from './shift-colors.js?v=2';
 import {legacyBounds,validBounds,matchesTime} from './shift-swap-time.js?v=47';
 import { setupShiftPickers, toIsoDate, formatDate } from './shift-pickers.js?v=3';
 import { askConfirm as sharedConfirm, beginAction, withLoading, showNotice as sharedNotice } from './ui-feedback.js';

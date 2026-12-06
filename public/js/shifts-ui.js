@@ -1,10 +1,10 @@
 import {boatSummary} from './machine-boat-display.js';
 import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js?v=4';
 import {openCatalogContribution} from './shift-catalog-reports-ui.js?v=65';
-import { getUiPreferences, refreshUiPreferences } from './preferences-ui.js';
-import { colorPreferenceKey } from './shift-colors.js';
+import { getUiPreferences, refreshUiPreferences } from './preferences-ui.js?v=61';
+import { colorPreferenceKey } from './shift-colors.js?v=2';
 import { formatCivilDate } from './date-format.js';
-import { applyShiftColor, initShiftPalette, setShiftColorValue } from './shift-colors.js';
+import { applyShiftColor, initShiftPalette, setShiftColorValue } from './shift-colors.js?v=2';
 // Calendario personale: tutte le richieste sono limitate all'utente della sessione sul server.
 import { formatDate, setupShiftPickers, toIsoDate } from './shift-pickers.js';
 import { repeatExamples } from './shift-repeat.js';
@@ -37,10 +37,12 @@ const monthYear = new Intl.DateTimeFormat('it-IT', {month:'long', year:'numeric'
 const monthLabel = date => monthYear.format(dateOf(date)).replace(/^./u, initial => initial.toLocaleUpperCase('it-IT'));
 let loadRequest = 0, lastSnapshot = '';
 let activeSummaryDetail = null, summaryReturnFocus = null;
-let preferenceIdentity=null;
-function suggestPreferredColor(){
+let preferenceIdentity=null,explicitColor=false,reviewPreparing=false;
+function suggestPreferredColor({refresh=false}={}){
   const key=colorPreferenceKey(el('shift-kind').value,el('shift-code').value);
-  if(key===preferenceIdentity)return;preferenceIdentity=key;
+  const changed=key!==preferenceIdentity;
+  if(changed){preferenceIdentity=key;explicitColor=false;}
+  if(!changed&&(!refresh||explicitColor))return;
   const saved=getUiPreferences().colors.find(item=>item.key===key);
   setShiftColorValue(el('shift-color'),saved?.color||'blue');refreshPalette();
 }
@@ -218,7 +220,7 @@ function reset() {
   detailRequest++;
   el('shift-form').reset(); el('shift-id').value = ''; setDate('shift-date', selected);
   el('shift-id').dataset.series = '';
-  preferenceIdentity=null;el('shift-color').value = 'blue';refreshPalette();
+  preferenceIdentity=null;explicitColor=false;el('shift-color').value = 'blue';refreshPalette();
   el('shift-review-scope').value = 'single';
   el('shift-paid').dataset.reduction = '0';
   el('shift-follow-catalog').checked = false;
@@ -363,6 +365,7 @@ async function showShiftDetail(item) {
 }
 function addShift(date = selected) {
   reset(); setDate('shift-date',date); setPane('editor'); el('shift-date').focus();
+  void refreshUiPreferences().catch(()=>{});
 }
 function openPreviewDay(date, trigger, item = null) {
   selected=date; markSelectedDate(date);
@@ -439,7 +442,7 @@ function edit(item) {
     'shift-start': item.start_time, 'shift-end': item.end_time, 'shift-paid': ['work', 'missed_rest'].includes(item.kind) ? fmt(item.paid_minutes) : '',
     'shift-note': item.note })) el(id).value = value;
   setShiftColorValue(el('shift-color'),item.color);
-  preferenceIdentity=colorPreferenceKey(item.kind,item.code);
+  preferenceIdentity=colorPreferenceKey(item.kind,item.code);explicitColor=true;
   setDate('shift-date', item.shift_date);refreshPalette();
   for(const {id} of allowanceItems) {
     const input=document.querySelector('[data-extra-id="'+id+'"]');
@@ -559,8 +562,12 @@ function init() {
   initialized = true;
   setupShiftPickers();
   refreshPalette=initShiftPalette(el('shift-color'),el('shift-color-palette'),()=>getUiPreferences().colors);
-  document.addEventListener('uipreferenceschange',()=>refreshPalette());
-  for (const id of ['shift-review-close', 'shift-review-cancel']) el(id).addEventListener('click', () => { el('shift-review-modal').hidden = true; pendingShiftSave = null; });
+  el('shift-color').addEventListener('change',()=>{explicitColor=true;});
+  document.addEventListener('uipreferenceschange',()=>{
+    if(!el('shift-pane-editor').hidden&&!pendingShiftSave)suggestPreferredColor({refresh:true});
+    refreshPalette();
+  });
+  for (const id of ['shift-review-close', 'shift-review-cancel']) el(id).addEventListener('click', () => { el('shift-review-modal').hidden = true; pendingShiftSave = null; suggestPreferredColor({refresh:true}); });
   el('shift-forever').addEventListener('change', () => { el('shift-review-until-wrap').hidden = el('shift-forever').checked; updateRepeatPreview(); });
   for(const id of ['shift-interval','shift-until']) for(const event of ['input','change']) el(id).addEventListener(event,updateRepeatPreview);
   el('shift-review-confirm').addEventListener('click', commitReviewedShift);
@@ -619,8 +626,21 @@ function init() {
   el('shift-summary-prev').setAttribute('aria-label','Mese precedente');
   el('shift-summary-next').setAttribute('aria-label','Mese successivo');
   el('shift-cancel').addEventListener('click', () => { reset(); setPane('calendar'); el('shift-add').focus(); });
-  el('shift-form').addEventListener('submit', event => {
+  el('shift-form').addEventListener('submit', async event => {
     event.preventDefault();
+    if(reviewPreparing||pendingShiftSave)return;
+    // Do not save an accidental default while the account preferences are
+    // still arriving. An explicit color (including an existing shift) is kept.
+    if(!explicitColor){
+      reviewPreparing=true;
+      try{
+        await withLoading('Caricamento preferenze…',()=>refreshUiPreferences());
+        if(el('shift-pane-editor').hidden)return;
+        suggestPreferredColor({refresh:true});
+      }catch(error){
+        if(!explicitColor){showNotice('Colori memorizzati non disponibili. Riprova o scegli un colore.','error');return;}
+      }finally{reviewPreparing=false;}
+    }
     const id = el('shift-id').value;
     const input = { shift_date: dateValue('shift-date'), kind: el('shift-kind').value, code: el('shift-code').value.trim().toUpperCase(),
       start_time: el('shift-start').value, end_time: el('shift-end').value, paid_minutes: el('shift-paid').value ? paid(el('shift-paid').value) : null,
@@ -683,7 +703,7 @@ async function commitReviewedShift() {
   const finish = beginAction(button, 'Salvataggio…', el('shift-review-modal').querySelectorAll('button,input,select')); if (!finish) return;
   try {
     await api(id ? `/${id}` : '/', { method: id ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) });
-    await refreshUiPreferences().catch(()=>{});
+    await refreshUiPreferences({afterWrite:true}).catch(()=>{});
     selected = input.shift_date; reset(); setPane('calendar'); const refreshed = await load();
     el('shift-status').textContent = refreshed ? 'Turno salvato. Calendario aggiornato.' : 'Turno salvato. Aggiornamento del calendario temporaneamente non disponibile.';
     showNotice(el('shift-status').textContent, refreshed ? 'success' : 'warning');
