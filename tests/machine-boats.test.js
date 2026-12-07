@@ -195,6 +195,12 @@ test('assegnazioni condivise per data di servizio, modificabili solo da admin', 
     rule('assignments.read','inherit');
     assert.equal((await call(manualUrl+'?date='+d,'GET',null,member)).status,200);
     console.log('ASSIGNMENT_DELEGATION_OK: cambio fuori ruolo, operazioni distinte, storico protetto, revoca e proiezioni orari');
+    const event=db.prepare("INSERT INTO machine_assignment_events(service_date,machine_code,changed_by,source) VALUES(?,?,?,'manual')");
+    for(let i=0;i<105;i++)event.run(d,'TESTSTORICO',administrator.id);
+    const page1=await (await call('/api/machine-boats/changes?date='+d+'&q=TESTSTORICO','GET',null,admin)).json();
+    const page2=await (await call('/api/machine-boats/changes?date='+d+'&q=TESTSTORICO&before='+page1.nextBefore,'GET',null,admin)).json();
+    assert.deepEqual([page1.items.length,page2.items.length],[100,5]);assert.equal(page2.nextBefore,null);
+    assert.equal(new Set([...page1.items,...page2.items].map(x=>x.id)).size,105);
     // Anche una sola modifica storica impedisce la cancellazione definitiva:
     // un ex amministratore può avere già perso la qualifica o le assegnazioni.
     const memberId=db.prepare("SELECT id FROM users WHERE matricola='MACHINEMEMBER'").get().id;

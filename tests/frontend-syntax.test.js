@@ -83,7 +83,8 @@ test('admin assignment panel provides preview-and-copy action', () => {
   assert.match(html, /id="machine-copy-previous"[^>]+hidden/);
   assert.match(script, /\/api\/machine-boats\/copy-previous/);
   assert.match(script, /preview\.eligibleCount/);
-  assert.match(script, /role !== 'admin'/);
+  assert.match(script, /if \(!may\('copy'\)\) return;/);
+  assert.match(script, /current\?\.permissions\?\.\[a\]/);
   assert.match(script, /askConfirm\(explanation, 'Copia assegnazioni'\)/);
 });
 

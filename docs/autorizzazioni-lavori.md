@@ -119,3 +119,5 @@ Documenti: verifica del manifesto effettivo, dei singoli cambiamenti e della dec
 
 ### Assegnazioni
 Il server classifica `add` dalla decorrenza verificata, `correct` e `remove` dal piano. L'operazione finale autorizza all'interno della transazione. La copia e la conferma restano capacità autonome; le azioni scrivibili richiedono la lettura, dichiarata nel catalogo. Lo storico nominativo ha una propria capacità e paginazione server. La lettura delle fasce autorizza anche le proiezioni nelle Partenze e negli avvisi di transito (senza questa lettura non si mostra una valutazione operativa incompleta). L'editor legge i permessi effettivi; restano da collaudare la revoca client, la navigazione paginata nello storico e l'UI su dispositivi diversi.
+
+- Storico Assegnazioni: paginazione e ricerca anche nell'interfaccia, nessun limite rigido alla prima pagina. Aggiunto test con 105 record fittizi. Il cambio di revisione chiude finestre aperte sulla vecchia autorizzazione quando l'elenco viene aggiornato.
