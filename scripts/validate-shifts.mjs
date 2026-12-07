@@ -6,26 +6,8 @@ import { shiftCatalog,shiftTripLinks,shiftCatalogWarnings,periodStart,periodEnd 
 import { readOfficialVacationCatalog } from '../src/services/vacation-periods.service.js';
 import { allowanceRules } from '../src/services/shift-allowances.service.js';
 
-const start=row=>periodStart(row),end=row=>periodEnd(row);
-function dayAfter(day) {
-  if(day==='9999-12-31')return null;
-  const d=new Date(day+'T12:00:00Z');
-  d.setUTCDate(d.getUTCDate()+1);
-  return d.toISOString().slice(0,10);
-}
-export function coveredByCatalog(link,catalog) {
-  const related=catalog.filter(row=>row.codice===link.codice &&
-    start(row)<=end(link) && start(link)<=end(row)).sort((a,b)=>start(a).localeCompare(start(b)));
-  let required=start(link);
-  for(const row of related){
-    if(start(row)>required)return false; // buco di copertura
-    if(end(row)>=end(link))return true;
-    const following=dayAfter(end(row));
-    if(!following)return true;
-    if(following>required)required=following;
-  }
-  return false;
-}
+import {coveredByCatalog} from '../src/services/catalog-package.js';
+export {coveredByCatalog};
 if(process.argv[1] && import.meta.url===pathToFileURL(resolve(process.argv[1])).href) {
   const problems=[...shiftCatalogWarnings],seen=new Set();
   try{const periods=readOfficialVacationCatalog();console.log(`Periodi ferie aziendali: ${periods.length} (catalogo vuoto = scambi ferie disabilitati).`);}catch(e){problems.push('Catalogo ferie: '+e.message);}
