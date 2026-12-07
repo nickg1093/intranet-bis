@@ -19,7 +19,7 @@ test('single internal notification center without Web Push', () => {
   assert.doesNotMatch(sw,/addEventListener\('push'|showNotification|pushsubscriptionchange/);
   assert.match(server,/\/api\/notifications/);
   const summary=file('src/services/discussion-notification-summary.js');
-  assert.match(chat,/discussionNotificationSummary\(req.user.id\)/);assert.match(summary,/latest_other_id/);
+  assert.match(chat,/discussionNotificationSummary\(req.user.id\)/);assert.match(summary,/return discussionProjection\(id\)/);assert.match(file('src/services/discussion-authorization.js'),/latest_other_id/);
   assert.match(file('src/services/notifications.service.js'),/discussionNotificationSummary\(id\)/);
   assert.match(app,/setDiscussionBadgeUser\(u\)/);
 });
