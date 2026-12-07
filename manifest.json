@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "feeds": [
+    {
+      "id": "1c01fbe23c5d5b32a4867ec488145815b2d1da022e4862f82c0076d85834aadf",
+      "path": "feeds/1c01fbe23c5d5b32a4867ec488145815b2d1da022e4862f82c0076d85834aadf.json",
+      "sha256": "de2b3f9d643410b3b08d3b11b10872b6f37b573f0de715b81a50bcda004256eb",
+      "bytes": 276954,
+      "source": "https://alilaguna.it/attuale/alilaguna.zip",
+      "acquiredAt": "2026-11-11T22:12:48.836Z",
+      "version": "2027.1",
+      "declaredFrom": "2026-10-28",
+      "declaredThrough": "2027-04-30",
+      "calendarFrom": "2026-10-28",
+      "calendarThrough": "2027-04-30",
+      "from": "2026-10-28",
+      "through": "2027-04-30"
+    }
+  ],
+  "selections": [
+    {
+      "feedId": "1c01fbe23c5d5b32a4867ec488145815b2d1da022e4862f82c0076d85834aadf",
+      "from": "2026-10-28",
+      "through": "2027-04-30"
+    }
+  ],
+  "conflicts": [],
+  "csv": {
+    "id": "51421fae5efbb1c4f20e4a96e0f22bcea683cc439f9503b70d070e35ad6d947b",
+    "path": "csv/51421fae5efbb1c4f20e4a96e0f22bcea683cc439f9503b70d070e35ad6d947b.json",
+    "sha256": "51421fae5efbb1c4f20e4a96e0f22bcea683cc439f9503b70d070e35ad6d947b",
+    "bytes": 111965,
+    "publishedAt": "2026-12-07T16:58:08.495Z"
+  },
+  "csvReport": {
+    "status": "valid",
+    "hash": "7d984043705ea2fc55879dfd081716db1a6e826c78a4105788afdf180057dd94",
+    "at": "2026-12-07T16:58:08.495Z",
+    "errors": 0,
+    "waiting": 0,
+    "examples": []
+  }
+}
