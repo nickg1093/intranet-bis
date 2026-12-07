@@ -23,12 +23,15 @@ const dateLabel = date => date.split('-').reverse().join('/');
 const lineLabel = line => line === 'A' ? 'Arancio' : line === 'B' ? 'Blu' : line || 'Linea da verificare';
 let current = null, onUpdate = () => {}, role = 'member', loadedAt = 0, alertRequest = 0, tripAlerts = [];
 let assignmentRequest=0,lastRows=null,lastCodes=null,lastRenderedDate=null;
+const may=a=>Boolean(current?.permissions?.[a]);
+const mayEdit=()=>['assign','change','correct','remove'].some(may);
 export const getTripAlerts = (date, tripId) => tripAlerts.filter(item => item.serviceDate === date && item.tripId === tripId);
 
 function renderAssignments(data) {
   current=data;loadedAt=Date.now();
   const plans=data.plans||[];
-  $('machine-operational-add').hidden=role!=='admin'||!data.feedAvailable||!data.availableCodes?.length;
+  $('machine-copy-previous').hidden=!may('copy');$('machine-changes-details').hidden=!may('history');
+  $('machine-operational-add').hidden=!may('confirm')||!data.feedAvailable||!data.availableCodes?.length;
    if($('machine-operational-add').hidden)$('machine-operational-add').open=false;
   const codes=data.availableCodes||[],codeKey=JSON.stringify(codes),sameDate=lastRenderedDate===data.serviceDate;
   if(!sameDate||lastCodes!==codeKey){
@@ -45,7 +48,7 @@ function renderAssignments(data) {
     const summary=active?bandName(active):p.bands.length?p.bands.map(b=>bandName(b)).join(' → '):'Barca non assegnata';
     const count=changes?' ('+changes+' '+(changes===1?'modifica':'modifiche')+')':'';
     const warning=p.mode==='manual'?'Nessuna corsa associata':p.mode==='unavailable'?'Orari non disponibili':p.ambiguous||p.warnings.length?'Da verificare':'';
-    const action=role==='admin'?(p.hasAssignments?'Modifica':'Assegna'):'Dettagli';
+    const action=mayEdit()?(p.hasAssignments?'Modifica':'Assegna'):'Dettagli';
     const actionIcon=action==='Modifica'?'i-edit':action==='Assegna'?'i-plus':'i-chevron-right';
     return '<div class="machine-assignment-row"><strong>'+esc(p.machine)+'</strong><div class="machine-assignment-summary"><span>'+esc(summary+count)+'</span>'+(warning?'<small>'+esc(warning)+'</small>':'')+'</div><button type="button" class="btn btn-secondary" data-machine-plan="'+esc(p.machine)+'" data-reading-key="machine-'+esc(p.machine)+'" aria-label="'+esc(action+' '+p.machine)+'"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#'+actionIcon+'"/></svg> '+action+'</button></div>';
   }).join('')||'<p class="muted">Nessun turno macchina previsto per questa data.</p>';
@@ -62,7 +65,7 @@ export async function loadMachineAssignments(date = toIsoDate($('machine-service
   const request=++assignmentRequest;
   const response = await fetch(`/api/machine-boats?date=${encodeURIComponent(date)}`, { cache: 'no-store' });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'Assegnazioni non disponibili.');
+  if (!response.ok){if(response.status===403&&request===assignmentRequest){current=null;lastRows=null;lastCodes=null;lastRenderedDate=null;$('machine-assignments-list').replaceChildren();$('machine-copy-previous').hidden=$('machine-changes-details').hidden=$('machine-operational-add').hidden=true;if($('machine-editor-dialog').open||$('machine-history-dialog').open)closeDetailDialog();onUpdate({serviceDate:date,tripAssignments:{}});}throw new Error(data.error || 'Assegnazioni non disponibili.');}
   if(request===assignmentRequest&&toIsoDate($('machine-service-date').value)===date)renderAssignments(data);
   return data;
 }
@@ -120,9 +123,9 @@ export async function refreshTransitAlerts(detailed = false) {
 
 export function setAssignmentRole(nextRole) {
   role=nextRole;
-  $('machine-copy-previous').hidden=role!=='admin';
-  if(role!=='admin'||!current)$('machine-operational-add').hidden=true;
-  $('machine-changes-details').hidden=role!=='admin';
+  $('machine-copy-previous').hidden=!may('copy');
+  if(!may('confirm')||!current)$('machine-operational-add').hidden=true;
+  $('machine-changes-details').hidden=!may('history');
   if(current)renderAssignments(current);
 }
 let editor=null,editorGeneration=0,pending=null;
@@ -163,18 +166,20 @@ function selectOptions(items){
  syncChoicePicker('machine-anchor');
 }
 function paintEditor(){
- const {plan}=editor,admin=role==='admin';
+ const {plan}=editor,permissions=plan.permissions||{};
  $('machine-editor-reload').hidden=true;
  $('machine-editor-title').textContent='Turno macchina '+plan.machine;
  $('machine-editor-context').textContent='Servizio '+dateLabel(editor.date);
  paintBands($('machine-editor-bands'),plan.bands);
  $('machine-editor-warning').textContent=[plan.mode==='manual'?'Nessuna corsa associata':plan.mode==='unavailable'?'Orari non disponibili':plan.ambiguous?'Associazione da verificare':'',...plan.warnings.map(w=>w.time+' · '+w.message)].filter(Boolean).join(' · ');
- $('machine-assignments-form').hidden=!admin||plan.ambiguous;
- $('machine-operation').replaceChildren(new Option(plan.hasAssignments?'Aggiungi cambio barca':'Assegna barca','add'),...(plan.bands.some(b=>b.recorded)?[new Option('Correggi assegnazione','correct')]:[]),...(plan.hasAssignments?[new Option('Rimuovi assegnazione','remove')]:[]));
+ const operations=[...(permissions.assign||permissions.change?[new Option(plan.hasAssignments?'Aggiungi cambio barca':'Assegna barca','add')]:[]),...(permissions.correct&&plan.bands.some(b=>b.recorded)?[new Option('Correggi assegnazione','correct')]:[]),...(permissions.remove&&plan.hasAssignments?[new Option('Rimuovi assegnazione','remove')]:[])];
+ $('machine-assignments-form').hidden=!operations.length||plan.ambiguous;
+ $('machine-operation').replaceChildren(...operations);
  $('machine-target').replaceChildren();
  $('machine-boat').replaceChildren(new Option('Scegli la barca',''),...current.boats.map(b=>new Option(b.nome,String(b.id))));
- $('machine-anchor-kind').replaceChildren(new Option('Da inizio servizio','initial'),new Option(plan.mode==='manual'?'Da un orario':'Da una partenza',plan.mode==='manual'?'time':'departure'));
- $('machine-anchor-kind').value=plan.hasAssignments?(plan.mode==='manual'?'time':'departure'):'initial';
+ $('machine-anchor-kind').replaceChildren(...(permissions.assign?[new Option('Da inizio servizio','initial')]:[]),...(permissions.change?[new Option(plan.mode==='manual'?'Da un orario':'Da una partenza',plan.mode==='manual'?'time':'departure')]:[]));
+ const preferred=plan.hasAssignments?(plan.mode==='manual'?'time':'departure'):'initial';
+ if([...$('machine-anchor-kind').options].some(o=>o.value===preferred))$('machine-anchor-kind').value=preferred;
  $('machine-time').value='';$('machine-next-day').checked=false;
  pending=null;$('machine-editor-preview').hidden=true;$('machine-editor-confirm').hidden=true;$('machine-editor-submit').hidden=false;
  $('machine-editor-status').textContent='';
@@ -195,7 +200,7 @@ function updateEditorFields(){
  $('machine-anchor').required=false;
  $('machine-target').required=false;
  $('machine-time').required=op==='add'&&kind==='time';
- if(kind==='departure')selectOptions((editor.plan.options||[]).filter(o=>o.kind==='departure'));
+ if(kind==='departure')selectOptions((editor.plan.options||[]).filter(o=>o.kind==='departure'&&(editor.plan.permissions?.assign||o.second!==editor.plan.from)));
  if(op==='correct'){$('machine-boat').value=String(editor.plan.bands.find(b=>b.from===Number($('machine-target').value))?.boat_id||'');}
  syncChoicePicker('machine-boat');
  pending=null;$('machine-editor-preview').hidden=true;$('machine-editor-confirm').hidden=true;$('machine-editor-submit').hidden=false;
@@ -220,7 +225,7 @@ function currentOperation(){
  return {service_date:editor.date,revision:editor.plan.revision,operation,start,target_start:Number($('machine-target').value),boat_id:Number($('machine-boat').value)};
 }
 async function previewEditor(event){
- event.preventDefault();if(!editor||role!=='admin')return;
+ event.preventDefault();if(!editor||!mayEdit())return;
  const token=editorGeneration,body=currentOperation(),button=$('machine-editor-submit'),release=beginAction(button,'Verifica…',[button]);
  if(!release)return;
  try{
@@ -251,7 +256,7 @@ async function previewEditor(event){
  }}finally{release();}
 }
 async function saveEditor(){
- if(!editor||!pending||role!=='admin')return;
+ if(!editor||!pending||!mayEdit())return;
  const body=pending,machine=editor.plan.machine,date=editor.date,token=editorGeneration,button=$('machine-editor-confirm'),release=beginAction(button,'Salvataggio…',[button]);
  if(!release)return;
  try{
@@ -261,7 +266,7 @@ async function saveEditor(){
  }catch(e){if(token===editorGeneration){$('machine-editor-status').textContent=e.message;if(e.status===409)$('machine-editor-reload').hidden=false;}}finally{release();}
 }
 async function loadMachineChanges(){
- if(role!=='admin')return;
+ if(!may('history'))return;
  const date=toIsoDate($('machine-service-date').value),list=$('machine-changes-list');
  $('machine-history-context').textContent='Servizio '+dateLabel(date);
  list.textContent='Caricamento modifiche…';
@@ -280,7 +285,7 @@ export function initMachineAssignments(callback){
  onUpdate=callback;setupShiftPickers([['machine-service-date','date'],['machine-time','time']]);
  for(const id of ['machine-operation','machine-target','machine-anchor-kind','machine-anchor','machine-boat','machine-operational-code'])setupChoicePicker(id,{search:id==='machine-boat'});
  $('machine-operational-confirm').addEventListener('click',async()=>{
-  const machine=$('machine-operational-code').value,date=toIsoDate($('machine-service-date').value);if(role!=='admin'||!machine||!date)return;
+  const machine=$('machine-operational-code').value,date=toIsoDate($('machine-service-date').value);if(!may('confirm')||!machine||!date)return;
   if(!await askConfirm('Confermi che il turno macchina '+machine+' è operativo il '+dateLabel(date)+' senza corse associate?','Conferma turno'))return;
   if(date!==toIsoDate($('machine-service-date').value))return;
   const done=beginAction($('machine-operational-confirm'),'Salvataggio…');if(!done)return;
@@ -291,7 +296,7 @@ export function initMachineAssignments(callback){
  $('machine-service-date').addEventListener('change',()=>loadMachineAssignments().catch(e=>{$('machine-assignments-status').textContent=e.message;$('machine-assignments-list').replaceChildren();}));
  $('machine-assignments-list').addEventListener('click',e=>{const b=e.target.closest('button[data-machine-plan]');if(b)void openEditor(b);});
  $('machine-editor-dialog').addEventListener('detailclosed',()=>{closeChoicePickers();editorGeneration++;editor=null;pending=null;});
- $('machine-changes-details').addEventListener('click',()=>{if(role==='admin'&&openDetailDialog('machine-history-dialog',$('machine-changes-details')))void loadMachineChanges();});
+ $('machine-changes-details').addEventListener('click',()=>{if(may('history')&&openDetailDialog('machine-history-dialog',$('machine-changes-details')))void loadMachineChanges();});
  $('machine-operation').addEventListener('change',updateEditorFields);
  $('machine-anchor-kind').addEventListener('change',updateEditorFields);
  $('machine-target').addEventListener('change',updateEditorFields);
@@ -300,7 +305,7 @@ export function initMachineAssignments(callback){
  $('machine-editor-confirm').addEventListener('click',saveEditor);
  $('machine-editor-reload').addEventListener('click',async()=>{if(!editor)return;try{editor.plan=await jsonRequest(planPath(editor.plan.machine)+'/plan?date='+encodeURIComponent(editor.date));$('machine-editor-reload').hidden=true;paintEditor();}catch(e){$('machine-editor-status').textContent=e.message;}});
   $('machine-copy-previous').addEventListener('click', async () => {
-    if (role !== 'admin') return;
+    if (!may('copy')) return;
     const button = $('machine-copy-previous');
     const date = toIsoDate($('machine-service-date').value);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || button.disabled) return;

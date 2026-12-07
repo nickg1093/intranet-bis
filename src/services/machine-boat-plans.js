@@ -132,10 +132,12 @@ export function previewMachineOperation(plan,body){
  const after=bandsFor(plan.ctx,start,rows);
  return {operation,from,to:before.to,oldId,boat,anchor,before:plan.bands.map(b=>publicPlanBand(plan,b)),after:after.map(b=>publicPlanBand(plan,b)),revision:plan.revision};
 }
-export function commitMachineOperation(date,machine,body,userId){
+export function commitMachineOperation(date,machine,body,userId,authorize=()=>true){
  return db.transaction(()=>{
   const p=machinePlans(date).plans.get(machine),preview=previewMachineOperation(p,body);
   if(preview.error)return preview;
+  // Il controllo deve precedere ogni scrittura, nella stessa transazione.
+  if(!authorize(p,preview))return fail('Operazione non autorizzata.',403);
   const {anchor,boat,from,to,oldId,operation}=preview;
   if(body.confirmed!==true)return fail('Conferma esplicitamente l’anteprima prima di salvare.',400);
   if(anchor.initial){

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import db from '../config/database.js';
-import { requireAdmin } from '../middleware/auth.js';
+import {requireCapability,authorization} from '../services/authorization-runtime.js';
+import {assignmentPermissions,canAssignment,canEditPlan,authorizePlan,requireAnyAssignment,assignmentDenied} from '../services/assignment-authorization.js';
 import { getDepartures } from '../services/gtfs.service.js';
 import { addDays, validDate } from '../services/shift-math.js';
 import { getTideData } from '../services/tide.service.js';
@@ -26,7 +27,7 @@ const tripAlerts = data => data.items.filter(item => item.kind === 'corsa').map(
 const compactAlerts = data => ({ ...data, items: data.items.slice(0, 1), tripAlerts: tripAlerts(data) });
 const detailedAlerts = data => ({ ...data, items: data.items.slice(0, 8), tripAlerts: tripAlerts(data) });
 
-router.get('/alerts', async (req, res) => {
+router.get('/alerts', requireCapability('assignments.read'), async (req, res) => {
   if (alertCache && Date.now() - alertCache.at < 55_000) {
     return res.json(req.query.detail === '1' ? detailedAlerts(alertCache.data) : compactAlerts(alertCache.data));
   }
@@ -38,6 +39,7 @@ router.get('/alerts', async (req, res) => {
   const assigned = window=>plans.has(window.serviceDate)?passageBoat(plans.get(window.serviceDate),window):null;
   const tide = await getTideData();
   if(generation!==assignmentGeneration)plans=new Map(schedules.map(schedule=>[schedule.serviceDate,machinePlans(schedule.serviceDate,schedule)]));
+  if(!canAssignment(req.user.id,'read'))return res.status(403).json(assignmentDenied());
   const summary = transitAlerts(schedules, assigned, tide);
   const data = { ...summary, updated_at: new Date().toISOString(),
     tide_updated_at:tide.updated_at,forecast_updated_at:tide.forecast_updated_at,
@@ -47,7 +49,7 @@ router.get('/alerts', async (req, res) => {
     .json(req.query.detail === '1' ? detailedAlerts(data) : compactAlerts(data));
 });
 
-router.get('/', (req, res) => {
+router.get('/', requireCapability('assignments.read'), (req, res) => {
   const date = dateOrError(req);
   if (!validDate(date)) return res.status(400).json({ error: 'Data di servizio non valida.' });
   const schedule = getDepartures(date);
@@ -56,10 +58,10 @@ router.get('/', (req, res) => {
     .json({ serviceDate: date, assignments: list.all(date), tripAssignments });
   const machines = [...state.plans.keys()];
   const boats = db.prepare('SELECT id, nome, soglia_tronchetto FROM boats ORDER BY nome COLLATE NOCASE').all();
-  res.set('Cache-Control', 'no-store, private').json({ serviceDate: date, machines, boats, assignments: list.all(date), tripAssignments, plans:[...state.plans.values()].map(p=>publicPlan(p)),feedAvailable:schedule.available,feedMessage:schedule.message,availableCodes:req.user.role==='admin'?state.availableCodes:[] });
+  res.set('Cache-Control', 'no-store, private').json({ serviceDate: date, machines, boats, assignments: list.all(date), tripAssignments, plans:[...state.plans.values()].map(p=>publicPlan(p)),feedAvailable:schedule.available,feedMessage:schedule.message,availableCodes:canAssignment(req.user.id,'confirm')?state.availableCodes:[],permissions:assignmentPermissions(req.user.id),authorization_revision:authorization.revision() });
 });
 
-router.post('/confirm-operational',requireAdmin,(req,res)=>{
+router.post('/confirm-operational',requireCapability('assignments.confirm'),(req,res)=>{
  const date=dateOrError(req),machine=String(req.body?.machine_code||'');
  if(!validDate(date)||!/^[A-Z0-9]{2,20}$/.test(machine))return res.status(400).json({error:'Data o turno non validi.'});
  const result=confirmOperationalMachine(date,machine,req.user.id);
@@ -91,9 +93,11 @@ function previousDayPreview(date) {
     unmatchedCount: previous.length - matching.length, eligible, status: 200 };
 }
 
-router.get('/changes', requireAdmin, (req,res)=>{
+router.get('/changes', requireCapability('assignments.history'), (req,res)=>{
   const date=dateOrError(req);
   if(!validDate(date))return res.status(400).json({error:'Data non valida.'});
+  const before=req.query.before==null?null:Number(req.query.before),query=String(req.query.q||'').trim();
+  if(before!==null&&(!Number.isSafeInteger(before)||before<1)||query.length>100)return res.status(400).json({error:'Filtri storico non validi.'});
   const items=db.prepare(`SELECT e.id,e.machine_code,e.service_date,e.created_at,e.source,
     before.nome old_boat,after.nome new_boat,band.operation,band.from_second,band.through_second,
     u.nome editor_name,u.cognome editor_surname
@@ -102,11 +106,13 @@ router.get('/changes', requireAdmin, (req,res)=>{
     LEFT JOIN boats before ON before.id=e.old_boat_id
     LEFT JOIN boats after ON after.id=e.new_boat_id
     JOIN users u ON u.id=e.changed_by
-    WHERE e.service_date=? ORDER BY e.id DESC LIMIT 100`).all(date);
-  res.set('Cache-Control','no-store,private').json({items});
+    WHERE e.service_date=? AND (? IS NULL OR e.id<?)
+      AND (?='' OR instr(lower(e.machine_code||' '||COALESCE(before.nome,'')||' '||COALESCE(after.nome,'')||' '||u.nome||' '||u.cognome),lower(?))>0)
+    ORDER BY e.id DESC LIMIT 101`).all(date,before,before,query,query);
+  res.set('Cache-Control','no-store,private').json({items:items.slice(0,100),nextBefore:items.length>100?items[99].id:null});
 });
 
-router.get('/copy-previous', requireAdmin, (req, res) => {
+router.get('/copy-previous', requireCapability('assignments.copy'), (req, res) => {
   const date = dateOrError(req);
   if (!validDate(date)) return res.status(400).json({ error: 'Data di servizio non valida.' });
   const preview = previousDayPreview(date);
@@ -119,7 +125,7 @@ router.get('/copy-previous', requireAdmin, (req, res) => {
   });
 });
 
-router.post('/copy-previous', requireAdmin, (req, res) => {
+router.post('/copy-previous', requireCapability('assignments.copy'), (req, res) => {
   const date = dateOrError(req);
   if (!validDate(date)) return res.status(400).json({ error: 'Data di servizio non valida.' });
   // Tutte le letture e le scritture vengono eseguite nella stessa transazione.
@@ -147,29 +153,30 @@ router.post('/copy-previous', requireAdmin, (req, res) => {
 });
 
 
-router.get('/:machine/plan',(req,res)=>{
+router.get('/:machine/plan',requireCapability('assignments.read'),(req,res)=>{
  const date=dateOrError(req),machine=String(req.params.machine||'');
  if(!validDate(date)||!/^[A-Z0-9]{2,20}$/.test(machine))return res.status(400).json({error:'Data o turno non validi.'});
  const p=machinePlans(date).plans.get(machine);
  if(!p)return res.status(404).json({error:'Turno macchina non disponibile.'});
- res.set('Cache-Control','private,no-store').json(publicPlan(p,req.user.role==='admin'));
+ res.set('Cache-Control','private,no-store').json({...publicPlan(p,canEditPlan(req.user.id)),permissions:assignmentPermissions(req.user.id)});
 });
-router.post('/:machine/preview',requireAdmin,(req,res)=>{
+router.post('/:machine/preview',requireAnyAssignment('assign','change','correct','remove'),(req,res)=>{
  const date=dateOrError(req),machine=String(req.params.machine||'');
  if(!validDate(date)||!/^[A-Z0-9]{2,20}$/.test(machine))return res.status(400).json({error:'Data o turno non validi.'});
- const result=previewMachineOperation(machinePlans(date).plans.get(machine),req.body||{});
+ const plan=machinePlans(date).plans.get(machine),result=previewMachineOperation(plan,req.body||{});
  if(result.error)return res.status(result.status).json(result);
+ if(!authorizePlan(req.user.id,plan,result))return res.status(403).json(assignmentDenied());
  res.set('Cache-Control','private,no-store').json({from:result.from,to:result.to,before:result.before,after:result.after,revision:result.revision});
 });
-router.put('/:machine/plan',requireAdmin,(req,res)=>{
+router.put('/:machine/plan',requireAnyAssignment('assign','change','correct','remove'),(req,res)=>{
  const date=dateOrError(req),machine=String(req.params.machine||'');
  if(!validDate(date)||!/^[A-Z0-9]{2,20}$/.test(machine))return res.status(400).json({error:'Data o turno non validi.'});
- const result=commitMachineOperation(date,machine,req.body||{},req.user.id);
+ const result=commitMachineOperation(date,machine,req.body||{},req.user.id,(plan,preview)=>authorizePlan(req.user.id,plan,preview));
  if(result.error)return res.status(result.status).json(result);
  invalidateAlerts();res.json(result);
 });
 
-router.put('/:machine', requireAdmin, (req, res) => {
+router.put('/:machine', requireAnyAssignment('assign','correct'), (req, res) => {
   const date = dateOrError(req), machine = String(req.params.machine || '');
   const boatId = Number(req.body?.boat_id);
   if (!validDate(date) || !/^[A-Z0-9]{2,20}$/.test(machine) || !Number.isSafeInteger(boatId) || boatId < 1)
@@ -182,6 +189,7 @@ router.put('/:machine', requireAdmin, (req, res) => {
   if(db.prepare('SELECT 1 FROM machine_boat_changes WHERE service_date=? AND machine_code=?').get(date,machine))return res.status(409).json({error:'Aggiorna l’app: il turno contiene fasce di assegnazione.'});
   if(req.body?.revision!==machinePlans(date,schedule).plans.get(machine)?.revision)return res.status(409).json({error:'Assegnazioni cambiate. Aggiorna l’app e ricarica prima di modificare.'});
   const oldAssignment=db.prepare('SELECT boat_id FROM machine_boats WHERE service_date=? AND machine_code=?').get(date,machine);
+  if(!canAssignment(req.user.id,oldAssignment?'correct':'assign'))return res.status(403).json(assignmentDenied());
   if(oldAssignment?.boat_id===boatId)return res.json({success:true,unchanged:true});
   const eventId=db.transaction(()=>{
     db.prepare(`INSERT INTO machine_boats(service_date, machine_code, boat_id, updated_by)
@@ -195,7 +203,7 @@ router.put('/:machine', requireAdmin, (req, res) => {
   res.json({ success: true });
 });
 
-router.delete('/:machine', requireAdmin, (req, res) => {
+router.delete('/:machine', requireCapability('assignments.remove'), (req, res) => {
   const date = dateOrError(req), machine = String(req.params.machine || '');
   if (!validDate(date) || !/^[A-Z0-9]{2,20}$/.test(machine))
     return res.status(400).json({ error: 'Data o turno macchina non validi.' });

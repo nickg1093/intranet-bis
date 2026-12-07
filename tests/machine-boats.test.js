@@ -168,6 +168,33 @@ test('assegnazioni condivise per data di servizio, modificabili solo da admin', 
     const memberList=await (await call('/api/machine-boats?date='+d,'GET',null,member)).json();
     assert.deepEqual(memberList.availableCodes,[]);assert.ok(memberList.plans.some(p=>p.machine===manualCode&&p.bands.length===3));
 
+    // Concessione di un cambio durante il turno, senza assegnazione iniziale,
+    // correzione, rimozione, conferma o accesso allo storico nominativo.
+    const {authorization}=await import('../src/services/authorization-runtime.js');
+    const delegate=db.prepare("SELECT id FROM users WHERE matricola='MACHINEMEMBER'").get().id;
+    for(const capability of ['assignments.change','assignments.read'])db.prepare("INSERT INTO authorization_mandates VALUES(?,'exceptions',?,'*')").run(administrator.id,capability);
+    const rule=(capability,mode)=>authorization.apply(administrator.id,{targetType:'exception',targetKey:delegate,capability,scope:'*',mode,reason:'Collaudo delega assegnazioni',revision:authorization.revision()});
+    rule('assignments.change','allow');
+    const delegatedPlan=await (await call(manualUrl+'?date='+d,'GET',null,member)).json();
+    assert.equal(delegatedPlan.permissions.change,true);assert.equal(delegatedPlan.permissions.assign,false);assert.equal(delegatedPlan.permissions.history,false);
+    const delegatedInput={service_date:d,revision:delegatedPlan.revision,operation:'add',start:{kind:'time',time:'19:00'},boat_id:Number(boat),confirmed:true};
+    // Verifica effettiva del motore: la fascia delle 19 è intermedia.
+    assert.equal((await call('/api/machine-boats/'+manualCode+'/preview','POST',delegatedInput,member)).status,200);
+    assert.equal((await call(manualUrl,'PUT',delegatedInput,member)).status,200);
+    const updated=await (await call(manualUrl+'?date='+d,'GET',null,member)).json();
+    assert.ok(updated.bands.some(b=>b.from===19*3600&&b.boat_id===Number(boat)));
+    assert.equal((await call(manualUrl,'PUT',{...delegatedInput,revision:updated.revision,operation:'correct',target_start:19*3600,boat_id:Number(otherBoat)},member)).status,403);
+    assert.equal((await call('/api/machine-boats/changes?date='+d,'GET',null,member)).status,403);
+    rule('assignments.change','inherit');
+    assert.equal((await call(manualUrl,'PUT',{...delegatedInput,revision:updated.revision,start:{kind:'time',time:'20:00'},boat_id:Number(otherBoat)},member)).status,403);
+    rule('assignments.read','deny');
+    assert.equal((await call(manualUrl+'?date='+d,'GET',null,member)).status,403);
+    assert.equal((await call('/api/machine-boats?date='+d+'&compact=1','GET',null,member)).status,403);
+    const dep=await (await call('/api/gtfs/departures?date='+d,'GET',null,member)).json();
+    assert.ok((dep.trips||[]).every(t=>!Object.hasOwn(t,'boatBands')));
+    rule('assignments.read','inherit');
+    assert.equal((await call(manualUrl+'?date='+d,'GET',null,member)).status,200);
+    console.log('ASSIGNMENT_DELEGATION_OK: cambio fuori ruolo, operazioni distinte, storico protetto, revoca e proiezioni orari');
     // Anche una sola modifica storica impedisce la cancellazione definitiva:
     // un ex amministratore può avere già perso la qualifica o le assegnazioni.
     const memberId=db.prepare("SELECT id FROM users WHERE matricola='MACHINEMEMBER'").get().id;
@@ -176,8 +203,8 @@ test('assegnazioni condivise per data di servizio, modificabili solo da admin', 
     assert.equal(deletion.status,409);
     assert.ok(db.prepare('SELECT id FROM users WHERE id=?').get(memberId));
     const ownExport=await (await call('/api/privacy/export','GET',null,member)).json();
-    assert.equal(ownExport.assignment_history.length,1);
-    assert.equal(ownExport.assignment_history[0].machine_code,'LBD0');
+    assert.equal(ownExport.assignment_history.length,2);
+    assert.ok(ownExport.assignment_history.some(x=>x.machine_code==='LBD0'));
 
 
   } finally {

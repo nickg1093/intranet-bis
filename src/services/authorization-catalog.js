@@ -185,7 +185,7 @@ export const CAPABILITIES=Object.freeze([
     "privacy": "operational",
     "adapter": "assignments",
     "requires": [],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "assignments.assign",
@@ -198,7 +198,7 @@ export const CAPABILITIES=Object.freeze([
     "requires": [
       "assignments.read"
     ],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "assignments.change",
@@ -211,7 +211,7 @@ export const CAPABILITIES=Object.freeze([
     "requires": [
       "assignments.read"
     ],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "assignments.correct",
@@ -224,7 +224,7 @@ export const CAPABILITIES=Object.freeze([
     "requires": [
       "assignments.read"
     ],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "assignments.remove",
@@ -237,7 +237,7 @@ export const CAPABILITIES=Object.freeze([
     "requires": [
       "assignments.read"
     ],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "assignments.copy",
@@ -250,7 +250,7 @@ export const CAPABILITIES=Object.freeze([
     "requires": [
       "assignments.read"
     ],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "assignments.confirm",
@@ -263,7 +263,7 @@ export const CAPABILITIES=Object.freeze([
     "requires": [
       "assignments.read"
     ],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "assignments.history",
@@ -276,7 +276,7 @@ export const CAPABILITIES=Object.freeze([
     "requires": [
       "assignments.read"
     ],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "weather.read",

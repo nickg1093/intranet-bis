@@ -9,7 +9,7 @@ initializeAuthorization(db);
 export const authorization=createAuthorization(db,{
  privacy:(id,purpose)=>hasPrivacyConsent(id,purpose),
  guard:({capability,scope,context})=>{
-  if(['weather','mose','ordinances','tide'].includes(capability.adapter))return [];
+  if(['weather','mose','ordinances','tide','assignments'].includes(capability.adapter))return [];
   if(capability.adapter==='documents')return scope==='*'||context.document?.id===scope?[]:['Documento non verificato.'];
   return ['Adattatore del dato non verificato.'];
  }

@@ -27,14 +27,14 @@ Base: d41f1aac66b48757d799c91d7d0704dfbff2732b. I due pacchetti pilota v1/v2 son
 | schedule.trip_detail | Orari | Consultare dettaglio corsa e avvicendamenti | global | all | operational | Adattatore da implementare |
 | schedule.transits | Orari | Consultare Transiti e avvisi | global | all | operational | Adattatore da implementare |
 | crew.names | Orari | Consultare equipaggio nominativo | shared | all | — | Adattatore da implementare |
-| assignments.read | Assegnazioni | Consultare fasce | global | all | operational | Adattatore da implementare |
-| assignments.assign | Assegnazioni | Assegnare inizialmente una barca | global | admin | operational | Adattatore da implementare |
-| assignments.change | Assegnazioni | Cambiare barca nel turno | global | admin | operational | Adattatore da implementare |
-| assignments.correct | Assegnazioni | Correggere una fascia | global | admin | operational | Adattatore da implementare |
-| assignments.remove | Assegnazioni | Rimuovere una fascia | global | admin | operational | Adattatore da implementare |
-| assignments.copy | Assegnazioni | Copia da ieri | global | admin | operational | Adattatore da implementare |
-| assignments.confirm | Assegnazioni | Confermare turno operativo | global | admin | operational | Adattatore da implementare |
-| assignments.history | Assegnazioni | Consultare lo storico nominativo | global | admin | operational | Adattatore da implementare |
+| assignments.read | Assegnazioni | Consultare fasce | global | all | operational | Controlli server e azioni UI collegati; prova HTTP e regressioni da eseguire |
+| assignments.assign | Assegnazioni | Assegnare inizialmente una barca | global | admin | operational | Controlli server e azioni UI collegati; prova HTTP e regressioni da eseguire |
+| assignments.change | Assegnazioni | Cambiare barca nel turno | global | admin | operational | Controlli server e azioni UI collegati; prova HTTP e regressioni da eseguire |
+| assignments.correct | Assegnazioni | Correggere una fascia | global | admin | operational | Controlli server e azioni UI collegati; prova HTTP e regressioni da eseguire |
+| assignments.remove | Assegnazioni | Rimuovere una fascia | global | admin | operational | Controlli server e azioni UI collegati; prova HTTP e regressioni da eseguire |
+| assignments.copy | Assegnazioni | Copia da ieri | global | admin | operational | Controlli server e azioni UI collegati; prova HTTP e regressioni da eseguire |
+| assignments.confirm | Assegnazioni | Confermare turno operativo | global | admin | operational | Controlli server e azioni UI collegati; prova HTTP e regressioni da eseguire |
+| assignments.history | Assegnazioni | Consultare lo storico nominativo | global | admin | operational | Controlli server e azioni UI collegati; prova HTTP e regressioni da eseguire |
 | weather.read | Meteo lagunare | Consultare valori correnti e fonti | global | all | operational | Middleware collegato; verificare HTTP, client e revoca |
 | weather.history | Meteo lagunare | Consultare storico e grafici | global | all | operational | Middleware collegato; verificare HTTP, client e revoca |
 | tide.read | Marea | Consultare livello e previsioni | global | all | operational | Controlli server collegati; GUI e prove positive ancora da verificare |
@@ -115,3 +115,7 @@ Flotta e Discussioni (ACL sul singolo record e tutte le proiezioni), Documenti (
 
 ### Adattatori Documenti e Marea
 Documenti: verifica del manifesto effettivo, dei singoli cambiamenti e della decisione prima del riferimento remoto; lettura nascosti distinta, notifiche filtrate. Una scrittura remota già inviata non può essere annullata da una revoca concorrente: serve collaudare la gestione di tale esito. Marea: proiezione distinta corrente/storico in /api/tide, /api/tide/version e /api/boats/:id. I valori derivati necessari ai transiti restano in Flotta. Client e pannello da integrare.
+
+
+### Assegnazioni
+Il server classifica `add` dalla decorrenza verificata, `correct` e `remove` dal piano. L'operazione finale autorizza all'interno della transazione. La copia e la conferma restano capacità autonome; le azioni scrivibili richiedono la lettura, dichiarata nel catalogo. Lo storico nominativo ha una propria capacità e paginazione server. La lettura delle fasce autorizza anche le proiezioni nelle Partenze e negli avvisi di transito (senza questa lettura non si mostra una valutazione operativa incompleta). L'editor legge i permessi effettivi; restano da collaudare la revoca client, la navigazione paginata nello storico e l'UI su dispositivi diversi.

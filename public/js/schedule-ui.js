@@ -3,7 +3,7 @@ import {crewCodesHTML} from './crew-ui.js?v=4';
 import { withLoading } from './ui-feedback.js';
 import { formatCivilDate } from './date-format.js';
 import { futureDepartures, groupTripsByDestination, hhmm, routeStyle, secondsForService, secondsOf, veniceClock } from './schedule-motion.js';
-import { getTripAlerts, initMachineAssignments, refreshAssignmentsIfNeeded, refreshTransitAlerts } from './machine-assignments-ui.js?v=12';
+import { getTripAlerts, initMachineAssignments, refreshAssignmentsIfNeeded, refreshTransitAlerts } from './machine-assignments-ui.js?v=13';
 import { transitAlertCopy } from './transit-alert-copy.js';
 import {boatAt} from './machine-boat-display.js';
 
@@ -112,7 +112,7 @@ function applyAssignments(data) {
 async function refreshCurrentAssignments() {
   if (!schedule?.available) return;
   const response = await fetch(`/api/machine-boats?date=${encodeURIComponent(schedule.serviceDate)}&compact=1`, { cache: 'no-store' });
-  if (!response.ok) return;
+  if (!response.ok){if(response.status===403&&schedule?.available)applyAssignments({serviceDate:schedule.serviceDate,tripAssignments:{}});return;}
   const data = await response.json();
   if (data.serviceDate !== schedule.serviceDate) return;
   applyAssignments(data);
