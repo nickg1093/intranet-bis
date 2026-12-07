@@ -31,8 +31,10 @@ export const CAPABILITIES=Object.freeze([
     "baseline": "discussion",
     "privacy": "discussion",
     "adapter": "discussion",
-    "requires": [],
-    "integrated": false
+    "requires": [
+      "discussion.watermark"
+    ],
+    "integrated": true
   },
   {
     "id": "discussion.history",
@@ -45,7 +47,7 @@ export const CAPABILITIES=Object.freeze([
     "requires": [
       "discussion.read"
     ],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "discussion.publish",
@@ -58,7 +60,7 @@ export const CAPABILITIES=Object.freeze([
     "requires": [
       "discussion.read"
     ],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "discussion.reply",
@@ -71,7 +73,7 @@ export const CAPABILITIES=Object.freeze([
     "requires": [
       "discussion.read"
     ],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "discussion.moderate",
@@ -84,7 +86,7 @@ export const CAPABILITIES=Object.freeze([
     "requires": [
       "discussion.read"
     ],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "discussion.mark_read",
@@ -97,7 +99,7 @@ export const CAPABILITIES=Object.freeze([
     "requires": [
       "discussion.read"
     ],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "discussion.watermark",
@@ -108,7 +110,7 @@ export const CAPABILITIES=Object.freeze([
     "privacy": "discussion",
     "adapter": "discussion",
     "requires": [],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "discussion.verify_watermark",
@@ -119,7 +121,7 @@ export const CAPABILITIES=Object.freeze([
     "privacy": "discussion",
     "adapter": "discussion",
     "requires": [],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "schedule.departures",

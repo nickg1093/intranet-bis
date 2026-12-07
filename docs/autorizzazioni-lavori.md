@@ -14,14 +14,14 @@ Base: d41f1aac66b48757d799c91d7d0704dfbff2732b. I due pacchetti pilota v1/v2 son
 |---|---|---|---|---|---|---|
 | fleet.list | Flotta | Consultare elenco e schede | boat | all | operational | Adattatore da implementare |
 | fleet.detail | Flotta | Aprire scheda imbarcazione | boat | all | operational | Adattatore da implementare |
-| discussion.read | Discussioni | Leggere messaggi correnti | boat | discussion | discussion | Adattatore da implementare |
-| discussion.history | Discussioni | Consultare lo storico dei messaggi | boat | discussion | discussion | Adattatore da implementare |
-| discussion.publish | Discussioni | Pubblicare un messaggio | boat | discussion | discussion | Adattatore da implementare |
-| discussion.reply | Discussioni | Rispondere a un messaggio | boat | discussion | discussion | Adattatore da implementare |
-| discussion.moderate | Discussioni | Rimuovere un messaggio | boat | discussionAdmin | discussion | Adattatore da implementare |
-| discussion.mark_read | Discussioni | Registrare la lettura | boat | discussion | discussion | Adattatore da implementare |
-| discussion.watermark | Discussioni | Ottenere la propria filigrana | own | discussion | discussion | Adattatore da implementare |
-| discussion.verify_watermark | Discussioni | Verificare la filigrana | global | discussionAdmin | discussion | Adattatore da implementare |
+| discussion.read | Discussioni | Leggere messaggi correnti | boat | discussion | discussion | Controlli server e pubblico del record collegati; GUI e prova HTTP da completare |
+| discussion.history | Discussioni | Consultare lo storico dei messaggi | boat | discussion | discussion | Controlli server e pubblico del record collegati; GUI e prova HTTP da completare |
+| discussion.publish | Discussioni | Pubblicare un messaggio | boat | discussion | discussion | Controlli server e pubblico del record collegati; GUI e prova HTTP da completare |
+| discussion.reply | Discussioni | Rispondere a un messaggio | boat | discussion | discussion | Controlli server e pubblico del record collegati; GUI e prova HTTP da completare |
+| discussion.moderate | Discussioni | Rimuovere un messaggio | boat | discussionAdmin | discussion | Controlli server e pubblico del record collegati; GUI e prova HTTP da completare |
+| discussion.mark_read | Discussioni | Registrare la lettura | boat | discussion | discussion | Controlli server e pubblico del record collegati; GUI e prova HTTP da completare |
+| discussion.watermark | Discussioni | Ottenere la propria filigrana | own | discussion | discussion | Controlli server e pubblico del record collegati; GUI e prova HTTP da completare |
+| discussion.verify_watermark | Discussioni | Verificare la filigrana | global | discussionAdmin | discussion | Controlli server e pubblico del record collegati; GUI e prova HTTP da completare |
 | schedule.departures | Orari | Consultare Partenze | global | all | operational | Adattatore da implementare |
 | schedule.map | Orari | Consultare Mappa | global | all | operational | Adattatore da implementare |
 | schedule.trip_detail | Orari | Consultare dettaglio corsa e avvicendamenti | global | all | operational | Adattatore da implementare |
@@ -121,3 +121,7 @@ Documenti: verifica del manifesto effettivo, dei singoli cambiamenti e della dec
 Il server classifica `add` dalla decorrenza verificata, `correct` e `remove` dal piano. L'operazione finale autorizza all'interno della transazione. La copia e la conferma restano capacità autonome; le azioni scrivibili richiedono la lettura, dichiarata nel catalogo. Lo storico nominativo ha una propria capacità e paginazione server. La lettura delle fasce autorizza anche le proiezioni nelle Partenze e negli avvisi di transito (senza questa lettura non si mostra una valutazione operativa incompleta). L'editor legge i permessi effettivi; restano da collaudare la revoca client, la navigazione paginata nello storico e l'UI su dispositivi diversi.
 
 - Storico Assegnazioni: paginazione e ricerca anche nell'interfaccia, nessun limite rigido alla prima pagina. Aggiunto test con 105 record fittizi. Il cambio di revisione chiude finestre aperte sulla vecchia autorizzazione quando l'elenco viene aggiornato.
+
+
+### Discussioni: pubblico non modificato
+La colonna `audience_json` conserva il pubblico dichiarato C/I dei messaggi precedenti. Il perimetro imbarcazione si applica prima di ricerca, paginazione, citazioni, contatori e notifiche. Il solo `Consenti` non aggiunge una qualifica al pubblico dei messaggi. Le risposte non ampliano il pubblico del record citato. L'estensione del pubblico reale richiede una decisione documentata e un percorso di autorizzazione/consenso specifico ancora da implementare; nessun record reale viene esteso. La lettura richiede esplicitamente la filigrana (scope personale); la concessione non la assegna in silenzio. `discussion_audience_events` registra l'evidenza del nuovo pubblico, necessaria oltre ad `audience_json`: non esiste ancora un comando di estensione in produzione. Il test usa solo record e autorizzazioni fittizi. Gli export personali rimangono un diritto dell'interessato.

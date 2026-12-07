@@ -1,3 +1,4 @@
+import {discussionAccess} from '../services/discussion-authorization.js';
 import { Router } from 'express';
 import { accountTheme } from '../services/shift-swaps.service.js';
 import { randomInt } from 'node:crypto';
@@ -152,7 +153,7 @@ router.post('/logout', requireAuth, (req, res) => {
 
 router.get('/me', requireAuth, (req, res) => {
   const user = db.prepare('SELECT id, matricola, nome, cognome, email, role, professional_role, group_name FROM users WHERE id = ?').get(req.user.id);
-  res.json({...user,theme:accountTheme(req.user.id)});
+  res.json({...user,theme:accountTheme(req.user.id),discussion_access:discussionAccess(req.user.id)});
 });
 
 router.post('/request-update-otp', requireAuth, async (req, res) => {

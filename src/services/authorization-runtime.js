@@ -11,6 +11,7 @@ export const authorization=createAuthorization(db,{
  guard:({capability,scope,context})=>{
   if(['weather','mose','ordinances','tide','assignments'].includes(capability.adapter))return [];
   if(capability.adapter==='documents')return scope==='*'||context.document?.id===scope?[]:['Documento non verificato.'];
+  if(capability.adapter==='discussion')return capability.scope!=='boat'||scope==='*'||db.prepare('SELECT 1 FROM boats WHERE id=?').get(Number(scope))?[]:['Imbarcazione non disponibile.'];
   return ['Adattatore del dato non verificato.'];
  }
 });

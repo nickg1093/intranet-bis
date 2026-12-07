@@ -10,7 +10,7 @@ function fixture(){
  const insert=db.prepare('INSERT INTO users VALUES(?,?,?,?,?,?)');
  PROFILES.forEach((p,i)=>{const [q,r]=p.split(':');insert.run(i+1,q,r,1,1,'2026-01-01');});
  insert.run(7,'sailor','member',1,1,null);insert.run(8,'captain','member',0,1,'2026-01-01');
- const accepted=new Set(PROFILES.flatMap((p,i)=>['operational','administrative'].map(k=>(i+1)+':'+k)));
+ const accepted=new Set(PROFILES.flatMap((p,i)=>['operational','administrative','discussion'].map(k=>(i+1)+':'+k)));
  initializeAuthorization(db);
  const guard=({context})=>context.block?['Il dato non appartiene al perimetro.']:[];
  const engine=createAuthorization(db,{privacy:(id,purpose)=>accepted.has(id+':'+purpose),guard});
@@ -60,7 +60,7 @@ test('Vincoli e mandati: nessun grant cosmetico, nessuna autoattribuzione, nessu
   assert.throws(()=>f.engine.apply(f.member,change(f,{targetKey:3})),{status:403});
   assert.throws(()=>f.engine.apply(f.admin,change(f,{targetKey:f.admin})),{status:403});
   assert.throws(()=>f.engine.apply(f.admin,change(f,{targetType:'default',targetKey:'captain:admin'})),{status:403});
-  assert.throws(()=>f.engine.apply(f.admin,change(f,{capability:'discussion.read',scope:'1',mode:'allow'})),{status:400});
+  assert.throws(()=>f.engine.apply(f.admin,change(f,{capability:'swaps.board_extended',scope:'*',mode:'allow'})),{status:400});
   assert.throws(()=>f.engine.apply(f.admin,change(f,{scope:'1'})),{status:400});
   f.accepted.delete('1:operational');
   assert.equal(f.engine.decide(1,'weather.read').requested,true);

@@ -81,7 +81,8 @@ export function createAuthorization(db,{privacy=()=>false,guard=()=>['Vincoli su
   if(!Array.isArray(data))reasons.push('Vincoli sui dati non verificati.');
   else reasons.push(...data);
   for(const dep of cap.requires){
-   const parent=decide(userId,dep,scope,context);
+   const parentScope=BY_ID.get(dep)?.scope===cap.scope?scope:'*';
+   const parent=decide(userId,dep,parentScope,context);
    if(!parent.effective)reasons.push('Richiede '+BY_ID.get(dep)?.label+'.');
   }
   return {...result,effective:reasons.length===0,origin:reasons.length?'Vincolo sui dati':result.origin,reasons};

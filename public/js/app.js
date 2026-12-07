@@ -27,12 +27,12 @@ import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=79';
 import { askConfirm, showNotice, beginAction, withLoading } from './ui-feedback.js';
 import { initOnboarding } from './onboarding.js?v=3';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';
-import { activateDiscussion, setDiscussionUser, openDiscussion } from './discussion.js?v=3';
+import { activateDiscussion, setDiscussionUser, openDiscussion } from './discussion.js?v=4';
 import { initPrivacy, ensurePrivacy, openCrewPrivacy } from './privacy-ui.js?v=9';
 import { initReminders, showReminder } from './reminders.js?v=2';
 import { initContentGuard } from './content-guard.js';
 import { discussionSummaryClient } from './discussion-summary.js';
-import { initDiscussionBadges, setDiscussionBadgeUser, isBoatUnread, showUnreadDiscussions } from './discussion-badges.js?v=3';
+import { initDiscussionBadges, setDiscussionBadgeUser, isBoatUnread, showUnreadDiscussions } from './discussion-badges.js?v=4';
 
 function syncReportProtection() {
   deactivateReportWatermarks();
@@ -315,7 +315,7 @@ function refreshPersonalTheme(){
  const id=currentUser.id,revision=themeRevision;
  themeFlight=fetchThemeAccount().then(u=>{if(currentUser?.id!==id||revision!==themeRevision)return;if(u.id!==id){location.reload();return;}if(!document.getElementById('btn-theme').disabled)applyAccountTheme(u.theme);}).catch(e=>{if(e.status===401)location.replace('/login.html');}).finally(()=>{themeFlight=null;});return themeFlight;
 }
-const reportsReadOnly = () => !['captain', 'inspector'].includes(currentUser?.professional_role);
+const reportsReadOnly = () => !currentUser?.discussion_access?.available;
 async function openNotificationTarget(target){
  if(!currentUser||!target)throw Error('Elemento non disponibile.');
  if(target.kind==='notice'&&target.section==='crew-calendar'){if(!openCrewPrivacy())throw Error('Chiudi la finestra aperta e riprova.');return;}
@@ -328,7 +328,7 @@ async function openNotificationTarget(target){
   await withLoading('Apertura pratica di cambio…',async()=>{await openView('cambi');await openNotificationProposal(target.id);});return;
  }
  if(target.kind==='discussion'){
-  if(!['captain','inspector'].includes(currentUser.professional_role))throw Error('Discussione non disponibile.');
+  if(reportsReadOnly())throw Error('Discussione non disponibile.');
   if(!await ensurePrivacy('discussion'))throw Error('Discussioni non attivate.');
   await openView('flotta');await showFleetTab('reports');const opened=await withLoading('Apertura discussione…',()=>openDiscussion(Number(target.id)));if(opened!==true)throw Error('Discussione non disponibile. Riprova.');return;
  }
@@ -874,6 +874,7 @@ async function appendBoatDiscussion(container, boatId) {
     }
     if (!box.isConnected || reportsReadOnly()) return;
     const entry = discussionSummaryCache.find(item => Number(item.id) === Number(boatId));
+    if(!entry){box.remove();return;}
     const count = Number(entry?.message_count || 0);
     const label = document.createElement('strong'); label.textContent = `${count} ${count === 1 ? 'messaggio' : 'messaggi'} nella discussione`;
     const link = document.createElement('button'); link.type = 'button'; link.className = 'btn btn-primary btn-sm'; link.textContent = 'Apri Discussione';
@@ -979,8 +980,8 @@ async function loadUser({ announce = true } = {}) {
   document.getElementById('fleet-tab-reports').hidden = reportsReadOnly();
   document.querySelector('.fleet-reports-panel').hidden = true;
   if (reportsReadOnly()) showFleetTab('vessel');
-  document.getElementById('btn-new-report').hidden = reportsReadOnly();
-  document.getElementById('btn-global-new-report').hidden = reportsReadOnly();
+  document.getElementById('btn-new-report').hidden = !currentUser?.discussion_access?.write_available;
+  document.getElementById('btn-global-new-report').hidden = !currentUser?.discussion_access?.write_available;
   if (u.role === 'admin' && announce && !document.getElementById('modal-admin').hidden) loadAdminUsers();
   if (currentBoatId) loadSelectedReports();
   if (!document.getElementById('fleet-reports').hidden) loadAllReports();
