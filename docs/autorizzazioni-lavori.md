@@ -125,3 +125,7 @@ Il server classifica `add` dalla decorrenza verificata, `correct` e `remove` dal
 
 ### Discussioni: pubblico non modificato
 La colonna `audience_json` conserva il pubblico dichiarato C/I dei messaggi precedenti. Il perimetro imbarcazione si applica prima di ricerca, paginazione, citazioni, contatori e notifiche. Il solo `Consenti` non aggiunge una qualifica al pubblico dei messaggi. Le risposte non ampliano il pubblico del record citato. L'estensione del pubblico reale richiede una decisione documentata e un percorso di autorizzazione/consenso specifico ancora da implementare; nessun record reale viene esteso. La lettura richiede esplicitamente la filigrana (scope personale); la concessione non la assegna in silenzio. `discussion_audience_events` registra l'evidenza del nuovo pubblico, necessaria oltre ad `audience_json`: non esiste ancora un comando di estensione in produzione. Il test usa solo record e autorizzazioni fittizi. Gli export personali rimangono un diritto dell'interessato.
+
+
+## Verifica successiva
+Matrice riga per riga: [autorizzazioni-matrice-v138.md](autorizzazioni-matrice-v138.md). La suite 316/316 copre i nuovi scenari Flotta/Preferiti, Discussioni, Assegnazioni e Documenti, oltre alle regressioni esistenti. Non equiparare il totale dei test alla copertura di tutte le capacità.
