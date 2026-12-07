@@ -23,12 +23,14 @@ router.get('/history',safe(req=>{
  const name=db.prepare("SELECT nome||' '||cognome||' · '||matricola AS label FROM users WHERE id=?");
  // L'evento è già filtrato dal mandato. I nomi servono per la tracciabilità.
  return {...page,items:page.items.map(e=>({...e,actor_label:name.get(e.actor_id)?.label||'Account '+e.actor_id,
-  target_label:e.target_type==='exception'?name.get(Number(e.target_key))?.label||'Account '+e.target_key:e.target_key,
+  target_label:e.target_type==='exception'||e.target_type.startsWith('mandate:')?name.get(Number(e.target_key))?.label||'Account '+e.target_key:e.target_key,
+  restorable:['exception','default'].includes(e.target_type),
   action_label:BY_ID.get(e.capability)?.label||e.capability}))};
 }));
 router.post('/restore',safe(req=>{
  const id=Number(req.body.eventId),event=db.prepare('SELECT * FROM authorization_events WHERE id=?').get(id);
  if(!event)fail(404,'Evento non disponibile.');
+ if(!['exception','default'].includes(event.target_type))fail(409,'Il mandato revocato dal ciclo di vita richiede una nuova attribuzione esplicita.');
  assertReady({capability:event.capability,scope:event.scope});
  const mandate=db.prepare("SELECT 1 FROM authorization_mandates WHERE actor_id=? AND operation='audit' AND capability=? AND scope IN (?, '*')").get(req.user.id,event.capability,event.scope);
  if(!mandate)fail(403,'Evento non disponibile.');
