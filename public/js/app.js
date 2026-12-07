@@ -136,7 +136,6 @@ document.addEventListener('DOMContentLoaded', () => {
   // background sospendono il polling per contenere il traffico mensile.
   setInterval(() => {
     if (document.hidden) return;
-    void loadUser({announce:false}).catch(()=>{});
     const view = [...document.querySelectorAll('.app-view')].find(panel => !panel.hidden)?.dataset.view || null;
     checkTide();
     loadVisibility();
@@ -157,6 +156,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setInterval(() => { if (!document.hidden) loadMose(); }, 4 * 60_000);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
+    void loadUser({announce:false}).catch(()=>{});
     const view = [...document.querySelectorAll('.app-view')].find(panel => !panel.hidden)?.dataset.view || null;
     refreshSession();
     checkTide();
