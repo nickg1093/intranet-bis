@@ -25,6 +25,8 @@ jobs:
       - run: npm ci
       - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.58.2
       - name: Concessione e revoca in due sessioni isolate
+        env:
+          QA_PERMISSION_FIXTURE: '1'
         run: |
           mkdir -p work/permissions-browser
           node --import ./scripts/isolated-env.mjs scripts/review-fixture.mjs >work/permissions-browser/fixture.log 2>&1 &
