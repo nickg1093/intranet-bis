@@ -1,4 +1,5 @@
-// Presentation only: use the Calendar engine's current/proposed/delta values.
+// Solo presentazione: i calcoli e le ricorrenze restano nel motore del Calendario.
+import {isRest,isWork,restCode,dateMode,dateCandidates,setPairDate,exchangePayload} from './shift-swap-dates.js?v=1';
 const metricGroups=[
  ['Ore e presenza',[['worked_actual','Presenza',true],['paid_total','Ore retribuite',true]]],
  ['Straordinari e recuperi',[['overtime_gross','Straordinario lordo',true],['shortfall','Carenza',true],['compensatory','Recupero compensativo',true],['overtime_ferial','Saldo straordinario feriale',true],['overtime_festive','Straordinario festivo',true],['overtime','Saldo straordinario complessivo',true]]],
@@ -21,8 +22,8 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
  let model=null,sequence=0,controller=null;
  const host=()=>panel;
  const clear=()=>{sequence++;model=null;controller?.abort();controller=null;host().replaceChildren();host().hidden=true;};
- const work=o=>o?.kind==='work';
- const describe=o=>!o?'Da indicare dal collega':work(o)?o.code+' · '+o.start_time+'–'+o.end_time+' · '+min(o.paid_minutes):o.kind==='comp_rest'?'Riposo compensativo':'Riposo';
+ const work=isWork;
+ const describe=o=>!o?'Turno da indicare dal collega':work(o)?o.code+' · '+o.start_time+'–'+o.end_time+' · '+min(o.paid_minutes):o.kind==='comp_rest'?'Riposo compensativo':'Riposo';
  const title=(v)=>node('h3',v,'swap-bundle-heading');
  function pairCard(x,index,{remove=null}={}){
   const c=node('article',null,'surface swap-item swap-bundle-card'),h=node('header',null,'swap-bundle-header');
@@ -33,13 +34,16 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
    const b=node('div',null,'swap-pair-side');
    b.append(node('strong',label,'swap-pair-label'));
    if(x.own_date!==x.other_date)b.append(node('time',fmt(date),'swap-pair-date'));
-   b.append(node('strong',o?.code||'Da concordare','swap-pair-code'));
+   b.append(node('strong',o?.code||'Turno da indicare dal collega','swap-pair-code'));
    if(work(o)){b.append(node('span',o.start_time+'–'+o.end_time,'swap-pair-time'));if(o.end_time<=o.start_time)b.append(node('small','Termina il giorno successivo','swap-pair-date'));b.append(node('small',min(o.paid_minutes)+' retribuite','swap-pair-paid'));}
    if(rest)b.append(node('small',describe(rest),'muted'));
    pair.append(b);
   }
   c.append(h,pair);
-  if(x.own_date!==x.other_date)c.append(node('p','Il tuo tipo di riposo rimane personale; si sposta alla data del turno ceduto.','muted'));
+  if(x.own_date!==x.other_date){
+   if(isRest(x.own_rest))c.append(node('p','Il tuo '+(x.own_rest.kind==='comp_rest'?'riposo compensativo':'riposo')+' ('+restCode(x.own_rest)+') passa dal '+fmt(x.other_date)+' al '+fmt(x.own_date)+'.','muted'));
+   c.append(node('p',isRest(x.other_rest)?'Il '+(x.other_rest.kind==='comp_rest'?'riposo compensativo':'riposo')+' del collega ('+restCode(x.other_rest)+') passa dal '+fmt(x.own_date)+' al '+fmt(x.other_date)+'.':'Il riposo del collega nella data '+fmt(x.own_date)+' deve ancora essere indicato dal collega.','muted'));
+  }
   return c;
  }
  const deltaClass=n=>n>0?'swap-delta-up':n<0?'swap-delta-down':'swap-delta-zero';
@@ -104,30 +108,65 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
  function choiceField(label,value,choices,onChange){
   const field=node('div',null,'field swap-bundle-field'),caption=node('label',label),button=node('button',null,'shift-control swap-bundle-choice');
   const id='swap-bundle-choice-'+(++sequence);caption.htmlFor=id;button.id=id;button.type='button';button.setAttribute('aria-haspopup','dialog');
-  const current=choices.find(c=>c.value===value);button.append(node('span',current?.label||'Scegli una giornata'),svg('chevron-down'));
+  const current=choices.find(c=>c.value===value);button.append(node('span',current?.label||(value?fmt(value)+' · Da verificare':'Scegli una data')),svg('chevron-down'));
   button.addEventListener('click',()=>{
    const options=node('div',null,'swap-bundle-choice-list'),filter=node('input');filter.type='search';filter.placeholder='Cerca data o codice';filter.setAttribute('aria-label','Cerca '+label.toLocaleLowerCase('it-IT'));const list=node('div',null,'swap-bundle-choices');
-   const paint=()=>{const q=filter.value.trim().toLocaleLowerCase('it-IT');list.replaceChildren();for(const item of choices.filter(c=>c.label.toLocaleLowerCase('it-IT').includes(q))){const b=node('button',item.label,'shift-control');b.type='button';b.setAttribute('aria-pressed',String(item.value===value));b.addEventListener('click',()=>{sheets.closeAll(false);onChange(item.value);});list.append(b);}if(!list.childElementCount)list.append(node('p','Nessuna corrispondenza.','muted'));};
+   const paint=()=>{const q=filter.value.trim().toLocaleLowerCase('it-IT');list.replaceChildren();for(const item of choices.filter(c=>(c.label+' '+(c.detail||'')).toLocaleLowerCase('it-IT').includes(q))){const b=node('button',null,'shift-control');b.type='button';b.append(node('span',item.label));if(item.detail)b.append(node('small',item.detail,'muted'));b.setAttribute('aria-pressed',String(item.value===value));b.addEventListener('click',()=>{sheets.closeAll(false);onChange(item.value);});list.append(b);}if(!list.childElementCount)list.append(node('p','Nessuna corrispondenza.','muted'));};
    filter.addEventListener('input',paint);options.append(filter,list);paint();sheets.open(label,options,{origin:button,focus:filter});
   });field.append(caption,button);return field;
  }
- const ownAt=date=>model?.own.find(x=>x.from===date);
- const peerAt=date=>model?.shared.find(x=>x.from===date)||model?.original?.exchanges.flatMap(x=>[x.other,x.other_rest]).find(x=>x?.from===date)||model?.publicOffer?.from===date&&model.publicOffer||null;
- function draftChoices(){
-  if(!model)return [];
-  return model.pairs.map(p=>({own_date:p.own_date,other_date:p.other_date,own:ownAt(p.own_date)||null,other:peerAt(p.other_date),own_rest:p.own_date!==p.other_date?ownAt(p.other_date)||null:null,other_rest:p.own_date!==p.other_date?peerAt(p.own_date):null}));
- }
- function ownChoices(){return model.own.filter(work).map(o=>({value:o.from,label:fmt(o.from)+' · '+describe(o)}));}
- function peerChoices(ownDate){
-  const dates=new Map();
-  for(const o of model.shared.filter(work))if(o.from===ownDate||['rest','comp_rest'].includes(ownAt(o.from)?.kind))dates.set(o.from,{value:o.from,label:fmt(o.from)+' · '+describe(o)});
-  for(const o of [model.publicOffer,...(model.original?.exchanges.map(x=>x.other)||[])].filter(work))if(o.from===ownDate||['rest','comp_rest'].includes(ownAt(o.from)?.kind))dates.set(o.from,{value:o.from,label:fmt(o.from)+' · '+describe(o)});
-  if(ownDate&&!dates.has(ownDate))dates.set(ownDate,{value:ownDate,label:fmt(ownDate)+' · turno da indicare'});
-  for(const o of model.own.filter(x=>['rest','comp_rest'].includes(x.kind)))if(!dates.has(o.from))dates.set(o.from,{value:o.from,label:fmt(o.from)+' · turno da indicare'});
-  return [...dates.values()].sort((a,b)=>a.value.localeCompare(b.value));
- }
+ // Le mappe sono ricostruite a ogni ingresso: consultare tutte le date non ripete scansioni del calendario.
+ const ownAt=date=>model?.ownByDate.get(date);
+ const peerAt=date=>model?.peerByDate.get(date)||null;
+ const candidates=i=>dateCandidates(model.own,peerAt,model.pairs,i);
+ const dateLabel=o=>fmt(o.from)+' · '+(isRest(o)?restCode(o):describe(o));
+ const options=(rows,side)=>rows.map(o=>({value:o.from,label:dateLabel(o),detail:side==='incoming'?describe(peerAt(o.from)):side==='outgoing'?(peerAt(o.from)?restCode(peerAt(o.from)):'Riposo del collega da indicare'):undefined}));
  const invalidate=()=>{if(model?.pending?.uncertain)throw Error('Esito non confermato. Riprova lo stesso invio o controlla I miei cambi.');if(model)model.pending=null;};
- function change(i,key,value){try{invalidate();const p=model.pairs[i];p[key]=value;if(key==='own_date'&&!peerChoices(value).some(x=>x.value===p.other_date))p.other_date=value;render();host().querySelectorAll('[data-pair-index="'+i+'"] .swap-bundle-choice')[key==='own_date'?0:1]?.focus({preventScroll:true});}catch(e){error(e.message);}}
+ function change(i,key,value){
+  try{
+   invalidate();const p=model.pairs[i],next=setPairDate(p,p.mode,key,value,candidates(i));
+   model.pairs[i]=next.pair;model.message=next.cleared?'L’altra data non è più compatibile: sceglila di nuovo.':'';
+   render();
+   const fields=host().querySelectorAll('[data-pair-index="'+i+'"] .swap-bundle-choice');
+   fields[p.mode==='same'||key==='other_date'?0:1]?.focus({preventScroll:true});
+  }catch(e){error(e.message);}
+ }
+ function changeMode(i,mode){
+  try{
+   const p=model.pairs[i];if(p.mode===mode)return;invalidate();
+   // Non trasformare in automatico una data di lavoro in un riposo o viceversa.
+   model.pairs[i]={mode,own_date:'',other_date:''};
+   model.message='Scegli '+(mode==='same'?'la data del cambio.':'entrambe le giornate.');render();
+   host().querySelector('[data-pair-index="'+i+'"] [data-date-mode="'+mode+'"]')?.focus({preventScroll:true});
+  }catch(e){error(e.message);}
+ }
+ function modeControl(i,p){
+  const block=node('div',null,'field'),caption=node('label','Quando avviene il cambio?'),buttons=node('div',null,'shift-form-actions');
+  buttons.setAttribute('role','group');buttons.setAttribute('aria-label','Quando avviene il cambio?');
+  for(const [mode,label] of [['same','Stessa giornata'],['two','Due giornate']]){
+   const b=node('button',label,'shift-control');b.type='button';b.dataset.dateMode=mode;b.setAttribute('aria-pressed',String(p.mode===mode));b.addEventListener('click',()=>changeMode(i,mode));buttons.append(b);
+  }block.append(caption,buttons);return block;
+ }
+ function pairFields(i,p){
+  const grid=node('div',null,'swap-bundle-fields'),allowed=candidates(i);
+  if(p.mode==='same'){
+   grid.append(choiceField('Data del cambio',p.own_date,options(allowed.same),v=>change(i,'own_date',v)));
+   if(p.own_date){
+    const own=ownAt(p.own_date),peer=peerAt(p.own_date);
+    grid.append(node('p','Turno che cedo: '+describe(own),'muted'),node('p','Turno che ricevo: '+describe(peer),'muted'));
+   }
+   grid.append(node('p','I due turni si invertono nella stessa data.','muted'));
+  }else{
+   grid.append(choiceField('In che giorno lavorerai tu?',p.other_date,options(allowed.incoming,'incoming'),v=>change(i,'other_date',v)));
+   if(p.other_date)grid.append(node('p','Prima del cambio: '+(restCode(ownAt(p.other_date))||'Riposo da verificare')+' · '+describe(peerAt(p.other_date)),'muted'));
+   grid.append(choiceField('In che giorno lavorerà il collega?',p.own_date,options(allowed.outgoing,'outgoing'),v=>change(i,'own_date',v)));
+   if(p.own_date)grid.append(node('p','Prima del cambio: '+describe(ownAt(p.own_date))+' · '+(peerAt(p.own_date)?restCode(peerAt(p.own_date))||'Giornata del collega da verificare':'Riposo del collega da indicare'),'muted'));
+   if(p.own_date&&p.other_date&&isRest(ownAt(p.other_date))){
+    const rest=ownAt(p.other_date);grid.append(node('p','Il tuo '+(rest.kind==='comp_rest'?'riposo compensativo':'riposo')+' passa dal '+fmt(p.other_date)+' al '+fmt(p.own_date)+'. Un solo cambio, due giornate.','muted'));
+   }else grid.append(node('p','Con due giornate servono entrambe le date. La seconda data non viene compilata da sola.','muted'));
+  }
+  return grid;
+ }
  function render(){
   const m=model;if(!m)return;host().replaceChildren();host().hidden=false;
   host().append(title(m.original?'Controproposta':'Proposta di cambio'),node('p',m.peer.name+' · '+(m.peer.qualification==='captain'?'Comandante':'Marinaio'),'swap-meta'));
@@ -139,41 +178,45 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
    const header=node('header',null,'swap-bundle-header');header.append(node('strong','Scambio '+(i+1)));
    if(m.pairs.length>1){const b=btn('Rimuovi scambio '+(i+1),()=>{invalidate();m.pairs.splice(i,1);render();},false,'trash');b.className='shift-control swap-bundle-remove';b.setAttribute('aria-label','Rimuovi scambio '+(i+1));b.querySelector('span').className='swap-visually-hidden';header.append(b);}
    article.append(header);
-   const grid=node('div',null,'swap-bundle-fields');
-   grid.append(choiceField('Turno che cedo',p.own_date,ownChoices(),v=>change(i,'own_date',v)),choiceField('Turno che ricevo',p.other_date,peerChoices(p.own_date),v=>change(i,'other_date',v)));
-   article.append(grid);
-   if(p.own_date&&p.other_date&&p.own_date!==p.other_date){const rest=ownAt(p.other_date);article.append(node('p',rest?'Il tuo '+(rest.kind==='comp_rest'?'riposo compensativo':'riposo')+' passa dal '+fmt(p.other_date)+' al '+fmt(p.own_date)+'.':'Per due date deve risultare un tuo riposo nella giornata che ricevi.','muted'));}
-   if(p.other_date&&!peerAt(p.other_date))article.append(node('p','Turno del collega non condiviso: sarà il destinatario a indicarlo.','muted'));
+   article.append(modeControl(i,p),pairFields(i,p));
    list.append(article);
   }
   host().append(list);
-  const add=btn('Aggiungi un altro turno',()=>{invalidate();if(m.pairs.length>=20)throw Error('Massimo 20 scambi per trattativa.');m.pairs.push({own_date:'',other_date:''});render();host().querySelector('[data-pair-index="'+(m.pairs.length-1)+'"] button')?.focus();},false,'plus');add.disabled=m.pairs.length>=20;host().append(add);
+  if(m.message){const message=node('p',m.message,'muted');message.setAttribute('role','status');host().append(message);}
+  const add=btn('Aggiungi un altro turno',()=>{invalidate();if(m.pairs.length>=20)throw Error('Massimo 20 scambi per trattativa.');m.pairs.push({mode:'same',own_date:'',other_date:''});render();host().querySelector('[data-pair-index="'+(m.pairs.length-1)+'"] button')?.focus();},false,'plus');add.disabled=m.pairs.length>=20;host().append(add);
   const actions=node('div',null,'swap-actions');actions.append(btn('Verifica proposta',preview,true,'check'),btn('Annulla',async()=>{if(m.pending?.uncertain&&!await askConfirm('Esito non confermato. Controlla I miei cambi prima di inviare di nuovo.','Torna ai cambi'))return;await finish();},false,'close'));host().append(actions);
  }
  async function start({peer,original=null,offer=null,share=null,ownDate='',otherDate='',ownKind=null}){
   const stamp=++sequence,context=original?'?thread='+encodeURIComponent(original.id):offer?'?offer='+encodeURIComponent(offer.id):'';
   const [own,shared]=await Promise.all([api('/bundles/calendar'),api('/bundles/peer/'+encodeURIComponent(peer.key)+context)]);
   if(stamp!==sequence)return;
-  model={peer,original,offer_id:offer?.id||original?.offer_id||null,publicOffer:offer?.offer||null,share_id:share?.id||null,own,shared,pairs:[],pending:null};
-  if(original)model.pairs=original.exchanges.map(x=>({own_date:x.own_date,other_date:x.other_date}));
+  const ownByDate=new Map(own.map(o=>[o.from,o]));
+  const peerByDate=new Map([offer?.offer,...(original?.exchanges.flatMap(x=>[x.other,x.other_rest])||[]),...shared].filter(Boolean).map(o=>[o.from,o]));
+  model={peer,original,offer_id:offer?.id||original?.offer_id||null,share_id:share?.id||null,own,ownByDate,peerByDate,pairs:[],pending:null};
+  if(original)model.pairs=original.exchanges.map(x=>({mode:dateMode(x.own_date,x.other_date),own_date:x.own_date,other_date:x.other_date}));
   else {
    const incoming=otherDate||offer?.offer?.from||(share?.offer?.kind==='work'?share.date:'')||'';
-   let ownSelected=ownKind==='rest'||ownKind==='comp_rest'?'':ownDate;
-   const ownWork=own.find(x=>x.from===incoming&&work(x));
-   if(!ownSelected&&ownWork&&ownKind!=='rest'&&ownKind!=='comp_rest')ownSelected=incoming;
-   model.pairs=[{own_date:ownSelected||'',other_date:incoming||ownSelected||''}];
+   const restEntry=ownKind==='rest'||ownKind==='comp_rest';
+   const selected=own.find(x=>x.from===incoming);
+   let ownSelected=restEntry?'':ownDate;
+   const mode=restEntry||isRest(selected)?'two':dateMode(ownSelected,incoming,ownKind);
+   if(mode==='same'){const date=ownSelected||incoming;const ok=own.some(x=>x.from===date&&work(x));model.pairs=[{mode,own_date:ok?date:'',other_date:ok?date:''}];}
+   else model.pairs=[{mode,own_date:ownSelected&&work(ownAt(ownSelected))?ownSelected:'',other_date:isRest(selected)?incoming:''}];
+
   }
   render();host().querySelector('button')?.focus({preventScroll:true});
  }
- function body(m){return {id:m.original?.id||m.pending?.id||crypto.randomUUID(),...(m.original?{thread_id:m.original.id,revision:m.original.revision}:{}),peer:m.peer.key,...(m.offer_id?{offer_id:m.offer_id}:{}),...(m.share_id?{share_id:m.share_id}:{}),exchanges:m.pairs.map(x=>({...x}))};}
+ function body(m){return {id:m.original?.id||m.pending?.id||crypto.randomUUID(),...(m.original?{thread_id:m.original.id,revision:m.original.revision}:{}),peer:m.peer.key,...(m.offer_id?{offer_id:m.offer_id}:{}),...(m.share_id?{share_id:m.share_id}:{}),exchanges:exchangePayload(m.pairs)};}
  async function preview(){
   const m=model;if(!m)return;
-  if(m.pairs.some(x=>!x.own_date||!x.other_date))throw Error('Completa le due giornate di ogni scambio.');
+  if(m.pairs.some(x=>!x.own_date||!x.other_date||x.mode==='two'&&x.own_date===x.other_date))throw Error('Completa le date di ogni cambio prima della verifica.');
   if(m.pending?.uncertain){review(m,m.pending.result);return;}
   const request=body(m);m.pending={id:request.id,operation_id:crypto.randomUUID(),request};
+  const pending=m.pending;
   const result=await api('/bundles/preview','POST',request);
-  if(model!==m)return;
-  m.pending.result=result;review(m,result);
+  // Una risposta non deve riaprire una verifica relativa a date ormai modificate.
+  if(model!==m||m.pending!==pending)return;
+  pending.result=result;review(m,result);
  }
  function review(m,result){
   const details=node('div',null,'swap-bundle-list');

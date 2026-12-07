@@ -441,12 +441,44 @@ export const guideGroups = [
         "path": "Cambio turno → Nuovo cambio → Proponi a un collega",
         "steps": [
           "Cerca un collega abilitato della tua mansione.",
-          "Scegli il turno che cedi e quello che ricevi.",
+          "Scegli «Stessa giornata» oppure «Due giornate» e le date richieste.",
           "Usa «Aggiungi un altro turno» se necessario.",
           "Usa «Verifica proposta», controlla Cedi e Ricevi, poi «Invia proposta»."
         ],
         "after": "Il collega riceve una proposta in ALI Utility; non viene inviata l’email aziendale.",
         "note": "Se non compare può non avere attivato reperibilità o condivisione.",
+        "anchor": "#swap-bundle-panel"
+      },
+      {
+        "id": "cambi-stessa-giornata",
+        "title": "Cambiare turno nella stessa giornata",
+        "access": "swap",
+        "purpose": "Invertire due turni nello stesso giorno.",
+        "path": "Cambio turno → Nuovo cambio → Proponi a un collega / Prospetto / risposta in Bacheca",
+        "steps": [
+          "Scegli «Stessa giornata».",
+          "Seleziona «Data del cambio».",
+          "Leggi «Turno che cedo» e «Turno che ricevo». Se il turno non è condiviso, sarà il collega a indicarlo.",
+          "Usa «Verifica proposta» e «Invia proposta»."
+        ],
+        "after": "L’accordo non aggiorna i calendari: solo il mittente incaricato può confermare dopo l’invio dell’email.",
+        "note": "Un solo giorno; nessun riposo dedotto da un calendario vuoto.",
+        "anchor": "#swap-bundle-panel"
+      },
+      {
+        "id": "cambi-spostare-riposo",
+        "title": "Spostare un riposo con un cambio su due giornate",
+        "access": "swap",
+        "purpose": "Spostare R (riposo) o RC (riposo compensativo), mantenendo il proprio tipo di riposo.",
+        "path": "Cambio turno → proposta → Due giornate (anche dal riposo nel Calendario)",
+        "steps": [
+          "Scegli «Due giornate».",
+          "In «In che giorno lavorerai tu?» seleziona un tuo R o RC, ad esempio 09/12/2026 · R.",
+          "In «In che giorno lavorerà il collega?» scegli un tuo giorno di lavoro, ad esempio 12/12/2026.",
+          "Controlla «Il tuo riposo passa dal 09/12/2026 al 12/12/2026» e usa «Verifica proposta»."
+        ],
+        "after": "Se il collega lavora il 9 e ha RC il 12, dopo la conferma tu lavori il 9 e hai R il 12; lui ha RC il 9 e lavora il 12. Entrambi i calendari cambiano soltanto dopo la conferma finale dell’incaricato.",
+        "note": "«Turno da indicare dal collega» significa non condiviso, non riposo verificato. Servono due date: non esistono debiti di riposo o aggiornamenti parziali.",
         "anchor": "#swap-bundle-panel"
       },
       {
@@ -456,9 +488,9 @@ export const guideGroups = [
         "purpose": "Concordare più giornate con lo stesso collega, anche R e RC.",
         "path": "Cambio turno → Prospetto o Proponi a un collega → proposta",
         "steps": [
-          "Scegli il primo turno che cedi e quello che ricevi.",
-          "Usa «Aggiungi un altro turno» per ogni altra coppia.",
-          "Per R (riposo) o RC (riposo compensativo) controlla le date di destinazione e lo spostamento del riposo.",
+          "Scegli «Stessa giornata» o «Due giornate» per il primo abbinamento.",
+          "Compila le date e controlla i turni che cedi e ricevi.",
+          "Usa «Aggiungi un altro turno» per aggiungere un altro abbinamento completo.",
           "Usa «Verifica proposta», leggi «Cedi» e «Ricevi» e le differenze, poi «Invia proposta»."
         ],
         "after": "Il collega può accettare o modificare l’intera proposta. L’accordo non aggiorna ancora i calendari.",
@@ -487,7 +519,7 @@ export const guideGroups = [
         "purpose": "Completare un cambio concordato.",
         "path": "Cambio turno → I miei cambi → In corso",
         "steps": [
-          "Dopo l’accordo il mittente incaricato usa «Prepara email»: per proposta diretta o Prospetto è il proponente; per Bacheca chi ha risposto.",
+          "Dopo l’accordo il mittente indicato nella pratica usa «Prepara email». Nelle nuove pratiche di Bacheca è normalmente chi ha pubblicato l’offerta; in Prospetto e proposta privata chi ha avviato la proposta. Per le pratiche precedenti vale il mittente già assegnato.",
           "Controlla destinatari, eventuale Cc autorizzata, oggetto e testo. Usa «Apri nell’app di posta», «Copia email completa» o «Copia solo il testo».",
           "Invia davvero attraverso il tuo servizio di posta: aprire o copiare la bozza non aggiorna i calendari.",
           "Solo dopo l’invio usa «Ho inviato l’email e confermo il cambio». Controlla tutte le date e conferma l’azione finale."
@@ -1022,12 +1054,28 @@ export const guideGroups = [
         "steps": [
           "Apri «Da approvare» o «Utenti».",
           "Cerca per nome, matricola o gruppo.",
-          "Verifica «Qualifica» (Comandante, Marinaio, Ispettore), «Accesso» e gruppo.",
-          "Usa «Approva accesso» o «Salva» e conferma."
+          "Usa «Modifica» e verifica Qualifica, Accesso e Gruppo nella finestra.",
+          "Usa «Approva accesso» per la registrazione e conferma."
         ],
         "after": "L’accesso e la qualifica vengono aggiornati solo dopo il salvataggio.",
         "note": "Qualifica operativa e accesso amministrativo sono distinti.",
         "anchor": "#btn-admin"
+      },
+      {
+        "id": "admin-edit",
+        "title": "Modificare un account",
+        "access": "admin",
+        "purpose": "Aggiornare qualifica operativa, accesso o gruppo senza spostare l’elenco.",
+        "path": "Altre azioni → Gestione utenti → Utenti → Modifica",
+        "steps": [
+          "Cerca l’account e usa «Modifica».",
+          "Scegli «Qualifica» (Comandante, Marinaio, Ispettore), «Accesso» e «Gruppo».",
+          "Usa «Salva modifiche» quando disponibile e conferma.",
+          "Per uscire senza salvare usa «Annulla» o «Chiudi» e conferma."
+        ],
+        "after": "Tornano visibili l’elenco, la ricerca e il tab originari; soltanto le modifiche confermate cambiano l’account.",
+        "note": "Qualifica non equivale ad accesso amministrativo. Non puoi revocare il tuo stesso ruolo amministratore.",
+        "anchor": "#admin-edit-modal"
       },
       {
         "id": "admin-deactivate",
@@ -1036,7 +1084,7 @@ export const guideGroups = [
         "purpose": "Gestire un account che non deve più accedere.",
         "path": "Gestione utenti → Utenti",
         "steps": [
-          "Cerca l’account corretto.",
+          "Cerca l’account corretto e usa «Modifica».",
           "Usa «Disattiva account» o l’azione di eliminazione solo se appropriata.",
           "Leggi e conferma le conseguenze."
         ],

@@ -529,3 +529,10 @@
 .swap-page .swap-roster-table td{position:relative}
 .swap-page .swap-roster-table .swap-visually-hidden{inset:0 auto auto 0}
 .swap-page .swap-roster-scroll .swap-roster-table{width:max-content;min-width:100%}
+
+/* Le etichette delle due date devono restare leggibili anche con testo ingrandito. */
+.swap-bundle-card .field{min-width:0}.swap-bundle-card [data-date-mode]{flex:1 1 9rem;min-width:0;white-space:normal}.swap-bundle-card [data-date-mode][aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.swap-bundle-fields{min-width:0}.swap-bundle-fields>p{margin:0;min-width:0;overflow-wrap:anywhere;grid-column:1/-1}
+
+/* Una scelta data mantiene il codice principale distinto dal dato del collega. */
+.swap-page .swap-bundle-choices button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;white-space:normal}.swap-page .swap-bundle-choices button>small{font-weight:400;text-align:start;overflow-wrap:anywhere;min-width:0}

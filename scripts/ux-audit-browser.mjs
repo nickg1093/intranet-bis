@@ -109,9 +109,36 @@ try{
    if(!await page.locator('#nav-more').evaluate(e=>e.open))await page.locator('#nav-more summary').click();
    await page.locator('#btn-admin').click();await page.locator('#admin-users .admin-user').first().waitFor();await page.locator('#ui-loading').waitFor({state:'hidden'});
    assert.equal(await page.locator('.admin-service-tools').evaluate(e=>e.open),false);
-   const row=page.locator('.admin-user').filter({hasText:'DEMO2@example.invalid'});await row.waitFor();if(!await row.locator('details').evaluate(n=>n.open))await row.locator('summary').click();const group=row.locator('[data-field=group]'),original=await group.inputValue();
-   await group.fill('Gruppo QA non salvato');assert.equal(await row.locator('.admin-draft-status').isVisible(),true);await capture(page,'E14-modifica-non-salvata',width,theme);
-   await group.fill(original);assert.equal(await row.locator('.admin-draft-status').isHidden(),true);
+   const row=page.locator('.admin-user').filter({hasText:'DEMO2@example.invalid'});await row.waitFor();await capture(page,'E14-elenco-utenti',width,theme);
+   await row.getByRole('button',{name:'Modifica',exact:true}).click();const edit=page.locator('#admin-edit-modal');await edit.waitFor();
+   const group=edit.locator('#admin-edit-group'),original=await group.inputValue(),save=edit.locator('#admin-edit-save');
+   assert.equal(await save.isDisabled(),true);
+   await group.fill('Gruppo QA non salvato');assert.equal(await edit.locator('#admin-edit-dirty').isVisible(),true);assert.equal(await save.isEnabled(),true);
+   await capture(page,'E14-modifica-non-salvata',width,theme);
+   const rects=()=>edit.locator('#admin-edit-qualification-trigger,#admin-edit-access-trigger,#admin-edit-group').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return [r.x,r.y,r.width,r.height];}));
+   await edit.locator('#admin-edit-qualification-trigger').scrollIntoViewIfNeeded();const before=await rects();await edit.locator('#admin-edit-qualification-trigger').click();await page.locator('#admin-edit-qualification-choices').waitFor();const after=await rects();
+   assert.ok(before.every((r,i)=>r.every((v,j)=>Math.abs(v-after[i][j])<=1)),'Admin menu moved fields');
+   await capture(page,'E14-tendina-qualifica',width,theme);await page.keyboard.press('Escape');await page.locator('#admin-edit-qualification-choices').waitFor({state:'hidden'});assert.equal(await edit.isVisible(),true);
+   await edit.locator('#admin-edit-close').click();await page.locator('.ui-confirm').waitFor();await page.locator('.ui-confirm').getByRole('button',{name:'Annulla',exact:true}).click();assert.equal(await group.inputValue(),'Gruppo QA non salvato');
+   await page.keyboard.press('Escape');await page.locator('.ui-confirm').getByRole('button',{name:'Esci senza salvare',exact:true}).click();await edit.waitFor({state:'hidden'});
+   assert.equal(await row.getByRole('button',{name:'Modifica',exact:true}).evaluate(n=>n===document.activeElement),true);
+   await row.getByRole('button',{name:'Modifica',exact:true}).click();await edit.waitFor();assert.equal(await group.inputValue(),original);assert.equal(await save.isDisabled(),true);await edit.locator('#admin-edit-close').click();await edit.waitFor({state:'hidden'});
+   if(width===390&&theme==='dark'){
+    // Prova reale di salvataggio su account fittizio, con un errore simulato prima dell'invio riuscito.
+    const targetId=await row.getAttribute('data-user-id'),pattern='**/api/admin/users/'+targetId;
+    await row.getByRole('button',{name:'Modifica',exact:true}).click();await edit.waitFor();await group.fill('Gruppo QA salvato');
+    const fail=async route=>{if(route.request().method()==='PATCH'){await pause(400);return route.fulfill({status:503,json:{error:'Errore di rete dimostrativo'}});}return route.continue();};
+    await page.route(pattern,fail);await save.click();await page.locator('.ui-confirm').getByRole('button',{name:'Salva',exact:true}).click();
+    await edit.locator('#admin-edit-status').getByText('Errore di rete dimostrativo',{exact:true}).waitFor();await page.locator('#ui-loading').waitFor({state:'hidden'});assert.equal(await group.inputValue(),'Gruppo QA salvato');assert.equal(await save.isEnabled(),true);
+    await page.unroute(pattern,fail);
+    let writes=0;const slow=async route=>{if(route.request().method()==='PATCH'){writes++;await pause(400);}return route.continue();};await page.route(pattern,slow);
+    await save.click();await page.locator('.ui-confirm').getByRole('button',{name:'Salva',exact:true}).click();await page.locator('#ui-loading').waitFor({state:'visible'});assert.equal(await save.isDisabled(),true);
+    await edit.waitFor({state:'hidden'});assert.equal(writes,1);await page.unroute(pattern,slow);
+    assert.match(await row.innerText(),/Gruppo QA salvato/);
+    await row.getByRole('button',{name:'Modifica',exact:true}).click();await edit.waitFor();await group.fill(original);await save.click();await page.locator('.ui-confirm').getByRole('button',{name:'Salva',exact:true}).click();await edit.waitFor({state:'hidden'});
+    assert.match(await row.innerText(),new RegExp(original));
+    await row.getByRole('button',{name:'Modifica',exact:true}).click();await edit.waitFor();await page.evaluate(()=>document.documentElement.style.fontSize='200%');await capture(page,'E14-modifica-200pct',width,theme,{enlarged:true});await page.evaluate(()=>document.documentElement.style.fontSize='');await page.keyboard.press('Escape');await edit.waitFor({state:'hidden'});
+   }
    await page.locator('.admin-service-tools summary').click();await capture(page,'E14-strumenti-servizio',width,theme);await page.locator('.modal-close-admin').click();
    if(width===390&&theme==='dark'){
     await page.evaluate(()=>document.documentElement.style.fontSize='200%');

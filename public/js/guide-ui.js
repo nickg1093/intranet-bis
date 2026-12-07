@@ -1,11 +1,11 @@
 // Read-only guide. No operational API, synthetic clicks, preference or consent writes.
-import {guideGroups} from './guide-catalog.js?v=1';
+import {guideGroups} from './guide-catalog.js?v=2';
 import {openDetailDialog,closeDetailDialog} from './detail-dialog.js?v=2';
 
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
 const button=(text,action,cls='btn btn-secondary')=>{const b=node('button',text,cls);b.type='button';b.addEventListener('click',action);return b;};
 const normal=s=>String(s||'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase('it');
-const aliases={barca:['barca','imbarcazione','imbarcazioni','barche','flotta','assegnazioni'],barche:['barca','imbarcazione','assegnazioni'],due:['due','piu','altro'],date:['date','giornate','giorni'],turni:['turni','turno'],turno:['turno','turni'],fermata:['fermata','partenza','partenze'],password:['password','accesso'],pdf:['pdf','documento','documenti'],mail:['mail','email'],preferiti:['preferiti','preferite'],cambio:['cambio','cambi'],cambiare:['cambiare','cambio','modificare'],nebbia:['nebbia','visibilita'],riposo:['riposo','rc','giornata']};
+const aliases={stesso:['stesso','stessa'],giorno:['giorno','giornata','giornate'],r:['riposo'],rc:['riposo compensativo'],spostare:['spostare','sposta','passa'],barca:['barca','imbarcazione','imbarcazioni','barche','flotta','assegnazioni'],barche:['barca','imbarcazione','assegnazioni'],due:['due','piu','altro'],date:['date','giornate','giorni'],turni:['turni','turno'],turno:['turno','turni'],fermata:['fermata','partenza','partenze'],password:['password','accesso'],pdf:['pdf','documento','documenti'],mail:['mail','email'],preferiti:['preferiti','preferite'],cambio:['cambio','cambi'],cambiare:['cambiare','cambio','modificare'],nebbia:['nebbia','visibilita'],riposo:['riposo','rc','giornata']};
 const roles={guest:'',member:'',swap:'Comandante e Marinaio',discussion:'Comandante e Ispettore',crew:'Qualifiche operative · secondo autorizzazioni',admin:'Amministratore'};
 export function guideAllowed(entry,account){
  if(entry.access==='guest')return true;

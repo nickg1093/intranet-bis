@@ -6,7 +6,7 @@ import {initNotifications,setNotificationUser,refreshNotifications} from './noti
 import {initCatalogReports,openCatalogReports} from './shift-catalog-reports-ui.js?v=65';
 import {initSwapActivity,setSwapActivityUser,clearSwapActivityNotice} from './shift-swap-activity.js?v=66';
 import { formatInstant } from './date-format.js';
-import { activateSwapView, deactivateSwapView, handleSwapBack, requestSwapHome, openNotificationProposal } from './shift-swaps-ui.js?v=91';
+import { activateSwapView, deactivateSwapView, handleSwapBack, requestSwapHome, openNotificationProposal } from './shift-swaps-ui.js?v=92';
 import {applyAccountTheme,fetchThemeAccount,saveAccountTheme} from './account-theme.js?v=60';
 import { tideCategory } from './tide-category.js';
 import { initUiPreferences,setPreferenceAccount } from './preferences-ui.js?v=62';
@@ -25,7 +25,7 @@ import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=5';
 import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-ui.js?v=12';
 import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=79';
 import { askConfirm, showNotice, beginAction, withLoading } from './ui-feedback.js';
-import { initOnboarding } from './onboarding.js?v=2';
+import { initOnboarding } from './onboarding.js?v=3';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';
 import { activateDiscussion, setDiscussionUser, openDiscussion } from './discussion.js?v=3';
 import { initPrivacy, ensurePrivacy, openCrewPrivacy } from './privacy-ui.js?v=9';
@@ -278,6 +278,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('admin-search').addEventListener('input', renderAdminUsers);
   document.getElementById('admin-show-inactive').addEventListener('change', renderAdminUsers);
+  initAdminEditor();
   document.getElementById('fleet-tab-vessel').addEventListener('click', () => showFleetTab('vessel'));
   document.getElementById('fleet-tab-reports').addEventListener('click', () => showFleetTab('reports'));
   document.querySelector('.fleet-tabs').addEventListener('keydown', event => {
@@ -959,6 +960,7 @@ async function loadUser({ announce = true } = {}) {
   const u = await res.json();
   if(currentUser&&currentUser.id!==u.id){location.reload();return;}
   currentUser = u;
+  if(u.role!=='admin'){if(adminEdit)finishAdminEditor();document.getElementById('modal-admin').hidden=true;adminUsers=[];++adminLoadRequest;}
   setPreferenceAccount(u.id);
   applyAccountTheme(u.theme);
   const canUseSwaps=['captain','sailor'].includes(u.professional_role);
@@ -987,23 +989,25 @@ async function loadUser({ announce = true } = {}) {
   document.getElementById('prof-cog').textContent = u.cognome;
 }
 
-// Conserva le bozze delle altre righe e scarta le risposte ormai superate.
-let adminLoadRequest = 0, adminMutationPending = false;
-const adminDrafts = new Map();
+// Le bozze restano nella finestra, non alterano l’elenco. Le risposte obsolete non sostituiscono i dati di un altro account.
+let adminLoadRequest = 0, adminMutationPending = false, adminEdit=null, adminClosing=false;
+const adminHistoryKey='aliAdminEdit';
+const adminEl=id=>document.getElementById(id);
+const qualificationNames={sailor:'Marinaio',captain:'Comandante',inspector:'Ispettore'};
 async function loadAdminUsers() {
-  const request = ++adminLoadRequest;
+  const request = ++adminLoadRequest, accountId=currentUser?.id;
   try {
     const response = await fetch('/api/admin/users', { cache: 'no-store' });
     if (!response.ok) throw new Error('Elenco utenti non disponibile.');
     const users = await response.json();
-    if (request !== adminLoadRequest) return false;
+    if (request !== adminLoadRequest||currentUser?.id!==accountId||currentUser?.role!=='admin') return false;
     adminUsers = users;
     document.getElementById('admin-tab-count').textContent=users.filter(isPendingUser).length;
     const pending = users.filter(user => user.active && user.verified && !user.approved_at).length;
     const badge = document.getElementById('admin-pending-count');
     badge.hidden = true; badge.textContent = pending;
     document.getElementById('btn-admin').setAttribute('aria-label', pending ? `Gestione utenti: ${pending} in attesa di approvazione` : 'Gestione utenti');
-    if (!adminMutationPending) renderAdminUsers();
+    if (!adminMutationPending&&!adminEdit) renderAdminUsers();
     return true;
   } catch (error) {
     if (request === adminLoadRequest) document.getElementById('admin-status').textContent = error.message;
@@ -1034,77 +1038,123 @@ function selectAdminTab(tab) {
   renderAdminUsers();
 }
 function renderAdminUsers() {
-  if (adminMutationPending) return;
-  const query = document.getElementById('admin-search').value.trim().toLocaleLowerCase('it');
-  const showInactive = document.getElementById('admin-show-inactive').checked;
-  const users = adminUsers.map(user => ({ ...user, ...adminDrafts.get(String(user.id)) })).filter(user => (adminTab === 'pending' ? isPendingUser(user) : !isPendingUser(user) && (showInactive || user.active)) && [user.nome, user.cognome, user.matricola, user.email, user.group_name]
-    .some(value => String(value || '').toLocaleLowerCase('it').includes(query)));
-  document.getElementById('admin-count').textContent = users.length ? `${users.length} ${adminTab === 'pending' ? users.length===1?'richiesta da approvare':'richieste da approvare' : users.length===1?'utente visualizzato':'utenti visualizzati'}` : adminTab === 'pending' ? 'Nessuna richiesta in attesa di approvazione.' : 'Nessun utente corrisponde alla ricerca.';
-  const list = document.getElementById('admin-users');
-  const openIds=new Set([...list.querySelectorAll('.admin-user details[open]')].map(node=>node.closest('[data-user-id]').dataset.userId));
-  list.innerHTML = users.map(user => `<article class="admin-user" data-user-id="${user.id}">
-    <div><strong>${escapeHtml(user.nome)} ${escapeHtml(user.cognome)}</strong><small>Matricola ${escapeHtml(user.matricola)} · ${escapeHtml(user.email)} · ${!user.active ? 'Disattivato' : !user.approved_at ? 'In attesa di approvazione' : 'Attivo'}</small></div>
-    <p class="measurement-meta">${escapeHtml(({sailor:"Marinaio",captain:"Comandante",inspector:"Ispettore"})[user.professional_role]||"Qualifica non definita")} · ${user.role==="admin"?"Amministratore":"Utente"}${user.group_name?" · "+escapeHtml(user.group_name):""}</p>
-    <p class="admin-draft-status" role="status" ${adminDrafts.has(String(user.id))?'':'hidden'}>Modifiche non salvate</p>
-    <details class="admin-user-edit" ${openIds.has(String(user.id))||adminDrafts.has(String(user.id))||isPendingUser(user)?"open":""}><summary>Modifica account</summary><div class="admin-user-edit-fields">
-    <label>Gruppo<input data-field="group" data-id="${user.id}" value="${escapeHtml(user.group_name)}" maxlength="50"></label>
-    <label>Qualifica<select data-field="professional_role" data-id="${user.id}"><option value="sailor" ${user.professional_role === 'sailor' ? 'selected' : ''}>Marinaio</option><option value="captain" ${user.professional_role === 'captain' ? 'selected' : ''}>Comandante</option><option value="inspector" ${user.professional_role === 'inspector' ? 'selected' : ''}>Ispettore</option></select></label>
-    <label>Accesso<select data-field="role" data-id="${user.id}"><option value="member" ${user.role === 'member' ? 'selected' : ''}>Utente</option><option value="admin" ${user.role === 'admin' ? 'selected' : ''}>Amministratore</option></select></label>
-    <div class="admin-user-actions">${user.active && user.verified && !user.approved_at ? `<button class="btn btn-primary btn-sm" data-action="approve" data-id="${user.id}" type="button">Approva accesso</button>` : `<button class="btn btn-primary btn-sm" data-action="save" data-id="${user.id}" type="button">Salva</button>`}${user.id !== currentUser?.id ? `<button class="btn btn-secondary btn-sm" data-action="reset" data-id="${user.id}" type="button">Disattiva account</button><button class="btn btn-secondary btn-sm" data-action="delete" data-id="${user.id}" type="button">Elimina se senza cronologia</button>` : ''}</div>
-    </div></details>
-  </article>`).join('');
-  list.querySelectorAll('[data-field]').forEach(control => control.addEventListener('input', () => {
-    const id = control.dataset.id, field = control.dataset.field === 'group' ? 'group_name' : control.dataset.field;
-    const original=adminUsers.find(user=>String(user.id)===id);
-    const draft={...adminDrafts.get(id),[field]:control.value};
-    for(const key of Object.keys(draft))if(String(original?.[key]??'')===String(draft[key]??''))delete draft[key];
-    if(Object.keys(draft).length)adminDrafts.set(id,draft);else adminDrafts.delete(id);
-    control.closest('.admin-user').querySelector('.admin-draft-status').hidden=!adminDrafts.has(id);
-  }));
-  list.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', async () => {
-    if (adminMutationPending) return;
-    adminMutationPending = true;
-    const id = button.dataset.id;
-    const action = button.dataset.action;
-    const status = document.getElementById('admin-status');
-    const role = list.querySelector(`[data-field="role"][data-id="${id}"]`).value;
-    const professional_role = list.querySelector(`[data-field="professional_role"][data-id="${id}"]`).value;
-    const group_name = list.querySelector(`[data-field="group"][data-id="${id}"]`).value.trim();
-    const qualification = { sailor: 'Marinaio', captain: 'Comandante', inspector: 'Ispettore' }[professional_role];
-    const account=adminUsers.find(user=>String(user.id)===id),accountName=account?[account.nome,account.cognome].filter(Boolean).join(' '):'questo account';
-    const message = action === 'approve' ? `Approvare l’accesso a questo account come ${qualification}?` : action === 'save' ? 'Salvare qualifica, accesso e gruppo di '+accountName+'?' : action === 'reset' ? 'Disattivare '+accountName+'? Potrà registrarsi di nuovo con la stessa matricola ed email.' : 'Eliminare definitivamente '+accountName+' se privo di cronologia?';
-    const success = { save: 'Modifiche utente salvate.', approve: 'Accesso approvato.', reset: 'Account disattivato.', delete: 'Account eliminato.' }[action];
-    let finish;
-    try {
-      if (!await askConfirm(message, action === 'approve' ? 'Approva' : action === 'save' ? 'Salva' : action === 'reset' ? 'Disattiva' : 'Elimina')) return;
-      finish = beginAction(button, action === 'delete' ? 'Eliminazione…' : action === 'reset' ? 'Disattivazione…' : 'Salvataggio…', [...list.querySelectorAll('button,input,select'), document.getElementById('admin-search'), document.getElementById('admin-show-inactive')]);
-      if (!finish) return;
-      status.textContent = 'Operazione in corso…';
-      const result = await fetch(`/api/admin/users/${id}${action === 'reset' ? '/reset' : action === 'approve' ? '/approve' : ''}`, {
-        method: action === 'save' ? 'PATCH' : action === 'reset' || action === 'approve' ? 'POST' : 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: ['save', 'approve'].includes(action) ? JSON.stringify({ role, professional_role, group_name }) : undefined
-      });
-      const data = await result.json().catch(() => ({}));
-      if (!result.ok) throw new Error(data.error || 'Operazione non riuscita.');
-      adminDrafts.delete(id);
-      // Esito immediato anche se il successivo aggiornamento di rete fallisce.
-      if (action === 'delete') adminUsers = adminUsers.filter(user => String(user.id) !== id);
-      else adminUsers = adminUsers.map(user => String(user.id) !== id ? user : action === 'reset'
-        ? { ...user, active: 0, verified: 0, approved_at: null, role: 'member' }
-        : { ...user, role, professional_role, group_name, ...(action === 'approve' ? { approved_at: new Date().toISOString() } : {}) });
-      const refreshed = await loadAdminUsers();
-      void refreshNotifications(true);
-      if (Number(id) === currentUser?.id) await loadUser({ announce: false }).catch(() => {});
-      status.textContent = success + (refreshed ? ' Elenco aggiornato.' : ' Sincronizzazione dell’elenco temporaneamente non disponibile.');
-      showNotice(status.textContent, refreshed ? 'success' : 'warning');
-    } catch (error) {
-      status.textContent = error.message || 'Connessione non disponibile. Riprova.';
-      showNotice(status.textContent, 'error');
-    } finally { adminMutationPending = false; finish?.(); renderAdminUsers(); }
-  }));
+  if (adminMutationPending||adminEdit) return;
+  const query = adminEl('admin-search').value.trim().toLocaleLowerCase('it');
+  const showInactive = adminEl('admin-show-inactive').checked;
+  const users = adminUsers.filter(user => (adminTab === 'pending' ? isPendingUser(user) : !isPendingUser(user) && (showInactive || user.active)) && [user.nome, user.cognome, user.matricola, user.email, user.group_name].some(value => String(value || '').toLocaleLowerCase('it').includes(query)));
+  adminEl('admin-count').textContent = users.length ? users.length+' '+(adminTab==='pending'?(users.length===1?'richiesta da approvare':'richieste da approvare'):(users.length===1?'utente visualizzato':'utenti visualizzati')) : adminTab==='pending'?'Nessuna richiesta in attesa di approvazione.':'Nessun utente corrisponde alla ricerca.';
+  const list=adminEl('admin-users');
+  list.innerHTML=users.map(user=>'<article class="admin-user" data-user-id="'+user.id+'"><div class="admin-user-identity"><strong>'+escapeHtml(user.nome)+' '+escapeHtml(user.cognome)+'</strong><small>Matricola '+escapeHtml(user.matricola)+'</small><small>'+escapeHtml(user.email)+'</small></div><button class="btn btn-secondary btn-sm admin-edit-open" data-id="'+user.id+'" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-edit"/></svg>Modifica</button><div class="admin-user-meta"><span><small>Qualifica</small>'+escapeHtml(qualificationNames[user.professional_role]||'Non definita')+'</span><span><small>Accesso</small>'+(user.role==='admin'?'Amministratore':'Utente')+'</span><span><small>Stato</small>'+(!user.active?'Disattivato':!user.approved_at?'In attesa di approvazione':'Attivo')+'</span>'+(user.group_name?'<span><small>Gruppo</small>'+escapeHtml(user.group_name)+'</span>':'')+'</div></article>').join('');
+  for(const button of list.querySelectorAll('.admin-edit-open'))button.addEventListener('click',()=>openAdminEditor(button));
 }
-
+function adminValues(){
+  return {professional_role:adminEl('admin-edit-qualification').value,role:adminEl('admin-edit-access').value,group_name:adminEl('admin-edit-group').value.trim()};
+}
+function adminChanged(){
+  const v=adminValues(),old=adminEdit?.original;
+  return !!old&&(v.professional_role!==String(old.professional_role??'')||v.role!==old.role||v.group_name!==String(old.group_name??'').trim());
+}
+function adminValid(){
+  const v=adminValues(),old=adminEdit?.original;if(!old)return false;
+  return !!qualificationNames[v.professional_role]&&['member','admin'].includes(v.role)&&!(Number(old.id)===currentUser?.id&&v.role!=='admin')&&(v.group_name===String(old.group_name??'').trim()||v.group_name.length>=2&&v.group_name.length<=50);
+}
+function paintAdminEditor(){
+  if(!adminEdit)return;
+  const pending=isPendingUser(adminEdit.original),changed=adminChanged(),valid=adminValid();
+  adminEl('admin-edit-save').disabled=adminMutationPending||adminClosing||!valid||!pending&&(!changed||!adminEdit.original.approved_at);
+  adminEl('admin-edit-dirty').hidden=!changed;
+  syncChoicePicker('admin-edit-qualification');syncChoicePicker('admin-edit-access');
+}
+function openAdminEditor(button){
+  if(adminEdit||adminMutationPending||currentUser?.role!=='admin')return;
+  const original=adminUsers.find(u=>String(u.id)===button.dataset.id);if(!original)return;
+  const outer=adminEl('modal-admin'),shell=outer.querySelector('.admin-modal');
+  adminEdit={original:{...original},accountId:currentUser.id,scroll:shell.scrollTop,origin:button,id:String(original.id)};
+  adminEl('admin-edit-name').textContent=original.nome+' '+original.cognome+' · Matricola '+original.matricola;
+  adminEl('admin-edit-qualification').value=original.professional_role||'';
+  adminEl('admin-edit-access').value=original.role;
+  adminEl('admin-edit-group').value=original.group_name||'';
+  adminEl('admin-edit-status').textContent='';
+  adminEl('admin-edit-save').querySelector('span').textContent=isPendingUser(original)?'Approva accesso':'Salva modifiche';
+  adminEl('admin-edit-reset').hidden=adminEl('admin-edit-delete').hidden=Number(original.id)===currentUser.id;
+  outer.inert=true;outer.setAttribute('aria-hidden','true');
+  adminEl('admin-edit-modal').hidden=false;
+  history.pushState({...history.state,[adminHistoryKey]:adminEdit.id},'',location.href);
+  paintAdminEditor();adminEl('admin-edit-close').focus({preventScroll:true});
+}
+function finishAdminEditor(){
+  const edit=adminEdit;if(!edit)return;
+  adminEdit=null;adminClosing=false;
+  adminEl('admin-edit-modal').hidden=true;
+  const outer=adminEl('modal-admin'),shell=outer.querySelector('.admin-modal');
+  outer.inert=false;outer.removeAttribute('aria-hidden');
+  if(history.state?.[adminHistoryKey]){const state={...history.state};delete state[adminHistoryKey];history.replaceState(state,'',location.href);}
+  renderAdminUsers();
+  shell.scrollTop=edit.scroll;
+  const row=[...adminEl('admin-users').querySelectorAll('[data-user-id]')].find(n=>n.dataset.userId===edit.id);
+  (row?.querySelector('.admin-edit-open')||adminEl('admin-search')).focus({preventScroll:true});
+  shell.scrollTop=edit.scroll;
+}
+async function requestAdminClose(){
+  if(!adminEdit||adminMutationPending||adminClosing)return;
+  adminClosing=true;paintAdminEditor();
+  if(adminChanged()&&!await askConfirm('Chiudere senza salvare le modifiche a questo account?','Esci senza salvare')){adminClosing=false;paintAdminEditor();return;}
+  if(history.state?.[adminHistoryKey])history.back();else finishAdminEditor();
+}
+function initAdminEditor(){
+  const modal=adminEl('admin-edit-modal');
+  setupChoicePicker('admin-edit-qualification');setupChoicePicker('admin-edit-access');
+  for(const id of ['admin-edit-qualification','admin-edit-access','admin-edit-group']){
+   adminEl(id).addEventListener('input',paintAdminEditor);adminEl(id).addEventListener('change',paintAdminEditor);
+  }
+  adminEl('admin-edit-close').addEventListener('click',()=>void requestAdminClose());
+  adminEl('admin-edit-cancel').addEventListener('click',()=>void requestAdminClose());
+  adminEl('admin-edit-save').addEventListener('click',()=>void mutateAdmin(isPendingUser(adminEdit?.original||{})?'approve':'save',adminEl('admin-edit-save')));
+  adminEl('admin-edit-reset').addEventListener('click',()=>void mutateAdmin('reset',adminEl('admin-edit-reset')));
+  adminEl('admin-edit-delete').addEventListener('click',()=>void mutateAdmin('delete',adminEl('admin-edit-delete')));
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&adminEdit&&!document.querySelector('.ui-confirm')){e.preventDefault();e.stopImmediatePropagation();void requestAdminClose();}},true);
+  // Il selettore condiviso intercetta per primo Indietro; la finestra protegge poi le modifiche non salvate.
+  window.addEventListener('popstate',e=>{
+   if(adminEdit){
+    e.stopImmediatePropagation();
+    if(adminClosing&&!adminMutationPending){finishAdminEditor();return;}
+    if(!history.state?.[adminHistoryKey])history.pushState({...history.state,[adminHistoryKey]:adminEdit.id},'',location.href);
+    if(!adminMutationPending)void requestAdminClose();
+   }else if(e.state?.[adminHistoryKey]){const state={...history.state};delete state[adminHistoryKey];history.replaceState(state,'',location.href);e.stopImmediatePropagation();}
+  },true);
+  if(history.state?.[adminHistoryKey]){const state={...history.state};delete state[adminHistoryKey];history.replaceState(state,'',location.href);}
+}
+async function mutateAdmin(action,button){
+  const edit=adminEdit;if(!edit||adminMutationPending||adminClosing||currentUser?.role!=='admin'||edit.accountId!==currentUser.id)return;
+  if(['save','approve'].includes(action)&&!adminValid())return;
+  adminMutationPending=true;
+  const id=edit.id,v=adminValues(),accountName=edit.original.nome+' '+edit.original.cognome;
+  const message=action==='approve'?'Approvare l’accesso a questo account come '+qualificationNames[v.professional_role]+'?':action==='save'?'Salvare qualifica, accesso e gruppo di '+accountName+'?':action==='reset'?'Disattivare '+accountName+'? Potrà registrarsi di nuovo con la stessa matricola ed email.':'Eliminare definitivamente '+accountName+' se privo di cronologia?';
+  const success={save:'Modifiche utente salvate.',approve:'Accesso approvato.',reset:'Account disattivato.',delete:'Account eliminato.'}[action];
+  let release,done=false;
+  try{
+   if(!await askConfirm(message,action==='approve'?'Approva':action==='save'?'Salva':action==='reset'?'Disattiva':'Elimina'))return;
+   if(adminEdit!==edit||edit.accountId!==currentUser?.id||currentUser.role!=='admin')return;
+   release=beginAction(button,action==='delete'?'Eliminazione…':action==='reset'?'Disattivazione…':'Salvataggio…',[...adminEl('admin-edit-modal').querySelectorAll('button,input,select')]);if(!release)return;
+   adminEl('admin-edit-status').textContent='Operazione in corso…';
+   const body={role:v.role,professional_role:v.professional_role};
+   // Il gruppo invariato può essere assente negli account storici; non inviare un valore vuoto non ammesso dall’API.
+   if(v.group_name!==String(edit.original.group_name??'').trim())body.group_name=v.group_name;
+   const result=await fetch('/api/admin/users/'+id+(action==='reset'?'/reset':action==='approve'?'/approve':''),{method:action==='save'?'PATCH':action==='reset'||action==='approve'?'POST':'DELETE',headers:{'Content-Type':'application/json'},body:['save','approve'].includes(action)?JSON.stringify(body):undefined,signal:AbortSignal.timeout(25000)});
+   const data=await result.json().catch(()=>({}));if(!result.ok)throw Error(data.error||'Operazione non riuscita.');
+   if(adminEdit!==edit||currentUser?.id!==edit.accountId||currentUser.role!=='admin')return;
+   if(action==='delete')adminUsers=adminUsers.filter(u=>String(u.id)!==id);
+   else adminUsers=adminUsers.map(u=>String(u.id)!==id?u:action==='reset'?{...u,active:0,verified:0,approved_at:null,role:'member'}:{...u,...v,...(action==='approve'?{approved_at:new Date().toISOString()}:{})});
+   const refreshed=await loadAdminUsers();void refreshNotifications(true);
+   if(Number(id)===currentUser?.id)await loadUser({announce:false}).catch(()=>{});
+   const successMessage=success+(refreshed?' Elenco aggiornato.':' Sincronizzazione dell’elenco temporaneamente non disponibile.');
+   adminEl('admin-status').textContent=successMessage;showNotice(successMessage,refreshed?'success':'warning');done=true;
+  }catch(e){if(adminEdit===edit){adminEl('admin-edit-status').textContent=e.message||'Connessione non disponibile. Riprova.';showNotice(adminEl('admin-edit-status').textContent,'error');}}
+  finally{
+   adminMutationPending=false;release?.();
+   if(adminEdit===edit){if(done){adminClosing=true;if(history.state?.[adminHistoryKey])history.back();else finishAdminEditor();}else paintAdminEditor();}
+  }
+}
 document.getElementById('btn-req-otp-prof').addEventListener('click', async event => {
   const finish = beginAction(event.currentTarget, 'Invio codice…'); if (!finish) return;
   try {

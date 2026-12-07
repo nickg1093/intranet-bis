@@ -1,5 +1,5 @@
 import {setupChoicePicker,syncChoicePicker,closeChoicePickers} from './choice-picker.js?v=5';
-import {createBundleUI} from './shift-swap-bundles-ui.js?v=8';
+import {createBundleUI} from './shift-swap-bundles-ui.js?v=9';
 import {createSwapSheets} from './shift-swap-sheets.js?v=2';
 import {applyShiftColor} from './shift-colors.js?v=2';
 import {legacyBounds,validBounds,matchesTime} from './shift-swap-time.js?v=47';
@@ -406,7 +406,7 @@ async function beginBundle({peer=null,context=null,offer=null,share=null,ownDate
  if(!peer){const result=await api('/bundles/peers?'+new URLSearchParams(offer?{offer:offer.id}:{share:share.id}));peer=result[0];if(!peer)throw Error('Collega non disponibile.');}
  openEditor();$('form').hidden=true;$('editor-title').textContent=original?'Controproposta':'Proposta di cambio';$('view-title').textContent=$('editor-title').textContent;
  const host=$('bundle-panel');host.hidden=false;host.replaceChildren(node('p','Caricamento delle giornate disponibili…','muted'));
- try{await bundleUI.start({peer,original,offer,share,ownDate:ownDate||(context?.kind==='work'?context.date:''),otherDate:otherDate||(context&&context.kind!=='work'?context.date:''),ownKind:context?.kind});}catch(e){if(!$('editor').hidden&&!$('bundle-panel').hidden){host.replaceChildren(node('p',e.message,'muted'),btn('Indietro',()=>openEntryChooser(context),false,'chevron-left'));}throw e;}
+ try{await withLoading('Caricamento giornate…',()=>bundleUI.start({peer,original,offer,share,ownDate:ownDate||(context?.kind==='work'?context.date:''),otherDate:otherDate||(context&&context.kind!=='work'?context.date:''),ownKind:context?.kind}));}catch(e){if(!$('editor').hidden&&!$('bundle-panel').hidden){host.replaceChildren(node('p',e.message,'muted'),btn('Indietro',()=>openEntryChooser(context),false,'chevron-left'));}throw e;}
 }
 async function openProposal(r){
  if(r.direct)return beginBundle({share:{id:r.target_share,date:r.offer.from,offer:r.offer},ownDate:r.wanted.from,otherDate:r.offer.from,context:rosterEntry});

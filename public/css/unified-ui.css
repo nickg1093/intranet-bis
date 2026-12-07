@@ -2052,7 +2052,7 @@ button.home-panel .home-panel-title::after{content:'›';font-size:1.35em;margin
 #shift-preview-actions:not([hidden]){margin-top:12px;padding-top:12px;border-top:1px solid var(--border);justify-content:flex-end;flex-wrap:wrap}
 #shift-preview-delete{color:var(--danger,#b42318)}
 
-.admin-user-edit{grid-column:1/-1;width:100%}.admin-user-edit>summary{cursor:pointer;min-height:44px;display:list-item;padding:12px 0;font-weight:650}.admin-user-edit-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}.admin-user-edit-fields .admin-user-actions{grid-column:1/-1}.admin-user>.measurement-meta,.admin-user>.admin-draft-status{grid-column:1/-1;margin:0}
+
 
 .privacy-summary{padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius,12px);margin:8px 0}.privacy-summary p{margin:4px 0 8px}.privacy-summary p:last-child{margin-bottom:0}.meteo-reading-state{display:inline-flex;align-items:center;gap:4px}.meteo-reading-state .ic{flex:none}
 
@@ -2123,3 +2123,6 @@ button.home-panel .home-panel-title::after{content:'›';font-size:1.35em;margin
 #usage-guide .guide-list,#usage-guide .guide-body{grid-template-columns:minmax(0,1fr)}
 #usage-guide #guide-back{max-width:100%;white-space:normal}
 #usage-guide .modal-header #guide-close{min-width:44px;width:44px;flex:none}
+
+/* Gestione utenti: la riga resta in posizione durante la modifica. */
+.admin-user{grid-template-columns:minmax(0,1fr) auto;align-items:start}.admin-user>.admin-user-identity{grid-column:1;min-width:0}.admin-user>.admin-edit-open{grid-column:2;min-height:44px;max-width:100%;white-space:normal}.admin-user-meta{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:8px;min-width:0}.admin-user-meta>span{min-width:0;overflow-wrap:anywhere}.admin-user-meta small{font-weight:600}#admin-edit-modal .modal-body{width:min(100%,480px);min-width:0;max-width:100%;overflow-wrap:anywhere}#admin-edit-modal .field{min-width:0}#admin-edit-modal input{min-width:0;width:100%;max-width:100%}#admin-edit-modal .shift-form-actions{flex-wrap:wrap;margin-bottom:12px}#admin-edit-modal .btn{min-height:44px;white-space:normal;max-width:100%}

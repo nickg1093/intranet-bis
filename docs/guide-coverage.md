@@ -62,3 +62,6 @@ Base: v135 `8a8cfccc74d0b1b3cf1e995a034207c72f757627`. Riferimenti storici: audi
 | Gestione utenti | Approvare e aggiornare un account | Altre azioni → Gestione utenti | admin | admin-approve | `#btn-admin` | Catalogo + controllo sorgente; browser secondo suite |
 | Gestione utenti | Disattivare o eliminare un account | Gestione utenti → Utenti | admin | admin-deactivate | `#admin-tab-users` | Catalogo + controllo sorgente; browser secondo suite |
 | Gestione utenti | Gestire segnalazioni e backup | Gestione utenti | admin | admin-reports | `#admin-catalog-reports` | Catalogo + controllo sorgente; browser secondo suite |
+| Cambio turno | Cambiare turno nella stessa giornata | Cambio turno → proposta → Stessa giornata | swap | cambi-stessa-giornata | `#swap-bundle-panel` | Browser e motore esistente |
+| Cambio turno | Spostare un riposo con un cambio su due giornate | Cambio turno → proposta → Due giornate | swap | cambi-spostare-riposo | `#swap-bundle-panel` | Browser e motore esistente |
+| Gestione utenti | Modificare un account | Gestione utenti → Utenti → Modifica | admin | admin-edit | `#admin-edit-modal` | Browser, API amministrativa invariata |

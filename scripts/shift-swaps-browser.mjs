@@ -326,15 +326,16 @@ try{
    const field=target.locator('[data-pair-index="'+index+'"] .swap-bundle-field').nth(side);
    await field.locator('.swap-bundle-choice').click();await target.locator('.swap-sheet-overlay .swap-bundle-choices button').filter({hasText:date}).click();
   };
-  await choose(page,0,0,'08/12/2026');await choose(page,0,1,'08/12/2026');
+  assert.equal(await entry.locator('[data-pair-index="0"] .swap-bundle-field').count(),1);
+  await choose(page,0,0,'08/12/2026');
   await entry.getByRole('button',{name:'Aggiungi un altro turno',exact:true}).click();
-  await choose(page,1,0,'11/12/2026');await choose(page,1,1,'11/12/2026');
+  await choose(page,1,0,'11/12/2026');
   assert.equal(await entry.locator('[data-pair-index]').count(),2);
   const remove=entry.getByRole('button',{name:'Rimuovi scambio 2',exact:true}),removeBox=await remove.boundingBox();assert.ok(removeBox.width>=44&&removeBox.height>=44);
   await audit('bundle-editor');await page.locator('[data-pair-index="0"] .swap-bundle-choice').first().click();await page.locator('.swap-sheet-overlay').waitFor();const sheetGeo=await page.locator('.swap-sheet-dialog').evaluate(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,w:innerWidth,scroll:e.scrollWidth,client:e.clientWidth};});assert.ok(sheetGeo.left>=0&&sheetGeo.right<=sheetGeo.w+1&&sheetGeo.scroll<=sheetGeo.client+1);await page.keyboard.press('Escape');await page.locator('.swap-sheet-overlay').waitFor({state:'hidden'});
   await remove.click();assert.equal(await entry.locator('[data-pair-index]').count(),1);
   await entry.getByRole('button',{name:'Aggiungi un altro turno',exact:true}).click();
-  await choose(page,1,0,'11/12/2026');await choose(page,1,1,'11/12/2026');
+  await choose(page,1,0,'11/12/2026');
   await entry.getByRole('button',{name:'Verifica proposta',exact:true}).click();
   await page.locator('#swap-review-modal').waitFor();assert.equal(await page.locator('#swap-review-modal details').count(),0);
   assert.equal(await page.locator('#swap-review-comparison .swap-bundle-card').count(),2);
@@ -429,5 +430,45 @@ try{
   console.log('SWAP_SHEETS_OK',width,theme);console.log('BUNDLE_GEOMETRY_OK',width,theme);
   await context.close();
  }
+ // Nuove identità isolate: il collega non condivide alcuna giornata, ma è reperibile.
+ const a=insert.run('SWREST','Riposo','Esempio','swap-rest@example.invalid',bcrypt.hashSync('Password!8',4)).lastInsertRowid;
+ const b=insert.run('SWPRIVATE','Privato','Esempio','swap-private@example.invalid',bcrypt.hashSync('Password!8',4)).lastInsertRowid;
+ for(const id of [a,b]){
+  db.prepare('INSERT INTO privacy_events(user_id,purpose,choice,version,policy_hash,policy_text) VALUES(?,?,?,?,?,?)').run(id,'calendar','accept',policies.calendar.version,policyHash('calendar'),JSON.stringify(policies.calendar));
+  recordSwapConsent(id,'accept',swapPolicy.version,swapPolicyHash);recordContactConsent(id,'accept',contactPolicy.version,contactPolicyHash);
+ }
+ insertShift.run(a,'2026-12-09','Riposo','rest','00:00','00:00',0,'');
+ insertShift.run(a,'2026-12-12','LAA2','work','10:15','18:10',445,'');
+ insertShift.run(a,'2026-12-15','Riposo compensativo','comp_rest','00:00','00:00',0,'');
+ insertShift.run(a,'2026-12-17','LAA1','work','06:15','12:45',390,'');
+ insertShift.run(a,'2026-12-18','Ferie','vacation','00:00','00:00',0,'');
+ insertShift.run(b,'2026-12-09','LAA1','work','06:15','12:45',390,'');
+ insertShift.run(b,'2026-12-12','Riposo compensativo','comp_rest','00:00','00:00',0,'');
+ insertShift.run(b,'2026-12-15','LAA2','work','10:15','18:10',445,'');
+ insertShift.run(b,'2026-12-17','Riposo','rest','00:00','00:00',0,'');
+ const restCtx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,colorScheme:'dark'});
+ try{
+  await restCtx.addInitScript(date=>{const Native=Date;globalThis.Date=class extends Native{constructor(...a){super(...(a.length?a:[date]));}static now(){return date;}};},date);
+  await mockShell(restCtx);assert.equal((await restCtx.request.post(base+'/api/auth/login',{data:{matricola:'SWREST',password:'Password!8'}})).status(),200);
+  const p=await restCtx.newPage();p.setDefaultTimeout(15000);
+  await p.goto(base+'/?view=turni');await p.locator('#shift-calendar [data-date="2026-12-09"] .shift-chip').click();await p.locator('#shift-preview-swap-start').click();
+  const entry=p.locator('#swap-bundle-panel');await entry.getByRole('button',{name:/Proponi a un collega/}).click();await entry.getByRole('button',{name:'Privato Esempio',exact:true}).click();
+  const pair=entry.locator('[data-pair-index="0"]');await pair.waitFor();assert.equal(await pair.locator('[data-date-mode=two]').getAttribute('aria-pressed'),'true');
+  const fields=pair.locator('.swap-bundle-choice');assert.match(await fields.nth(0).innerText(),/09\/12\/2026 · R/);assert.match(await fields.nth(1).innerText(),/Scegli una data/);assert.match(await pair.innerText(),/Turno da indicare dal collega/);
+  await p.screenshot({path:path.join(output,'390-dark-two-dates-before.png'),fullPage:true});
+  await fields.nth(0).click();const opts=p.locator('.swap-sheet-overlay .swap-bundle-choices');
+  assert.match(await opts.innerText(),/09\/12\/2026 · R/);assert.match(await opts.innerText(),/15\/12\/2026 · RC/);assert.doesNotMatch(await opts.innerText(),/18\/12\/2026/);
+  await opts.getByRole('button').filter({hasText:'15/12/2026'}).click();assert.match(await fields.nth(1).innerText(),/Scegli una data/);
+  await fields.nth(0).click();await opts.getByRole('button').filter({hasText:'09/12/2026'}).click();
+  await fields.nth(1).click();await opts.getByRole('button').filter({hasText:'12/12/2026'}).click();
+  assert.match(await pair.innerText(),/Il tuo riposo passa dal 09\/12\/2026 al 12\/12\/2026/);
+  assert.match(await pair.innerText(),/Riposo del collega da indicare/);
+  await p.screenshot({path:path.join(output,'390-dark-two-dates-selected.png'),fullPage:true});
+  const rows=()=>db.prepare('SELECT * FROM personal_shifts WHERE user_id IN (?,?) ORDER BY user_id,shift_date').all(a,b),before=rows();
+  await entry.getByRole('button',{name:'Verifica proposta',exact:true}).click();await p.locator('#swap-review-modal').waitFor();
+  assert.match(await p.locator('#swap-review-note').innerText(),/completare i turni mancanti/);assert.deepEqual(rows(),before);
+  await p.locator('#swap-review-confirm').click();await p.locator('#swap-editor').waitFor({state:'hidden'});assert.deepEqual(rows(),before);
+  console.log('TWO_DATE_UNSHARED_OK: R/RC reali, ingresso dal Calendario, seconda data vuota, dati privati non dedotti, proposta senza scritture calendario');
+ }finally{await restCtx.close();}
  console.log('SWAP_BROWSER_OK: 8 viewport/theme combinations, privacy, shared roster, single calendar action, three entry modes, multiple exchanges, revised acceptance and two-calendar transaction');
 }finally{await browser.close();await new Promise(r=>server.close(r));db.close();await rm(dir,{recursive:true,force:true});}

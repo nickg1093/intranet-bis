@@ -26,6 +26,10 @@ test('Guida: ricerca per compito, ruoli e separazione della conferma del cambio'
  const ids=(q,a)=>searchGuide(q,a).map(x=>x.entry.id);
  assert.ok(ids('inserire un turno',sailor).includes('calendario-add'));
  assert.ok(ids('cambio due date',captain).includes('cambi-multi'));
+ for(const q of ['spostare riposo','R','RC'])assert.ok(ids(q,captain).includes('cambi-spostare-riposo'),q);
+ assert.ok(ids('stesso giorno',captain).includes('cambi-stessa-giornata'));
+ assert.ok(ids('modificare un account',admin).includes('admin-edit'));assert.ok(!ids('modificare un account',captain).includes('admin-edit'));
+ assert.match(records.find(x=>x.entry.id==='cambi-email').entry.steps[0],/chi ha pubblicato l’offerta/);
  assert.ok(ids('barca',admin).includes('flotta-boat'));assert.ok(ids('barca',admin).includes('orari-change'));
  assert.ok(ids('pdf',sailor).includes('documenti-open'));
  assert.ok(ids('barca',sailor).includes('orari-assignments'));assert.ok(!ids('barca',sailor).includes('orari-change'));
