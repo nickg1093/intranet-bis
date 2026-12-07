@@ -1050,4 +1050,24 @@ export function baseline(profile,cap){const [q,r]=profile.split(':');switch(cap.
 
 // Ready means the corresponding management flow has an actual data adapter.
 // Scoped resources and other families require their own checked inventory.
-export const managementReady=cap=>!!cap?.integrated&&(['assignments','calendar'].includes(cap.adapter)||cap.id==='swaps.edit_offer');
+// Only these restrictions from v137 can be changed individually. The legacy
+// catalogue describes internal adapter checks, not configurable permissions.
+export const RULES=Object.freeze([
+ {id:'assignments.operations',area:'Assegnazioni',label:'Operatività',baseline:'admin',privacy:'operational',effect:'modificare, copiare e confermare le assegnazioni'},
+ {id:'assignments.audit',area:'Assegnazioni',label:'Storico modifiche',baseline:'admin',privacy:'operational',effect:'consultare il registro delle modifiche alle assegnazioni'},
+ {id:'documents.manage',area:'Documenti utili',label:'Gestione raccolta',baseline:'admin',privacy:null,effect:'gestire la raccolta dei documenti',note:'La scrittura richiede la presa visione amministrativa. La consultazione dei documenti pubblicati resta invariata.'},
+ {id:'discussion.access',area:'Discussioni',label:'Accesso',baseline:'discussion',privacy:'discussion',effect:'accedere alle discussioni e partecipare nei limiti del pubblico autorizzato',note:'Non amplia il pubblico dei messaggi. È necessario il consenso dedicato.'},
+ {id:'discussion.management',area:'Discussioni',label:'Moderazione',baseline:'discussionAdmin',privacy:'discussion',effect:'moderare i messaggi che è autorizzato a consultare',note:'Richiede l’accesso alle discussioni.'},
+ {id:'catalog.contribute',area:'Calendario turni',label:'Segnalazione turni mancanti',baseline:'swap',privacy:'calendar',effect:'segnalare turni mancanti nel catalogo'}
+].map(r=>Object.freeze({...r,scope:'global',integrated:true,requires:[]})));
+export const RULE_BY_ID=new Map(RULES.map(r=>[r.id,r]));
+const aliases=new Map();
+function group(rule,keys){for(const k of keys.split(' '))aliases.set(k,rule);}
+group('assignments.operations','assignments.assign assignments.change assignments.correct assignments.remove assignments.copy assignments.confirm');
+group('assignments.audit','assignments.history');
+group('documents.manage','documents.hidden documents.upload documents.edit documents.replace documents.publish documents.hide documents.reorder documents.delete');
+group('discussion.access','discussion.read discussion.history discussion.publish discussion.reply discussion.mark_read discussion.watermark');
+group('discussion.management','discussion.moderate');
+group('catalog.contribute','catalog.report');
+export const ruleFor=key=>RULE_BY_ID.get(key)||RULE_BY_ID.get(aliases.get(key));
+export const managementReady=cap=>RULE_BY_ID.has(cap?.id);

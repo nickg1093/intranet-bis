@@ -24,7 +24,7 @@ export function discussionBoatPermissions(id,boatId){
  return Object.fromEntries(['read','history','publish','reply','moderate','mark_read'].map(a=>[a,canDiscussBoat(id,a,boatId)]));
 }
 export function discussionAccess(id){
- return {available:hasRequestedDiscussion(id),write_available:['publish','reply'].some(a=>authorization.potentialScopes(id,key(a),{ignorePrivacy:true}).length>0),revision:authorization.revision()};
+ return {available:hasRequestedDiscussion(id),moderate:authorization.decide(id,'discussion.moderate','*',{},null,true).effective,write_available:['publish','reply'].some(a=>authorization.potentialScopes(id,key(a),{ignorePrivacy:true}).length>0),revision:authorization.revision()};
 }
 function audienceContext(id){
  const user=db.prepare('SELECT professional_role FROM users WHERE id=?').get(id);
