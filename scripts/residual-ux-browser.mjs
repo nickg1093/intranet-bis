@@ -21,7 +21,7 @@ async function discussion(p,label,strict){
  let items=[],posts=[],release,started;const waiting=new Promise(r=>started=r);
  await p.route('**/api/chat/messages*',async route=>{
   if(route.request().method()==='POST'){const body=route.request().postDataJSON();posts.push(body);started();await new Promise(r=>release=r);items.unshift({id:990001,user_id:999,author:'QA dimostrazione',body:body.body,reply_to:body.reply_to,reply_preview:'Test risposta',created_at:'2026-11-24 09:00:00'});return route.fulfill({status:201,json:{id:990001}});}
-  return route.fulfill({json:{items:[...items],nextBefore:null}});
+  return route.fulfill({json:{items:[...items],nextBefore:null,authorization_revision:0,permissions:{read:true,history:true,publish:true,reply:true,moderate:true,mark_read:true}}});
  });
  await open(p,'flotta');await p.locator('#fleet-tab-reports').click();await p.waitForFunction(()=>document.querySelector('#discussion-boat')?.options.length>1);await p.locator('#ui-loading').waitFor({state:'hidden'});
  assert.ok(await p.locator('#discussion-compose').isHidden());
@@ -37,7 +37,7 @@ async function discussion(p,label,strict){
  await input.fill('Test dimostrativo lungo. '.repeat(24));await p.waitForFunction(()=>{const n=document.getElementById('discussion-text');return n.scrollHeight<=n.clientHeight+1;});await shot(p,label+'-messaggio-lungo');
  await input.focus();await p.keyboard.press('Tab');assert.equal(await send.evaluate(n=>n===document.activeElement),true);
  const sendClick=send.click();await waiting;await sendClick;assert.equal(await send.isDisabled(),true);assert.equal(await input.isDisabled(),true);await shot(p,label+'-invio');release();
- await p.locator('#discussion-log [data-id="990001"]').waitFor();await p.locator('#ui-loading').waitFor({state:'hidden'});assert.equal(await input.inputValue(),'');assert.equal(posts.length,1);assert.equal(posts[0].reply_to,null);
+ await p.locator('#discussion-log [data-id="990001"]').waitFor();await p.locator('#ui-loading').waitFor({state:'hidden'});assert.equal(await input.inputValue(),'');assert.equal(posts.length,1);assert.equal(posts[0].reply_to,null);await p.waitForFunction(()=>!document.getElementById('discussion-send')?.disabled);
  await p.locator('#discussion-log').getByRole('button',{name:'Rispondi',exact:true}).click();await p.locator('#discussion-reply').waitFor();assert.equal(await input.evaluate(n=>n===document.activeElement),true);
  await p.locator('#discussion-reply-cancel').click();await p.locator('#discussion-reply').waitFor({state:'hidden'});assert.equal(posts.length,1);
 }

@@ -29,7 +29,8 @@ const {default:app}=await import('../src/app.js');
 // New collection is isolated from GitHub in browser review. Older baseline
 // worktrees need not provide the new fixture.
 const documentFixture=await import('./document-store-fixture.mjs').catch(e=>{if(e.code==='ERR_MODULE_NOT_FOUND'&&String(e.message).includes('document-store-fixture.mjs'))return null;throw e;});
-if(documentFixture){const {setDocumentStoreForTest}=await import('../src/services/documents-store.js');const store=documentFixture.makeDocumentFixture().store;setDocumentStoreForTest(store);if(process.env.QA_PERMISSION_FIXTURE==='1'){await store.upload(0,{title:'Bozza QA permessi',visible:false},documentFixture.PNG);await store.upload(1,{title:'Documento pubblico QA',visible:true},documentFixture.PNG);}}
+if(documentFixture){const {setDocumentStoreForTest}=await import('../src/services/documents-store.js');const store=documentFixture.makeDocumentFixture().store;setDocumentStoreForTest(store);// Permission-only data must not change the order or counts in other browser audits.
+if(process.env.QA_PERMISSION_FIXTURE==='1'){await store.upload(0,{title:'Bozza QA permessi',visible:false},documentFixture.PNG);await store.upload(1,{title:'Documento pubblico QA',visible:true},documentFixture.PNG);}}
 await syncBoatsFromCsv(db,path.join(root,'resources/boats.csv'));
 for(const [matricola,role,profession] of [['DEMO','admin','captain'],['DEMO2','member','sailor'],['DEMO3','member','captain'],['DEMO4','member','inspector'],['BOATQA','admin','captain'],['BOATREAD','member','sailor'],['FRESHQA','member','captain'],...Array.from({length:16},(_,i)=>['QA'+String(i+1).padStart(2,'0'),'admin','captain'])]){
   const user=db.prepare(`INSERT INTO users(matricola,nome,cognome,email,password_hash,verified,approved_at,professional_role,role)
