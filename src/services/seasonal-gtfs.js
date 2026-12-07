@@ -113,7 +113,7 @@ export function addFeed(manifest,descriptor,{approval=null}={}){
 export function tripSignature(feed,id){
  const t=feed.trips[id];if(!t)return null;
  const route=feed.routes[t.routeId];
- const stopName=id=>feed.stops[id]?.name||'';
+ const stopName=id=>[feed.stops[id]?.name||'',feed.stops[id]?.lat??null,feed.stops[id]?.lon??null];
  const rows=feed.departures.filter(r=>r.tripId===id).sort((a,b)=>a.stopSequence-b.stopSequence);
  return digest(JSON.stringify([t.routeId,route?.shortName,route?.longName,t.directionId,t.headsign,
   rows.map(r=>[r.stopId,stopName(r.stopId),r.stopSequence,r.time]),t.terminus&&[t.terminus.stopId,stopName(t.terminus.stopId),t.terminus.time]]));

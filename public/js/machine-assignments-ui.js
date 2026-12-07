@@ -25,7 +25,7 @@ let current = null, onUpdate = () => {}, role = 'member', loadedAt = 0, alertReq
 let assignmentRequest=0,lastRows=null,lastCodes=null,lastRenderedDate=null;
 const may=a=>Boolean(current?.permissions?.[a]);
 const mayEdit=()=>['assign','change','correct','remove'].some(may);
-export const getTripAlerts = (date, tripId) => tripAlerts.filter(item => item.serviceDate === date && item.tripId === tripId);
+export const getTripAlerts = (date, tripId,feedId,revision) => tripAlerts.filter(item => item.serviceDate === date && item.tripId === tripId&&(!feedId||item.feedId===feedId)&&(!revision||item.dataRevision===revision));
 
 function renderAssignments(data) {
   const previousRevision=current?.authorization_revision;current=data;loadedAt=Date.now();
@@ -87,10 +87,11 @@ export async function refreshTransitAlerts(detailed = false) {
     document.dispatchEvent(new Event('transitalertschange'));
     const home=$('home-transit-alert'),panel=$('schedule-transit-alerts');
     home.replaceChildren();
-    for(const code of ['B','A']){
+    const lineCodes=Object.keys(data.byLine||{});if(!lineCodes.length)lineCodes.push('B','A');
+    for(const code of lineCodes){
       const state=operationalLineState(data.byLine?.[code]);
       const row=document.createElement('span');row.className='home-line-status';
-      const label=document.createElement('strong');label.className='home-line-name';label.textContent=lineLabel(code);
+      const label=document.createElement('strong');label.className='home-line-name';label.textContent=data.byLine?.[code]?.label||lineLabel(code);
       const value=document.createElement('span');value.className='home-line-result';value.textContent=state.title;
       const explanation=document.createElement('small');explanation.textContent=state.detail;
       row.append(label,signalIcon(state,lineLabel(code)+': '+state.title),value,explanation);home.append(row);
@@ -98,7 +99,7 @@ export async function refreshTransitAlerts(detailed = false) {
     $('home-transit-detail').textContent=data.updated_at?'Valutazione '+clock(data.updated_at):'Ora della valutazione non disponibile';
     $('home-transit-detail').title='Controllo applicativo, non ora della misura di marea';
     const notes = [];
-    const lineStates=['B','A'].map(code=>operationalLineState(data.byLine?.[code]));
+    const lineStates=lineCodes.map(code=>operationalLineState(data.byLine?.[code]));
     const emptyState=lineStates.some(s=>s.title==='Valutazione incompleta'||s.title==='Verifiche necessarie')?'Valutazione incompleta: verifica i dati indicati sopra.':lineStates.every(s=>s.title==='Nessun transito previsto')?'Nessun transito previsto nelle prossime 3 ore.':'Nessuna criticità rilevata nei transiti valutati delle prossime 3 ore.';
     if (data.unassigned) notes.push(`<p class="schedule-alert-note">Turni macchina non assegnati: ${esc(data.unassignedMachines?.join(', ') || data.unassigned)}. Il transito non è valutabile.</p>`);
     if (data.unresolved) notes.push(`<p class="schedule-alert-note">${data.unresolved} associazioni di corsa o passaggio non sono determinabili: verifica le fasce prima di valutare i transiti.</p>`);
