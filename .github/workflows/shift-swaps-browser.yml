@@ -18,6 +18,7 @@ on:
       - 'public/js/shift-*.js'
       - 'public/css/**'
       - 'public/icons/sprite.svg'
+      - 'scripts/review-fixture.mjs'
       - 'scripts/shift-swaps-browser.mjs'
       - '.github/workflows/shift-swaps-browser.yml'
   pull_request:

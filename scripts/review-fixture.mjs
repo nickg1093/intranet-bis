@@ -29,7 +29,7 @@ const {default:app}=await import('../src/app.js');
 // New collection is isolated from GitHub in browser review. Older baseline
 // worktrees need not provide the new fixture.
 const documentFixture=await import('./document-store-fixture.mjs').catch(e=>{if(e.code==='ERR_MODULE_NOT_FOUND'&&String(e.message).includes('document-store-fixture.mjs'))return null;throw e;});
-if(documentFixture){const {setDocumentStoreForTest}=await import('../src/services/documents-store.js');const store=documentFixture.makeDocumentFixture().store;setDocumentStoreForTest(store);await store.upload(0,{title:'Bozza QA permessi',visible:false},documentFixture.PNG);await store.upload(1,{title:'Documento pubblico QA',visible:true},documentFixture.PNG);}
+if(documentFixture){const {setDocumentStoreForTest}=await import('../src/services/documents-store.js');const store=documentFixture.makeDocumentFixture().store;setDocumentStoreForTest(store);if(process.env.QA_PERMISSION_FIXTURE==='1'){await store.upload(0,{title:'Bozza QA permessi',visible:false},documentFixture.PNG);await store.upload(1,{title:'Documento pubblico QA',visible:true},documentFixture.PNG);}}
 await syncBoatsFromCsv(db,path.join(root,'resources/boats.csv'));
 for(const [matricola,role,profession] of [['DEMO','admin','captain'],['DEMO2','member','sailor'],['DEMO3','member','captain'],['DEMO4','member','inspector'],['BOATQA','admin','captain'],['BOATREAD','member','sailor'],['FRESHQA','member','captain'],...Array.from({length:16},(_,i)=>['QA'+String(i+1).padStart(2,'0'),'admin','captain'])]){
   const user=db.prepare(`INSERT INTO users(matricola,nome,cognome,email,password_hash,verified,approved_at,professional_role,role)
@@ -56,7 +56,7 @@ for(const [matricola,nome,cognome,profession,code,start,end] of [
  db.prepare("INSERT INTO personal_shifts(user_id,shift_date,code,kind,start_time,end_time,paid_minutes,note) VALUES(?,'2026-11-24',?,'work',?,?,415,'Nota fixture privata')").run(id,code,start,end);
 }
 const user=db.prepare("SELECT id FROM users WHERE matricola='DEMO'").get().id;
-const reportUser=db.prepare("SELECT id FROM users WHERE matricola='DEMO4'").get().id;db.prepare("INSERT INTO personal_shifts(user_id,shift_date,code,kind,start_time,end_time,paid_minutes) VALUES(?,'2026-11-25','QAMISSING','work','06:00','12:00',360)").run(reportUser);
+if(process.env.QA_PERMISSION_FIXTURE==='1'){const reportUser=db.prepare("SELECT id FROM users WHERE matricola='DEMO4'").get().id;db.prepare("INSERT INTO personal_shifts(user_id,shift_date,code,kind,start_time,end_time,paid_minutes) VALUES(?,'2026-11-25','QAMISSING','work','06:00','12:00',360)").run(reportUser);}
 // I mandati sono espliciti nella fixture: l'approvazione ordinaria non li conferisce.
 
 const boat=db.prepare("SELECT * FROM boats WHERE soglia_tronchetto BETWEEN 50 AND 89 LIMIT 1").get();
