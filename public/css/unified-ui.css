@@ -2126,3 +2126,30 @@ button.home-panel .home-panel-title::after{content:'›';font-size:1.35em;margin
 
 /* Gestione utenti: la riga resta in posizione durante la modifica. */
 .admin-user{grid-template-columns:minmax(0,1fr) auto;align-items:start}.admin-user>.admin-user-identity{grid-column:1;min-width:0}.admin-user>.admin-edit-open{grid-column:2;min-height:44px;max-width:100%;white-space:normal}.admin-user-meta{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));gap:8px;min-width:0}.admin-user-meta>span{min-width:0;overflow-wrap:anywhere}.admin-user-meta small{font-weight:600}#admin-edit-modal .modal-body{width:min(100%,480px);min-width:0;max-width:100%;overflow-wrap:anywhere}#admin-edit-modal .field{min-width:0}#admin-edit-modal input{min-width:0;width:100%;max-width:100%}#admin-edit-modal .shift-form-actions{flex-wrap:wrap;margin-bottom:12px}#admin-edit-modal .btn{min-height:44px;white-space:normal;max-width:100%}
+
+/* Permission consultation uses the shared native dialog, with a non-scrolling
+   header and a single scrollable body. The shared picker remains an overlay. */
+.permission-dialog[open]{display:flex;flex-direction:column;overflow:hidden;width:min(calc(100% - 24px),580px);max-height:calc(100dvh - 24px);background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none}
+.permission-dialog>.modal-header{position:relative;flex:0 0 auto;z-index:1;background:var(--surface);margin:0;padding:0 0 10px}
+.permission-heading{min-width:0;flex:1}
+.permission-heading h2{overflow-wrap:anywhere}
+.permission-heading .measurement-meta{margin:4px 0 0;overflow-wrap:anywhere}
+.permission-dialog>.ui-detail-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:2px;scroll-padding-block:6px}
+.permission-dialog :is(#permission-rules,#permission-edit,#permission-history)[hidden]{display:none!important}
+.permission-dialog :is(#permission-status,#permission-note,#permission-current):empty{display:none}
+.permission-dialog #permission-status{margin:8px 0}
+.permission-dialog #permission-list h3{margin:12px 0 6px}
+.permission-dialog #permission-list h3:first-child{margin-top:8px}
+.permission-row{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-width:0;min-height:44px;padding:10px 12px;text-align:start;white-space:normal;overflow-wrap:anywhere}
+.permission-row+.permission-row{margin-top:6px}
+.permission-row-text{min-width:0;display:grid;gap:3px;flex:1}
+.permission-row-text strong{font-size:var(--fs-sm);font-weight:650}
+.permission-row-text small{font-size:var(--fs-xs);color:var(--muted);font-weight:400;line-height:1.35}
+.permission-row>.ic{flex:0 0 16px;width:16px;height:16px;color:var(--accent)}
+.permission-row[aria-disabled=true]{cursor:default}
+.permission-list-actions{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.permission-dialog #permission-edit{padding:10px 0 2px}
+.permission-dialog #permission-edit .field{min-width:0;margin-block:12px}
+.permission-dialog #permission-impact{margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface-2);overflow-wrap:anywhere}
+.permission-dialog #permission-impact-text{margin:0;line-height:1.45}
+.permission-dialog .shift-form-actions .btn{min-height:44px;max-width:100%;white-space:normal}

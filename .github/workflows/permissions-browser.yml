@@ -1,7 +1,7 @@
 name: Permessi browser
 on:
   push:
-    branches: ['work/authorization-v138', 'main']
+    branches: ['work/authorization-v138', 'release-candidate/**', 'main']
     paths:
       - 'public/**'
       - 'src/**'

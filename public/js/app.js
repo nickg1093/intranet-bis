@@ -1,4 +1,4 @@
-import {initPermissionPanel,openUserPermissions,closePermissionPanel} from './permissions-ui.js?v=2';
+import {initPermissionPanel,openUserPermissions,closePermissionPanel} from './permissions-ui.js?v=3';
 import {initCrewUI} from './crew-ui.js?v=4';
 import {initDocuments,activateDocuments,deactivateDocuments,endDocumentSession,revealPublishedDocument} from './documents-ui.js?v=6';
 import {initDetailDialogs,closeDetailDialog} from './detail-dialog.js?v=2';
