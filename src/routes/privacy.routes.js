@@ -4,6 +4,7 @@ import { userPreferences } from '../services/user-preferences.js';
 import { Router } from 'express';
 import db from '../config/database.js';
 import { policies, policyHash, privacyState } from '../services/privacy.js';
+import {hasDocumentWriteMandate} from '../services/document-authorization.js';
 import { legalNotice, legalNoticeHash, legalReferences } from '../services/legal-notice.js';
 const router = Router();
 // The central privacy screen is a second entry point to the existing consent
@@ -65,7 +66,7 @@ router.post('/', (req,res) => {
     return res.status(409).json({ error:'Per una funzione già attiva usa Revoca, leggendo prima gli effetti sui dati.' });
   // La perdita della qualifica non deve impedire la revoca dei propri dati.
   if (purpose === 'discussion' && choice !== 'revoke' && !['captain','inspector'].includes(req.user.professional_role)) return res.status(403).json({ error:'Discussioni non disponibili per questa qualifica.' });
-  if (purpose === 'administrative' && req.user.role !== 'admin') return res.status(403).json({ error:'Funzione riservata agli amministratori.' });
+  if (purpose === 'administrative' && req.user.role !== 'admin' && choice!=='revoke' && !hasDocumentWriteMandate(req.user.id)) return res.status(403).json({ error:'Funzione riservata agli amministratori.' });
   db.transaction(() => {
     if (purpose==='administrative'&&choice==='revoke')db.prepare('DELETE FROM notification_admin_reads WHERE user_id=?').run(req.user.id);
     if (choice === 'revoke') {

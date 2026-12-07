@@ -4,6 +4,7 @@ import {createServer} from 'node:http';
 import bcrypt from 'bcryptjs';
 import db from '../src/config/database.js';
 import app from '../src/app.js';
+import {authorization} from '../src/services/authorization-runtime.js';
 import {grantFixturePrivacy} from '../scripts/privacy-test-fixture.mjs';
 import {createDocumentStore,setDocumentStoreForTest,encryptDocument,decryptDocument,documentMime,MAX_DOCUMENT_BYTES} from '../src/services/documents-store.js';
 import {makeDocumentFixture,PNG,makePdf,TEST_KEY} from '../scripts/document-store-fixture.mjs';
@@ -72,6 +73,40 @@ test('Documenti HTTP: solo account approvati, CRUD amministratore, file non pubb
   assert.equal((await call('/api/notifications')).status,401);
   db.prepare('UPDATE users SET active=0 WHERE id=?').run(mid);assert.equal((await call('/api/documents',member)).status,401);
   db.prepare('UPDATE users SET active=1,approved_at=NULL WHERE id=?').run(mid);assert.equal((await call('/api/documents',member)).status,401);
+  // Concessione reale fuori ruolo: il marinaio modifica solo il documento
+  // pubblico assegnato, senza consultare le bozze o pubblicarle.
+  db.prepare('UPDATE users SET approved_at=CURRENT_TIMESTAMP,professional_role=? WHERE id=?').run('sailor',mid);
+  const collection=await f.store.list(true);
+  await f.store.upload(collection.revision,{title:'Pubblicato A',visible:true},PNG);
+  await f.store.upload(collection.revision+1,{title:'Pubblicato B',visible:true},PNG);
+  const docs=(await f.store.list(true)).items,A=docs.find(d=>d.title==='Pubblicato A'),B=docs.find(d=>d.title==='Pubblicato B');
+  for(const key of ['documents.edit','documents.read'])db.prepare("INSERT INTO authorization_mandates VALUES(?,'exceptions',?,'*')").run(aid,key);
+  const rule=(key,mode,scope='*')=>authorization.apply(aid,{targetType:'exception',targetKey:mid,capability:key,scope,mode,reason:'Test di concessione individuale',revision:authorization.revision()});
+  rule('documents.edit','allow',A.id);
+  const delegated=await (await call('/api/documents?gestione=1',member)).json();
+  assert.equal(delegated.admin,true);assert.equal(delegated.items.some(d=>d.id===id),false);
+  assert.equal(delegated.items.find(d=>d.id===A.id).permissions.edit,true);
+  assert.equal(delegated.items.find(d=>d.id===B.id).permissions.edit,false);
+  const editAs=(doc,rev,body)=>call('/api/documents/'+doc,member,{method:'PATCH',headers:{'Content-Type':'application/json','X-Documents-Account':String(mid),'X-Documents-Revision':String(rev)},body:JSON.stringify(body)});
+  assert.equal((await editAs(B.id,delegated.revision,{title:'Negato'})).status,403);
+  assert.equal((await editAs(id,delegated.revision,{title:'Bozza negata'})).status,404);
+  assert.equal((await editAs(A.id,delegated.revision,{visible:false})).status,403);
+  assert.equal((await editAs(A.id,delegated.revision,{title:'A modificato dal marinaio'})).status,200);
+  assert.equal(db.prepare('SELECT role,professional_role FROM users WHERE id=?').get(mid).role,'member');
+  assert.equal(db.prepare('SELECT professional_role FROM users WHERE id=?').get(mid).professional_role,'sailor');
+  rule('documents.edit','inherit',A.id);
+  assert.equal((await editAs(A.id,delegated.revision+1,{title:'Revocato'})).status,403);
+  rule('documents.read','deny');rule('documents.read','allow',A.id);
+  const restricted=await (await call('/api/documents',member)).json();
+  assert.deepEqual(restricted.items.map(d=>d.id),[A.id]);
+  assert.equal((await call('/api/documents/'+B.id+'/file',member)).status,404);
+  assert.equal((await call('/api/documents/'+A.id+'/file',member)).status,200);
+  assert.ok((await notifications(member)).every(n=>n.target.id===A.id));
+  rule('documents.read','inherit',A.id);
+  assert.equal((await call('/api/documents/'+A.id+'/file',member)).status,404);
+  rule('documents.read','inherit');
+  assert.equal((await call('/api/documents/'+A.id+'/file',member)).status,200);
+  console.log('DOCUMENT_DELEGATION_OK: scrittura fuori ruolo, perimetro specifico, bozze non visibili, notifiche, revoca e ripristino');
   console.log('DOCUMENT_HTTP_OK '+JSON.stringify({unauthenticated:401,memberWrite:403,hidden:404,bytes:bytes.length}));
  }finally{await new Promise(r=>server.close(r));}
 });

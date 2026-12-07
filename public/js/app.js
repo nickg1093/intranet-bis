@@ -1,5 +1,5 @@
 import {initCrewUI} from './crew-ui.js?v=4';
-import {initDocuments,activateDocuments,deactivateDocuments,endDocumentSession,revealPublishedDocument} from './documents-ui.js?v=4';
+import {initDocuments,activateDocuments,deactivateDocuments,endDocumentSession,revealPublishedDocument} from './documents-ui.js?v=5';
 import {initDetailDialogs,closeDetailDialog} from './detail-dialog.js?v=2';
 import {initHeaderNavigation} from './header-navigation.js?v=2';
 import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=73';

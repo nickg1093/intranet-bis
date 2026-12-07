@@ -8,7 +8,11 @@ import {BY_ID} from './authorization-catalog.js';
 initializeAuthorization(db);
 export const authorization=createAuthorization(db,{
  privacy:(id,purpose)=>hasPrivacyConsent(id,purpose),
- guard:({capability})=>['weather','mose','ordinances'].includes(capability.adapter)?[]:['Adattatore del dato non verificato.']
+ guard:({capability,scope,context})=>{
+  if(['weather','mose','ordinances','tide'].includes(capability.adapter))return [];
+  if(capability.adapter==='documents')return scope==='*'||context.document?.id===scope?[]:['Documento non verificato.'];
+  return ['Adattatore del dato non verificato.'];
+ }
 });
 export function requireCapability(key){
  return (req,res,next)=>{

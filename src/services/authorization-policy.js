@@ -86,6 +86,14 @@ export function createAuthorization(db,{privacy=()=>false,guard=()=>['Vincoli su
   }
   return {...result,effective:reasons.length===0,origin:reasons.length?'Vincolo sui dati':result.origin,reasons};
  }
+ // Questi perimetri sono candidati: l'adattatore deve ancora verificare il dato.
+ function potentialScopes(userId,key,{ignorePrivacy=false}={}){
+  const u=lookup(db,userId),cap=BY_ID.get(key);
+  if(!cap?.integrated||!active(u)||!PROFILES.includes(profileOf(u))||(!ignorePrivacy&&cap.privacy&&!privacy(userId,cap.privacy)))return [];
+  const values=new Set(['*',...db.prepare('SELECT scope FROM authorization_defaults WHERE profile=? AND capability=?').all(profileOf(u),key).map(x=>x.scope),
+   ...db.prepare('SELECT scope FROM authorization_exceptions WHERE user_id=? AND capability=?').all(userId,key).map(x=>x.scope)]);
+  return [...values].filter(scope=>raw(u,key,scope).allowed);
+ }
  function mandate(actor,operation,key,scope){
   if(!active(actor)||!privacy(actor.id,'administrative'))return false;
   const stmt=db.prepare('SELECT 1 FROM authorization_mandates WHERE actor_id=? AND operation=? AND capability=? AND scope=?');
@@ -154,5 +162,5 @@ export function createAuthorization(db,{privacy=()=>false,guard=()=>['Vincoli su
    ORDER BY e.id DESC LIMIT ?`).all(before,before,actorId,limit+1);
   return {items:rows.slice(0,limit),nextBefore:rows.length>limit?rows[limit-1].id:null};
  }
- return {decide,revision,impact,apply:(actorId,body)=>apply(actorId,body),restore,history};
+ return {decide,potentialScopes,revision,impact,apply:(actorId,body)=>apply(actorId,body),restore,history};
 }

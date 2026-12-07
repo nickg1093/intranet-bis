@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import db from '../config/database.js';
 import { getTideData } from '../services/tide.service.js';
+import {authorizedTide} from '../services/tide-authorization.js';
 
 const router = Router();
 export function exposeBoat(boat) {
@@ -67,7 +68,7 @@ router.get('/:id', async (req, res) => {
   const boat = db.prepare('SELECT * FROM boats WHERE id = ?').get(req.params.id);
   if (!boat) return res.status(404).json({ error: 'Imbarcazione non trovata.' });
   const tide = await getTideData();
-  res.json({ boat: withTransit(boat, tide), tide });
+  res.json({ boat: withTransit(boat, tide), tide:authorizedTide(req.user.id,tide) });
 });
 
 export { transitForThreshold, nextTwoHours };

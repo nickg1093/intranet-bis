@@ -42,12 +42,14 @@ export function createDocumentStore({request,encryptionKey=key}){
   return {sha:ref.object.sha,tree:commit.tree.sha,data};
  }
  async function putBlob(bytes){return (await call('/git/blobs',{method:'POST',body:{encoding:'base64',content:bytes.toString('base64')}})).sha;}
- async function save(current,items,entries){
+ async function save(current,items,entries,verify){
   const next={revision:current.data.revision+1,items};
   const sha=await putBlob(encryptDocument(Buffer.from(JSON.stringify(next)),encryptionKey(),MANIFEST));
   const all=[...entries,{path:MANIFEST,mode:'100644',type:'blob',sha}];
   const tree=await call('/git/trees',{method:'POST',body:{...(current.tree?{base_tree:current.tree}:{}),tree:all}});
   const commit=await call('/git/commits',{method:'POST',body:{message:'Aggiorna raccolta documenti cifrata',tree:tree.sha,parents:current.sha?[current.sha]:[]}});
+  // Dopo i trasferimenti asincroni, controlla ancora prima di pubblicare il nuovo riferimento.
+  verify();
   if(current.sha)await call('/git/refs/heads/'+BRANCH,{method:'PATCH',body:{sha:commit.sha,force:false}});
   else await call('/git/refs',{method:'POST',body:{ref:'refs/heads/'+BRANCH,sha:commit.sha}});
   return next;
@@ -55,36 +57,37 @@ export function createDocumentStore({request,encryptionKey=key}){
  async function change(revision,fn){return serialized(async()=>{
   for(let n=0;n<4;n++){
    const h=await head();if(h.data.revision!==revision)fail('Raccolta aggiornata da un altro amministratore. Ricarica prima di modificare.',409);
-   const {items,entries=[]}=await fn(h.data.items);
+   const {items,entries=[],verify=()=>{}}=await fn(h.data.items);
    if(items.length>MAX_DOCUMENTS||items.reduce((sum,d)=>sum+d.size,0)>MAX_TOTAL_BYTES)fail('Raccolta al limite: massimo 60 documenti e 150 MB complessivi.',413);
-   try{return await save(h,items,entries);}catch(e){if(![409,422].includes(e.status)||n===3)throw e;}
+   verify();try{return await save(h,items,entries,verify);}catch(e){if(![409,422].includes(e.status)||n===3)throw e;}
   }
  });}
- async function upload(revision,body,bytes,id){
+ async function upload(revision,body,bytes,id,authorize=()=>{}){
   const mime=documentMime(bytes),newId=id||randomUUID(),version=randomUUID(),chunks=[],entries=[];
   // Chunks are encrypted before leaving the server. Unreferenced blobs from a failed upload are never served.
   return change(revision,async items=>{
    const old=id?items.find(d=>d.id===id):null;if(id&&!old)fail('Documento non trovato.',404);
-   const info=metadata(body,old||{});if(items.length+(old?0:1)>MAX_DOCUMENTS||items.reduce((s,d)=>s+(d.id===id?0:d.size),bytes.length)>MAX_TOTAL_BYTES)fail('Limite della raccolta raggiunto.',413);
+   const info=metadata(body,old||{});const verify=()=>authorize({operation:old?'replace':'upload',old:old?publicRecord(old):null,next:{id:newId,...info}});verify();if(items.length+(old?0:1)>MAX_DOCUMENTS||items.reduce((s,d)=>s+(d.id===id?0:d.size),bytes.length)>MAX_TOTAL_BYTES)fail('Limite della raccolta raggiunto.',413);
    if(!chunks.length){for(let start=0,index=0;start<bytes.length;start+=CHUNK,index++){
     const path=PREFIX+newId+'/'+version+'/'+index+'.enc',sha=await putBlob(encryptDocument(bytes.subarray(start,start+CHUNK),encryptionKey(),path));chunks.push({path,sha});entries.push({path,mode:'100644',type:'blob',sha});
    }}
    const item={id:newId,...info,...publication(info,old),mime,size:bytes.length,updated_at:new Date().toISOString(),hash:createHash('sha256').update(bytes).digest('hex'),chunks};
-   return {items:old?items.map(d=>d.id===id?item:d):[...items,item],entries:[...entries,...(old?.chunks||[]).map(c=>({path:c.path,mode:'100644',type:'blob',sha:null}))]};
+   return {verify,items:old?items.map(d=>d.id===id?item:d):[...items,item],entries:[...entries,...(old?.chunks||[]).map(c=>({path:c.path,mode:'100644',type:'blob',sha:null}))]};
   });
  }
  return {
   async publications(){const {data}=await head();return data.items.filter(d=>d.visible&&typeof d.publication_id==='string'&&typeof d.published_at==='string').map(({id,title,publication_id,published_at})=>({id,title,publication_id,published_at}));},
   async list(admin=false){const {data}=await head();return {revision:admin?data.revision:undefined,items:data.items.filter(d=>admin||d.visible).map(publicRecord),admin};},
-  async file(id,admin=false){const {data}=await head(),item=data.items.find(d=>d.id===id&&(d.visible||admin));if(!item)fail('Documento non disponibile.',404);
+  async file(id,admin=false,authorize=()=>{}){const {data}=await head(),item=data.items.find(d=>d.id===id&&(d.visible||admin));if(!item)fail('Documento non disponibile.',404);
+   authorize(publicRecord(item));
    const parts=[];let size=0;for(const c of item.chunks){const part=decryptDocument(await readBlob(c.sha),encryptionKey(),c.path);size+=part.length;if(size>MAX_DOCUMENT_BYTES)throw Error('Limite archivio superato');parts.push(part);}
    const bytes=Buffer.concat(parts);if(size!==item.size||createHash('sha256').update(bytes).digest('hex')!==item.hash)throw Error('Integrità documento non verificata');
-   return {item:publicRecord(item),bytes};
+   authorize(publicRecord(item));return {item:publicRecord(item),bytes};
   },
   upload,
-  async edit(revision,id,body){return change(revision,items=>{const old=items.find(d=>d.id===id);if(!old)fail('Documento non trovato.',404);const info=metadata(body,old);return {items:items.map(d=>d.id===id?{...d,...info,...publication(info,old),updated_at:new Date().toISOString()}:d)};});},
-  async reorder(revision,ids){return change(revision,items=>{if(!Array.isArray(ids)||ids.length!==items.length||new Set(ids).size!==ids.length||ids.some(id=>!items.some(d=>d.id===id)))fail('Ordine non valido.');return {items:ids.map(id=>items.find(d=>d.id===id))};});},
-  async remove(revision,id){return change(revision,items=>{const old=items.find(d=>d.id===id);if(!old)fail('Documento non trovato.',404);return {items:items.filter(d=>d.id!==id),entries:old.chunks.map(c=>({path:c.path,mode:'100644',type:'blob',sha:null}))};});}
+  async edit(revision,id,body,authorize=()=>{}){return change(revision,items=>{const old=items.find(d=>d.id===id);if(!old)fail('Documento non trovato.',404);const info=metadata(body,old);const verify=()=>authorize({operation:'edit',old:publicRecord(old),next:{id,...info}});verify();return {verify,items:items.map(d=>d.id===id?{...d,...info,...publication(info,old),updated_at:new Date().toISOString()}:d)};});},
+  async reorder(revision,ids,authorize=()=>{}){return change(revision,items=>{const verify=()=>authorize({operation:'reorder',items:items.map(publicRecord)});verify();if(!Array.isArray(ids)||ids.length!==items.length||new Set(ids).size!==ids.length||ids.some(id=>!items.some(d=>d.id===id)))fail('Ordine non valido.');return {verify,items:ids.map(id=>items.find(d=>d.id===id))};});},
+  async remove(revision,id,authorize=()=>{}){return change(revision,items=>{const old=items.find(d=>d.id===id);if(!old)fail('Documento non trovato.',404);const verify=()=>authorize({operation:'delete',old:publicRecord(old)});verify();return {verify,items:items.filter(d=>d.id!==id),entries:old.chunks.map(c=>({path:c.path,mode:'100644',type:'blob',sha:null}))};});}
  };
 }
 function githubRequest(){

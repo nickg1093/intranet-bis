@@ -3,6 +3,7 @@ import db from '../config/database.js';
 import {discussionNotificationSummary} from './discussion-notification-summary.js';
 import {publishedNotices} from './notification-notices.js';
 import {hasPrivacyConsent} from './privacy.js';
+import {canReadDocument} from './document-authorization.js';
 import {swapConsent} from './shift-swaps-privacy.service.js';
 import {swapActivity,bundleEngine} from './shift-swaps.service.js';
 const labels=Object.freeze({proposed:'Proposta di cambio ricevuta',direct_proposed:'Proposta diretta ricevuta',accept:'Proposta accettata',reject:'Proposta rifiutata',withdraw:'Proposta ritirata',company_yes:'Autorizzazione registrata (storico)',approved:'Cambio autorizzato (storico)',company_no:'Esito negativo (storico)',cancel_agreement:'Accordo ritirato',calendar_applied:'Calendario del collega aggiornato',mail_cc_allow:'Consenso Cc ricevuto',mail_sent_declared:'Mail inviata'});
@@ -35,7 +36,7 @@ export function notificationSnapshot(user,documents={available:false,items:[]}){
  }
  const noticeReads=new Set(db.prepare('SELECT notice_id FROM notification_notice_reads WHERE user_id=?').all(id).map(x=>x.notice_id));
  categories.push('documents');
- for(const item of documents.items)items.push({...item,read:noticeReads.has(item.key)});
+ for(const item of documents.items)if(canReadDocument(id,{id:item.target.id,visible:true}))items.push({...item,read:noticeReads.has(item.key)});
  const homeShown=new Set(db.prepare('SELECT notice_id FROM notification_notice_presentations WHERE user_id=?').all(id).map(x=>x.notice_id));
  for(const notice of publishedNotices()){
   if(notice.category==='operational'&&!hasPrivacyConsent(id,'operational'))continue;

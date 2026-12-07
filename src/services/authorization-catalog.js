@@ -309,7 +309,7 @@ export const CAPABILITIES=Object.freeze([
     "privacy": "operational",
     "adapter": "tide",
     "requires": [],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "tide.history",
@@ -320,7 +320,7 @@ export const CAPABILITIES=Object.freeze([
     "privacy": "operational",
     "adapter": "tide",
     "requires": [],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "mose.read",
@@ -691,7 +691,7 @@ export const CAPABILITIES=Object.freeze([
     "privacy": null,
     "adapter": "documents",
     "requires": [],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "documents.preview",
@@ -701,10 +701,8 @@ export const CAPABILITIES=Object.freeze([
     "baseline": "all",
     "privacy": null,
     "adapter": "documents",
-    "requires": [
-      "documents.read"
-    ],
-    "integrated": false
+    "requires": [],
+    "integrated": true
   },
   {
     "id": "documents.download",
@@ -714,10 +712,8 @@ export const CAPABILITIES=Object.freeze([
     "baseline": "all",
     "privacy": null,
     "adapter": "documents",
-    "requires": [
-      "documents.read"
-    ],
-    "integrated": false
+    "requires": [],
+    "integrated": true
   },
   {
     "id": "documents.hidden",
@@ -728,7 +724,7 @@ export const CAPABILITIES=Object.freeze([
     "privacy": null,
     "adapter": "documents",
     "requires": [],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "documents.upload",
@@ -739,7 +735,7 @@ export const CAPABILITIES=Object.freeze([
     "privacy": "administrative",
     "adapter": "documents",
     "requires": [],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "documents.edit",
@@ -750,7 +746,7 @@ export const CAPABILITIES=Object.freeze([
     "privacy": "administrative",
     "adapter": "documents",
     "requires": [],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "documents.replace",
@@ -761,7 +757,7 @@ export const CAPABILITIES=Object.freeze([
     "privacy": "administrative",
     "adapter": "documents",
     "requires": [],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "documents.publish",
@@ -772,7 +768,7 @@ export const CAPABILITIES=Object.freeze([
     "privacy": "administrative",
     "adapter": "documents",
     "requires": [],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "documents.hide",
@@ -783,7 +779,7 @@ export const CAPABILITIES=Object.freeze([
     "privacy": "administrative",
     "adapter": "documents",
     "requires": [],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "documents.reorder",
@@ -794,7 +790,7 @@ export const CAPABILITIES=Object.freeze([
     "privacy": "administrative",
     "adapter": "documents",
     "requires": [],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "documents.delete",
@@ -805,7 +801,7 @@ export const CAPABILITIES=Object.freeze([
     "privacy": "administrative",
     "adapter": "documents",
     "requires": [],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "notifications.read",

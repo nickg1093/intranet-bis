@@ -1,6 +1,6 @@
 # Autorizzazioni operative — area di sviluppo, NON distribuire
 
-Base: d41f1aac66b48757d799c91d7d0704dfbff2732b. I due pacchetti pilota v1/v2 sono stati letti: nessun flag ALI_SECTION_ACCESS_PILOT, nessuna tabella dei piloti e nessuna loro restrizione sovrapposta sono stati copiati. Il catalogo è inventario di azioni; solo le cinque azioni marcate integrate sono utilizzati dal resolver. Non costituisce copertura della PWA.
+Base: d41f1aac66b48757d799c91d7d0704dfbff2732b. I due pacchetti pilota v1/v2 sono stati letti: nessun flag ALI_SECTION_ACCESS_PILOT, nessuna tabella dei piloti e nessuna loro restrizione sovrapposta sono stati copiati. Il catalogo è inventario di azioni; solo le azioni marcate integrate sono utilizzati dal resolver. Non costituisce copertura della PWA.
 
 ## Vincoli
 - L'informativa attuale delle Discussioni dichiara Comandante/Ispettore, conservazione 30 giorni dall'ultima risposta. Occorre un pubblico per messaggio, conservazione del pubblico originale, un'estensione autorizzata e tracciata e una nuova scelta dell'interessato dove necessaria. Non modificare la privacy policy per rendere vera una concessione senza questo passaggio.
@@ -37,8 +37,8 @@ Base: d41f1aac66b48757d799c91d7d0704dfbff2732b. I due pacchetti pilota v1/v2 son
 | assignments.history | Assegnazioni | Consultare lo storico nominativo | global | admin | operational | Adattatore da implementare |
 | weather.read | Meteo lagunare | Consultare valori correnti e fonti | global | all | operational | Middleware collegato; verificare HTTP, client e revoca |
 | weather.history | Meteo lagunare | Consultare storico e grafici | global | all | operational | Middleware collegato; verificare HTTP, client e revoca |
-| tide.read | Marea | Consultare livello e previsioni | global | all | operational | Adattatore da implementare |
-| tide.history | Marea | Consultare storico e grafici | global | all | operational | Adattatore da implementare |
+| tide.read | Marea | Consultare livello e previsioni | global | all | operational | Controlli server collegati; GUI e prove positive ancora da verificare |
+| tide.history | Marea | Consultare storico e grafici | global | all | operational | Controlli server collegati; GUI e prove positive ancora da verificare |
 | mose.read | Marea | Consultare MOSE | global | all | operational | Middleware collegato; verificare HTTP, client e revoca |
 | ordinances.open | Ordinanze | Aprire la sezione | global | all | — | Middleware collegato; verificare HTTP, client e revoca |
 | ordinances.read | Ordinanze | Consultare gli atti acquisiti | global | all | operational | Middleware collegato; verificare HTTP, client e revoca |
@@ -71,17 +71,17 @@ Base: d41f1aac66b48757d799c91d7d0704dfbff2732b. I due pacchetti pilota v1/v2 son
 | swaps.apply | Cambio turno | Confermare aggiornamento dei calendari | participant | swap | swap | Adattatore da implementare |
 | swaps.activity | Cambio turno | Consultare attività delle proprie pratiche | own | swap | swap | Adattatore da implementare |
 | swaps.mark_read | Cambio turno | Registrare lettura attività | own | swap | swap | Adattatore da implementare |
-| documents.read | Documenti utili | Consultare raccolta pubblicata | document | all | — | Adattatore da implementare |
-| documents.preview | Documenti utili | Aprire anteprima | document | all | — | Adattatore da implementare |
-| documents.download | Documenti utili | Scaricare documento | document | all | — | Adattatore da implementare |
-| documents.hidden | Documenti utili | Consultare documenti nascosti | document | admin | — | Adattatore da implementare |
-| documents.upload | Documenti utili | Caricare documento | global | admin | administrative | Adattatore da implementare |
-| documents.edit | Documenti utili | Modificare metadati | document | admin | administrative | Adattatore da implementare |
-| documents.replace | Documenti utili | Sostituire file | document | admin | administrative | Adattatore da implementare |
-| documents.publish | Documenti utili | Pubblicare documento | document | admin | administrative | Adattatore da implementare |
-| documents.hide | Documenti utili | Occultare documento | document | admin | administrative | Adattatore da implementare |
-| documents.reorder | Documenti utili | Riordinare raccolta | global | admin | administrative | Adattatore da implementare |
-| documents.delete | Documenti utili | Rimuovere documento | document | admin | administrative | Adattatore da implementare |
+| documents.read | Documenti utili | Consultare raccolta pubblicata | document | all | — | Controlli server collegati; GUI e prove positive ancora da verificare |
+| documents.preview | Documenti utili | Aprire anteprima | document | all | — | Controlli server collegati; GUI e prove positive ancora da verificare |
+| documents.download | Documenti utili | Scaricare documento | document | all | — | Controlli server collegati; GUI e prove positive ancora da verificare |
+| documents.hidden | Documenti utili | Consultare documenti nascosti | document | admin | — | Controlli server collegati; GUI e prove positive ancora da verificare |
+| documents.upload | Documenti utili | Caricare documento | global | admin | administrative | Controlli server collegati; GUI e prove positive ancora da verificare |
+| documents.edit | Documenti utili | Modificare metadati | document | admin | administrative | Controlli server collegati; GUI e prove positive ancora da verificare |
+| documents.replace | Documenti utili | Sostituire file | document | admin | administrative | Controlli server collegati; GUI e prove positive ancora da verificare |
+| documents.publish | Documenti utili | Pubblicare documento | document | admin | administrative | Controlli server collegati; GUI e prove positive ancora da verificare |
+| documents.hide | Documenti utili | Occultare documento | document | admin | administrative | Controlli server collegati; GUI e prove positive ancora da verificare |
+| documents.reorder | Documenti utili | Riordinare raccolta | global | admin | administrative | Controlli server collegati; GUI e prove positive ancora da verificare |
+| documents.delete | Documenti utili | Rimuovere documento | document | admin | administrative | Controlli server collegati; GUI e prove positive ancora da verificare |
 | notifications.read | Notifiche | Consultare notifiche | own | all | — | Adattatore da implementare |
 | notifications.mark_read | Notifiche | Segnare notifiche come lette | own | all | — | Adattatore da implementare |
 | notifications.open | Notifiche | Aprire contenuto notificato | own | all | — | Adattatore da implementare |
@@ -111,3 +111,7 @@ Non pubblicare questo ramo. Finché nessuna regola operativa è stata pubblicata
 
 ## Prossimi adattatori
 Flotta e Discussioni (ACL sul singolo record e tutte le proiezioni), Documenti (operazioni specifiche, bozze, file), Assegnazioni (diff verificato server e storico), Calendario/Cambi (titolarità e invarianti), Notifiche/Guida/Home, amministrazione e revisione client. Nessun pannello di grant è esposto prima di questa integrazione.
+
+
+### Adattatori Documenti e Marea
+Documenti: verifica del manifesto effettivo, dei singoli cambiamenti e della decisione prima del riferimento remoto; lettura nascosti distinta, notifiche filtrate. Una scrittura remota già inviata non può essere annullata da una revoca concorrente: serve collaudare la gestione di tale esito. Marea: proiezione distinta corrente/storico in /api/tide, /api/tide/version e /api/boats/:id. I valori derivati necessari ai transiti restano in Flotta. Client e pannello da integrare.
