@@ -1,4 +1,4 @@
-import {initPermissionPanel,openUserPermissions,openProfilePermissions,closePermissionPanel} from './permissions-ui.js?v=1';
+import {initPermissionPanel,openUserPermissions,closePermissionPanel} from './permissions-ui.js?v=2';
 import {initCrewUI} from './crew-ui.js?v=4';
 import {initDocuments,activateDocuments,deactivateDocuments,endDocumentSession,revealPublishedDocument} from './documents-ui.js?v=5';
 import {initDetailDialogs,closeDetailDialog} from './detail-dialog.js?v=2';
@@ -281,7 +281,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('admin-search').addEventListener('input', renderAdminUsers);
   document.getElementById('admin-show-inactive').addEventListener('change', renderAdminUsers);
   initAdminEditor();initPermissionPanel();
-  document.getElementById('admin-permission-profiles').addEventListener('click',e=>openProfilePermissions(e.currentTarget));
+
   document.getElementById('fleet-tab-vessel').addEventListener('click', () => showFleetTab('vessel'));
   document.getElementById('fleet-tab-reports').addEventListener('click', () => showFleetTab('reports'));
   document.querySelector('.fleet-tabs').addEventListener('keydown', event => {
@@ -905,7 +905,7 @@ function chatMessageCard(message) {
   meta.textContent = `${message.author} · ${qualification} · ${dateTimeIT(message.created_at)}`;
   const body = document.createElement('p'); body.className = 'chat-body'; body.textContent = message.body;
   head.append(boat, meta); card.append(head, body);
-  if (currentUser?.role === 'admin') {
+  if (currentUser?.discussion_access?.moderate) {
     const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'btn btn-secondary btn-sm';
     remove.textContent = 'Rimuovi messaggio';
     remove.addEventListener('click', async () => {
@@ -1019,7 +1019,7 @@ async function loadAdminUsers() {
     const users = await response.json();
     if (request !== adminLoadRequest||currentUser?.id!==accountId||currentUser?.role!=='admin') return false;
     adminUsers = users;
-    document.getElementById('admin-permission-profiles').hidden=!currentUser?.permission_management;
+
     document.getElementById('admin-tab-count').textContent=users.filter(isPendingUser).length;
     const pending = users.filter(user => user.active && user.verified && !user.approved_at).length;
     const badge = document.getElementById('admin-pending-count');
@@ -1062,7 +1062,7 @@ function renderAdminUsers() {
   const users = adminUsers.filter(user => (adminTab === 'pending' ? isPendingUser(user) : !isPendingUser(user) && (showInactive || user.active)) && [user.nome, user.cognome, user.matricola, user.email, user.group_name].some(value => String(value || '').toLocaleLowerCase('it').includes(query)));
   adminEl('admin-count').textContent = users.length ? users.length+' '+(adminTab==='pending'?(users.length===1?'richiesta da approvare':'richieste da approvare'):(users.length===1?'utente visualizzato':'utenti visualizzati')) : adminTab==='pending'?'Nessuna richiesta in attesa di approvazione.':'Nessun utente corrisponde alla ricerca.';
   const list=adminEl('admin-users');
-  list.innerHTML=users.map(user=>'<article class="admin-user" data-user-id="'+user.id+'"><div class="admin-user-identity"><strong>'+escapeHtml(user.nome)+' '+escapeHtml(user.cognome)+'</strong><small>Matricola '+escapeHtml(user.matricola)+'</small><small>'+escapeHtml(user.email)+'</small></div><div class="admin-user-actions"><button class="btn btn-secondary btn-sm admin-edit-open" data-id="'+user.id+'" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-edit"/></svg>Modifica account</button>'+(currentUser?.permission_management&&user.active&&user.approved_at?'<button class="btn btn-secondary btn-sm admin-permissions-open" data-id="'+user.id+'" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-lock"/></svg>Permessi utente</button>':'')+'</div><div class="admin-user-meta"><span><small>Qualifica</small>'+escapeHtml(qualificationNames[user.professional_role]||'Non definita')+'</span><span><small>Accesso</small>'+(user.role==='admin'?'Amministratore':'Utente')+'</span><span><small>Stato</small>'+(!user.active?'Disattivato':!user.approved_at?'In attesa di approvazione':'Attivo')+'</span>'+(user.group_name?'<span><small>Gruppo</small>'+escapeHtml(user.group_name)+'</span>':'')+'</div></article>').join('');
+  list.innerHTML=users.map(user=>'<article class="admin-user" data-user-id="'+user.id+'"><div class="admin-user-identity"><strong>'+escapeHtml(user.nome)+' '+escapeHtml(user.cognome)+'</strong><small>Matricola '+escapeHtml(user.matricola)+'</small><small>'+escapeHtml(user.email)+'</small></div><div class="admin-user-actions"><button class="btn btn-secondary btn-sm admin-edit-open" data-id="'+user.id+'" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-edit"/></svg>Modifica account</button>'+(currentUser?.permission_management&&user.active&&user.approved_at?'<button class="btn btn-secondary btn-sm admin-permissions-open" data-id="'+user.id+'" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-lock"/></svg>Permessi</button>':'')+'</div><div class="admin-user-meta"><span><small>Qualifica</small>'+escapeHtml(qualificationNames[user.professional_role]||'Non definita')+'</span><span><small>Accesso</small>'+(user.role==='admin'?'Amministratore':'Utente')+'</span><span><small>Stato</small>'+(!user.active?'Disattivato':!user.approved_at?'In attesa di approvazione':'Attivo')+'</span>'+(user.group_name?'<span><small>Gruppo</small>'+escapeHtml(user.group_name)+'</span>':'')+'</div></article>').join('');
   for(const button of list.querySelectorAll('.admin-edit-open'))button.addEventListener('click',()=>openAdminEditor(button));
   for(const button of list.querySelectorAll('.admin-permissions-open'))button.addEventListener('click',()=>{const u=adminUsers.find(u=>String(u.id)===button.dataset.id);if(u)void openUserPermissions(u,button);});
 }

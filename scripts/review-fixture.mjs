@@ -57,7 +57,7 @@ for(const [matricola,nome,cognome,profession,code,start,end] of [
 }
 const user=db.prepare("SELECT id FROM users WHERE matricola='DEMO'").get().id;
 // I mandati sono espliciti nella fixture: l'approvazione ordinaria non li conferisce.
-if(db.prepare("SELECT 1 FROM sqlite_master WHERE name='authorization_mandates'").get())for(const cap of db.prepare("SELECT DISTINCT capability FROM authorization_defaults").all())for(const op of ['defaults','exceptions','audit'])db.prepare("INSERT OR IGNORE INTO authorization_mandates VALUES(?,?,?,'*')").run(user,op,cap.capability);
+
 const boat=db.prepare("SELECT * FROM boats WHERE soglia_tronchetto BETWEEN 50 AND 89 LIMIT 1").get();
 // A known test threshold for both lines. This modifies the disposable DB only.
 db.prepare('UPDATE boats SET soglia_guglie=75 WHERE id=?').run(boat.id);
