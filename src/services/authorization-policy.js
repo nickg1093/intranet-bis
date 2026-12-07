@@ -145,6 +145,7 @@ export function createAuthorization(db,{privacy=()=>false,guard=()=>['Vincoli su
   if(!Number.isSafeInteger(limit)||limit<1||limit>100||before!==null&&!idOf(before))fail(400,'Paginazione non valida.');
   const actor=lookup(db,actorId);
   if(!active(actor)||!privacy(actorId,'administrative'))fail(403,'Storico non autorizzato.');
+  if(!db.prepare("SELECT 1 FROM authorization_mandates WHERE actor_id=? AND operation='audit' LIMIT 1").get(actorId))fail(403,'Mandato di consultazione storico assente.');
   // Il filtro del mandato è nella query, prima di LIMIT: non si espongono
   // eventi di perimetri diversi nemmeno per errore di paginazione.
   const rows=db.prepare(`SELECT e.* FROM authorization_events e WHERE (? IS NULL OR e.id<?)
