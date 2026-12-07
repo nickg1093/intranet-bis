@@ -56,7 +56,7 @@ export function shiftDetail(code, date, schedule) {
       if (first < 0 || last < first) return null;
       const stops = all.slice(first, last + 1);
       const route = schedule.routes?.find(r=>r.id===trip.routeId);
-      return { id: trip.id, routeId: trip.routeId, routeName: route?.shortName, routeColor: route?.color, machineShift: trip.machineShift,
+      return { id: trip.id,feedId:schedule.feedId,dataRevision:schedule.dataRevision, routeId: trip.routeId, routeName: route?.shortName, routeColor: route?.color, machineShift: trip.machineShift,
         from: stops[0]?.name, to: stops.at(-1)?.name, handovers: tripHandovers(trip.duties, all),
         duties: trip.duties.map(({code,from,through,status})=>({code,from,through,status})),
         start: stops[0]?.time, end: stops.at(-1)?.time, stops,

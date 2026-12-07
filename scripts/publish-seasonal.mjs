@@ -96,7 +96,7 @@ export async function planSeasonal({root,files,zip=null,fetchFn=globalThis.fetch
   // A finite uncovered period is pending, not an invalid reference. The
   // previous pair remains active. Open-ended trailing coverage can wait
   // without preventing already verified intervals from being published.
-  const pending=checked.waiting.some(x=>x.through!=='9999-12-31'||!checked.bindings.some(b=>b.through<x.from&&checked.parsed.links.some(r=>r._csv===x.file&&r.trip_id===x.trip&&r.codice===x.code)));
+  const pending=checked.waiting.some(x=>x.through!=='9999-12-31'||!checked.bindings.some(b=>b.through<x.from&&b.key===x.key));
   if(checked.errors.length)setReport(m,'error',issues,now);
   else if(pending)setReport(m,'waiting',issues,now);
   else {

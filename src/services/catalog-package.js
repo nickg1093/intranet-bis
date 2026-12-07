@@ -85,7 +85,7 @@ export function linkProblem(row,feed){
  const trip=Object.hasOwn(feed.trips,row.trip_id)?feed.trips[row.trip_id]:null;
  if(!trip)return 'trip_id assente nel GTFS';
  const route=feed.routes[trip.routeId];
- const aliases=[trip.routeId,route?.shortName,route?.longName,trip.routeId==='A'?'Arancio':'',trip.routeId==='B'?'Blu':''];
+ const aliases=[trip.routeId,route?.shortName,route?.longName];
  if(!aliases.some(name=>norm(name)===norm(row.linea)))return 'linea non corrispondente alla corsa';
  const stops=feed.departures.filter(r=>r.tripId===row.trip_id).map(r=>clockMinutes(r.time));
  if(trip.terminus?.time)stops.push(clockMinutes(trip.terminus.time));
@@ -95,7 +95,7 @@ export function linkProblem(row,feed){
 }
 const max=(a,b)=>a>b?a:b,min=(a,b)=>a<b?a:b;
 function report(row,from,through,status,reason,fix,feedId=null){
- return {file:location(row),code:row.codice,trip:row.trip_id,from,through,status,reason,fix,feedId};
+ return {key:linkKey(row),file:location(row),code:row.codice,trip:row.trip_id,from,through,status,reason,fix,feedId};
 }
 // Validate only on service intervals. A trip which does not operate on a
 // particular weekday/holiday is not an invalid reference.
@@ -118,7 +118,7 @@ export function validateCatalogPackage(files,view,previous=null){
    // Changed periods/values produce a different row key and require a new
    // explicit CSV submission. Exact equivalence is not fuzzy matching.
    const old=prior.get(key)||[];
-   if(old.some(p=>p.signature!==signature&&p.from<=b&&a<=p.through)){
+   if(old.some(p=>p.signature!==signature)){
     issues.push(report(row,a,b,'error','ID riutilizzato: percorso, direzione, pontili o orari cambiati','Verificare il prospetto e delimitare/aggiornare la riga per la nuova versione.',s.feedId));continue;
    }
    if(bindings.some(p=>p.key===key&&p.signature!==signature)){

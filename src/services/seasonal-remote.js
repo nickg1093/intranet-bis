@@ -29,14 +29,15 @@ export function createSeasonalReader({fetchFn=globalThis.fetch,token='',clock=Da
  async function ensure(desc,signal,feed){
   const path=resolve(root,desc.path);
   let raw=existsSync(path)?readFileSync(path):null;
-  if(!raw||raw.length!==desc.bytes||digest(raw)!==desc.sha256){
+  const rewrite=!raw||raw.length!==desc.bytes||digest(raw)!==desc.sha256;
+  if(rewrite){
    // The immutable bundled v139 feed is already verified locally.
    const seed=bootstrapArchive();
    raw=feed&&desc.id===seed.feed.sourceHash&&desc.sha256===seed.manifest.feeds[0].sha256?seed.body:await readBounded(fetchFn,token,desc.path,desc.bytes,signal);
   }
   if(raw.length!==desc.bytes||digest(raw)!==desc.sha256)throw Error('Integrità risorsa stagionale non confermata');
   if(feed&&JSON.stringify(describeFeed(JSON.parse(raw),raw))!==JSON.stringify(desc))throw Error('Metadati GTFS discordanti');
-  if(!existsSync(path)){mkdirSync(dirname(path),{recursive:true});writeFileSync(path+'.tmp',raw);renameSync(path+'.tmp',path);}
+  if(rewrite){mkdirSync(dirname(path),{recursive:true});writeFileSync(path+'.tmp',raw);renameSync(path+'.tmp',path);}
   return raw;
  }
  async function refresh({force=false}={}){

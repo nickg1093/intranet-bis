@@ -169,7 +169,7 @@ export function getMapData(requestedDate) {
   if (!schedule.available) return { available: false, serviceDate: schedule.serviceDate, message: schedule.message };
   // Anche le corse del giorno di servizio precedente (oltre 24:00) possono
   // usare una shape assente nel servizio odierno: il feed completo è piccolo.
-  const selected=currentArchive().select(requestedDate);
+  const selected=currentArchive().select(schedule.serviceDate);
   const feed=selected.feed;
   const shapes = Object.fromEntries(Object.entries(feed.shapes || {}).filter(([, points]) => points.length > 1));
   const stops = Object.fromEntries(Object.entries(feed.stops || {}).filter(([, stop]) =>

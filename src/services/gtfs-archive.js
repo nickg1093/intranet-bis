@@ -7,7 +7,7 @@ const seedBody=readFileSync(new URL('../../resources/gtfs/alilaguna.json',import
 const seed=JSON.parse(seedBody),initial=seedManifest(seed,seedBody);
 let manifest=initial,root=null,revision='bootstrap:'+initial.feeds[0].id;
 const cache=new Map();let used=0;
-const MAX_CACHE=24*1024*1024,MAX_ENTRIES=3;
+const MAX_CACHE=8*1024*1024,MAX_ENTRIES=2;
 function loadFrom(m,dir,id){
  const f=m.feeds.find(x=>x.id===id);if(!f)throw Error('Versione GTFS non archiviata');
  if(f.id===seed.sourceHash&&f.sha256===initial.feeds[0].sha256)return seed;
