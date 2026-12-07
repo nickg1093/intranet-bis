@@ -10,7 +10,7 @@ export const CAPABILITIES=Object.freeze([
     "privacy": "operational",
     "adapter": "fleet",
     "requires": [],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "fleet.detail",
@@ -20,8 +20,10 @@ export const CAPABILITIES=Object.freeze([
     "baseline": "all",
     "privacy": "operational",
     "adapter": "fleet",
-    "requires": [],
-    "integrated": false
+    "requires": [
+      "fleet.list"
+    ],
+    "integrated": true
   },
   {
     "id": "discussion.read",
@@ -847,7 +849,7 @@ export const CAPABILITIES=Object.freeze([
     "privacy": null,
     "adapter": "favorites",
     "requires": [],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "favorites.write",
@@ -857,8 +859,10 @@ export const CAPABILITIES=Object.freeze([
     "baseline": "all",
     "privacy": null,
     "adapter": "favorites",
-    "requires": [],
-    "integrated": false
+    "requires": [
+      "favorites.read"
+    ],
+    "integrated": true
   },
   {
     "id": "preferences.read",

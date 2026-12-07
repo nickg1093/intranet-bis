@@ -141,6 +141,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (Date.now() - boatsLoadedAt > 10 * 60_000) loadBoats();
     if (!view && Date.now() - homeShiftsLoadedAt > 2 * 60_000) loadHomeShifts();
     refreshSession();
+    void loadUser({announce:false}).catch(()=>{});
     if (!document.getElementById('fleet-reports').hidden && !document.querySelector('[data-view="flotta"]').hidden) loadAllReports();
     if (currentUser?.role === 'admin' && !document.getElementById('modal-admin').hidden) loadAdminUsers();
     refreshScheduleIfNeeded();
@@ -306,6 +307,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 let currentBoatId = null;
 let favoriteBoatIds = new Set();
+let boatLoadRequest=0;
 let boatRecords = [];
 let selectedBoatId = null;
 let tideData = null;
@@ -696,6 +698,7 @@ function renderTideSVG() {
 }
 
 async function loadBoats() {
+  const request=++boatLoadRequest;
   boatsLoadedAt = Date.now();
   try {
     const res = await fetch('/api/boats');
@@ -703,22 +706,26 @@ async function loadBoats() {
     const boats = await res.json();
     const favoritesResponse = await fetch('/api/favorites');
     const favorites = favoritesResponse.ok ? await favoritesResponse.json() : [];
+    if(request!==boatLoadRequest)return;
     favoriteBoatIds = new Set(favorites.map(item => Number(item.boat_id)));
     boatRecords = boats.sort((a, b) => Number(favoriteBoatIds.has(b.id)) - Number(favoriteBoatIds.has(a.id)) || a.nome.localeCompare(b.nome, 'it'));
     document.getElementById('home-fleet').textContent = `${boatRecords.length} imbarcazioni registrate`;
-    if (!boatRecords.length) {
-      document.getElementById('boat-summary').textContent = 'Compilare resources/boats.csv e riavviare il servizio per caricare le schede.';
-      renderTideTransitCards();
-      return;
+    if (selectedBoatId && !boatRecords.some(boat => Number(boat.id) === selectedBoatId)) {
+      selectedBoatId=null;graphBridge=null;document.getElementById('vessel-query').value='';document.getElementById('tide-vessel-query').value='';
     }
-    if (selectedBoatId && !boatRecords.some(boat => Number(boat.id) === selectedBoatId)) selectedBoatId = null;
+    renderFavorites();
+    renderTideSVG();
+    if (!boatRecords.length) document.getElementById('boat-summary').textContent = 'Nessuna imbarcazione disponibile nel tuo perimetro.';
     renderBoatSummary();
     if (!document.getElementById('vessel-suggestions').hidden) renderVesselSuggestions('vessel');
     if (!document.getElementById('tide-vessel-suggestions').hidden) renderVesselSuggestions('tide-vessel');
     renderTideTransitCards();
     if (!document.querySelector('[data-view="flotta"]').hidden && !document.getElementById('fleet-vessel').hidden) loadSelectedReports();
   } catch (e) {
-    boatsLoadedAt = 0;
+    if(request!==boatLoadRequest)return;
+    boatsLoadedAt = 0;boatRecords=[];favoriteBoatIds.clear();selectedBoatId=null;graphBridge=null;
+    closeVesselSuggestions();document.getElementById('vessel-query').value='';document.getElementById('tide-vessel-query').value='';
+    document.getElementById('home-fleet').textContent='Imbarcazioni non disponibili';renderFavorites();renderTideSVG();renderTideTransitCards();
     console.error('Errore imbarcazioni:', e);
     document.getElementById('boat-summary').textContent = 'Non è stato possibile caricare le imbarcazioni.';
   }
@@ -734,6 +741,7 @@ function renderTideTransitCards() {
   document.getElementById('tide-transit-preview').textContent = boat ? `${boat.nome} · Adesso e prossime 2 ore` : 'Misura attuale e prossime 2 ore';
   container.classList.toggle('is-empty', !boat);
   if (!boat) { container.textContent = 'Seleziona un’imbarcazione per vedere i transiti.'; return; }
+  if(boat.detail_available===false){container.textContent='Dettaglio e soglie della barca non autorizzati.';return;}
   renderTransitPassages(container,{boat,tide:tideData,basis:transitBasis(),onGraph:key=>{
     document.getElementById('tide-transit-dialog').close();
     focusTideGraph(key);
@@ -782,7 +790,7 @@ function renderVesselSuggestions(key = 'vessel') {
   const query = input.value.trim().toLocaleLowerCase('it');
   const matches = boatRecords.filter(boat => query ? boat.nome.toLocaleLowerCase('it').includes(query) : favoriteBoatIds.has(Number(boat.id))).slice(0, 10);
   const list = document.getElementById(`${key}-suggestions`);
-  list.innerHTML = matches.length ? matches.map(boat => `<button role="option" type="button" data-boat-id="${boat.id}" aria-selected="${Number(boat.id) === selectedBoatId}"><span>${favoriteBoatIds.has(Number(boat.id)) ? '<svg class="ic sm is-favorite" aria-hidden="true"><use href="/icons/sprite.svg#i-star"/></svg>' : ''}${escapeHtml(boat.nome)}</span><small>${boat.portata_passeggeri} passeggeri</small></button>`).join('')
+  list.innerHTML = matches.length ? matches.map(boat => `<button role="option" type="button" data-boat-id="${boat.id}" aria-selected="${Number(boat.id) === selectedBoatId}"><span>${favoriteBoatIds.has(Number(boat.id)) ? '<svg class="ic sm is-favorite" aria-hidden="true"><use href="/icons/sprite.svg#i-star"/></svg>' : ''}${escapeHtml(boat.nome)}</span>${boat.detail_available===false?'<small>Solo elenco</small>':`<small>${boat.portata_passeggeri} passeggeri</small>`}</button>`).join('')
     : `<p class="muted">${query ? 'Nessuna imbarcazione trovata.' : 'Nessuna preferita. Scrivi un nome per cercare.'}</p>`;
   list.hidden = false;
   input.setAttribute('aria-expanded', 'true');
@@ -829,6 +837,7 @@ function renderBoatSummary() {
     container.textContent = 'Seleziona un’imbarcazione per vedere il riepilogo.';
     return;
   }
+  if(boat.detail_available===false){container.replaceChildren();const title=document.createElement('h3');title.textContent=boat.nome;const msg=document.createElement('p');msg.textContent='Scheda imbarcazione non autorizzata.';container.append(title,msg);return;}
   const isFavorite = favoriteBoatIds.has(Number(boat.id));
   container.innerHTML = `
     <div class="boat-summary-head"><div><h3>${escapeHtml(boat.nome)}</h3></div>
@@ -846,6 +855,7 @@ function renderBoatSummary() {
   }
   renderTransitPassages(container.querySelector('#boat-transit-comparison'),{boat,tide:tideData,basis:transitBasis(),onGraph:focusTideGraph,headingTag:'h5'});
   if (!reportsReadOnly()) appendBoatDiscussion(container, boat.id);
+  container.querySelector('#btn-boat-favorite').hidden=currentUser?.favorites_access?.write===false;
   container.querySelector('#btn-boat-favorite').addEventListener('click', async event => {
     const wasFavorite = favoriteBoatIds.has(Number(boat.id));
     if (!await askConfirm(`${wasFavorite ? 'Rimuovere' : 'Aggiungere'} ${boat.nome} ${wasFavorite ? 'dalle' : 'alle'} preferite?`, wasFavorite ? 'Rimuovi' : 'Aggiungi')) return;
@@ -960,7 +970,10 @@ async function loadUser({ announce = true } = {}) {
   if (!res.ok) { location.href = '/login.html'; return; }
   const u = await res.json();
   if(currentUser&&currentUser.id!==u.id){location.reload();return;}
+  const changed=currentUser&&currentUser.authorization_revision!==u.authorization_revision;
   currentUser = u;
+  if(changed){boatRecords=[];favoriteBoatIds.clear();closeVesselSuggestions();renderFavorites();renderBoatSummary();renderTideSVG();renderTideTransitCards();void loadBoats();}
+  document.getElementById('btn-favorites').hidden=u.favorites_access?.read===false;
   if(u.role!=='admin'){if(adminEdit)finishAdminEditor();document.getElementById('modal-admin').hidden=true;adminUsers=[];++adminLoadRequest;}
   setPreferenceAccount(u.id);
   applyAccountTheme(u.theme);
