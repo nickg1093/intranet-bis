@@ -13,6 +13,7 @@ const proposedPath = join(review, 'shift-trips.csv');
 const reportPath = join(review, 'rapporto.md');
 const inventoryPath = join(review, 'corse.csv');
 const mode = process.argv[2] === '--apply' ? 'apply' : 'prepare';
+if(mode==='apply')throw Error('Il feed iniziale è immutabile. Usa Actions → Aggiorna GTFS Alilaguna; la pubblicazione avviene nel ramo dati.');
 const load = file => JSON.parse(readFileSync(file, 'utf8'));
 const lines = file => readFileSync(file, 'utf8').replace(/^\uFEFF/, '').trimEnd().split(/\r?\n/);
 const dates = feed => {

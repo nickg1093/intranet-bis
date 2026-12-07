@@ -1,0 +1,70 @@
+name: GTFS stagionale isolato
+on:
+  push:
+    branches: [main, 'release-candidate/**']
+    paths:
+      - 'src/services/*gtfs*'
+      - 'src/services/*seasonal*'
+      - 'src/services/catalog-package.js'
+      - 'scripts/publish-seasonal.mjs'
+      - 'scripts/seasonal-browser.mjs'
+      - 'scripts/review-fixture.mjs'
+      - 'public/js/schedule*'
+      - 'tests/seasonal*'
+      - 'tests/fixtures/seasonal-feed.js'
+      - '.github/workflows/seasonal-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  seasonal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/seasonal-gtfs.test.js tests/seasonal-publication.test.js
+      - name: Tentativo feed storico reale (non pubblica)
+        run: |
+          mkdir -p work/seasonal
+          url='https://files.mobilitydatabase.org/mdb-891/mdb-891-202605080138/mdb-891-202605080138.zip'
+          if curl --fail --location --max-time 25 --retry 1 "$url" -o "$RUNNER_TEMP/estate-2026.zip"; then
+            node scripts/check-historical-gtfs.mjs "$RUNNER_TEMP/estate-2026.zip" | tee work/seasonal/storico.txt
+          else
+            echo "Archivio non scaricabile; prova sintetica dichiarata." | tee work/seasonal/storico.txt
+          fi
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.58.2
+      - name: Browser con lettore remoto isolato
+        env:
+          QA_SEASONAL_FIXTURE: '1'
+        run: |
+          mkdir -p work/seasonal/browser
+          node --import ./scripts/isolated-env.mjs scripts/review-fixture.mjs >work/seasonal/browser/fixture.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3135/login.html >/dev/null; then break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then cat work/seasonal/browser/fixture.log; exit 1; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3135/login.html >/dev/null
+          node scripts/seasonal-browser.mjs || { cat work/seasonal/browser/fixture.log; exit 1; }
+          kill "$pid"
+          wait "$pid" || true
+          node --import ./scripts/isolated-env.mjs scripts/review-fixture.mjs >work/seasonal/browser/fixture-sw.log 2>&1 &
+          pid=$!
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3135/login.html >/dev/null; then break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then cat work/seasonal/browser/fixture-sw.log; exit 1; fi
+            sleep 1
+          done
+          QA_SEASONAL_SW=1 node scripts/seasonal-browser.mjs || { cat work/seasonal/browser/fixture-sw.log; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seasonal-qa
+          path: work/seasonal/

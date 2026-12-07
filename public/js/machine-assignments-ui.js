@@ -1,9 +1,9 @@
-import {crewCodesHTML} from './crew-ui.js?v=4';
+import {crewCodesHTML} from './crew-ui.js?v=5';
 import { formatInstant } from './date-format.js';
 import { signalIcon } from './transit-table.js';
 import { operationalLineState } from './operational-summary.js?v=3';
 import { formatDate, setupShiftPickers, toIsoDate } from './shift-pickers.js?v=2';
-import { veniceClock,secondsForService } from './schedule-motion.js?v=3';
+import { veniceClock,secondsForService } from './schedule-motion.js?v=4';
 import { transitAlertCopy } from './transit-alert-copy.js';
 import { askConfirm, showNotice, beginAction } from './ui-feedback.js';
 import {openDetailDialog,closeDetailDialog} from './detail-dialog.js?v=2';
@@ -25,11 +25,11 @@ let current = null, onUpdate = () => {}, role = 'member', loadedAt = 0, alertReq
 let assignmentRequest=0,lastRows=null,lastCodes=null,lastRenderedDate=null;
 const may=a=>Boolean(current?.permissions?.[a]);
 const mayEdit=()=>['assign','change','correct','remove'].some(may);
-export const getTripAlerts = (date, tripId) => tripAlerts.filter(item => item.serviceDate === date && item.tripId === tripId);
+export const getTripAlerts = (date, tripId,feedId,revision) => tripAlerts.filter(item => item.serviceDate === date && item.tripId === tripId&&(!feedId||item.feedId===feedId)&&(!revision||item.dataRevision===revision));
 
 function renderAssignments(data) {
-  const previousRevision=current?.authorization_revision;current=data;loadedAt=Date.now();
-  if(previousRevision!=null&&previousRevision!==data.authorization_revision){
+  const previousRevision=current?.authorization_revision,previousData=current?.dataRevision;current=data;loadedAt=Date.now();
+  if(previousRevision!=null&&previousRevision!==data.authorization_revision||previousData&&previousData!==data.dataRevision){
    // Non conservare un'anteprima o una pagina storica autorizzata dalla revisione precedente.
    if($('machine-editor-dialog').open||$('machine-history-dialog').open)closeDetailDialog();
    editor=null;pending=null;++editorGeneration;++historyGeneration;historyBusy=false;
@@ -46,7 +46,7 @@ function renderAssignments(data) {
    if(codes.includes(previous))select.value=previous;
    syncChoicePicker('machine-operational-code');lastCodes=codeKey;
   }
-  $('machine-assignments-status').textContent=plans.filter(p=>p.hasAssignments).length+' turni con barca assegnata · '+dateLabel(data.serviceDate)+(data.feedAvailable?'':' · Orari non disponibili');
+  $('machine-assignments-status').textContent=plans.filter(p=>p.hasAssignments).length+' turni con barca assegnata · '+dateLabel(data.serviceDate)+(data.feedAvailable?(data.operationalStatus==='unavailable'||data.operationalStatus==='partial'?' · Associazioni operative non ancora disponibili':''):' · Orari non disponibili');
   const markup=plans.map(p=>{
     const assigned=p.bands.filter(b=>b.nome&&b.verified),changes=assigned.slice(1).filter((b,i)=>b.boat_id!==assigned[i].boat_id).length;
     const c=veniceClock(),now=secondsForService(data.serviceDate,c);
@@ -87,10 +87,11 @@ export async function refreshTransitAlerts(detailed = false) {
     document.dispatchEvent(new Event('transitalertschange'));
     const home=$('home-transit-alert'),panel=$('schedule-transit-alerts');
     home.replaceChildren();
-    for(const code of ['B','A']){
+    const lineCodes=Object.keys(data.byLine||{});if(!lineCodes.length)lineCodes.push('B','A');
+    for(const code of lineCodes){
       const state=operationalLineState(data.byLine?.[code]);
       const row=document.createElement('span');row.className='home-line-status';
-      const label=document.createElement('strong');label.className='home-line-name';label.textContent=lineLabel(code);
+      const label=document.createElement('strong');label.className='home-line-name';label.textContent=data.byLine?.[code]?.label||lineLabel(code);
       const value=document.createElement('span');value.className='home-line-result';value.textContent=state.title;
       const explanation=document.createElement('small');explanation.textContent=state.detail;
       row.append(label,signalIcon(state,lineLabel(code)+': '+state.title),value,explanation);home.append(row);
@@ -98,7 +99,7 @@ export async function refreshTransitAlerts(detailed = false) {
     $('home-transit-detail').textContent=data.updated_at?'Valutazione '+clock(data.updated_at):'Ora della valutazione non disponibile';
     $('home-transit-detail').title='Controllo applicativo, non ora della misura di marea';
     const notes = [];
-    const lineStates=['B','A'].map(code=>operationalLineState(data.byLine?.[code]));
+    const lineStates=lineCodes.map(code=>operationalLineState(data.byLine?.[code]));
     const emptyState=lineStates.some(s=>s.title==='Valutazione incompleta'||s.title==='Verifiche necessarie')?'Valutazione incompleta: verifica i dati indicati sopra.':lineStates.every(s=>s.title==='Nessun transito previsto')?'Nessun transito previsto nelle prossime 3 ore.':'Nessuna criticità rilevata nei transiti valutati delle prossime 3 ore.';
     if (data.unassigned) notes.push(`<p class="schedule-alert-note">Turni macchina non assegnati: ${esc(data.unassignedMachines?.join(', ') || data.unassigned)}. Il transito non è valutabile.</p>`);
     if (data.unresolved) notes.push(`<p class="schedule-alert-note">${data.unresolved} associazioni di corsa o passaggio non sono determinabili: verifica le fasce prima di valutare i transiti.</p>`);
@@ -109,7 +110,7 @@ export async function refreshTransitAlerts(detailed = false) {
       `<section class="schedule-alert-day"><h4>${esc(dateLabel(date))}</h4><div class="schedule-alert-list">${items.map(item => {
         const clickable = item.kind === 'corsa' && item.tripId;
         const copy = transitAlertCopy(item);
-        return `<div class="schedule-alert-entry"><${clickable ? 'button' : 'article'} class="schedule-alert-item" data-alert="${item.status}" data-kind="${item.kind}"${clickable ? ` type="button" data-trip="${esc(item.tripId)}" data-service-date="${esc(item.serviceDate)}" aria-label="Apri sulla mappa la corsa ${esc(item.machine)} a ${esc(item.location)}"` : ''}><div class="schedule-alert-head"><strong>${clock(item.from)}–${clock(item.to)} · ${esc(item.location)}</strong><span class="schedule-alert-state"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#${item.status==='unknown'?'i-help':'i-alert'}"/></svg>${item.status === 'replacement' ? 'Altra unità' : item.status === 'blocked' ? 'Oltre soglia' : item.assignmentUnresolved ? 'Da verificare' : item.threshold == null ? 'Soglia assente' : 'Da verificare'}</span></div><span>${esc(item.boat)} · ${esc(lineLabel(item.line))}</span><small>${esc(item.machine)}${!clickable&&item.personnel ? ` · Personale ${esc(item.personnel)}` : ''}</small><div class="schedule-alert-meta"><span class="schedule-alert-kind">${item.kind === 'vuoto_stimato' ? 'A vuoto' : 'Corsa'}</span><span>${esc(item.direction)}</span><small>${item.threshold != null ? `Soglia ${item.threshold} cm` : item.assignmentUnresolved?'Barca non determinabile':'Soglia da inserire nel CSV'}</small></div><small class="schedule-alert-instruction">${esc(copy.short)}. ${esc(copy.detail)}</small>${clickable ? '<span class="schedule-alert-open">Apri sulla mappa →</span>' : ''}</${clickable ? 'button' : 'article'}>${clickable&&item.personnel?'<div class="crew-code-line">Personale '+crewCodesHTML(item.personnel.split(' / '),item.serviceDate,item.tripId)+'</div>':''}</div>`;
+        return `<div class="schedule-alert-entry"><${clickable ? 'button' : 'article'} class="schedule-alert-item" data-alert="${item.status}" data-kind="${item.kind}"${clickable ? ` type="button" data-trip="${esc(item.tripId)}" data-service-date="${esc(item.serviceDate)}" aria-label="Apri sulla mappa la corsa ${esc(item.machine)} a ${esc(item.location)}"` : ''}><div class="schedule-alert-head"><strong>${clock(item.from)}–${clock(item.to)} · ${esc(item.location)}</strong><span class="schedule-alert-state"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#${item.status==='unknown'?'i-help':'i-alert'}"/></svg>${item.status === 'replacement' ? 'Altra unità' : item.status === 'blocked' ? 'Oltre soglia' : item.assignmentUnresolved ? 'Da verificare' : item.threshold == null ? 'Soglia assente' : 'Da verificare'}</span></div><span>${esc(item.boat)} · ${esc(lineLabel(item.line))}</span><small>${esc(item.machine)}${!clickable&&item.personnel ? ` · Personale ${esc(item.personnel)}` : ''}</small><div class="schedule-alert-meta"><span class="schedule-alert-kind">${item.kind === 'vuoto_stimato' ? 'A vuoto' : 'Corsa'}</span><span>${esc(item.direction)}</span><small>${item.threshold != null ? `Soglia ${item.threshold} cm` : item.assignmentUnresolved?'Barca non determinabile':'Soglia da inserire nel CSV'}</small></div><small class="schedule-alert-instruction">${esc(copy.short)}. ${esc(copy.detail)}</small>${clickable ? '<span class="schedule-alert-open">Apri sulla mappa →</span>' : ''}</${clickable ? 'button' : 'article'}>${clickable&&item.personnel?'<div class="crew-code-line">Personale '+crewCodesHTML(item.personnel.split(' / '),item.serviceDate,item.tripId,item)+'</div>':''}</div>`;
       }).join('')}</div></section>`).join('')
       : `<p class="muted">${data.unassigned||data.unresolved||!data.forecast_available?'Valutazione incompleta: verifica i dati indicati sopra.':emptyState}</p>`);
     if (detailed && data.blocked + data.replacement + data.unknown > data.items.length)

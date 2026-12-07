@@ -1,21 +1,21 @@
 // Names live only in the active shared consultation panel. Never persisted.
 import {openDetailDialog,openDetailPanel,closeDetailDialog} from './detail-dialog.js?v=2';
 import {formatCivilDate} from './date-format.js';
-import {HANDOVER_LABELS} from './schedule-motion.js?v=3';
+import {HANDOVER_LABELS} from './schedule-motion.js?v=4';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 let enabled=false,ready=false,request=0,controller=null;
 const panel=()=>document.getElementById('crew-panel'),result=()=>document.getElementById('crew-result');
 const valid=(code,date,trip)=>/^[A-Z0-9]{1,32}$/.test(code||'')&&/^\d{4}-\d{2}-\d{2}$/.test(date||'')&&typeof trip==='string'&&trip.length>0;
-export function crewCodeHTML(code,date,trip,at=''){
+export function crewCodeHTML(code,date,trip,at='',version={}){
  if(!valid(code,date,trip))return esc(code);
- return '<button type="button" class="shift-control crew-code" data-crew-code="'+esc(code)+'" data-crew-date="'+esc(date)+'" data-crew-trip="'+esc(trip)+'" data-crew-at="'+esc(at)+'" data-crew-key="'+esc([date,trip,code,at].join('|'))+'" aria-haspopup="dialog" aria-label="Equipaggio da calendario, turno '+esc(code)+(at?', avvicendamento '+esc(at):'')+'"'+(enabled?'':' disabled')+'>'+esc(code)+'</button>';
+ return '<button type="button" class="shift-control crew-code" data-crew-code="'+esc(code)+'" data-crew-date="'+esc(date)+'" data-crew-trip="'+esc(trip)+'" data-crew-at="'+esc(at)+'" data-crew-feed="'+esc(version.feedId||'')+'" data-crew-revision="'+esc(version.dataRevision||'')+'" data-crew-key="'+esc([date,trip,code,at].join('|'))+'" aria-haspopup="dialog" aria-label="Equipaggio da calendario, turno '+esc(code)+(at?', avvicendamento '+esc(at):'')+'"'+(enabled?'':' disabled')+'>'+esc(code)+'</button>';
 }
-export function crewCodesHTML(codes,date,trip){
- const items=[...new Set(codes.filter(Boolean))];return items.length?items.map(code=>crewCodeHTML(code,date,trip)).join(' / '):'Turno non associato';
+export function crewCodesHTML(codes,date,trip,version={}){
+ const items=[...new Set(codes.filter(Boolean))];return items.length?items.map(code=>crewCodeHTML(code,date,trip,'',version)).join(' / '):'Turno non associato';
 }
-export function crewHandoverHTML(event,duties,date,trip){
+export function crewHandoverHTML(event,duties,date,trip,version={}){
  const parts=[];
- for(const [field,label] of Object.entries(HANDOVER_LABELS))for(const code of new Set((duties||[]).filter(d=>d[field]===event.time).map(d=>d.code)))parts.push(esc(label)+' '+crewCodeHTML(code,date,trip,event.time));
+ for(const [field,label] of Object.entries(HANDOVER_LABELS))for(const code of new Set((duties||[]).filter(d=>d[field]===event.time).map(d=>d.code)))parts.push(esc(label)+' '+crewCodeHTML(code,date,trip,event.time,version));
  return (parts.length?parts.join(' · '):esc(event.text))+(event.uncertain?' · Cambio da verificare':'');
 }
 function element(tag,text,cls){const node=document.createElement(tag);if(text!=null)node.textContent=text;if(cls)node.className=cls;return node;}
@@ -69,10 +69,10 @@ async function open(button){
  if(parent&&parent!==dialog){if(!openDetailPanel(parent,p,button))return;}else if(!openDetailDialog(dialog,button))return;
  clear();const token=request,abort=new AbortController();controller=abort;
  const status=document.getElementById('crew-status');status.textContent='Caricamento equipaggio…';
- const q=new URLSearchParams({date:button.dataset.crewDate,code:button.dataset.crewCode,trip:button.dataset.crewTrip});if(button.dataset.crewAt)q.set('at',button.dataset.crewAt);
+ const q=new URLSearchParams({date:button.dataset.crewDate,code:button.dataset.crewCode,trip:button.dataset.crewTrip});if(button.dataset.crewAt)q.set('at',button.dataset.crewAt);if(button.dataset.crewFeed)q.set('feedId',button.dataset.crewFeed);if(button.dataset.crewRevision)q.set('revision',button.dataset.crewRevision);
  try{const response=await fetch('/api/crew?'+q,{cache:'no-store',signal:abort.signal});if(!response.ok){const error=await response.json().catch(()=>null);throw Error(error?.code==='CREW_DATE_SCOPE'?error.error:response.status===403?'Consultazione non abilitata.':'Equipaggio non disponibile. Riprova.');}
   const data=await response.json();if(token!==request||!p.closest('dialog[open]'))return;
-  if(data.code!==button.dataset.crewCode||data.serviceDate!==button.dataset.crewDate||data.trip?.id!==button.dataset.crewTrip||!Array.isArray(data.segments)||!data.segments.every(s=>Array.isArray(s.people))||button.dataset.crewAt&&(!data.handover||data.handover.time!==button.dataset.crewAt))throw Error('Risposta non corrispondente alla corsa.');
+  if(button.dataset.crewFeed&&data.feedId!==button.dataset.crewFeed||button.dataset.crewRevision&&data.dataRevision!==button.dataset.crewRevision||data.code!==button.dataset.crewCode||data.serviceDate!==button.dataset.crewDate||data.trip?.id!==button.dataset.crewTrip||!Array.isArray(data.segments)||!data.segments.every(s=>Array.isArray(s.people))||button.dataset.crewAt&&(!data.handover||data.handover.time!==button.dataset.crewAt))throw Error('Risposta non corrispondente alla corsa.');
   render(data);status.textContent='';
  }catch(e){if(token===request&&e.name!=='AbortError')status.textContent=e.message||'Impossibile recuperare l’equipaggio.';}
 }

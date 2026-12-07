@@ -589,12 +589,12 @@ export const guideGroups = [
         "purpose": "Consultare corse per fermata, linea o turno.",
         "path": "Home → Orari → Partenze",
         "steps": [
-          "Apri «Partenze».",
+          "Apri «Partenze» e scegli la data di servizio.",
           "Usa «Cerca una fermata» oppure filtra «Linea», «Turno macchina» e «Turno personale».",
           "Apri una corsa nell’elenco."
         ],
         "after": "Gli orari sono programmati. Le ore oltre 24:00 appartengono al giorno successivo del servizio.",
-        "note": "L’assenza di una corsa può dipendere dalla copertura del feed.",
+        "note": "Se manca il GTFS della data, l’app lo indica. Un nuovo feed può essere disponibile prima dei turni: le associazioni non verificate restano assenti.",
         "anchor": "#schedule-tab-list",
         "tour": [
           [
@@ -619,7 +619,7 @@ export const guideGroups = [
         "path": "Orari → Mappa / Partenze → corsa",
         "steps": [
           "Apri «Mappa» oppure seleziona una corsa.",
-          "Tocca la corsa o il relativo elemento sulla mappa.",
+          "Scegli la data di servizio e tocca la corsa o il relativo elemento sulla mappa.",
           "Leggi fermate, barca e codici personale se disponibili; chiudi il dettaglio."
         ],
         "after": "La posizione è stimata dal programma orario, non GPS in tempo reale.",
@@ -1140,9 +1140,10 @@ export const guideGroups = [
           "Apri «Segnalazioni turni».",
           "Controlla i dati e usa «Approva e pubblica» o «Rifiuta» quando previsto.",
           "Consulta «CSV contributi approvati» se necessario.",
-          "Usa «Scarica backup cifrato» solo per la gestione autorizzata."
+          "Usa «Scarica backup cifrato» solo per la gestione autorizzata.",
+          "Cambio stagione: leggi gli avvisi, consulta GitHub → Actions → Aggiorna GTFS Alilaguna; aggiorna shift-catalog.csv e shift-trips.csv (shift-allowances.csv solo se necessario) e verifica rapporto e consumo Render."
         ],
-        "after": "L’approvazione pubblica il contributo; il backup è cifrato.",
+        "after": "L’approvazione pubblica il contributo; il backup è cifrato. Gli aggiornamenti stagionali validati sono letti senza deploy di codice.",
         "note": "Non divulgare informazioni di account o archivi. «Gestisci documenti» apre la raccolta amministrativa.",
         "anchor": "#admin-catalog-reports"
       }
