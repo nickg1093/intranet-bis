@@ -210,13 +210,25 @@ export function convertZip(bytes,downloadedAt=new Date().toISOString()){
  if(Object.values(files).reduce((sum,f)=>sum+f.length,0)>MAX_UNPACKED_BYTES)throw Error('Contenuto GTFS oltre il limite consentito');
  return normalizeGtfs(files,downloadedAt,digest(bytes));
 }
+// Only the exact public object explicitly redirected to by Alilaguna is trusted.
+const OFFICIAL_STORAGE_URL='https://storage.googleapis.com/alilagunaweb/attuale/alilaguna.zip';
+function isApprovedSource(url){
+ return url.href===SOURCE_URL||url.href==='https://www.alilaguna.it/attuale/alilaguna.zip'||url.href===OFFICIAL_STORAGE_URL;
+}
 export async function downloadZip(fetchFn=globalThis.fetch){
- const response=await fetchFn(SOURCE_URL,{headers:{'User-Agent':'ALI-Utility-GTFS/1.0',Accept:'application/zip'},signal:AbortSignal.timeout(30000),redirect:'follow'});
- if(!response.ok||!response.body)throw Error('Download GTFS fallito: HTTP '+response.status);
- if(response.url){
-  const u=new URL(response.url);
-  if(u.protocol!=='https:'||!['alilaguna.it','www.alilaguna.it'].includes(u.hostname))throw Error('Fonte GTFS non verificata');
+ const signal=AbortSignal.timeout(30000);
+ let url=new URL(SOURCE_URL),response;
+ for(let hops=0;hops<=5;hops++){
+  if(!isApprovedSource(url))throw Error('Fonte GTFS non verificata');
+  response=await fetchFn(url.href,{headers:{'User-Agent':'ALI-Utility-GTFS/1.0',Accept:'application/zip'},signal,redirect:'manual'});
+  if(response.url&&response.url!==url.href){await response.body?.cancel();throw Error('Fonte GTFS non verificata');}
+  if(![301,302,303,307,308].includes(response.status))break;
+  const location=response.headers.get('location');
+  await response.body?.cancel();
+  if(!location||hops===5)throw Error('Reindirizzamento GTFS non valido');
+  url=new URL(location,url);
  }
+ if(!response.ok||!response.body)throw Error('Download GTFS fallito: HTTP '+response.status);
  if(Number(response.headers.get('content-length'))>MAX_ZIP_BYTES){await response.body.cancel();throw Error('Archivio GTFS troppo grande');}
  const reader=response.body.getReader(),chunks=[];let total=0;
  try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>MAX_ZIP_BYTES)throw Error('Archivio GTFS troppo grande');chunks.push(value);}}

@@ -49,3 +49,23 @@ test('ID riutilizzato con geometria/orario/linea cambiati non è firma equivalen
  assert.notEqual(tripSignature(feed,id),tripSignature(f,id));
  assert.ok(archiveCacheStats().entries<=3);
 });
+
+
+test('download ufficiale segue solo redirect HTTPS esplicitamente autorizzati',async()=>{
+ const {downloadZip}=await import('../src/services/gtfs-normalize.js');
+ const origin='https://alilaguna.it/attuale/alilaguna.zip',www='https://www.alilaguna.it/attuale/alilaguna.zip',storage='https://storage.googleapis.com/alilagunaweb/attuale/alilaguna.zip';
+ const calls=[];
+ const result=await downloadZip(async(url,opts)=>{
+  calls.push(url);assert.equal(opts.redirect,'manual');
+  if(url===origin)return new Response(null,{status:308,headers:{location:www}});
+  if(url===www)return new Response(null,{status:308,headers:{location:storage}});
+  assert.equal(url,storage);return new Response(Uint8Array.from([80,75,1,2]));
+ });
+ assert.deepEqual(calls,[origin,www,storage]);assert.deepEqual([...result],[80,75,1,2]);
+ for(const target of ['http://www.alilaguna.it/attuale/alilaguna.zip','https://storage.googleapis.com/other/attuale/alilaguna.zip','https://storage.googleapis.com/alilagunaweb/other.zip','https://example.invalid/attuale/alilaguna.zip',storage+'?changed=true']){
+  const seen=[];
+  await assert.rejects(downloadZip(async url=>{seen.push(url);return new Response(null,{status:308,headers:{location:target}});}),/Fonte GTFS non verificata/);
+  assert.deepEqual(seen,[origin]);
+ }
+ await assert.rejects(downloadZip(async()=>new Response(null,{status:308,headers:{location:origin}})),/Reindirizzamento GTFS non valido/);
+});
