@@ -1,7 +1,7 @@
 import {Router} from 'express';
 import db from '../config/database.js';
 import {authorization} from '../services/authorization-runtime.js';
-import {BY_ID} from '../services/authorization-catalog.js';
+import {BY_ID,managementReady} from '../services/authorization-catalog.js';
 
 const router=Router();
 router.use((req,res,next)=>{res.set('Cache-Control','private, no-store');next();});
@@ -11,7 +11,7 @@ const fail=(status,message)=>{throw Object.assign(Error(message),{status});};
 // Il pannello e le API sono generici; l'abilitazione delle altre famiglie richiede i rispettivi test.
 const assertReady=body=>{
  const cap=BY_ID.get(body?.capability);
- if(!cap?.integrated||cap.adapter!=='assignments'||(body.scope??'*')!=='*')fail(400,'Gestione di questa azione non ancora disponibile.');
+ if(!managementReady(cap)||(body.scope??'*')!=='*')fail(400,'Gestione di questa azione non ancora disponibile.');
 };
 router.get('/',safe(req=>authorization.panel(req.user.id,{
  targetType:req.query.targetType,targetKey:req.query.targetType==='exception'?Number(req.query.targetKey):req.query.targetKey

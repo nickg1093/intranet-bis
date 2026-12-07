@@ -1,4 +1,4 @@
-import {BY_ID,CAPABILITIES,CAPABILITY_CATALOG_VERSION,PROFILES,baseline} from './authorization-catalog.js';
+import {BY_ID,CAPABILITIES,CAPABILITY_CATALOG_VERSION,PROFILES,baseline,managementReady} from './authorization-catalog.js';
 
 const fail=(status,message)=>{throw Object.assign(Error(message),{status,code:'AUTHORIZATION_POLICY'});};
 const idOf=v=>Number.isSafeInteger(v)&&v>0;
@@ -151,7 +151,7 @@ export function createAuthorization(db,{privacy=()=>false,guard=()=>['Vincoli su
    if(!mandate(actor,op,cap.id,'*')&&!mandate(actor,'audit',cap.id,'*'))continue;
    const mode=existing({targetType,targetKey,cap,scope:'*'}).mode;
    const decision=target?decide(target.id,cap.id):null;
-   const ready=cap.integrated&&cap.adapter==='assignments';
+   const ready=managementReady(cap);
    const editable=ready&&mandate(actor,op,cap.id,'*')&&(target?target.id!==actorId:profileOf(actor)!==targetKey);
    entries.push({id:cap.id,area:cap.area,label:cap.label,scope:cap.scope,integrated:cap.integrated,ready,editable,mode,decision:ready?decision:null});
   }

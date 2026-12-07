@@ -24,7 +24,7 @@ import { moseEventTime } from './mose-event.js';
 import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded,handleScheduleBack } from './schedule-ui.js?v=14';
 import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=5';
 import { refreshTransitAlerts, setAssignmentRole, refreshAssignmentsIfNeeded } from './machine-assignments-ui.js?v=14';
-import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=79';
+import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=80';
 import { askConfirm, showNotice, beginAction, withLoading } from './ui-feedback.js';
 import { initOnboarding } from './onboarding.js?v=3';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';
@@ -377,13 +377,13 @@ async function loadHomeShifts() {
   const today = veniceDate(), tomorrow = nextDate(today);
   try {
     const response = await fetch(`/api/shifts?from=${today}&to=${tomorrow}`, { cache: 'no-store' });
-    if (!response.ok) throw new Error(`Turni HTTP ${response.status}`);
+    if (!response.ok) {if(response.status===403&&request===homeShiftsRequest){homeShiftsLoadedAt=0;for(const id of ['home-shift-today','home-shift-tomorrow'])document.getElementById(id).textContent='Calendario non autorizzato.';return;}throw new Error(`Turni HTTP ${response.status}`);}
     const { items } = await response.json();
     if (request !== homeShiftsRequest || !Array.isArray(items)) return;
     for (const [date, id] of [[today, 'home-shift-today'], [tomorrow, 'home-shift-tomorrow']]) {
       const shifts = items.filter(item => item.shift_date === date);
       const label = shifts.length ? shifts.map(item => item.kind === 'work'
-        ? `${item.code} · ${item.start_time}–${item.end_time}` : item.code).join(' · ') : 'Nessun turno inserito';
+        ? (item.detail_available===false?item.code:`${item.code} · ${item.start_time}–${item.end_time}`) : item.code).join(' · ') : 'Nessun turno inserito';
       const node = document.getElementById(id);
       if (node.textContent !== label) node.textContent = label;
     }
@@ -991,7 +991,7 @@ async function loadUser({ announce = true } = {}) {
     showReminder('access');
   }
   setAssignmentRole(u.role);
-  if(changed)refreshAssignmentsIfNeeded(true);
+  if(changed){refreshAssignmentsIfNeeded(true);void loadHomeShifts();}
   document.getElementById('btn-admin').hidden = u.role !== 'admin';
   document.getElementById('fleet-tab-reports').hidden = reportsReadOnly();
   document.querySelector('.fleet-reports-panel').hidden = true;

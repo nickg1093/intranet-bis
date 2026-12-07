@@ -1,4 +1,5 @@
 import db from '../config/database.js';
+import {authorization} from './authorization-runtime.js';
 import {shiftCatalog,setCatalogAdditions} from './shift-catalog.service.js';
 import {normalizeCatalogReport,catalogConflict,catalogCsv} from './shift-catalog-report-validation.js';
 import {todayRome} from './shift-matching.service.js';
@@ -7,7 +8,7 @@ const approved=()=>db.prepare("SELECT payload_json FROM shift_catalog_reports WH
 export function refreshCatalogReports(){return setCatalogAdditions(approved());}
 refreshCatalogReports();
 export function submitCatalogReport(user,input){
- if(!['captain','sailor'].includes(user.professional_role))fail('Funzione non disponibile.',403);
+ if(!authorization.decide(user.id,'catalog.report').effective)fail('Segnalazione turno non autorizzata.',403);
  const row=normalizeCatalogReport(input);
  // A report is an explicit contribution, not access to a user's calendar.
  if(row.valido_dal&&row.valido_al&&catalogConflict(row,shiftCatalog))fail('Esiste già un turno con validità sovrapposta. Non viene sovrascritto.');

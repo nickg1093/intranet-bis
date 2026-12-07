@@ -133,3 +133,7 @@ Matrice riga per riga: [autorizzazioni-matrice-v138.md](autorizzazioni-matrice-v
 
 ### Pannello di gestione: primo flusso reale
 Interfaccia unica (utente/profilo), resolver condiviso, anteprima pura, registro filtrato e ripristino. Le azioni non ancora verificate end-to-end sono mostrate come non gestibili; la scrittura HTTP del pannello è circoscritta alle Assegnazioni. Nessun rilascio parziale. Restano da verificare lifecycle dei mandati, perimetri specifici e tutte le altre famiglie.
+
+
+### Calendario: separazione dati e azioni
+Per le giornate anteriori alla data civile di Venezia è richiesto `calendar.history`, anche nei riepiloghi e nelle modifiche. Lettura di base: codice/causale, data, colore e serie; dettaglio: orari, note e contatori. I riepiloghi aggregati non contengono note se manca il dettaglio e non contengono codici se manca la lettura. Le scritture sulle serie richiedono anche la capacità dedicata. L'informazione del catalogo e la segnalazione sono distinte; il default della segnalazione riproduce le qualifiche preesistenti. Export dell'interessato e consenso sono indipendenti. Le proiezioni operative dei Cambi devono ancora essere collegate ai permessi specifici della loro finalità. Il pannello gestisce ora anche queste capacità in sviluppo; collaudi dedicati da eseguire.

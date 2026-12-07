@@ -106,3 +106,7 @@ Riferimento esaminato: `aa7a9051c318fb9eec58285a21c75d392bfb3c99`; suite applica
 - Mandati: lifecycle account, difesa da autoattribuzione indiretta e ultimo gestore, anteprima di impatto effettivo, ripristino coerente; nessuna API di modifica pubblicata.
 - Pannello amministrativo e Guida: assenti; nessuna schermata del pannello dichiarabile come collaudata.
 - Browser, revoca client su tutte le aree, replay/ripristino cifrato: da verificare. Test di produzione soltanto dopo release autorizzata; nessun deploy del ramo.
+
+
+## Aggiornamento pannello e Calendario
+Pannello Assegnazioni e anteprima effettiva: commit b89a377, workflow [317/317](https://github.com/nickg1093/intranet-bis/actions/runs/47794003549) e [browser](https://github.com/nickg1093/intranet-bis/actions/runs/47794005123). Le altre 10 capacità Calendario/catalogo sono collegate al resolver, all'API pannello e al client; prova specifica `tests/calendar-authorization.test.js`. In attesa dell'esito sul nuovo SHA. La tabella precedente rappresenta lo stato alla revisione indicata, non la release.

@@ -379,7 +379,7 @@ export const CAPABILITIES=Object.freeze([
     "privacy": "calendar",
     "adapter": "calendar",
     "requires": [],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "calendar.detail",
@@ -389,8 +389,10 @@ export const CAPABILITIES=Object.freeze([
     "baseline": "all",
     "privacy": "calendar",
     "adapter": "calendar",
-    "requires": [],
-    "integrated": false
+    "requires": [
+      "calendar.read"
+    ],
+    "integrated": true
   },
   {
     "id": "calendar.history",
@@ -401,7 +403,7 @@ export const CAPABILITIES=Object.freeze([
     "privacy": "calendar",
     "adapter": "calendar",
     "requires": [],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "calendar.summary",
@@ -412,7 +414,7 @@ export const CAPABILITIES=Object.freeze([
     "privacy": "calendar",
     "adapter": "calendar",
     "requires": [],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "calendar.insert",
@@ -425,7 +427,7 @@ export const CAPABILITIES=Object.freeze([
     "requires": [
       "calendar.read"
     ],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "calendar.edit",
@@ -436,9 +438,10 @@ export const CAPABILITIES=Object.freeze([
     "privacy": "calendar",
     "adapter": "calendar",
     "requires": [
-      "calendar.read"
+      "calendar.read",
+      "calendar.detail"
     ],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "calendar.series",
@@ -451,7 +454,7 @@ export const CAPABILITIES=Object.freeze([
     "requires": [
       "calendar.read"
     ],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "calendar.delete",
@@ -464,7 +467,7 @@ export const CAPABILITIES=Object.freeze([
     "requires": [
       "calendar.read"
     ],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "catalog.read",
@@ -475,18 +478,18 @@ export const CAPABILITIES=Object.freeze([
     "privacy": "calendar",
     "adapter": "calendar",
     "requires": [],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "catalog.report",
     "area": "Calendario turni",
     "label": "Segnalare turno mancante",
     "scope": "own",
-    "baseline": "all",
+    "baseline": "swap",
     "privacy": "calendar",
     "adapter": "calendar",
     "requires": [],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "swaps.board",
@@ -1044,3 +1047,7 @@ export const CAPABILITIES=Object.freeze([
 export const BY_ID=new Map(CAPABILITIES.map(c=>[c.id,c]));
 export const PROFILES=Object.freeze(['sailor','captain','inspector'].flatMap(q=>['member','admin'].map(r=>q+':'+r)));
 export function baseline(profile,cap){const [q,r]=profile.split(':');switch(cap.baseline){case 'all':return true;case 'admin':return r==='admin';case 'discussion':return ['captain','inspector'].includes(q);case 'discussionAdmin':return r==='admin'&&['captain','inspector'].includes(q);case 'swap':return ['captain','sailor'].includes(q);default:return false;}}
+
+// Ready means the corresponding management flow has an actual data adapter.
+// Scoped resources and other families require their own checked inventory.
+export const managementReady=cap=>!!cap?.integrated&&['assignments','calendar'].includes(cap.adapter);

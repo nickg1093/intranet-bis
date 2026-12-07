@@ -10,7 +10,7 @@ function fixture(){
  const insert=db.prepare('INSERT INTO users VALUES(?,?,?,?,?,?)');
  PROFILES.forEach((p,i)=>{const [q,r]=p.split(':');insert.run(i+1,q,r,1,1,'2026-01-01');});
  insert.run(7,'sailor','member',1,1,null);insert.run(8,'captain','member',0,1,'2026-01-01');
- const accepted=new Set(PROFILES.flatMap((p,i)=>['operational','administrative','discussion'].map(k=>(i+1)+':'+k)));
+ const accepted=new Set(PROFILES.flatMap((p,i)=>['operational','administrative','discussion','calendar'].map(k=>(i+1)+':'+k)));
  initializeAuthorization(db);
  const guard=({context})=>context.block?['Il dato non appartiene al perimetro.']:[];
  const engine=createAuthorization(db,{privacy:(id,purpose)=>accepted.has(id+':'+purpose),guard});

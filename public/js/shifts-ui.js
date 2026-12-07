@@ -32,7 +32,9 @@ const summaryGroups = [
   { title: 'Dettaglio giorni non lavorati', type: 'counts', fields: [['vacation_days', 'Ferie'], ['absence_days', 'Assenze generiche'], ['leave_days', 'Congedi'], ['sickness_days', 'Malattia'], ['injury_days', 'Infortunio'], ['law104_days', 'Permessi L.104']] }
 ];
 let selected = todayInVenice(), summaryPeriod = 'month', items = [], catalog = [], allowanceRules = [], allowanceItems = [MEAL_ALLOWANCE], specialDays = {}, initialized = false, detailRequest = 0, professionalRole = 'sailor', extrasAutomatic = true;
-let catalogLoaded=false, catalogFlight=null;
+let catalogLoaded=false,catalogFlight=null,calendarAccess=null,calendarRevision=null;
+const may=k=>calendarAccess?.[k]!==false;
+const mayDate=date=>may('history')||date>=todayInVenice();
 let previewDay = null, previewFocus = null, deletingShift = false, lastCalendarSnapshot = '';
 const monthYear = new Intl.DateTimeFormat('it-IT', {month:'long', year:'numeric', timeZone:'UTC'});
 const monthLabel = date => monthYear.format(dateOf(date)).replace(/^./u, initial => initial.toLocaleUpperCase('it-IT'));
@@ -121,8 +123,15 @@ function bounds() {
 async function api(path, options) {
   const response = await fetch('/api/shifts' + path, { cache: 'no-store', ...options });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || 'Operazione non riuscita.');
+  if (!response.ok) throw Object.assign(new Error(data.error || 'Operazione non riuscita.'),{status:response.status});
   return data;
+}
+function clearCalendarData(){
+ closePreview(false);if(activeSummaryDetail)closeSummaryDetail();
+ items=[];specialDays={};lastCalendarSnapshot='';lastSnapshot='';
+ for(const id of ['shift-calendar','shift-summary','shift-detail','shift-summary-dialog-list','shift-summary-dialog-breakdown','shift-review-data'])el(id).replaceChildren();
+ el('shift-summary-dialog-total').textContent='';el('shift-review-modal').hidden=true;pendingShiftSave=null;
+ if(!el('shift-pane-editor').hidden){reset();setPane('calendar');}
 }
 async function load({ silent = false } = {}) {
   const [from, to] = bounds();
@@ -130,10 +139,20 @@ async function load({ silent = false } = {}) {
   const request = ++loadRequest;
   if (!silent) el('shift-status').textContent = 'Caricamento turni…';
   try {
+    const access=await api('/access');if(request!==loadRequest)return false;
+    if(calendarRevision!==null&&calendarRevision!==access.authorization_revision){
+      clearCalendarData();
+      if(!access.permissions.catalog){catalog=[];catalogLoaded=false;closeCodeOptions();}
+    }
+    calendarRevision=access.authorization_revision;calendarAccess=access.permissions;
+    el('shift-add').hidden=!may('insert');el('shift-tab-calendar').hidden=!may('read');el('shift-tab-summary').hidden=!may('summary');
+    if(!may('read')&&may('summary'))setPane('summary');else if(may('read')&&!may('summary')&&!el('shift-pane-summary').hidden)setPane('calendar');
+    if(!may('read')&&!may('summary'))throw Object.assign(Error('Calendario non autorizzato.'),{status:403});
     const summaryVisible = !el('shift-pane-summary').hidden;
     const annual = summaryVisible && summaryPeriod === 'year';
     const data = await (annual ? api(`/annual?year=${year}`) : api(`?from=${from}&to=${to}${summaryVisible ? '&detail=1' : ''}`));
     if (request !== loadRequest) return false;
+    if(data.authorization_revision!==calendarRevision){clearCalendarData();return false;}
     const detailRows = annual ? data.months : data.daily_totals;
     const snapshot = JSON.stringify([from, to, summaryVisible, annual, data]);
     if (silent && snapshot === lastSnapshot) return true;
@@ -169,17 +188,18 @@ async function load({ silent = false } = {}) {
       return section;
     };
     const totalFields = [['worked_actual', 'Ore lavorate'], ['paid_total', 'Ore retribuite']];
-    const summary = [makeGroup({ title: 'Totali', type: 'primary', fields: totalFields }), ...summaryGroups.slice(0, -1).map(makeGroup)];
+    const summary=data.totals?[makeGroup({ title: 'Totali', type: 'primary', fields: totalFields }), ...summaryGroups.slice(0, -1).map(makeGroup)]:[detailNode('p','Riepiloghi non autorizzati.','muted')];
     el('shift-summary').replaceChildren(...summary);
-    if (activeSummaryDetail) {
+    if (activeSummaryDetail && data.totals) {
       const { key, label, type } = activeSummaryDetail;
       showSummaryDetail(key, label, type, detailRows, data.totals, annual);
     }
-    const count = annual ? data.item_count : items.length;
+    const count = annual ? data.item_count : data.daily_totals&&!may('read')?data.daily_totals.length:items.length;
     el('shift-status').textContent = `${count} ${count === 1 ? 'voce' : 'voci'} ${annual ? 'nell’anno' : 'nel mese'}. Il turno oltre mezzanotte resta nel giorno di servizio in cui inizia.`;
+    if(data.history_omitted)el('shift-status').textContent+=' Le giornate precedenti a oggi non sono autorizzate e non sono incluse nel riepilogo.';
     if(data.unavailable_catalog_dates)el('shift-status').textContent+=` ${data.unavailable_catalog_dates} date della serie senza prospetto: nessun orario inventato.`;
     return true;
-  } catch (error) { if (!silent && request === loadRequest) el('shift-status').textContent = error.message; return false; }
+  } catch(error){if(request===loadRequest){if([401,403].includes(error.status)){clearCalendarData();el('shift-add').hidden=true;}if(!silent||error.status===403)el('shift-status').textContent=error.message;}return false;}
 }
 function render(from, to) {
   const host = el('shift-calendar'); host.replaceChildren(); host.className = 'shift-calendar month';
@@ -197,7 +217,7 @@ function render(from, to) {
     if (date === todayInVenice()) { day.classList.add('is-today'); head.setAttribute('aria-current','date'); }
     if (feast) head.title=feast.name;
     head.setAttribute('aria-haspopup','dialog');
-    head.addEventListener('click', () => openPreviewDay(date, head));
+    head.disabled=!mayDate(date);head.addEventListener('click', () => openPreviewDay(date, head));
     day.append(head);
     for (const item of grouped.get(date) || []) {
       const names={rest:'Rip.',comp_rest:'R. comp.',vacation:'Ferie',absence:'Assenza',missed_rest:'M. rip.'};
@@ -236,7 +256,7 @@ const detailNode = (tag, text, className = '') => {
   return node;
 };
 function shiftHours(item) {
-  return ['work','missed_rest'].includes(item.kind || 'work')
+  return item.detail_available!==false&&['work','missed_rest'].includes(item.kind || 'work')
     ? `${item.start_time}–${item.end_time} · ${durationLabel(item.paid_minutes)} retribuite` : '';
 }
 async function showAssignedBoats(date, labels, request) {
@@ -263,6 +283,7 @@ async function showShiftDetail(item) {
   const hours = shiftHours(item);
   const flags = allowanceItems.filter(({id}) => item.extras?.[id]).map(({label}) => label);
   host.replaceChildren();
+  if(item.detail_available===false||!may('detail')){host.append(detailNode('p','Dettaglio del turno non autorizzato.','muted'));return;}
   const facts = detailNode('dl', '', 'shift-detail-grid shift-preview-facts');
   if (hours) {
     facts.append(detailField('Orario', `${item.start_time}–${item.end_time}`), detailField('Ore retribuite', durationLabel(item.paid_minutes)));
@@ -279,7 +300,7 @@ async function showShiftDetail(item) {
     }
     host.append(annotations);
   }
-  if (!hours || item.code === 'Turno libero' || item.kind === 'missed_rest') return;
+  if (!hours || !may('catalog') || item.code === 'Turno libero' || item.kind === 'missed_rest') return;
   const catalogDetail = detailNode('div','','shift-preview-catalog');
   catalogDetail.append(detailNode('p','Caricamento prospetto…','muted'));
   host.append(catalogDetail);
@@ -365,10 +386,12 @@ async function showShiftDetail(item) {
   }
 }
 function addShift(date = selected) {
+  if(!may('insert')||!mayDate(date))return;
   reset(); setDate('shift-date',date); setPane('editor'); el('shift-date').focus();
   void refreshUiPreferences().catch(()=>{});
 }
 function openPreviewDay(date, trigger, item = null) {
+  if(!may('read')||!mayDate(date))return;
   selected=date; markSelectedDate(date);
   const dialog=el('shift-preview-modal');
   previewDay=date; previewFocus=trigger;
@@ -389,7 +412,7 @@ function openPreviewDay(date, trigger, item = null) {
     }
     if (!entries.length) host.append(detailNode('p','Nessun turno in questa data.','muted'));
     const add=detailNode('button','Aggiungi turno','shift-control'); add.type='button';
-    add.addEventListener('click',()=>{ closePreview(false); addShift(date); });host.append(add);
+    add.addEventListener('click',()=>{ closePreview(false); addShift(date); });if(may('insert')&&mayDate(date))host.append(add);
   }
   dialog.showModal(); dialog.scrollTop=0;
 }
@@ -402,14 +425,15 @@ function showPreviewItem(item) {
   el('shift-preview-meta').hidden = false;
   el('shift-preview-actions').hidden=false;
   const change=el('shift-preview-edit'), remove=el('shift-preview-delete');
-  change.onclick=()=>{ closePreview(false); edit(item); el('shift-date').focus(); };
+  change.hidden=!may('edit')||item.detail_available===false;remove.hidden=!may('delete');
+  change.onclick=()=>{if(change.hidden)return;closePreview(false);edit(item);el('shift-date').focus();};
   bindShiftDeletion(item,remove,el('shift-preview-confirmation'));
   const today=todayInVenice();
-  el('shift-preview-swap-actions').hidden=!(['captain','sailor'].includes(professionalRole)&&['work','rest','comp_rest'].includes(item.kind)&&item.shift_date>today&&items.filter(x=>x.shift_date===item.shift_date).length===1);
+  el('shift-preview-swap-actions').hidden=!(may('detail')&&['captain','sailor'].includes(professionalRole)&&['work','rest','comp_rest'].includes(item.kind)&&item.shift_date>today&&items.filter(x=>x.shift_date===item.shift_date).length===1);
   el('shift-preview-swap-start').querySelector('span').textContent='Proponi un cambio';
   el('shift-preview-swap-start').onclick=()=>{closePreview(false);document.dispatchEvent(new CustomEvent('calendar-swap-start',{detail:{date:item.shift_date,kind:item.kind,action:'start'}}));};
   const code=String(item.code||'').trim().toUpperCase();
-  const report=el('shift-report-missing');report.hidden=!(catalogLoaded&&['captain','sailor'].includes(professionalRole)&&item.kind==='work'&&/^[A-Z0-9]{1,32}$/.test(code)&&!catalog.some(t=>t.codice===code&&catalogValid(t,item.shift_date)));
+  const report=el('shift-report-missing');report.hidden=!(may('report')&&may('detail')&&catalogLoaded&&item.kind==='work'&&/^[A-Z0-9]{1,32}$/.test(code)&&!catalog.some(t=>t.codice===code&&catalogValid(t,item.shift_date)));
   report.onclick=()=>{closePreview();openCatalogContribution({codice:code,inizio:item.start_time,fine:item.end_time,ore_retribuite:pad(Math.floor(item.paid_minutes/60))+':'+pad(item.paid_minutes%60)},item.shift_date);};
   void showShiftDetail(item);
 }
@@ -462,8 +486,8 @@ function bindShiftDeletion(item, remove, host) {
   const label=detailNode('label','Turni da eliminare'); label.htmlFor='shift-delete-scope';
   const choice=document.createElement('select'); choice.id='shift-delete-scope';
   choice.append(new Option('Solo questo turno','single'));
-  if (item.series_id) choice.append(new Option('Questo e i successivi della serie','future'));
-  choice.append(new Option('Questo e i successivi con lo stesso codice','future_code'));
+  if (may('series')&&item.series_id) choice.append(new Option('Questo e i successivi della serie','future'));
+  if(may('series'))choice.append(new Option('Questo e i successivi con lo stesso codice','future_code'));
   const approve=detailNode('button','Conferma eliminazione','btn btn-primary'); approve.type='button';
   const cancel=detailNode('button','Annulla','shift-control'); cancel.type='button';
   const actions=detailNode('div','','shift-form-actions'); actions.append(approve,cancel);
@@ -484,7 +508,7 @@ function bindShiftDeletion(item, remove, host) {
       const status=refreshed ? 'Turno eliminato.' : 'Turno eliminato. Aggiornamento del calendario temporaneamente non disponibile.';
       el('shift-status').textContent=status; showNotice(status,refreshed?'success':'warning');
       document.dispatchEvent(new Event('personalshiftschange'));
-    } catch (error) { message.textContent=error.message; showNotice(error.message,'error'); }
+    } catch (error) { if(error.status===403){deletingShift=false;await load();}message.textContent=error.message; showNotice(error.message,'error'); }
     finally { deletingShift=false; finish(); }
   });
 }
@@ -556,7 +580,7 @@ function refreshCatalog(initial=false){
    const first=!catalogLoaded;catalog=data.items;catalogLoaded=true;
    if(first){allowanceRules=data.allowances||[];allowanceItems=data.allowanceItems||[MEAL_ALLOWANCE];summaryGroups[2].fields=allowanceItems.map(x=>[x.id,x.label]);createDynamicAllowanceFields();applyTemplateFromCatalog();load({silent:true});}
    if(document.activeElement===el('shift-code'))showCodeOptions();
- }).catch(()=>{if(initial)el('shift-status').textContent='Catalogo turni non disponibile; puoi comunque inserire un turno manualmente.';}).finally(()=>{catalogFlight=null;});
+ }).catch(error=>{if([401,403].includes(error.status)){catalog=[];catalogLoaded=false;closeCodeOptions();}if(initial)el('shift-status').textContent='Catalogo turni non disponibile; puoi comunque inserire un turno manualmente.';}).finally(()=>{catalogFlight=null;});
  return catalogFlight;
 }
 function init() {
@@ -584,13 +608,13 @@ function init() {
     if (event.key === 'Tab') { event.preventDefault(); el('shift-summary-dialog-close').focus(); }
   });
   document.querySelectorAll('[data-shift-pane]').forEach(button => button.addEventListener('click', () => {
-    setPane(button.dataset.shiftPane);
+    if(button.hidden)return;setPane(button.dataset.shiftPane);
     void withLoading('Caricamento turni…',()=>load());
   }));
   el('shift-tab-calendar').parentElement.addEventListener('keydown',event=>{
     if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();
     const name=event.key==='Home'?'calendar':event.key==='End'?'summary':event.target.dataset.shiftPane==='calendar'?'summary':'calendar';
-    setPane(name);el('shift-tab-'+name).focus();void withLoading('Caricamento turni…',()=>load());
+    if(el('shift-tab-'+name).hidden)return;setPane(name);el('shift-tab-'+name).focus();void withLoading('Caricamento turni…',()=>load());
   });
   void refreshCatalog(true);
   el('shift-kind').addEventListener('change', () => { toggleKind();applyTemplateFromCatalog();suggestPreferredColor(); });
@@ -660,8 +684,9 @@ function init() {
       const row = document.createElement('div'); const title = document.createElement('span'); title.textContent = label;
       const content = document.createElement('strong'); content.textContent = value; row.append(title, content); details.append(row);
     }
-    el('shift-review-repeat-fields').hidden = Boolean(id);
-    el('shift-review-scope-wrap').hidden = !id;
+    el('shift-review-repeat-fields').hidden = Boolean(id)||!may('series');
+    el('shift-review-scope-wrap').hidden = !id||!may('series');
+    if(!may('series'))el('shift-review-scope').value='single';
     if (!id) {
       el('shift-interval').value = ''; el('shift-forever').checked = false; el('shift-review-until-wrap').hidden = false;
       const template = catalog.find(item => item.codice.toUpperCase() === input.code && catalogValid(item,input.shift_date));
@@ -694,7 +719,7 @@ function updateRepeatPreview() {
 async function commitReviewedShift() {
   if (!pendingShiftSave) return;
   const { id, input } = pendingShiftSave;
-  const interval = el('shift-interval').value;
+  const interval = may('series')?el('shift-interval').value:'';
   const forever = el('shift-forever').checked;
   input.interval_days = id ? '' : interval;
   input.repeat_forever = !id && Boolean(interval) && forever;
@@ -710,6 +735,6 @@ async function commitReviewedShift() {
     el('shift-status').textContent = refreshed ? 'Turno salvato. Calendario aggiornato.' : 'Turno salvato. Aggiornamento del calendario temporaneamente non disponibile.';
     showNotice(el('shift-status').textContent, refreshed ? 'success' : 'warning');
     document.dispatchEvent(new Event('personalshiftschange'));
-  } catch (error) { el('shift-review-error').textContent = error.message; el('shift-review-error').hidden = false; showNotice(error.message, 'error'); }
+  } catch (error) { if(error.status===403){await load();showNotice(error.message,'warning');return;}el('shift-review-error').textContent = error.message; el('shift-review-error').hidden = false; showNotice(error.message, 'error'); }
   finally { finish(); }
 }
