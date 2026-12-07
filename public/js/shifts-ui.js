@@ -127,11 +127,19 @@ async function api(path, options) {
   return data;
 }
 function clearCalendarData(){
+ // Invalidate in-flight detail requests even if the dialog was already closed.
+ detailRequest++;
  closePreview(false);if(activeSummaryDetail)closeSummaryDetail();
  items=[];specialDays={};lastCalendarSnapshot='';lastSnapshot='';
- for(const id of ['shift-calendar','shift-summary','shift-detail','shift-summary-dialog-list','shift-summary-dialog-breakdown','shift-review-data'])el(id).replaceChildren();
- el('shift-summary-dialog-total').textContent='';el('shift-review-modal').hidden=true;pendingShiftSave=null;
- if(!el('shift-pane-editor').hidden){reset();setPane('calendar');}
+ for(const id of ['shift-calendar','shift-summary','shift-detail','shift-summary-dialog-list','shift-summary-dialog-breakdown','shift-review-data','shift-preview-confirmation'])el(id).replaceChildren();
+ el('shift-preview-title').textContent='';el('shift-preview-date').textContent='';el('shift-preview-date').removeAttribute('datetime');
+ el('shift-preview-meta').hidden=true;el('shift-preview-series').hidden=true;
+ el('shift-preview-actions').hidden=true;el('shift-preview-swap-actions').hidden=true;el('shift-report-missing').hidden=true;
+ // A hidden editor can still contain the last private note and shift identifier.
+ const wasEditing=!el('shift-pane-editor').hidden;
+ reset();if(wasEditing)setPane('calendar');
+ el('shift-summary-dialog-title').textContent='';el('shift-summary-dialog-total').textContent='';
+ el('shift-review-modal').hidden=true;pendingShiftSave=null;
 }
 async function load({ silent = false } = {}) {
   const [from, to] = bounds();
