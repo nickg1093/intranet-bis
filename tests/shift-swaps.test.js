@@ -16,7 +16,7 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
  const {default:app}=await import('../src/app.js');
  const {swapPolicy,swapPolicyHash}=await import('../src/services/shift-swaps-privacy.service.js');
  const {authorization}=await import('../src/services/authorization-runtime.js');
- const {grantFixturePrivacy}=await import('../scripts/privacy-test-fixture.mjs');
+ const {policies:permissionPolicies,policyHash:permissionPolicyHash}=await import('../src/services/privacy.js');
  const insert=db.prepare("INSERT INTO users(matricola,nome,cognome,email,password_hash,verified,approved_at,professional_role,group_name) VALUES(?,?,?,?,?,1,CURRENT_TIMESTAMP,?,?)");
  for(const [i,role,group] of [['A','captain','G'],['B','captain','ALTRO'],['C','sailor','G'],['D','captain','G']])insert.run('SW'+i,'Test',i,'swap'+i+'@example.invalid',bcrypt.hashSync('Password!8',4),role,group);
  const server=createServer(app);await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -105,8 +105,8 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   const ek=randomUUID(),editBody={...editDraft,id:ek,review_token:ep.review_token};
   // Separate administrator and owner, with their original authenticated sessions.
   db.prepare("UPDATE users SET role='admin' WHERE matricola='SWD'").run();
-  grantFixturePrivacy(db);
   const managerId=db.prepare("SELECT id FROM users WHERE matricola='SWD'").get().id;
+  db.prepare('INSERT INTO privacy_events(user_id,purpose,choice,version,policy_hash,policy_text) VALUES (?,?,?,?,?,?)').run(managerId,'administrative','accept',permissionPolicies.administrative.version,permissionPolicyHash('administrative'),JSON.stringify(permissionPolicies.administrative));
   for(const op of ['defaults','exceptions','audit'])db.prepare("INSERT INTO authorization_mandates VALUES(?,?,?,'*')").run(managerId,op,'swaps.edit_offer');
   const panel='/api/admin/permissions',rule={targetType:'exception',targetKey:ownerIdLegacy,capability:'swaps.edit_offer',scope:'*',reason:'Verifica modifica offerta',mode:'deny',revision:authorization.revision()};
   const previousStamp=(await (await call('A',p+'/consent')).json()).access_revision;
