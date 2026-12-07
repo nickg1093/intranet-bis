@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "active": {
-    "id": "9bcc4aa8b9c29e9809c08fb3f8a150a08e6c5b5b02a195c5b01ec1fd53ebe152",
-    "path": "fleet/9bcc4aa8b9c29e9809c08fb3f8a150a08e6c5b5b02a195c5b01ec1fd53ebe152.json",
-    "sha256": "9bcc4aa8b9c29e9809c08fb3f8a150a08e6c5b5b02a195c5b01ec1fd53ebe152",
-    "bytes": 2937
+    "id": "0c0dcb9c10580c2b3182a8b2ca67bfd18b7a5ffb074f616b469d562f9e47b77b",
+    "path": "fleet/0c0dcb9c10580c2b3182a8b2ca67bfd18b7a5ffb074f616b469d562f9e47b77b.json",
+    "sha256": "0c0dcb9c10580c2b3182a8b2ca67bfd18b7a5ffb074f616b469d562f9e47b77b",
+    "bytes": 2940
   },
   "report": {
     "status": "valid",
