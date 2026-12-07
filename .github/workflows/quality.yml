@@ -18,5 +18,15 @@ jobs:
           node-version: '26'
           cache: npm
       - run: npm ci
-      - run: npm run shifts:check
+      - name: Valida i CSV contro l’archivio pubblicato
+        run: |
+          set -euo pipefail
+          data="$RUNNER_TEMP/ali-seasonal-check"
+          mkdir -p "$data"
+          old="$(git ls-remote --heads origin refs/heads/seasonal-data | cut -f1)"
+          if [ -n "$old" ]; then
+            git fetch --no-tags origin "$old"
+            git archive "$old" | tar -x -C "$data"
+          fi
+          ALI_SEASONAL_ARCHIVE="$data" npm run shifts:check
       - run: npm test
