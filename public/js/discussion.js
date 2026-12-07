@@ -1,7 +1,7 @@
 import { formatInstant } from './date-format.js';
 import { askConfirm, showNotice, beginAction } from './ui-feedback.js';
 import { discussionSummaryClient } from './discussion-summary.js';
-import { isBoatUnread, markDiscussionRead } from './discussion-badges.js?v=4';
+import { isBoatUnread, markDiscussionRead } from './discussion-badges.js?v=5';
 let user, boat = '', reply = null, before = null, messages = [], request = 0, initialized = false, sending = false;
 let snapshot = '', timer, loadedBoat = '', permissions={},accessRevision=null;
 const node = (tag, text, cls) => { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; };
@@ -54,9 +54,9 @@ async function load(older = false) {
   try {
     const data = await api(`messages?boat_id=${boat}${older && before ? `&before=${before}` : ''}`);
     if (current !== request || selected !== boat) return false;
-    if(accessRevision!==null&&accessRevision!==data.authorization_revision){messages=[];before=null;reply=null;snapshot='';$('discussion-reply').hidden=true;$('discussion-text').value='';$('discussion-log').replaceChildren();older=false;}
+    if(accessRevision!==null&&accessRevision!==data.authorization_revision){messages=[];before=null;reply=null;snapshot='';$('discussion-reply').hidden=true;$('discussion-reply-text').textContent='';$('discussion-text').value='';$('discussion-log').replaceChildren();older=false;}
     accessRevision=data.authorization_revision;permissions=data.permissions||{};
-    if(reply!==null&&(!permissions.reply||!messages.some(m=>m.id===reply&&!m.deleted_at))){reply=null;$('discussion-reply').hidden=true;}
+    if(reply!==null&&(!permissions.reply||!messages.some(m=>m.id===reply&&!m.deleted_at))){reply=null;$('discussion-reply').hidden=true;$('discussion-reply-text').textContent='';}
     const fresh = JSON.stringify([data.items,permissions]);
     if (!older && snapshot === fresh) {
       loadedBoat=selected;syncDiscussionAvailability(true);discussionReadyStatus();
@@ -75,7 +75,7 @@ async function load(older = false) {
     else { $('discussion-new').hidden = false; $('discussion-new').textContent = 'Nuovi messaggi · vai in fondo'; }
     discussionReadyStatus();
     return true;
-  } catch (error) { if (current === request) {loadedBoat='';if(error.status===401||error.status===403){messages=[];permissions={};snapshot='';before=null;reply=null;$('discussion-log').replaceChildren();$('discussion-text').value='';$('discussion-reply').hidden=true;$('discussion-older').hidden=true;$('discussion-new').hidden=true;}syncDiscussionAvailability(false);$('discussion-status').textContent = error.message + ' Riprovo automaticamente.';} return false; }
+  } catch (error) { if (current === request) {loadedBoat='';if(error.status===401||error.status===403){messages=[];permissions={};snapshot='';before=null;reply=null;$('discussion-log').replaceChildren();$('discussion-text').value='';$('discussion-reply').hidden=true;$('discussion-reply-text').textContent='';$('discussion-older').hidden=true;$('discussion-new').hidden=true;}syncDiscussionAvailability(false);$('discussion-status').textContent = error.message + ' Riprovo automaticamente.';} return false; }
 }
 function render() {
   const list = $('discussion-log'); list.replaceChildren();
@@ -103,7 +103,7 @@ function render() {
         const finish = beginAction(remove, 'Rimozione…'); if (!finish) return;
         try {
           await api(`messages/${m.id}`, { method: 'DELETE' });
-          if (reply === m.id) { reply = null; $('discussion-reply').hidden = true; }
+          if (reply === m.id) { reply = null; $('discussion-reply').hidden = true; $('discussion-reply-text').textContent=''; }
           snapshot = ''; const refreshed = await load();
           notifyChange();
           await refreshBoats().catch(() => {});
@@ -118,12 +118,12 @@ function render() {
 }
 function changeBoat() {
   request++; reply = null; before = null; messages = []; snapshot = ''; loadedBoat='';permissions={};accessRevision=null;
-  $('discussion-reply').hidden = true; $('discussion-log').replaceChildren(); $('discussion-text').value = '';
+  $('discussion-reply').hidden = true; $('discussion-reply-text').textContent=''; $('discussion-log').replaceChildren(); $('discussion-text').value = '';
   syncDiscussionAvailability(false);$('discussion-older').hidden=true;
   $('discussion-new').hidden = true;
   $('discussion-status').textContent = boat ? 'Caricamento messaggi…' : 'Scegli un’imbarcazione per consultare i messaggi.';
   fitComposer();
-  if (boat) return load();
+  if (boat&&user?.discussion_access?.available) return load();
 }
 export async function activateDiscussion() {
   if (!user?.discussion_access?.available) return;
@@ -154,7 +154,7 @@ export async function activateDiscussion() {
         markRead();
       }
     });
-    $('discussion-reply-cancel').addEventListener('click', () => { if (sending) return; reply = null; $('discussion-reply').hidden = true;syncDiscussionAvailability(loadedBoat===boat); });
+    $('discussion-reply-cancel').addEventListener('click', () => { if (sending) return; reply = null; $('discussion-reply').hidden = true; $('discussion-reply-text').textContent='';syncDiscussionAvailability(loadedBoat===boat); });
     $('discussion-new').addEventListener('click', () => { $('discussion-log').scrollTop = $('discussion-log').scrollHeight; $('discussion-new').hidden = true; markRead(); });
     $('discussion-compose').addEventListener('submit', async event => {
       event.preventDefault(); if (sending || !boat || loadedBoat!==boat||!(reply!==null?permissions.reply:permissions.publish)) return;
@@ -166,7 +166,7 @@ export async function activateDiscussion() {
       try {
         await api('messages', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ boat_id:Number(selected), body, reply_to:replyTo }) });
         let refreshed = true;
-        if (selected === boat) { $('discussion-text').value = ''; fitComposer(); reply = null; $('discussion-reply').hidden = true; snapshot = ''; refreshed = await load(); $('discussion-log').scrollTop = $('discussion-log').scrollHeight; markRead(); }
+        if (selected === boat) { $('discussion-text').value = ''; fitComposer(); reply = null; $('discussion-reply').hidden = true; $('discussion-reply-text').textContent=''; snapshot = ''; refreshed = await load(); $('discussion-log').scrollTop = $('discussion-log').scrollHeight; markRead(); }
         notifyChange();
         await refreshBoats().catch(() => {});
         showNotice(refreshed ? 'Messaggio inviato. Discussione aggiornata.' : 'Messaggio inviato. La discussione si aggiornerà appena torna la connessione.', refreshed ? 'success' : 'warning');

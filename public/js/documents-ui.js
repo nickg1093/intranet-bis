@@ -217,7 +217,7 @@ export function deactivateDocuments(clearAccount=false){
  active=false;++epoch;loadAbort?.abort();loadAbort=null;loading=null;
  stopThumbnails();
  if(preview.open)closeDetailDialog({navigate:true});
- clearPreview();items=[];ready=false;revision=undefined;access=null;collectionPermissions={};
+ clearPreview();$('document-preview-title').textContent='';items=[];ready=false;revision=undefined;access=null;collectionPermissions={};
  list.replaceChildren();reset();editor.hidden=true;$('documents-manage').hidden=true;$('documents-consult').hidden=true;
  if(clearAccount){account=null;$('documents-search').value='';$('documents-filter').value='all';syncChoicePicker('documents-filter');}
 }

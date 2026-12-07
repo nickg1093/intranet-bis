@@ -99,7 +99,7 @@ export async function showUnreadDiscussions(){
 export function setDiscussionBadgeUser(value) {
   const changed = user?.id !== value?.id||user?.discussion_access?.revision!==value?.discussion_access?.revision;
   user = value;
-  if (changed) { boats = []; lastFetch = 0; pendingReads.clear();discussionSummaryClient.invalidate(); }
+  if (changed) { boats = []; lastFetch = 0; pendingReads.clear();discussionSummaryClient.invalidate(); if(!eligible(user)&&unreadModal){unreadModal.hidden=true;renderUnreadList();} }
   render();
   if (eligible(user)) document.dispatchEvent(new Event('notificationrefresh'));
 }
@@ -107,11 +107,11 @@ export async function refreshDiscussionBadges(force = false) {
   if (!eligible(user) || (!force && document.hidden)) return;
   if (inFlight) return inFlight;
   if (!force && Date.now() - lastFetch < 20_000) return;
-  const owner = user.id;
+  const owner = user.id, revision=user.discussion_access?.revision;
   inFlight = (async () => {
     try {
       const data = await discussionSummaryClient.get(owner);
-      if (user?.id !== owner || !Array.isArray(data)) return;
+      if (user?.id !== owner || user?.discussion_access?.revision!==revision || !eligible(user) || !Array.isArray(data)) return;
       boats = data;
       lastFetch = Date.now();
       render();

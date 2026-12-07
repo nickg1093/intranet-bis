@@ -1,6 +1,6 @@
 import {initPermissionPanel,openUserPermissions,closePermissionPanel} from './permissions-ui.js?v=2';
 import {initCrewUI} from './crew-ui.js?v=4';
-import {initDocuments,activateDocuments,deactivateDocuments,endDocumentSession,revealPublishedDocument} from './documents-ui.js?v=5';
+import {initDocuments,activateDocuments,deactivateDocuments,endDocumentSession,revealPublishedDocument} from './documents-ui.js?v=6';
 import {initDetailDialogs,closeDetailDialog} from './detail-dialog.js?v=2';
 import {initHeaderNavigation} from './header-navigation.js?v=2';
 import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=73';
@@ -24,16 +24,16 @@ import { moseEventTime } from './mose-event.js';
 import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded,handleScheduleBack } from './schedule-ui.js?v=14';
 import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=5';
 import { refreshTransitAlerts, setAssignmentRole, refreshAssignmentsIfNeeded } from './machine-assignments-ui.js?v=14';
-import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=81';
+import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=82';
 import { askConfirm, showNotice, beginAction, withLoading } from './ui-feedback.js';
 import { initOnboarding } from './onboarding.js?v=3';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';
-import { activateDiscussion, setDiscussionUser, openDiscussion } from './discussion.js?v=4';
+import { activateDiscussion, setDiscussionUser, openDiscussion } from './discussion.js?v=5';
 import { initPrivacy, ensurePrivacy, openCrewPrivacy } from './privacy-ui.js?v=9';
 import { initReminders, showReminder } from './reminders.js?v=2';
 import { initContentGuard } from './content-guard.js';
 import { discussionSummaryClient } from './discussion-summary.js';
-import { initDiscussionBadges, setDiscussionBadgeUser, isBoatUnread, showUnreadDiscussions } from './discussion-badges.js?v=4';
+import { initDiscussionBadges, setDiscussionBadgeUser, isBoatUnread, showUnreadDiscussions } from './discussion-badges.js?v=5';
 
 function syncReportProtection() {
   deactivateReportWatermarks();
@@ -136,6 +136,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // background sospendono il polling per contenere il traffico mensile.
   setInterval(() => {
     if (document.hidden) return;
+    void loadUser({announce:false}).catch(()=>{});
     const view = [...document.querySelectorAll('.app-view')].find(panel => !panel.hidden)?.dataset.view || null;
     checkTide();
     loadVisibility();

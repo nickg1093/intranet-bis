@@ -20,6 +20,13 @@ async function choose(p,id,value){
  await p.locator('#'+id+'-trigger').click();const popup=p.locator('#'+id+'-choices');await popup.waitFor();
  await popup.locator('[data-value]').filter({hasText:value}).first().click();await popup.waitFor({state:'hidden'});await p.waitForFunction(()=>!history.state?.aliChoice);
 }
+async function openTarget(p,u){
+ await p.locator('#admin-search').fill(u.matricola);
+ await p.locator('[data-user-id="'+u.id+'"] .admin-permissions-open').click();
+ await p.locator('#permission-dialog[open]').waitFor();await row(p).waitFor();await loading(p);
+}
+const closePanel=async p=>{await p.keyboard.press('Escape');await p.locator('#permission-dialog').waitFor({state:'hidden'});};
+const refreshAccess=p=>p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
 async function adminPanel(p,u){
  const more=p.locator('#nav-more');if(!await more.evaluate(e=>e.open))await more.locator('summary').click();
  await p.locator('#btn-admin').click();await p.locator('#admin-users').waitFor();await loading(p);
@@ -73,6 +80,56 @@ try{
  await a.p.locator('#permission-history-back').click();await row(a.p).waitFor();await rule(a.p,'Eredita','Ripristino regola iniziale','09-eredita');
  await a.p.keyboard.press('Escape');await a.p.locator('#permission-dialog').waitFor({state:'hidden'});
  assert.equal(await a.p.locator('[data-user-id="'+m.u.id+'"] .admin-permissions-open').evaluate(n=>n===document.activeElement),true);
+ // Independently restricted assignment history: close open details on revocation.
+ await openTarget(a.p,m.u);await rule(a.p,'Consenti','','10-storico','assignments.audit');
+ await refreshAccess(m.p);await m.p.locator('#machine-changes-details').click();await m.p.locator('#machine-history-dialog[open]').waitFor();
+ await shot(m.p,'11-storico-aperto');await rule(a.p,'Nega','','12-storico-revoca','assignments.audit');
+ await refreshAccess(m.p);await m.p.locator('#machine-history-dialog').waitFor({state:'hidden'});await m.p.locator('#machine-changes-details').waitFor({state:'hidden'});
+ await rule(a.p,'Eredita','','13-storico-eredita','assignments.audit');
+ checks.push('assignment history grant and live revocation');
+ // Document management: the public collection stays available.
+ await rule(a.p,'Consenti','','14-documenti','documents.manage');
+ await m.p.goto(base+'/?view=documenti');await loading(m.p);await m.p.locator('#documents-manage').click();await loading(m.p);
+ const draft=m.p.locator('.document-row').filter({hasText:'Bozza QA permessi'});
+ await draft.getByRole('button',{name:'Apri file'}).click();await m.p.locator('#document-preview[open]').waitFor();await shot(m.p,'15-bozza-aperta');
+ await rule(a.p,'Nega','','16-documenti-revoca','documents.manage');await refreshAccess(m.p);
+ await m.p.locator('#document-preview').waitFor({state:'hidden'});await draft.waitFor({state:'detached'});
+ assert.equal(await m.p.locator('#document-preview-image').getAttribute('src'),null);
+ await m.p.locator('.document-row').filter({hasText:'Documento pubblico QA'}).waitFor();
+ await rule(a.p,'Eredita','','17-documenti-eredita','documents.manage');
+ checks.push('documents grant and live preview revocation; public consultation unchanged');
+ // Discussion access cannot expand the audience of existing messages.
+ const old=await a.c.request.post(base+'/api/chat/messages',{data:{boat_id:A.id,body:'QA pubblico C/I preesistente'}});assert.equal(old.status(),201);
+ await rule(a.p,'Consenti','','18-discussioni','discussion.access');
+ await m.p.goto(base+'/');await m.p.waitForFunction(()=>document.getElementById('prof-mat')?.textContent==='BOATREAD');
+ await m.p.evaluate(id=>document.dispatchEvent(new CustomEvent('opendiscussion',{detail:{boatId:id}})),A.id);
+ await m.p.locator('#discussion-text').waitFor();await m.p.waitForFunction(()=>!document.getElementById('discussion-text')?.disabled);
+ assert.ok(!(await m.p.locator('#discussion-log').innerText()).includes('QA pubblico C/I preesistente'));
+ await m.p.locator('#discussion-text').fill('QA messaggio proprio');await m.p.locator('#discussion-send').click();
+ await m.p.locator('#discussion-log').getByText('QA messaggio proprio').waitFor();
+ await m.p.locator('#discussion-log').getByRole('button',{name:'Rispondi'}).first().click();await m.p.locator('#discussion-reply').waitFor();
+ await shot(m.p,'19-discussione-aperta');await rule(a.p,'Nega','','20-discussioni-revoca','discussion.access');await refreshAccess(m.p);
+ await m.p.locator('#fleet-tab-reports').waitFor({state:'hidden'});await m.p.waitForFunction(()=>!document.getElementById('discussion-log')?.textContent&&!document.getElementById('discussion-reply-text')?.textContent);
+ await rule(a.p,'Eredita','','21-discussioni-eredita','discussion.access');await closePanel(a.p);
+ checks.push('discussion audience invariant and live access revocation');
+ const c=await session('DEMO3');
+ await openTarget(a.p,c.u);await rule(a.p,'Consenti','','22-moderazione','discussion.management');
+ await refreshAccess(c.p);await c.p.evaluate(id=>document.dispatchEvent(new CustomEvent('opendiscussion',{detail:{boatId:id}})),A.id);
+ await c.p.locator('#discussion-log').getByRole('button',{name:'Rimuovi'}).first().waitFor();await shot(c.p,'23-moderazione-aperta');
+ await rule(a.p,'Nega','','24-moderazione-revoca','discussion.management');await refreshAccess(c.p);
+ await c.p.locator('#discussion-log').getByText('QA pubblico C/I preesistente').waitFor();
+ await c.p.locator('#discussion-log').getByRole('button',{name:'Rimuovi'}).first().waitFor({state:'detached'});
+ await rule(a.p,'Eredita','','25-moderazione-eredita','discussion.management');await closePanel(a.p);await c.c.close();
+ checks.push('moderation grant and live revocation without loss of consultation');
+ const i=await session('DEMO4');
+ await i.p.locator('[data-open-view="turni"]').click();await loading(i.p);
+ await i.p.locator('.shift-chip').filter({hasText:'QAMISSING'}).click();assert.equal(await i.p.locator('#shift-report-missing').isVisible(),false);await i.p.keyboard.press('Escape');
+ await openTarget(a.p,i.u);await rule(a.p,'Consenti','','26-segnalazioni','catalog.contribute');
+ const reportRefresh=i.p.waitForResponse(r=>r.url().endsWith('/api/auth/me'));await refreshAccess(i.p);await reportRefresh;await i.p.waitForFunction(()=>!document.getElementById('ui-loading')||document.getElementById('ui-loading').hidden);
+ await i.p.locator('.shift-chip').filter({hasText:'QAMISSING'}).click();await i.p.locator('#shift-report-missing').click();await i.p.locator('#catalog-report-dialog[open]').waitFor();
+ await shot(i.p,'27-segnalazione-aperta');await rule(a.p,'Nega','','28-segnalazioni-revoca','catalog.contribute');await refreshAccess(i.p);
+ await i.p.locator('#catalog-report-dialog').waitFor({state:'hidden'});await rule(a.p,'Eredita','','29-segnalazioni-eredita','catalog.contribute');await closePanel(a.p);await i.c.close();
+ checks.push('catalog contribution grant and open form revocation');
  for(const [width,theme,zoom] of [[320,'dark',200],[1280,'light',100],[390,'dark',100]]){
   const z=await session('DEMO',width,theme,zoom);try{await adminPanel(z.p,m.u);
    const d=z.p.locator('#permission-dialog');const bounds=await d.evaluate(n=>({client:n.clientWidth,scroll:n.scrollWidth,width:innerWidth,rect:n.getBoundingClientRect().toJSON()}));assert.ok(bounds.scroll<=bounds.client+1&&bounds.rect.left>=-1&&bounds.rect.right<=bounds.width+1,JSON.stringify(bounds));
