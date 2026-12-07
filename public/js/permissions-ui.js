@@ -78,8 +78,8 @@ async function historyPage(more=false){
  $('permission-rules').hidden=true;$('permission-history').hidden=false;$('permission-restore').hidden=true;restoreEvent=null;
  if(!more){cursor=null;$('permission-history-list').replaceChildren();}
  try{const result=await withLoading('Caricamento registro…',()=>api('/history'+(cursor?'?before='+cursor:'')));if(token!==generation)return;
-  for(const e of result.items){const row=node('article','','machine-change-entry');row.append(node('strong',e.action_label),node('small',e.target_label+' · '+e.scope),node('small',modeLabel(e.previous_mode)+' → '+modeLabel(e.next_mode)+' · '+e.actor_label+' · '+e.created_at+' UTC'),node('p',e.reason));
-   if(data.entries.some(x=>x.id===e.capability&&x.ready)){const b=node('button','Ripristina','btn btn-secondary btn-sm');b.type='button';b.addEventListener('click',()=>{restoreEvent=e;$('permission-restore-target').textContent='Ripristina '+e.action_label+' per '+e.target_label+' a '+modeLabel(e.previous_mode);$('permission-restore-reason').value='';$('permission-restore').hidden=false;$('permission-restore-reason').focus();});row.append(b);}
+  for(const e of result.items){const row=node('article','','machine-change-entry');row.append(node('strong',(e.target_type.startsWith('mandate:')?'Mandato · ':'')+e.action_label),node('small',e.target_label+' · '+e.scope),node('small',modeLabel(e.previous_mode)+' → '+modeLabel(e.next_mode)+' · '+e.actor_label+' · '+e.created_at+' UTC'),node('p',e.reason));
+   if(e.restorable!==false&&data.entries.some(x=>x.id===e.capability&&x.ready)){const b=node('button','Ripristina','btn btn-secondary btn-sm');b.type='button';b.addEventListener('click',()=>{restoreEvent=e;$('permission-restore-target').textContent='Ripristina '+e.action_label+' per '+e.target_label+' a '+modeLabel(e.previous_mode);$('permission-restore-reason').value='';$('permission-restore').hidden=false;$('permission-restore-reason').focus();});row.append(b);}
    $('permission-history-list').append(row);
   }
   if(!$('permission-history-list').children.length)$('permission-history-list').append(node('p','Nessuna modifica registrata.','muted'));
