@@ -33,11 +33,18 @@
     "publishedAt": "2026-12-07T16:58:08.495Z"
   },
   "csvReport": {
-    "status": "valid",
-    "hash": "7d984043705ea2fc55879dfd081716db1a6e826c78a4105788afdf180057dd94",
-    "at": "2026-12-07T16:58:08.495Z",
-    "errors": 0,
+    "status": "error",
+    "hash": "dd8738e3a524efec7b0ca45fd2fc28abea1a38c3fe7edfb67aa01a646138d2fe",
+    "at": "2026-12-07T18:23:09.593Z",
+    "errors": 1,
     "waiting": 0,
-    "examples": []
+    "examples": [
+      {
+        "status": "error",
+        "file": "CSV",
+        "reason": "resources/shift-catalog.csv:48 — turno : orario, ore o validità non validi",
+        "fix": "Correggere il file indicato e caricare nuovamente entrambi i CSV."
+      }
+    ]
   }
 }
