@@ -1,0 +1,58 @@
+name: Verifica Live ALI Utility v140
+on:
+  push:
+    branches: ['ops/v140-live-verification']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Attendi lo SHA esatto e confronta revisione dati con GitHub
+        env:
+          EXPECTED_CODE: 'fc00f4dbe814'
+          BASE: 'https://intranet-imbarcazioni-aziendali.onrender.com'
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 54); do
+            curl -fsS --max-time 12 -D "$RUNNER_TEMP/ali-health-headers" -o /dev/null "$BASE/healthz" || true
+            commit="$(awk 'tolower($1)=="x-deploy-commit:" {gsub(/\r/,"",$2);print $2}' "$RUNNER_TEMP/ali-health-headers")"
+            actual="$(awk 'tolower($1)=="x-ali-data-revision:" {gsub(/\r/,"",$2);print $2}' "$RUNNER_TEMP/ali-health-headers")"
+            if [ "$commit" = "$EXPECTED_CODE" ]; then
+              data="$(git ls-remote https://github.com/nickg1093/intranet-bis.git refs/heads/seasonal-data | cut -f1)"
+              if [ -n "$data" ] && curl -fsS --max-time 12 "https://raw.githubusercontent.com/nickg1093/intranet-bis/$data/manifest.json" -o "$RUNNER_TEMP/ali-live-manifest"; then
+                expected="$(sha256sum "$RUNNER_TEMP/ali-live-manifest" | cut -d' ' -f1)"
+                if [ "$actual" = "$expected" ]; then
+                  export MANIFEST="$RUNNER_TEMP/ali-live-manifest" HEADERS="$RUNNER_TEMP/ali-health-headers"
+                  python3 - <<'PY'
+          import json,os,datetime,zoneinfo
+          m=json.load(open(os.environ['MANIFEST']))
+          h=dict((k.lower(),v.strip()) for k,v in (l.split(':',1) for l in open(os.environ['HEADERS']) if ':' in l))
+          day=datetime.datetime.now(zoneinfo.ZoneInfo('Europe/Rome')).date().isoformat()
+          s=next(x for x in m['selections'] if x['from']<=day<=x['through'])
+          assert h['x-ali-feed-id']==s['feedId']
+          assert h['x-ali-csv-id']==m['csv']['id']
+          assert h['x-ali-feed-from']==s['from']
+          assert h['x-ali-feed-through']==s['through']
+          print('Data di servizio:',day)
+          for k,v in h.items():
+              if k.startswith('x-ali-') or k=='x-deploy-commit': print(k+': '+v)
+          PY
+                  echo "Data commit: $data"
+                  echo "Conferma UTC: $(date -u +%FT%TZ)"
+                  break
+                fi
+              fi
+            fi
+            if [ "$i" = 54 ]; then echo "Consumo non verificato"; exit 1; fi
+            sleep 10
+          done
+          test "$(curl -fsS --max-time 15 -o "$RUNNER_TEMP/ali-login" -w '%{http_code}' "$BASE/login.html")" = 200
+          grep -qi 'ALI Utility' "$RUNNER_TEMP/ali-login"
+          for path in '/api/gtfs/departures?date=2026-12-07' '/api/gtfs/departures?date=2027-05-01' '/api/gtfs/map?date=2026-12-07' '/api/machine-boats?date=2026-12-07' '/api/crew/access' '/api/shifts?from=2026-12-07&to=2026-12-07'; do
+            status="$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "$BASE$path")"
+            echo "Smoke protetto: $path HTTP $status"
+            case "$status" in 401|403) ;; *) exit 1;; esac
+          done
+          echo "Smoke pubblico e protezioni accesso OK; nessun dato autenticato consultato o modificato."
