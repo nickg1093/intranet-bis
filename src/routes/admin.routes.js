@@ -1,3 +1,4 @@
+import permissionRoutes from './permissions.routes.js';
 import {listCatalogReports,reviewCatalogReport,approvedCatalogCsv} from '../services/shift-catalog-reports.service.js';
 import { purgeSwaps,recordSwapConsent,swapConsent,swapPolicy,swapPolicyHash } from '../services/shift-swaps-privacy.service.js';
 import { Router } from 'express';
@@ -7,10 +8,12 @@ import db, { downloadEncryptedBackup } from '../config/database.js';
 import { requireAdmin } from '../middleware/auth.js';
 import { usageSnapshot } from '../services/usage.js';
 import { requirePrivacy } from '../services/privacy.js';
+import {recordAccountAuthorizationChange} from '../services/authorization-policy.js';
 
 const router = Router();
 router.use(requireAdmin);
 router.use(requirePrivacy('administrative'));
+router.use('/permissions',permissionRoutes);
 router.get('/privacy-erasures', (req,res) => {
   res.set('Cache-Control','no-store').json(db.prepare('SELECT id,user_id,purpose,state,created_at,updated_at FROM privacy_erasure_jobs ORDER BY id DESC LIMIT 100').all());
 });
@@ -44,8 +47,12 @@ router.post('/users/:id/approve', (req, res) => {
     return res.status(400).json({ error: 'Seleziona qualifica, accesso e gruppo validi.' });
   // Anche gruppo e livello di accesso scelti nella riga devono essere salvati:
   // l'approvazione non deve ignorare silenziosamente due campi del modulo.
-  const result = db.prepare("UPDATE users SET professional_role = ?, role = ?, group_name = COALESCE(?, group_name), approved_at = CURRENT_TIMESTAMP, approved_by = ? WHERE id = ? AND active = 1 AND verified = 1 AND approved_at IS NULL")
-    .run(professionalRole, role, group?.trim() ?? null, req.user.id, id);
+  const result = db.transaction(()=>{
+    const saved=db.prepare("UPDATE users SET professional_role = ?, role = ?, group_name = COALESCE(?, group_name), approved_at = CURRENT_TIMESTAMP, approved_by = ? WHERE id = ? AND active = 1 AND verified = 1 AND approved_at IS NULL")
+      .run(professionalRole, role, group?.trim() ?? null, req.user.id, id);
+    if(saved.changes)recordAccountAuthorizationChange(db,req.user.id,id,'Approvazione account');
+    return saved;
+  })();
   if (!result.changes) return res.status(409).json({ error: 'Account non in attesa di approvazione.' });
   res.json({ success: true, message: 'Accesso approvato.' });
 });
@@ -62,7 +69,10 @@ router.patch('/users/:id', (req, res) => {
     return res.status(400).json({ error: 'Ruolo o gruppo non valido.' });
   }
   if (id === req.user.id && role !== 'admin') return res.status(400).json({ error: 'Non puoi revocare il tuo ruolo amministratore.' });
-  db.prepare('UPDATE users SET role = ?, professional_role = ?, group_name = COALESCE(?, group_name) WHERE id = ?').run(role, professionalRole, group?.trim() ?? null, id);
+  try{db.transaction(()=>{
+    db.prepare('UPDATE users SET role = ?, professional_role = ?, group_name = COALESCE(?, group_name) WHERE id = ?').run(role, professionalRole, group?.trim() ?? null, id);
+    if(role!==user.role||professionalRole!==user.professional_role)recordAccountAuthorizationChange(db,req.user.id,id,'Variazione profilo account');
+  })();}catch(e){if(e.status)return res.status(e.status).json({error:e.message,code:e.code});throw e;}
   res.json({ success: true });
 });
 
@@ -72,12 +82,13 @@ router.post('/users/:id/reset', (req, res) => {
   const user = db.prepare('SELECT id FROM users WHERE id = ?').get(id);
   if (!user) return res.status(404).json({ error: 'Account non trovato.' });
   // Le segnalazioni restano attribuite al medesimo ID per conservare la traccia.
-  db.transaction(()=>{
+  try{db.transaction(()=>{
+    recordAccountAuthorizationChange(db,req.user.id,id,'Disattivazione account',{clearExceptions:true});
     db.prepare('DELETE FROM notification_admin_reads WHERE user_id=? OR item_key LIKE ?').run(id,'registration:'+id+':%');
     if(swapConsent(id).previous!=='unset')recordSwapConsent(id,'revoke',swapPolicy.version,swapPolicyHash);
-    db.prepare("UPDATE users SET active = 0, verified = 0, approved_at = NULL, approved_by = NULL, role = 'member', password_hash = ? WHERE id = ?")
+    db.prepare("UPDATE users SET active = 0, verified = 0, approved_at = NULL, approved_by = NULL, role = 'member', password_hash = ?, session_version = session_version + 1 WHERE id = ?")
       .run(bcrypt.hashSync(randomBytes(32).toString('hex'), 12), id);
-  })();
+  })();}catch(e){if(e.status)return res.status(e.status).json({error:e.message,code:e.code});throw e;}
   res.json({ success: true, message: 'Account disattivato. Può registrarsi di nuovo con la stessa matricola ed email.' });
 });
 
@@ -88,13 +99,14 @@ router.delete('/users/:id', (req, res) => {
   if (!user) return res.status(404).json({ error: 'Account non trovato.' });
   const history = db.prepare('SELECT (SELECT COUNT(*) FROM reports WHERE user_id = ?) + (SELECT COUNT(*) FROM report_updates WHERE user_id = ?) + (SELECT COUNT(*) FROM machine_boats WHERE updated_by = ?) + (SELECT COUNT(*) FROM boat_chat_messages WHERE user_id = ?) + (SELECT COUNT(*) FROM machine_assignment_events WHERE changed_by = ?) + (SELECT COUNT(*) FROM machine_operational_days WHERE confirmed_by = ?) AS n').get(id, id, id, id, id, id).n;
   if (history) return res.status(409).json({ error: 'L’account ha una cronologia di segnalazioni o assegnazioni. Usa il reset per conservare la tracciabilità.' });
-  db.transaction(() => {
+  try{db.transaction(() => {
+    recordAccountAuthorizationChange(db,req.user.id,id,'Eliminazione account',{clearExceptions:true});
     db.prepare('DELETE FROM otps WHERE email = ?').run(user.email);
     db.prepare('DELETE FROM user_notifications WHERE user_id = ?').run(id);
     db.prepare('DELETE FROM boat_favorites WHERE user_id = ?').run(id);
     purgeSwaps(id);
     db.prepare('DELETE FROM users WHERE id = ?').run(id);
-  })();
+  })();}catch(e){if(e.status)return res.status(e.status).json({error:e.message,code:e.code});throw e;}
   res.json({ success: true });
 });
 

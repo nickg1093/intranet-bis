@@ -4,16 +4,17 @@ import jwt from 'jsonwebtoken';
 import { createHmac, createHash } from 'node:crypto';
 import { getJwtSecret } from '../config/security.js';
 import { requirePrivacy } from '../services/privacy.js';
+import {authorization} from '../services/authorization-runtime.js';
+import {hasRequestedDiscussion,canDiscussBoat,discussionMessagePage,authorizedDiscussionMessage,discussionTotals,publicationAudience,discussionAccess} from '../services/discussion-authorization.js';
 import {expireDiscussionMessages,discussionNotificationSummary} from '../services/discussion-notification-summary.js';
 
 const router = Router();
 
-// La qualifica, non il livello amministrativo, governa l'accesso ai messaggi.
-router.use((req, res, next) => {
-  if (!['captain', 'inspector'].includes(req.user.professional_role))
-    return res.status(403).json({ error: 'Messaggi delle imbarcazioni riservati a comandanti e ispettori.' });
-  next();
-});
+// L'accesso alla funzione è una decisione persistente. Il pubblico del singolo
+// messaggio viene controllato separatamente nella proiezione.
+const deny=res=>res.status(403).json({error:'Discussione non autorizzata.',code:'CAPABILITY_DENIED'});
+router.get('/access',(req,res)=>res.json(discussionAccess(req.user.id)));
+router.use((req,res,next)=>hasRequestedDiscussion(req.user.id)?next():deny(res));
 router.use(requirePrivacy('discussion'));
 
 // Una risposta rinnova l'intera catena, non soltanto il singolo messaggio.
@@ -23,12 +24,8 @@ router.use((req, res, next) => {
   next();
 });
 
-const fields = `m.id, m.boat_id, b.nome AS boat_name, m.body, m.created_at, m.edited_at,
-  m.user_id, m.reply_to, (SELECT substr(p.body,1,180) FROM boat_chat_messages p WHERE p.id=m.reply_to AND p.deleted_at IS NULL) AS reply_preview,
-  u.nome || ' ' || u.cognome AS author, u.professional_role AS qualification`;
-const joins = 'FROM boat_chat_messages m JOIN boats b ON b.id = m.boat_id JOIN users u ON u.id = m.user_id';
-
 router.get('/watermark', (req, res) => {
+  if(!authorization.decide(req.user.id,'discussion.watermark').effective)return deny(res);
   const user = db.prepare('SELECT id, nome, cognome, email, matricola FROM users WHERE id = ?').get(req.user.id);
   const issued = new Date(Math.floor(Date.now() / 3600000) * 3600000).toISOString();
   const code = createHmac('sha256', getJwtSecret()).update(`${user.id}:${issued}:${req.cookies.auth_token}`).digest('hex').slice(0, 16);
@@ -37,7 +34,7 @@ router.get('/watermark', (req, res) => {
 });
 
 router.post('/watermark/verify', (req, res) => {
-  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Solo amministratori.' });
+  if(!authorization.decide(req.user.id,'discussion.verify_watermark').effective)return deny(res);
   if (typeof req.body.token !== 'string' || req.body.token.length > 2048) return res.status(400).json({ error: 'Token non valido.' });
   try {
     const payload = jwt.verify(req.body.token, getJwtSecret(), { algorithms: ['HS256'], issuer: 'intranet-watermark' });
@@ -46,9 +43,7 @@ router.post('/watermark/verify', (req, res) => {
 });
 
 router.get('/summary', (req, res) => {
-  const total = db.prepare('SELECT COUNT(*) AS n FROM boat_chat_messages WHERE deleted_at IS NULL').get().n;
-  const latest = db.prepare(`SELECT b.nome AS boat_name, m.created_at ${joins} WHERE m.deleted_at IS NULL ORDER BY m.id DESC LIMIT 1`).get() || null;
-  res.set('Cache-Control', 'private, no-store').json({ total, latest });
+  res.set('Cache-Control', 'private, no-store').json(discussionTotals(req.user.id));
 });
 
 router.get('/messages', (req, res) => {
@@ -57,13 +52,11 @@ router.get('/messages', (req, res) => {
   if ((boatId != null && (!Number.isSafeInteger(boatId) || boatId < 1)) ||
       (before != null && (!Number.isSafeInteger(before) || before < 1)))
     return res.status(400).json({ error: 'Filtro messaggi non valido.' });
-  const where = ["(m.deleted_at IS NULL OR (m.body <> '' AND EXISTS (SELECT 1 FROM boat_chat_messages child WHERE child.reply_to=m.id AND child.deleted_at IS NULL)))"];
-  const values = [];
-  if (boatId != null) { where.push('m.boat_id = ?'); values.push(boatId); }
-  if (before != null) { where.push('m.id < ?'); values.push(before); }
-  const items = db.prepare(`SELECT ${fields}, m.deleted_at ${joins} WHERE ${where.join(' AND ')} ORDER BY m.id DESC LIMIT 40`).all(...values);
-  for (const item of items) if (item.deleted_at) item.body = 'Messaggio rimosso';
-  res.set('Cache-Control', 'private, no-store').json({ items, nextBefore: items.length === 40 ? items.at(-1).id : null });
+  const q=String(req.query.q||'').trim();
+  if(q.length>100)return res.status(400).json({error:'Ricerca troppo lunga.'});
+  if(boatId!==null&&!canDiscussBoat(req.user.id,'read',boatId))return deny(res);
+  if(before!==null&&boatId!==null&&!canDiscussBoat(req.user.id,'history',boatId))return deny(res);
+  res.set('Cache-Control','private, no-store').json(discussionMessagePage(req.user.id,{boatId,before,q}));
 });
 
 router.get('/boats', (req, res) => {
@@ -81,8 +74,9 @@ router.put('/boats/:id/read', (req, res) => {
   const { last_read_id: messageId, account_id:expected } = req.body;
   if(expected!==undefined&&expected!==req.user.id)return res.status(409).json({error:'Account cambiato.'});
   if (!Number.isSafeInteger(boatId) || boatId < 1 || !Number.isSafeInteger(messageId) || messageId < 1 ||
-      !db.prepare('SELECT 1 FROM boat_chat_messages WHERE id=? AND boat_id=?').get(messageId, boatId))
+      !authorizedDiscussionMessage(req.user.id,messageId,boatId))
     return res.status(400).json({ error: 'Messaggio non valido per questa discussione.' });
+  if(!canDiscussBoat(req.user.id,'mark_read',boatId))return deny(res);
   db.prepare(`INSERT INTO user_discussion_reads(user_id,boat_id,last_read_id) VALUES(?,?,?)
     ON CONFLICT(user_id,boat_id) DO UPDATE SET last_read_id=excluded.last_read_id
     WHERE excluded.last_read_id>user_discussion_reads.last_read_id`).run(req.user.id, boatId, messageId);
@@ -97,17 +91,21 @@ router.post('/messages', (req, res) => {
     return res.status(400).json({ error: 'Seleziona un’imbarcazione e scrivi un messaggio da 2 a 2000 caratteri.' });
   if (!db.prepare('SELECT 1 FROM boats WHERE id = ?').get(boatId)) return res.status(404).json({ error: 'Imbarcazione non trovata.' });
   const reply = req.body.reply_to == null ? null : Number(req.body.reply_to);
-  if (reply != null && (!Number.isSafeInteger(reply) || !db.prepare('SELECT 1 FROM boat_chat_messages WHERE id=? AND boat_id=? AND deleted_at IS NULL').get(reply, boatId)))
-    return res.status(400).json({ error: 'Il messaggio di risposta non appartiene a questa discussione o non è disponibile.' });
-  const result = db.prepare('INSERT INTO boat_chat_messages (boat_id, user_id, body, reply_to) VALUES (?, ?, ?, ?)').run(boatId, req.user.id, body, reply);
+  if(!canDiscussBoat(req.user.id,reply===null?'publish':'reply',boatId))return deny(res);
+  const parent=reply===null?null:authorizedDiscussionMessage(req.user.id,reply,boatId);
+  if(reply!==null&&(!parent||parent.deleted_at))return res.status(400).json({error:'Il messaggio di risposta non appartiene a questa discussione o non è disponibile.'});
+  const audience=publicationAudience(parent);
+  if(audience==='[]')return res.status(403).json({error:'Il pubblico della risposta non è autorizzato dall’informativa vigente.'});
+  const result=db.prepare('INSERT INTO boat_chat_messages (boat_id,user_id,body,reply_to,audience_json) VALUES (?,?,?,?,?)').run(boatId,req.user.id,body,reply,audience);
   res.status(201).json({ id: result.lastInsertRowid, message: 'Messaggio pubblicato.' });
 });
 
 // Rimozione solo amministrativa, con tombstone: resta la traccia tecnica per audit.
 router.delete('/messages/:id', (req, res) => {
-  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Operazione riservata agli amministratori.' });
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Messaggio non valido.' });
+  const record=authorizedDiscussionMessage(req.user.id,id);
+  if(!record||!canDiscussBoat(req.user.id,'moderate',record.boat_id))return deny(res);
   const result = db.prepare('UPDATE boat_chat_messages SET deleted_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL').run(id);
   if (!result.changes) return res.status(404).json({ error: 'Messaggio non trovato.' });
   res.json({ success: true });

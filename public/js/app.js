@@ -1,9 +1,10 @@
+import {initPermissionPanel,openUserPermissions,closePermissionPanel} from './permissions-ui.js?v=2';
 import {initCrewUI} from './crew-ui.js?v=4';
-import {initDocuments,activateDocuments,deactivateDocuments,endDocumentSession,revealPublishedDocument} from './documents-ui.js?v=4';
+import {initDocuments,activateDocuments,deactivateDocuments,endDocumentSession,revealPublishedDocument} from './documents-ui.js?v=6';
 import {initDetailDialogs,closeDetailDialog} from './detail-dialog.js?v=2';
 import {initHeaderNavigation} from './header-navigation.js?v=2';
 import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=73';
-import {initCatalogReports,openCatalogReports} from './shift-catalog-reports-ui.js?v=65';
+import {initCatalogReports,openCatalogReports,updateCatalogContributionAccess} from './shift-catalog-reports-ui.js?v=66';
 import {initSwapActivity,setSwapActivityUser,clearSwapActivityNotice} from './shift-swap-activity.js?v=66';
 import { formatInstant } from './date-format.js';
 import { activateSwapView, deactivateSwapView, handleSwapBack, requestSwapHome, openNotificationProposal } from './shift-swaps-ui.js?v=92';
@@ -20,19 +21,19 @@ import { initAppUpdates } from './app-update.js';
 import { renderTideChart } from './tide-chart.js?v=2';
 import { loadVisibility } from './visibility.js?v=4';
 import { moseEventTime } from './mose-event.js';
-import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded,handleScheduleBack } from './schedule-ui.js?v=12';
+import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded,handleScheduleBack } from './schedule-ui.js?v=15';
 import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=5';
-import { refreshTransitAlerts, setAssignmentRole } from './machine-assignments-ui.js?v=12';
-import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=79';
+import { refreshTransitAlerts, setAssignmentRole, refreshAssignmentsIfNeeded } from './machine-assignments-ui.js?v=15';
+import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=82';
 import { askConfirm, showNotice, beginAction, withLoading } from './ui-feedback.js';
-import { initOnboarding } from './onboarding.js?v=3';
+import { initOnboarding } from './onboarding.js?v=9';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';
-import { activateDiscussion, setDiscussionUser, openDiscussion } from './discussion.js?v=3';
+import { activateDiscussion, setDiscussionUser, openDiscussion } from './discussion.js?v=5';
 import { initPrivacy, ensurePrivacy, openCrewPrivacy } from './privacy-ui.js?v=9';
 import { initReminders, showReminder } from './reminders.js?v=2';
 import { initContentGuard } from './content-guard.js';
 import { discussionSummaryClient } from './discussion-summary.js';
-import { initDiscussionBadges, setDiscussionBadgeUser, isBoatUnread, showUnreadDiscussions } from './discussion-badges.js?v=3';
+import { initDiscussionBadges, setDiscussionBadgeUser, isBoatUnread, showUnreadDiscussions } from './discussion-badges.js?v=5';
 
 function syncReportProtection() {
   deactivateReportWatermarks();
@@ -141,6 +142,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (Date.now() - boatsLoadedAt > 10 * 60_000) loadBoats();
     if (!view && Date.now() - homeShiftsLoadedAt > 2 * 60_000) loadHomeShifts();
     refreshSession();
+    void loadUser({announce:false}).catch(()=>{});
     if (!document.getElementById('fleet-reports').hidden && !document.querySelector('[data-view="flotta"]').hidden) loadAllReports();
     if (currentUser?.role === 'admin' && !document.getElementById('modal-admin').hidden) loadAdminUsers();
     refreshScheduleIfNeeded();
@@ -154,6 +156,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setInterval(() => { if (!document.hidden) loadMose(); }, 4 * 60_000);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
+    void loadUser({announce:false}).catch(()=>{});
     const view = [...document.querySelectorAll('.app-view')].find(panel => !panel.hidden)?.dataset.view || null;
     refreshSession();
     checkTide();
@@ -189,7 +192,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
   document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) return;
     const top = [...document.querySelectorAll('.modal-overlay:not([hidden])')].at(-1);
     // Managed confirmation/reminder dialogs must resolve their own promise.
     const close = top?.querySelector('.modal-close-rep,.modal-close-prof,.modal-close-admin,.modal-close-favorites');
@@ -278,7 +281,8 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('admin-search').addEventListener('input', renderAdminUsers);
   document.getElementById('admin-show-inactive').addEventListener('change', renderAdminUsers);
-  initAdminEditor();
+  initAdminEditor();initPermissionPanel();
+
   document.getElementById('fleet-tab-vessel').addEventListener('click', () => showFleetTab('vessel'));
   document.getElementById('fleet-tab-reports').addEventListener('click', () => showFleetTab('reports'));
   document.querySelector('.fleet-tabs').addEventListener('keydown', event => {
@@ -306,6 +310,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 let currentBoatId = null;
 let favoriteBoatIds = new Set();
+let boatLoadRequest=0;
 let boatRecords = [];
 let selectedBoatId = null;
 let tideData = null;
@@ -315,7 +320,7 @@ function refreshPersonalTheme(){
  const id=currentUser.id,revision=themeRevision;
  themeFlight=fetchThemeAccount().then(u=>{if(currentUser?.id!==id||revision!==themeRevision)return;if(u.id!==id){location.reload();return;}if(!document.getElementById('btn-theme').disabled)applyAccountTheme(u.theme);}).catch(e=>{if(e.status===401)location.replace('/login.html');}).finally(()=>{themeFlight=null;});return themeFlight;
 }
-const reportsReadOnly = () => !['captain', 'inspector'].includes(currentUser?.professional_role);
+const reportsReadOnly = () => !currentUser?.discussion_access?.available;
 async function openNotificationTarget(target){
  if(!currentUser||!target)throw Error('Elemento non disponibile.');
  if(target.kind==='notice'&&target.section==='crew-calendar'){if(!openCrewPrivacy())throw Error('Chiudi la finestra aperta e riprova.');return;}
@@ -328,7 +333,7 @@ async function openNotificationTarget(target){
   await withLoading('Apertura pratica di cambio…',async()=>{await openView('cambi');await openNotificationProposal(target.id);});return;
  }
  if(target.kind==='discussion'){
-  if(!['captain','inspector'].includes(currentUser.professional_role))throw Error('Discussione non disponibile.');
+  if(reportsReadOnly())throw Error('Discussione non disponibile.');
   if(!await ensurePrivacy('discussion'))throw Error('Discussioni non attivate.');
   await openView('flotta');await showFleetTab('reports');const opened=await withLoading('Apertura discussione…',()=>openDiscussion(Number(target.id)));if(opened!==true)throw Error('Discussione non disponibile. Riprova.');return;
  }
@@ -373,13 +378,13 @@ async function loadHomeShifts() {
   const today = veniceDate(), tomorrow = nextDate(today);
   try {
     const response = await fetch(`/api/shifts?from=${today}&to=${tomorrow}`, { cache: 'no-store' });
-    if (!response.ok) throw new Error(`Turni HTTP ${response.status}`);
+    if (!response.ok) {if(response.status===403&&request===homeShiftsRequest){homeShiftsLoadedAt=0;for(const id of ['home-shift-today','home-shift-tomorrow'])document.getElementById(id).textContent='Calendario non autorizzato.';return;}throw new Error(`Turni HTTP ${response.status}`);}
     const { items } = await response.json();
     if (request !== homeShiftsRequest || !Array.isArray(items)) return;
     for (const [date, id] of [[today, 'home-shift-today'], [tomorrow, 'home-shift-tomorrow']]) {
       const shifts = items.filter(item => item.shift_date === date);
       const label = shifts.length ? shifts.map(item => item.kind === 'work'
-        ? `${item.code} · ${item.start_time}–${item.end_time}` : item.code).join(' · ') : 'Nessun turno inserito';
+        ? (item.detail_available===false?item.code:`${item.code} · ${item.start_time}–${item.end_time}`) : item.code).join(' · ') : 'Nessun turno inserito';
       const node = document.getElementById(id);
       if (node.textContent !== label) node.textContent = label;
     }
@@ -696,6 +701,7 @@ function renderTideSVG() {
 }
 
 async function loadBoats() {
+  const request=++boatLoadRequest;
   boatsLoadedAt = Date.now();
   try {
     const res = await fetch('/api/boats');
@@ -703,22 +709,26 @@ async function loadBoats() {
     const boats = await res.json();
     const favoritesResponse = await fetch('/api/favorites');
     const favorites = favoritesResponse.ok ? await favoritesResponse.json() : [];
+    if(request!==boatLoadRequest)return;
     favoriteBoatIds = new Set(favorites.map(item => Number(item.boat_id)));
     boatRecords = boats.sort((a, b) => Number(favoriteBoatIds.has(b.id)) - Number(favoriteBoatIds.has(a.id)) || a.nome.localeCompare(b.nome, 'it'));
     document.getElementById('home-fleet').textContent = `${boatRecords.length} imbarcazioni registrate`;
-    if (!boatRecords.length) {
-      document.getElementById('boat-summary').textContent = 'Compilare resources/boats.csv e riavviare il servizio per caricare le schede.';
-      renderTideTransitCards();
-      return;
+    if (selectedBoatId && !boatRecords.some(boat => Number(boat.id) === selectedBoatId)) {
+      selectedBoatId=null;graphBridge=null;document.getElementById('vessel-query').value='';document.getElementById('tide-vessel-query').value='';
     }
-    if (selectedBoatId && !boatRecords.some(boat => Number(boat.id) === selectedBoatId)) selectedBoatId = null;
+    renderFavorites();
+    renderTideSVG();
+    if (!boatRecords.length) document.getElementById('boat-summary').textContent = 'Nessuna imbarcazione disponibile nel tuo perimetro.';
     renderBoatSummary();
     if (!document.getElementById('vessel-suggestions').hidden) renderVesselSuggestions('vessel');
     if (!document.getElementById('tide-vessel-suggestions').hidden) renderVesselSuggestions('tide-vessel');
     renderTideTransitCards();
     if (!document.querySelector('[data-view="flotta"]').hidden && !document.getElementById('fleet-vessel').hidden) loadSelectedReports();
   } catch (e) {
-    boatsLoadedAt = 0;
+    if(request!==boatLoadRequest)return;
+    boatsLoadedAt = 0;boatRecords=[];favoriteBoatIds.clear();selectedBoatId=null;graphBridge=null;
+    closeVesselSuggestions();document.getElementById('vessel-query').value='';document.getElementById('tide-vessel-query').value='';
+    document.getElementById('home-fleet').textContent='Imbarcazioni non disponibili';renderFavorites();renderTideSVG();renderTideTransitCards();
     console.error('Errore imbarcazioni:', e);
     document.getElementById('boat-summary').textContent = 'Non è stato possibile caricare le imbarcazioni.';
   }
@@ -734,6 +744,7 @@ function renderTideTransitCards() {
   document.getElementById('tide-transit-preview').textContent = boat ? `${boat.nome} · Adesso e prossime 2 ore` : 'Misura attuale e prossime 2 ore';
   container.classList.toggle('is-empty', !boat);
   if (!boat) { container.textContent = 'Seleziona un’imbarcazione per vedere i transiti.'; return; }
+  if(boat.detail_available===false){container.textContent='Dettaglio e soglie della barca non autorizzati.';return;}
   renderTransitPassages(container,{boat,tide:tideData,basis:transitBasis(),onGraph:key=>{
     document.getElementById('tide-transit-dialog').close();
     focusTideGraph(key);
@@ -782,7 +793,7 @@ function renderVesselSuggestions(key = 'vessel') {
   const query = input.value.trim().toLocaleLowerCase('it');
   const matches = boatRecords.filter(boat => query ? boat.nome.toLocaleLowerCase('it').includes(query) : favoriteBoatIds.has(Number(boat.id))).slice(0, 10);
   const list = document.getElementById(`${key}-suggestions`);
-  list.innerHTML = matches.length ? matches.map(boat => `<button role="option" type="button" data-boat-id="${boat.id}" aria-selected="${Number(boat.id) === selectedBoatId}"><span>${favoriteBoatIds.has(Number(boat.id)) ? '<svg class="ic sm is-favorite" aria-hidden="true"><use href="/icons/sprite.svg#i-star"/></svg>' : ''}${escapeHtml(boat.nome)}</span><small>${boat.portata_passeggeri} passeggeri</small></button>`).join('')
+  list.innerHTML = matches.length ? matches.map(boat => `<button role="option" type="button" data-boat-id="${boat.id}" aria-selected="${Number(boat.id) === selectedBoatId}"><span>${favoriteBoatIds.has(Number(boat.id)) ? '<svg class="ic sm is-favorite" aria-hidden="true"><use href="/icons/sprite.svg#i-star"/></svg>' : ''}${escapeHtml(boat.nome)}</span>${boat.detail_available===false?'<small>Solo elenco</small>':`<small>${boat.portata_passeggeri} passeggeri</small>`}</button>`).join('')
     : `<p class="muted">${query ? 'Nessuna imbarcazione trovata.' : 'Nessuna preferita. Scrivi un nome per cercare.'}</p>`;
   list.hidden = false;
   input.setAttribute('aria-expanded', 'true');
@@ -829,6 +840,7 @@ function renderBoatSummary() {
     container.textContent = 'Seleziona un’imbarcazione per vedere il riepilogo.';
     return;
   }
+  if(boat.detail_available===false){container.replaceChildren();const title=document.createElement('h3');title.textContent=boat.nome;const msg=document.createElement('p');msg.textContent='Scheda imbarcazione non autorizzata.';container.append(title,msg);return;}
   const isFavorite = favoriteBoatIds.has(Number(boat.id));
   container.innerHTML = `
     <div class="boat-summary-head"><div><h3>${escapeHtml(boat.nome)}</h3></div>
@@ -846,6 +858,7 @@ function renderBoatSummary() {
   }
   renderTransitPassages(container.querySelector('#boat-transit-comparison'),{boat,tide:tideData,basis:transitBasis(),onGraph:focusTideGraph,headingTag:'h5'});
   if (!reportsReadOnly()) appendBoatDiscussion(container, boat.id);
+
   container.querySelector('#btn-boat-favorite').addEventListener('click', async event => {
     const wasFavorite = favoriteBoatIds.has(Number(boat.id));
     if (!await askConfirm(`${wasFavorite ? 'Rimuovere' : 'Aggiungere'} ${boat.nome} ${wasFavorite ? 'dalle' : 'alle'} preferite?`, wasFavorite ? 'Rimuovi' : 'Aggiungi')) return;
@@ -874,6 +887,7 @@ async function appendBoatDiscussion(container, boatId) {
     }
     if (!box.isConnected || reportsReadOnly()) return;
     const entry = discussionSummaryCache.find(item => Number(item.id) === Number(boatId));
+    if(!entry){box.remove();return;}
     const count = Number(entry?.message_count || 0);
     const label = document.createElement('strong'); label.textContent = `${count} ${count === 1 ? 'messaggio' : 'messaggi'} nella discussione`;
     const link = document.createElement('button'); link.type = 'button'; link.className = 'btn btn-primary btn-sm'; link.textContent = 'Apri Discussione';
@@ -892,7 +906,7 @@ function chatMessageCard(message) {
   meta.textContent = `${message.author} · ${qualification} · ${dateTimeIT(message.created_at)}`;
   const body = document.createElement('p'); body.className = 'chat-body'; body.textContent = message.body;
   head.append(boat, meta); card.append(head, body);
-  if (currentUser?.role === 'admin') {
+  if (currentUser?.discussion_access?.moderate) {
     const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'btn btn-secondary btn-sm';
     remove.textContent = 'Rimuovi messaggio';
     remove.addEventListener('click', async () => {
@@ -959,8 +973,12 @@ async function loadUser({ announce = true } = {}) {
   if (!res.ok) { location.href = '/login.html'; return; }
   const u = await res.json();
   if(currentUser&&currentUser.id!==u.id){location.reload();return;}
+  const changed=currentUser&&currentUser.authorization_revision!==u.authorization_revision;
   currentUser = u;
-  if(u.role!=='admin'){if(adminEdit)finishAdminEditor();document.getElementById('modal-admin').hidden=true;adminUsers=[];++adminLoadRequest;}
+  updateCatalogContributionAccess(u.catalog_report);
+  
+
+  if(u.role!=='admin'){closePermissionPanel();if(adminEdit)finishAdminEditor();document.getElementById('modal-admin').hidden=true;adminUsers=[];++adminLoadRequest;}
   setPreferenceAccount(u.id);
   applyAccountTheme(u.theme);
   const canUseSwaps=['captain','sailor'].includes(u.professional_role);
@@ -975,12 +993,13 @@ async function loadUser({ announce = true } = {}) {
     showReminder('access');
   }
   setAssignmentRole(u.role);
+  if(changed){refreshAssignmentsIfNeeded(true);if(!document.querySelector('[data-view="turni"]').hidden)refreshActiveShifts(u);}
   document.getElementById('btn-admin').hidden = u.role !== 'admin';
   document.getElementById('fleet-tab-reports').hidden = reportsReadOnly();
   document.querySelector('.fleet-reports-panel').hidden = true;
   if (reportsReadOnly()) showFleetTab('vessel');
-  document.getElementById('btn-new-report').hidden = reportsReadOnly();
-  document.getElementById('btn-global-new-report').hidden = reportsReadOnly();
+  document.getElementById('btn-new-report').hidden = !currentUser?.discussion_access?.write_available;
+  document.getElementById('btn-global-new-report').hidden = !currentUser?.discussion_access?.write_available;
   if (u.role === 'admin' && announce && !document.getElementById('modal-admin').hidden) loadAdminUsers();
   if (currentBoatId) loadSelectedReports();
   if (!document.getElementById('fleet-reports').hidden) loadAllReports();
@@ -1002,12 +1021,13 @@ async function loadAdminUsers() {
     const users = await response.json();
     if (request !== adminLoadRequest||currentUser?.id!==accountId||currentUser?.role!=='admin') return false;
     adminUsers = users;
+
     document.getElementById('admin-tab-count').textContent=users.filter(isPendingUser).length;
     const pending = users.filter(user => user.active && user.verified && !user.approved_at).length;
     const badge = document.getElementById('admin-pending-count');
     badge.hidden = true; badge.textContent = pending;
     document.getElementById('btn-admin').setAttribute('aria-label', pending ? `Gestione utenti: ${pending} in attesa di approvazione` : 'Gestione utenti');
-    if (!adminMutationPending&&!adminEdit) renderAdminUsers();
+    if (!adminMutationPending&&!adminEdit&&!document.getElementById('permission-dialog').open) renderAdminUsers();
     return true;
   } catch (error) {
     if (request === adminLoadRequest) document.getElementById('admin-status').textContent = error.message;
@@ -1044,8 +1064,9 @@ function renderAdminUsers() {
   const users = adminUsers.filter(user => (adminTab === 'pending' ? isPendingUser(user) : !isPendingUser(user) && (showInactive || user.active)) && [user.nome, user.cognome, user.matricola, user.email, user.group_name].some(value => String(value || '').toLocaleLowerCase('it').includes(query)));
   adminEl('admin-count').textContent = users.length ? users.length+' '+(adminTab==='pending'?(users.length===1?'richiesta da approvare':'richieste da approvare'):(users.length===1?'utente visualizzato':'utenti visualizzati')) : adminTab==='pending'?'Nessuna richiesta in attesa di approvazione.':'Nessun utente corrisponde alla ricerca.';
   const list=adminEl('admin-users');
-  list.innerHTML=users.map(user=>'<article class="admin-user" data-user-id="'+user.id+'"><div class="admin-user-identity"><strong>'+escapeHtml(user.nome)+' '+escapeHtml(user.cognome)+'</strong><small>Matricola '+escapeHtml(user.matricola)+'</small><small>'+escapeHtml(user.email)+'</small></div><button class="btn btn-secondary btn-sm admin-edit-open" data-id="'+user.id+'" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-edit"/></svg>Modifica</button><div class="admin-user-meta"><span><small>Qualifica</small>'+escapeHtml(qualificationNames[user.professional_role]||'Non definita')+'</span><span><small>Accesso</small>'+(user.role==='admin'?'Amministratore':'Utente')+'</span><span><small>Stato</small>'+(!user.active?'Disattivato':!user.approved_at?'In attesa di approvazione':'Attivo')+'</span>'+(user.group_name?'<span><small>Gruppo</small>'+escapeHtml(user.group_name)+'</span>':'')+'</div></article>').join('');
+  list.innerHTML=users.map(user=>'<article class="admin-user" data-user-id="'+user.id+'"><div class="admin-user-identity"><strong>'+escapeHtml(user.nome)+' '+escapeHtml(user.cognome)+'</strong><small>Matricola '+escapeHtml(user.matricola)+'</small><small>'+escapeHtml(user.email)+'</small></div><div class="admin-user-actions"><button class="btn btn-secondary btn-sm admin-edit-open" data-id="'+user.id+'" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-edit"/></svg>Modifica account</button>'+(currentUser?.permission_management&&user.active&&user.approved_at?'<button class="btn btn-secondary btn-sm admin-permissions-open" data-id="'+user.id+'" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-lock"/></svg>Permessi</button>':'')+'</div><div class="admin-user-meta"><span><small>Qualifica</small>'+escapeHtml(qualificationNames[user.professional_role]||'Non definita')+'</span><span><small>Accesso</small>'+(user.role==='admin'?'Amministratore':'Utente')+'</span><span><small>Stato</small>'+(!user.active?'Disattivato':!user.approved_at?'In attesa di approvazione':'Attivo')+'</span>'+(user.group_name?'<span><small>Gruppo</small>'+escapeHtml(user.group_name)+'</span>':'')+'</div></article>').join('');
   for(const button of list.querySelectorAll('.admin-edit-open'))button.addEventListener('click',()=>openAdminEditor(button));
+  for(const button of list.querySelectorAll('.admin-permissions-open'))button.addEventListener('click',()=>{const u=adminUsers.find(u=>String(u.id)===button.dataset.id);if(u)void openUserPermissions(u,button);});
 }
 function adminValues(){
   return {professional_role:adminEl('admin-edit-qualification').value,role:adminEl('admin-edit-access').value,group_name:adminEl('admin-edit-group').value.trim()};

@@ -1,14 +1,16 @@
 // A single authenticated projection of existing event and read engines.
 import db from '../config/database.js';
 import {discussionNotificationSummary} from './discussion-notification-summary.js';
+import {hasDiscussionAccess,canDiscussBoat,authorizedDiscussionMessage} from './discussion-authorization.js';
 import {publishedNotices} from './notification-notices.js';
 import {hasPrivacyConsent} from './privacy.js';
+import {canReadDocument} from './document-authorization.js';
 import {swapConsent} from './shift-swaps-privacy.service.js';
 import {swapActivity,bundleEngine} from './shift-swaps.service.js';
 const labels=Object.freeze({proposed:'Proposta di cambio ricevuta',direct_proposed:'Proposta diretta ricevuta',accept:'Proposta accettata',reject:'Proposta rifiutata',withdraw:'Proposta ritirata',company_yes:'Autorizzazione registrata (storico)',approved:'Cambio autorizzato (storico)',company_no:'Esito negativo (storico)',cancel_agreement:'Accordo ritirato',calendar_applied:'Calendario del collega aggiornato',mail_cc_allow:'Consenso Cc ricevuto',mail_sent_declared:'Mail inviata'});
 const bundleLabels={proposed:'Proposta di cambio ricevuta',counter:'Controproposta ricevuta',accept:'Pacchetto accettato',reject:'Proposta rifiutata',cancel:'Cambio annullato',cc_allow:'Consenso Cc ricevuto',cc_revoke:'Consenso Cc revocato',mail_sent:'Richiesta inviata',company_yes:'Esito positivo dichiarato',company_no:'Esito negativo dichiarato',calendar_ready:'Calendario verificato dal collega',calendar_changed:'Calendari da verificare di nuovo',calendar_applied:'Calendari aggiornati'};
 const canSwap=u=>['captain','sailor'].includes(u.professional_role)&&swapConsent(u.id).choice==='accept';
-const canDiscuss=u=>['captain','inspector'].includes(u.professional_role)&&hasPrivacyConsent(u.id,'discussion');
+const canDiscuss=u=>hasDiscussionAccess(u.id);
 const canAdmin=u=>u.role==='admin'&&hasPrivacyConsent(u.id,'administrative');
 export function notificationSnapshot(user,documents={available:false,items:[]}){
  const id=user.id,items=[],categories=[],tasks={swaps:0,discussion:0,registration:0,catalog:0};
@@ -35,7 +37,7 @@ export function notificationSnapshot(user,documents={available:false,items:[]}){
  }
  const noticeReads=new Set(db.prepare('SELECT notice_id FROM notification_notice_reads WHERE user_id=?').all(id).map(x=>x.notice_id));
  categories.push('documents');
- for(const item of documents.items)items.push({...item,read:noticeReads.has(item.key)});
+ for(const item of documents.items)if(canReadDocument(id,{id:item.target.id,visible:true}))items.push({...item,read:noticeReads.has(item.key)});
  const homeShown=new Set(db.prepare('SELECT notice_id FROM notification_notice_presentations WHERE user_id=?').all(id).map(x=>x.notice_id));
  for(const notice of publishedNotices()){
   if(notice.category==='operational'&&!hasPrivacyConsent(id,'operational'))continue;
@@ -66,7 +68,8 @@ export function readNotifications(user,body,documents){
    // message in a discussion the authenticated user may access.
    if(canDiscuss(user)&&/^discussion:\d+:\d+$/.test(key)){
     const [,boat,message]=key.split(':').map(Number);
-    if(db.prepare('SELECT 1 FROM boat_chat_messages WHERE id=? AND boat_id=? AND user_id<>? AND deleted_at IS NULL').get(message,boat,user.id))discussionRead.run(user.id,boat,message);
+    const record=authorizedDiscussionMessage(user.id,message,boat);
+    if(record&&!record.deleted_at&&record.user_id!==user.id&&canDiscussBoat(user.id,'mark_read',boat))discussionRead.run(user.id,boat,message);
    }
   }
   return notificationSnapshot(user,documents);

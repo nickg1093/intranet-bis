@@ -39,3 +39,5 @@ test('Guida: ricerca per compito, ruoli e separazione della conferma del cambio'
  assert.ok(records.filter(x=>x.entry.access==='admin').every(x=>!guideAllowed(x.entry,sailor)));
  const mail=records.find(x=>x.entry.id==='cambi-email').entry;assert.match(mail.steps.join(' '),/aprire o copiare la bozza non aggiorna i calendari/);assert.match(mail.after,/Non è prova di consegna/);
 });
+
+test('Guida: eccezioni individuali senza modificare ruolo o qualifica',()=>{const entries=Object.fromEntries(records.map(x=>[x.entry.id,x.entry]));const delegated={...sailor,individual_access:{'assignments.operations':true,'assignments.audit':false,'documents.manage':true,'discussion.access':true,'catalog.contribute':false}};assert.ok(guideAllowed(entries['orari-change'],delegated));assert.ok(!guideAllowed(entries['orari-history'],delegated));assert.ok(guideAllowed(entries['documenti-manage'],delegated));assert.ok(guideAllowed(entries['flotta-discussion'],delegated));assert.ok(!guideAllowed(entries['calendario-report'],delegated));assert.ok(!guideAllowed(entries['admin-permissions'],delegated));});

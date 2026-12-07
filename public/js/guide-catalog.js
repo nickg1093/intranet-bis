@@ -363,7 +363,8 @@ export const guideGroups = [
         ],
         "after": "L’amministratore può esaminare la segnalazione; non viene pubblicata automaticamente.",
         "note": "Puoi inserire manualmente un turno quando il catalogo non è disponibile.",
-        "anchor": "#shift-report-missing"
+        "anchor": "#shift-report-missing",
+        "permission": "catalog.contribute"
       }
     ]
   },
@@ -668,7 +669,7 @@ export const guideGroups = [
           "Controlla fasce e avvisi."
         ],
         "after": "Le fasce indicano assegnazioni registrate, non la posizione fisica della barca.",
-        "note": "Le modifiche sono riservate all’amministratore.",
+        "note": "Le modifiche e lo storico sono disponibili solo secondo i permessi individuali o del ruolo.",
         "anchor": "#schedule-tab-assignments"
       },
       {
@@ -685,7 +686,8 @@ export const guideGroups = [
         ],
         "after": "Le corse associate usano le fasce registrate. Il calendario personale non cambia.",
         "note": "Controlla la data scelta prima di copiare.",
-        "anchor": "#machine-copy-previous"
+        "anchor": "#machine-copy-previous",
+        "permission": "assignments.operations"
       },
       {
         "id": "orari-change",
@@ -701,23 +703,40 @@ export const guideGroups = [
         ],
         "after": "La nuova barca viene associata alle corse/fasce successive alla decorrenza; il periodo precedente resta distinto.",
         "note": "Per una rettifica usa «Correggi assegnazione», non un cambio fittizio.",
-        "anchor": "#machine-editor-submit"
+        "anchor": "#machine-editor-submit",
+        "permission": "assignments.operations"
       },
       {
-        "id": "orari-history",
-        "title": "Correggere, rimuovere o verificare lo storico",
+        "id": "orari-correct",
+        "title": "Correggere o rimuovere una fascia",
         "access": "admin",
+        "permission": "assignments.operations",
         "purpose": "Gestire rettifiche e turni senza corse.",
         "path": "Orari → Assegnazioni",
         "steps": [
           "Apri «Modifica» e scegli «Correggi assegnazione» o «Rimuovi assegnazione».",
           "Seleziona la fascia; usa «Verifica modifica» e la conferma disponibile.",
-          "Apri «Storico modifiche».",
           "Se previsto usa «Aggiungi turno senza corse» e «Conferma turno operativo» solo per un servizio effettivo."
         ],
-        "after": "Le rettifiche incidono sulle fasce; lo storico permette di controllare le modifiche.",
+        "after": "Le rettifiche incidono sulle fasce.",
         "note": "Se appare un conflitto ricarica prima di riprovare.",
-        "anchor": "#machine-changes-details"
+        "anchor": "#machine-editor-submit"
+      },
+      {
+        "id": "orari-history",
+        "title": "Consultare lo storico delle assegnazioni",
+        "access": "admin",
+        "purpose": "Consultare il registro delle modifiche.",
+        "path": "Orari → Assegnazioni",
+        "steps": [
+          "Scegli la data di servizio.",
+          "Apri «Storico modifiche».",
+          "Cerca per turno, barca o operatore; carica altre modifiche se disponibili."
+        ],
+        "after": "Lo storico non modifica le fasce operative.",
+        "note": "La consultazione ordinaria delle assegnazioni non richiede questo permesso.",
+        "anchor": "#machine-changes-details",
+        "permission": "assignments.audit"
       }
     ]
   },
@@ -769,8 +788,9 @@ export const guideGroups = [
           "Controlla testo e visibilità; consulta «Mostra messaggi precedenti»."
         ],
         "after": "I messaggi sono condivisi secondo le regole della sezione, non sono comunicazioni ufficiali.",
-        "note": "Per Comandante e Ispettore con accesso previsto; evita dati personali non necessari.",
-        "anchor": "#fleet-tab-reports"
+        "note": "Accesso secondo qualifica o eccezione individuale, previo consenso. Il pubblico dei messaggi non viene ampliato.",
+        "anchor": "#fleet-tab-reports",
+        "permission": "discussion.access"
       }
     ]
   },
@@ -975,7 +995,7 @@ export const guideGroups = [
         "title": "Caricare, modificare o rimuovere un documento",
         "access": "admin",
         "purpose": "Amministrare la raccolta.",
-        "path": "Documenti utili → Gestisci documenti / Gestione utenti → Gestisci documenti",
+        "path": "Documenti utili → Gestisci documenti",
         "steps": [
           "Compila titolo e descrizione; usa «Scegli file» per PDF, JPEG, PNG o WebP fino a 15 MB.",
           "Imposta «Visibile nella raccolta» e usa «Salva documento».",
@@ -983,8 +1003,9 @@ export const guideGroups = [
           "Usa «Consulta raccolta» per tornare alla lettura."
         ],
         "after": "Un nuovo documento visibile genera una notifica. Caricare un file nascosto non avvisa i colleghi. Anche rendere nuovamente visibile un file nascosto genera una nuova pubblicazione; rinomina, sostituzione di un file già visibile e riordino non la duplicano.",
-        "note": "Limiti: 60 documenti, 150 MB complessivi. Non caricare dati personali non necessari.",
-        "anchor": "#documents-manage"
+        "note": "Limiti: 60 documenti, 150 MB complessivi. Non caricare dati personali non necessari. Per la scrittura resta necessaria la presa visione amministrativa.",
+        "anchor": "#documents-manage",
+        "permission": "documents.manage"
       }
     ]
   },
@@ -1076,6 +1097,23 @@ export const guideGroups = [
         "after": "Tornano visibili l’elenco, la ricerca e il tab originari; soltanto le modifiche confermate cambiano l’account.",
         "note": "Qualifica non equivale ad accesso amministrativo. Non puoi revocare il tuo stesso ruolo amministratore.",
         "anchor": "#admin-edit-modal"
+      },
+      {
+        "id": "admin-permissions",
+        "title": "Modificare i permessi individuali",
+        "access": "admin",
+        "purpose": "Consentire o negare una delle sei regole già previste per ruolo o qualifica.",
+        "path": "Gestione utenti → Utenti → Permessi",
+        "steps": [
+          "Cerca l’utente e apri «Permessi», separato da «Modifica».",
+          "Leggi l’accesso effettivo e la sua origine; scegli «Modifica permesso».",
+          "Seleziona «Eredita», «Consenti» oppure «Nega».",
+          "Usa «Verifica modifica», leggi l’effetto e scegli «Salva permesso».",
+          "Consulta «Registro modifiche» per verificare autore e data."
+        ],
+        "after": "La modifica vale anche per le sessioni già aperte; tornando a Eredita si ripristina la regola di base.",
+        "note": "Non modifica qualifica, consensi, pubblico dei messaggi o compatibilità dei Cambi. Gli scambi restano tra colleghi della stessa qualifica.",
+        "anchor": "#permission-dialog"
       },
       {
         "id": "admin-deactivate",

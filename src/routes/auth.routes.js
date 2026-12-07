@@ -1,3 +1,6 @@
+import {authorization} from '../services/authorization-runtime.js';
+import {RULES} from '../services/authorization-catalog.js';
+import {discussionAccess} from '../services/discussion-authorization.js';
 import { Router } from 'express';
 import { accountTheme } from '../services/shift-swaps.service.js';
 import { randomInt } from 'node:crypto';
@@ -27,7 +30,7 @@ router.delete('/reminders', requireAuth, (req,res) => {
 
 function issueSession(res, user) {
   const token = jwt.sign(
-    { id: user.id, matricola: user.matricola, nome: user.nome, cognome: user.cognome, email: user.email },
+    { id: user.id, matricola: user.matricola, nome: user.nome, cognome: user.cognome, email: user.email, session_version: user.session_version??0 },
     getJwtSecret(), { expiresIn: '12h' }
   );
   res.cookie('auth_token', token, {
@@ -139,7 +142,7 @@ router.post('/login', async (req, res) => {
 // Rinnova il cookie solo per una sessione ancora valida e un account attivo.
 // Nessuna credenziale viene conservata sul dispositivo oltre al cookie HttpOnly.
 router.post('/refresh', requireAuth, (req, res) => {
-  const user = db.prepare('SELECT id, matricola, nome, cognome, email FROM users WHERE id = ?').get(req.user.id);
+  const user = db.prepare('SELECT id, matricola, nome, cognome, email, session_version FROM users WHERE id = ?').get(req.user.id);
   if (!user) return res.status(401).json({ error: 'Sessione non valida.' });
   issueSession(res, user);
   res.json({ success: true });
@@ -152,7 +155,7 @@ router.post('/logout', requireAuth, (req, res) => {
 
 router.get('/me', requireAuth, (req, res) => {
   const user = db.prepare('SELECT id, matricola, nome, cognome, email, role, professional_role, group_name FROM users WHERE id = ?').get(req.user.id);
-  res.json({...user,theme:accountTheme(req.user.id)});
+  res.json({...user,theme:accountTheme(req.user.id),discussion_access:discussionAccess(req.user.id),authorization_revision:authorization.revision(),catalog_report:authorization.decide(req.user.id,'catalog.report','*',{},null,true).effective,permission_management:user.role==='admin',individual_access:Object.fromEntries(RULES.map(r=>[r.id,authorization.decide(req.user.id,r.id,'*',{},null,true).effective]))});
 });
 
 router.post('/request-update-otp', requireAuth, async (req, res) => {

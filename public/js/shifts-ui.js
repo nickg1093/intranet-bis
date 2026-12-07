@@ -1,7 +1,7 @@
 import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=5';
 import {boatSummary} from './machine-boat-display.js';
 import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js?v=4';
-import {openCatalogContribution} from './shift-catalog-reports-ui.js?v=65';
+import {openCatalogContribution} from './shift-catalog-reports-ui.js?v=66';
 import { getUiPreferences, refreshUiPreferences } from './preferences-ui.js?v=62';
 import { colorPreferenceKey } from './shift-colors.js?v=2';
 import { formatCivilDate } from './date-format.js';
@@ -31,7 +31,7 @@ const summaryGroups = [
   { title: 'Indennità e buoni pasto', type: 'counts', fields: [[MEAL_ALLOWANCE.id,MEAL_ALLOWANCE.label]] },
   { title: 'Dettaglio giorni non lavorati', type: 'counts', fields: [['vacation_days', 'Ferie'], ['absence_days', 'Assenze generiche'], ['leave_days', 'Congedi'], ['sickness_days', 'Malattia'], ['injury_days', 'Infortunio'], ['law104_days', 'Permessi L.104']] }
 ];
-let selected = todayInVenice(), summaryPeriod = 'month', items = [], catalog = [], allowanceRules = [], allowanceItems = [MEAL_ALLOWANCE], specialDays = {}, initialized = false, detailRequest = 0, professionalRole = 'sailor', extrasAutomatic = true;
+let selected = todayInVenice(), summaryPeriod = 'month', items = [], catalog = [], allowanceRules = [], allowanceItems = [MEAL_ALLOWANCE], specialDays = {}, initialized = false, detailRequest = 0, professionalRole = 'sailor', catalogReportAllowed=false, extrasAutomatic = true;
 let catalogLoaded=false, catalogFlight=null;
 let previewDay = null, previewFocus = null, deletingShift = false, lastCalendarSnapshot = '';
 const monthYear = new Intl.DateTimeFormat('it-IT', {month:'long', year:'numeric', timeZone:'UTC'});
@@ -409,7 +409,7 @@ function showPreviewItem(item) {
   el('shift-preview-swap-start').querySelector('span').textContent='Proponi un cambio';
   el('shift-preview-swap-start').onclick=()=>{closePreview(false);document.dispatchEvent(new CustomEvent('calendar-swap-start',{detail:{date:item.shift_date,kind:item.kind,action:'start'}}));};
   const code=String(item.code||'').trim().toUpperCase();
-  const report=el('shift-report-missing');report.hidden=!(catalogLoaded&&['captain','sailor'].includes(professionalRole)&&item.kind==='work'&&/^[A-Z0-9]{1,32}$/.test(code)&&!catalog.some(t=>t.codice===code&&catalogValid(t,item.shift_date)));
+  const report=el('shift-report-missing');report.hidden=!(catalogLoaded&&catalogReportAllowed&&item.kind==='work'&&/^[A-Z0-9]{1,32}$/.test(code)&&!catalog.some(t=>t.codice===code&&catalogValid(t,item.shift_date)));
   report.onclick=()=>{closePreview();openCatalogContribution({codice:code,inizio:item.start_time,fine:item.end_time,ore_retribuite:pad(Math.floor(item.paid_minutes/60))+':'+pad(item.paid_minutes%60)},item.shift_date);};
   void showShiftDetail(item);
 }
@@ -488,8 +488,8 @@ function bindShiftDeletion(item, remove, host) {
     finally { deletingShift=false; finish(); }
   });
 }
-export function activateShifts(user) { professionalRole = user?.professional_role || 'sailor'; if (!initialized) init(); else void refreshCatalog(); return load(); }
-export function refreshActiveShifts() { if (initialized) load({ silent: true }); }
+export function activateShifts(user) { professionalRole = user?.professional_role || 'sailor'; catalogReportAllowed=Boolean(user?.catalog_report); if (!initialized) init(); else void refreshCatalog(); return load(); }
+export function refreshActiveShifts(user) { if(user&&catalogReportAllowed!==Boolean(user.catalog_report)){catalogReportAllowed=Boolean(user.catalog_report);if(initialized){closePreview(false);el('shift-report-missing').hidden=true;}} if (initialized) load({ silent: true }); }
 function closeCodeOptions() { el('shift-code-options').hidden = true; el('shift-code').setAttribute('aria-expanded', 'false'); }
 const catalogValid=(item,date)=>!date || (!item.valido_dal || date>=item.valido_dal) && (!item.valido_al || date<=item.valido_al);
 function showCodeOptions() {

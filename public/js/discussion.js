@@ -1,17 +1,17 @@
 import { formatInstant } from './date-format.js';
 import { askConfirm, showNotice, beginAction } from './ui-feedback.js';
 import { discussionSummaryClient } from './discussion-summary.js';
-import { isBoatUnread, markDiscussionRead } from './discussion-badges.js?v=3';
+import { isBoatUnread, markDiscussionRead } from './discussion-badges.js?v=5';
 let user, boat = '', reply = null, before = null, messages = [], request = 0, initialized = false, sending = false;
-let snapshot = '', timer, loadedBoat = '';
+let snapshot = '', timer, loadedBoat = '', permissions={},accessRevision=null;
 const node = (tag, text, cls) => { const n = document.createElement(tag); if (text) n.textContent = text; if (cls) n.className = cls; return n; };
 const $ = id => document.getElementById(id);
 async function api(path, options) {
   const r = await fetch('/api/chat/' + path, { cache: 'no-store', ...options });
-  const data = await r.json(); if (!r.ok) throw Error(data.error || 'Discussione non disponibile.'); return data;
+  const data = await r.json(); if (!r.ok) throw Object.assign(Error(data.error || 'Discussione non disponibile.'),{status:r.status}); return data;
 }
-export function setDiscussionUser(value) { user = value; }
-export function openDiscussion(id) { if (sending) return; const next=String(id||'');if(next===boat&&loadedBoat===boat)return true;boat=next;document.dispatchEvent(new CustomEvent('discussionboatselected',{detail:boat}));if (initialized) { $('discussion-boat').value=boat;return changeBoat(); } }
+export function setDiscussionUser(value) {const changed=user?.id!==value?.id||user?.discussion_access?.revision!==value?.discussion_access?.revision;user=value;if(changed&&initialized){permissions={};accessRevision=null;changeBoat();}}
+export function openDiscussion(id) { if (sending) return; const next=String(id||'');if(next===boat&&loadedBoat===boat)return load();boat=next;document.dispatchEvent(new CustomEvent('discussionboatselected',{detail:boat}));if (initialized) { $('discussion-boat').value=boat;return changeBoat(); } }
 // Il compositore resta un normale textarea accessibile, esterno alla filigrana.
 function fitComposer() {
   const input = $('discussion-text');
@@ -24,24 +24,26 @@ async function refreshBoats() {
   const boats = await discussionSummaryClient.get(user?.id), select = $('discussion-boat');
   select.replaceChildren(new Option('Scegli un’imbarcazione', ''), ...boats.map(b => new Option(`${b.nome}${b.message_count ? ` · ${b.message_count}` : ''}${isBoatUnread(b.id) ? ' · nuovi messaggi' : ''}`, b.id)));
   select.value = boat;
+  if(boat&&!boats.some(b=>String(b.id)===boat)){boat='';changeBoat();$('discussion-status').textContent='Discussione non più autorizzata.';}
 }
 function syncDiscussionAvailability(ready) {
   const hasSelection=Boolean(boat),history=$('discussion-log').closest('.discussion-history');
   history.hidden=!hasSelection||!ready||!messages.length;
-  $('discussion-compose').hidden=!hasSelection||!ready;
-  $('discussion-text').disabled=!hasSelection||!ready||sending;
-  $('discussion-send').disabled=!hasSelection||!ready||sending;
+  const mayWrite=reply!==null?permissions.reply:permissions.publish;
+  $('discussion-compose').hidden=!hasSelection||!ready||!mayWrite;
+  $('discussion-text').disabled=!hasSelection||!ready||sending||!mayWrite;
+  $('discussion-send').disabled=!hasSelection||!ready||sending||!mayWrite;
   if(ready&&hasSelection)fitComposer();
 }
 function discussionReadyStatus() {
   const name=$('discussion-boat').selectedOptions[0]?.textContent?.split(' · ')[0]||'Imbarcazione';
-  $('discussion-status').textContent=name+' · '+(messages.length?'Discussione aggiornata':'Nessun messaggio presente. Puoi iniziare la discussione.');
+  $('discussion-status').textContent=name+' · '+(messages.length?'Discussione aggiornata':permissions.publish?'Nessun messaggio autorizzato. Puoi iniziare la discussione.':'Nessun messaggio autorizzato per questa imbarcazione.');
 }
 function notifyChange() {
   document.dispatchEvent(new CustomEvent('discussionchange', { detail: { boatId: Number(boat) } }));
 }
 function markRead() {
-  if (!messages.length || !boat || !user || document.hidden ||
+  if (!permissions.mark_read||!messages.length || !boat || !user || document.hidden ||
       $('fleet-reports').hidden || document.querySelector('[data-view="flotta"]').hidden) return;
   const latest = Math.max(...messages.map(m => m.id));
   markDiscussionRead(user.id, Number(boat), latest);
@@ -52,7 +54,10 @@ async function load(older = false) {
   try {
     const data = await api(`messages?boat_id=${boat}${older && before ? `&before=${before}` : ''}`);
     if (current !== request || selected !== boat) return false;
-    const fresh = JSON.stringify(data.items);
+    if(accessRevision!==null&&accessRevision!==data.authorization_revision){messages=[];before=null;reply=null;snapshot='';$('discussion-reply').hidden=true;$('discussion-reply-text').textContent='';$('discussion-text').value='';$('discussion-log').replaceChildren();older=false;}
+    accessRevision=data.authorization_revision;permissions=data.permissions||{};
+    if(reply!==null&&(!permissions.reply||!messages.some(m=>m.id===reply&&!m.deleted_at))){reply=null;$('discussion-reply').hidden=true;$('discussion-reply-text').textContent='';}
+    const fresh = JSON.stringify([data.items,permissions]);
     if (!older && snapshot === fresh) {
       loadedBoat=selected;syncDiscussionAvailability(true);discussionReadyStatus();
       const list = $('discussion-log');
@@ -70,7 +75,7 @@ async function load(older = false) {
     else { $('discussion-new').hidden = false; $('discussion-new').textContent = 'Nuovi messaggi · vai in fondo'; }
     discussionReadyStatus();
     return true;
-  } catch (error) { if (current === request) {loadedBoat='';syncDiscussionAvailability(false);$('discussion-status').textContent = error.message + ' Riprovo automaticamente.';} return false; }
+  } catch (error) { if (current === request) {loadedBoat='';if(error.status===401||error.status===403){messages=[];permissions={};snapshot='';before=null;reply=null;$('discussion-log').replaceChildren();$('discussion-text').value='';$('discussion-reply').hidden=true;$('discussion-reply-text').textContent='';$('discussion-older').hidden=true;$('discussion-new').hidden=true;}syncDiscussionAvailability(false);$('discussion-status').textContent = error.message + ' Riprovo automaticamente.';} return false; }
 }
 function render() {
   const list = $('discussion-log'); list.replaceChildren();
@@ -89,8 +94,8 @@ function render() {
     row.append(node('p', m.body, 'chat-body'));
     const actions = node('div', '', 'discussion-message-actions');
     actions.append(node('time', date.toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour:'2-digit', minute:'2-digit' })));
-    const respond = node('button', 'Rispondi'); respond.type = 'button'; respond.disabled = Boolean(m.deleted_at); respond.addEventListener('click', () => { if (sending) return; reply = m.id; $('discussion-reply').hidden = false; $('discussion-reply-text').textContent = `${m.author}: ${m.body.slice(0,120)}`; $('discussion-text').focus(); }); actions.append(respond);
-    if (user.role === 'admin') {
+    const respond = node('button', 'Rispondi'); respond.type = 'button'; respond.disabled = Boolean(m.deleted_at); respond.addEventListener('click', () => { if (sending||!permissions.reply) return; reply = m.id; $('discussion-reply').hidden = false; $('discussion-reply-text').textContent = `${m.author}: ${m.body.slice(0,120)}`;syncDiscussionAvailability(true); $('discussion-text').focus(); }); if(permissions.reply)actions.append(respond);
+    if (permissions.moderate&&!m.deleted_at) {
       const remove = node('button', 'Rimuovi'); remove.type = 'button';
       remove.addEventListener('click', async () => {
         if (remove.disabled) return;
@@ -98,7 +103,7 @@ function render() {
         const finish = beginAction(remove, 'Rimozione…'); if (!finish) return;
         try {
           await api(`messages/${m.id}`, { method: 'DELETE' });
-          if (reply === m.id) { reply = null; $('discussion-reply').hidden = true; }
+          if (reply === m.id) { reply = null; $('discussion-reply').hidden = true; $('discussion-reply-text').textContent=''; }
           snapshot = ''; const refreshed = await load();
           notifyChange();
           await refreshBoats().catch(() => {});
@@ -112,16 +117,16 @@ function render() {
   if (!messages.length) list.append(node('p', 'Nessun messaggio per questa imbarcazione.', 'muted'));
 }
 function changeBoat() {
-  request++; reply = null; before = null; messages = []; snapshot = ''; loadedBoat='';
-  $('discussion-reply').hidden = true; $('discussion-log').replaceChildren(); $('discussion-text').value = '';
+  request++; reply = null; before = null; messages = []; snapshot = ''; loadedBoat='';permissions={};accessRevision=null;
+  $('discussion-reply').hidden = true; $('discussion-reply-text').textContent=''; $('discussion-log').replaceChildren(); $('discussion-text').value = '';
   syncDiscussionAvailability(false);$('discussion-older').hidden=true;
   $('discussion-new').hidden = true;
   $('discussion-status').textContent = boat ? 'Caricamento messaggi…' : 'Scegli un’imbarcazione per consultare i messaggi.';
   fitComposer();
-  if (boat) return load();
+  if (boat&&user?.discussion_access?.available) return load();
 }
 export async function activateDiscussion() {
-  if (!user || !['captain','inspector'].includes(user.professional_role)) return;
+  if (!user?.discussion_access?.available) return;
   if (!initialized) {
     initialized = true;
     const host = $('fleet-reports'); for (const child of [...host.children]) child.hidden = true;
@@ -149,10 +154,10 @@ export async function activateDiscussion() {
         markRead();
       }
     });
-    $('discussion-reply-cancel').addEventListener('click', () => { if (sending) return; reply = null; $('discussion-reply').hidden = true; });
+    $('discussion-reply-cancel').addEventListener('click', () => { if (sending) return; reply = null; $('discussion-reply').hidden = true; $('discussion-reply-text').textContent='';syncDiscussionAvailability(loadedBoat===boat); });
     $('discussion-new').addEventListener('click', () => { $('discussion-log').scrollTop = $('discussion-log').scrollHeight; $('discussion-new').hidden = true; markRead(); });
     $('discussion-compose').addEventListener('submit', async event => {
-      event.preventDefault(); if (sending || !boat || loadedBoat!==boat) return;
+      event.preventDefault(); if (sending || !boat || loadedBoat!==boat||!(reply!==null?permissions.reply:permissions.publish)) return;
       const body = $('discussion-text').value.trim(); if (body.length < 2) return;
       const finish = beginAction($('discussion-send'), 'Invio…', [$('discussion-text'), $('discussion-boat'), $('discussion-reply-cancel')]);
       if (!finish) return;
@@ -161,7 +166,7 @@ export async function activateDiscussion() {
       try {
         await api('messages', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ boat_id:Number(selected), body, reply_to:replyTo }) });
         let refreshed = true;
-        if (selected === boat) { $('discussion-text').value = ''; fitComposer(); reply = null; $('discussion-reply').hidden = true; snapshot = ''; refreshed = await load(); $('discussion-log').scrollTop = $('discussion-log').scrollHeight; markRead(); }
+        if (selected === boat) { $('discussion-text').value = ''; fitComposer(); reply = null; $('discussion-reply').hidden = true; $('discussion-reply-text').textContent=''; snapshot = ''; refreshed = await load(); $('discussion-log').scrollTop = $('discussion-log').scrollHeight; markRead(); }
         notifyChange();
         await refreshBoats().catch(() => {});
         showNotice(refreshed ? 'Messaggio inviato. Discussione aggiornata.' : 'Messaggio inviato. La discussione si aggiornerà appena torna la connessione.', refreshed ? 'success' : 'warning');

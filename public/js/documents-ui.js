@@ -6,7 +6,7 @@ import {openPdf,paintPdfPage,paintThumbnail,fetchDocument} from './documents-ren
 
 const $=id=>document.getElementById(id);
 let list,status,form,editor,preview,image,area,zoom,canvasHost;
-let revision,items=[],editing=null,busy=false,account=null,ready=false,loading=null;
+let revision,items=[],editing=null,busy=false,account=null,ready=false,loading=null,access=null,collectionPermissions={},accessFlight=null;
 let active=false,management=false,epoch=0,loadAbort=null,initialized=false,changeMode=()=>{};
 let observer=null,thumbQueue=[],thumbAbort=null,thumbRunning=false,thumbEpoch=0;
 let previewAbort=null,pdf=null,previewItem=null,pageNumber=1,painting=false,sessionChannel=null;
@@ -20,8 +20,9 @@ async function api(path='',options={}){
 }
 const fileURL=id=>'/api/documents/'+encodeURIComponent(id)+'/file';
 const size=n=>n>=1024*1024?(n/(1024*1024)).toLocaleString('it-IT',{maximumFractionDigits:1})+' MB':Math.ceil(n/1024)+' KB';
-function reset(){editing=null;form.reset();$('document-visible').checked=true;$('document-file-name').textContent='Nessun file selezionato';$('documents-edit-title').textContent='Aggiungi documento';$('document-cancel').hidden=true;}
-function edit(d){editing=d;$('document-title').value=d.title;$('document-description').value=d.description;$('document-visible').checked=d.visible;$('document-file').value='';$('document-file-name').textContent='File attuale: '+size(d.size)+' · scegli un file solo per sostituirlo';$('documents-edit-title').textContent='Modifica documento';$('document-cancel').hidden=false;editor.scrollIntoView({block:'start'});$('document-title').focus();}
+function reset(){editing=null;form.reset();$('document-visible').checked=Boolean(collectionPermissions.publish);$('document-file-name').textContent='Nessun file selezionato';$('documents-edit-title').textContent='Aggiungi documento';$('document-cancel').hidden=true;syncEditor();}
+function syncEditor(){const p=editing?.permissions||{};editor.hidden=!management||!ready||(!editing&&!collectionPermissions.upload);$('document-title').disabled=Boolean(editing&&!p.edit);$('document-description').disabled=Boolean(editing&&!p.edit);$('document-file').disabled=$('document-pick').disabled=Boolean(editing&&!p.replace);$('document-visible').disabled=editing?!(editing.visible?p.hide:p.publish):!collectionPermissions.publish;}
+function edit(d){editing=d;$('document-title').value=d.title;$('document-description').value=d.description;$('document-visible').checked=d.visible;$('document-file').value='';$('document-file-name').textContent='File attuale: '+size(d.size)+' · scegli un file solo per sostituirlo';$('documents-edit-title').textContent='Modifica documento';$('document-cancel').hidden=false;syncEditor();editor.scrollIntoView({block:'start'});$('document-title').focus();}
 
 function setStatus(message,error=false){status.setAttribute('role',error?'alert':'status');status.textContent=message;}
 function fileDownloadURL(id){return '/api/documents/'+encodeURIComponent(id)+'/download';}
@@ -117,7 +118,7 @@ async function loadPreview(d){
  const isPdf=d.mime==='application/pdf';
  $('document-preview-title').textContent=d.title;
  $('document-download-label').textContent=isPdf?'Scarica PDF':'Scarica immagine';
- $('document-open-original').href=fileDownloadURL(d.id);
+ $('document-open-original').hidden=!d.permissions?.download;if(d.permissions?.download)$('document-open-original').href=fileDownloadURL(d.id);
  $('document-preview-status').textContent=isPdf?'Caricamento PDF…':'Caricamento immagine…';
  const end=beginLoading(isPdf?'Caricamento PDF…':'Caricamento immagine…');
  try{
@@ -144,7 +145,7 @@ async function loadPreview(d){
  }finally{end();}
 }
 async function openPreview(d,origin){
- if(!active||busy||!ready||preview.open)return;
+ if(!active||busy||!ready||preview.open||!d.permissions?.preview)return;
  stopThumbnails();$('document-preview-title').textContent=d.title;
  if(!openDetailDialog(preview,origin)){scheduleThumbnails();return;}
  await loadPreview(d);
@@ -158,19 +159,20 @@ function render(){
   const i=items.findIndex(x=>x.id===d.id),row=make('article',null,'surface document-row');row.dataset.documentId=d.id;
   const isPdf=d.mime==='application/pdf',type=make('p',(isPdf?'PDF':'Immagine')+' · '+size(d.size)+(management&&!d.visible?' · Nascosto':''),'measurement-meta');
   row.append(make('h2',d.title),type);if(d.description)row.append(make('p',d.description,'muted'));
-  row.append(thumbnail(d));
+  if(d.permissions?.preview)row.append(thumbnail(d));
   const actions=make('div',null,'shift-form-actions');
   const open=button('Apri file',b=>void openPreview(d,b),'btn btn-primary',isPdf?'file-pdf':'file-image');
   open.setAttribute('aria-label','Apri file '+(isPdf?'PDF: ':'immagine: ')+d.title);
-  open.setAttribute('aria-haspopup','dialog');actions.append(open);row.append(actions);
+  open.setAttribute('aria-haspopup','dialog');if(d.permissions?.preview)actions.append(open);else if(d.permissions?.download){const download=make('a','Scarica file','btn btn-primary');download.href=fileDownloadURL(d.id);actions.append(download);}if(actions.childElementCount)row.append(actions);
   if(management){
    const manage=make('div',null,'shift-form-actions document-manage-actions');
    manage.setAttribute('role','group');manage.setAttribute('aria-label','Gestione '+d.title);
-   manage.append(button('Modifica',()=>edit(d)),button('Elimina',async b=>{if(await askConfirm('Rimuovere '+d.title+' dalla raccolta?','Elimina'))await mutate(b,'/'+d.id,{method:'DELETE'});},'btn btn-secondary','trash'));
-   for(const [delta,label] of [[-1,'Sposta su'],[1,'Sposta giù']]){
+   if(['edit','replace','publish','hide'].some(k=>d.permissions?.[k]))manage.append(button('Modifica',()=>edit(d)));
+   if(d.permissions?.delete)manage.append(button('Elimina',async b=>{if(await askConfirm('Rimuovere '+d.title+' dalla raccolta?','Elimina'))await mutate(b,'/'+d.id,{method:'DELETE'});},'btn btn-secondary','trash'));
+   if(collectionPermissions.reorder)for(const [delta,label] of [[-1,'Sposta su'],[1,'Sposta giù']]){
     const move=button(label,async b=>{const ids=items.map(x=>x.id);[ids[i],ids[i+delta]]=[ids[i+delta],ids[i]];await mutate(b,'/order',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids})});});
     move.disabled=i+delta<0||i+delta>=items.length;move.setAttribute('aria-label',label+' '+d.title);manage.append(move);
-   }row.append(manage);
+   }if(manage.childElementCount)row.append(manage);
   }list.append(row);
  }
  scheduleThumbnails();
@@ -183,14 +185,15 @@ async function load(){
   const next=await fetchThemeAccount();if(!active||generation!==epoch||abort.signal.aborted)return;
   if(account&&account.id!==next.id){deactivateDocuments(true);location.reload();return;}
   account=next;
-  if(management&&next.role!=='admin'){
-   management=false;const url=new URL(location.href);url.searchParams.delete('gestione');history.replaceState(history.state,'',url);
-  }
-  $('documents-manage').hidden=next.role!=='admin'||management;$('documents-consult').hidden=!management;editor.hidden=!management;
   const data=await api(management?'?gestione=1':'',{signal:abort.signal});
   if(!active||generation!==epoch||abort.signal.aborted)return;
-  if(management&&!data.admin)throw Error('Accesso riservato agli amministratori.');
-  revision=data.revision;items=data.items;ready=true;render();
+  if(management&&!data.admin){
+   management=false;const url=new URL(location.href);url.searchParams.delete('gestione');history.replaceState(history.state,'',url);
+  }
+  access={revision:data.authorization_revision,management_available:data.management_available,write_ack:data.write_ack};
+  collectionPermissions=data.permissions||{};revision=data.revision;items=data.items;ready=true;
+  $('documents-manage').hidden=!data.management_available||management;$('documents-consult').hidden=!management;
+  reset();render();
  })().finally(()=>{if(loadAbort===abort){loading=null;loadAbort=null;}});
  return loading;
 }
@@ -214,7 +217,7 @@ export function deactivateDocuments(clearAccount=false){
  active=false;++epoch;loadAbort?.abort();loadAbort=null;loading=null;
  stopThumbnails();
  if(preview.open)closeDetailDialog({navigate:true});
- clearPreview();items=[];ready=false;revision=undefined;
+ clearPreview();$('document-preview-title').textContent='';items=[];ready=false;revision=undefined;access=null;collectionPermissions={};
  list.replaceChildren();reset();editor.hidden=true;$('documents-manage').hidden=true;$('documents-consult').hidden=true;
  if(clearAccount){account=null;$('documents-search').value='';$('documents-filter').value='all';syncChoicePicker('documents-filter');}
 }
@@ -236,9 +239,24 @@ export function endDocumentSession(){
  deactivateDocuments(true);
  try{sessionChannel?.postMessage({type:'logout'});}catch{}
 }
+// La revoca viene applicata non appena rilevata: elimina anteprime, immagini,
+// canvas e bozze dal DOM prima della nuova richiesta. Il server resta autoritativo.
+async function checkAccess(){
+ if(!active||!ready||!access||accessFlight||document.hidden||busy)return;
+ const generation=epoch,previous=access;
+ const task=api('/access');accessFlight=task;
+ try{
+  const next=await task;if(!active||epoch!==generation||access!==previous)return;
+  if(next.revision!==previous.revision||next.management_available!==previous.management_available||next.write_ack!==previous.write_ack){
+   const manage=management;deactivateDocuments();await activateDocuments(manage&&next.management_available);
+  }
+ }catch(e){if(e.status===401)sessionExpired();}
+ finally{if(accessFlight===task)accessFlight=null;}
+}
 export function initDocuments(options={}){
  if(initialized)return;
  initialized=true;changeMode=options.changeMode||changeMode;
+ setInterval(()=>void checkAccess(),30000);
  list=$('documents-list');status=$('documents-status');form=$('documents-form');editor=$('documents-editor');
  preview=$('document-preview');image=$('document-preview-image');area=$('document-preview-area');zoom=$('document-zoom');canvasHost=$('document-preview-canvas');
  setupChoicePicker('documents-filter');
@@ -271,6 +289,7 @@ $('document-cancel').addEventListener('click',reset);
    if(next.id!==account.id||next.role!==account.role){deactivateDocuments(true);location.reload();return;}
    scheduleThumbnails();
   }).catch(error=>{if(active&&epoch===generation&&error.status===401)sessionExpired();});
+  void checkAccess();
  });
  try{sessionChannel=new BroadcastChannel('ali-utility-documents-session');sessionChannel.onmessage=event=>{if(event.data?.type==='logout'&&active)sessionExpired();};}catch{}
 }

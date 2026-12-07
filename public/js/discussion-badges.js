@@ -3,7 +3,7 @@ import { discussionSummaryClient } from './discussion-summary.js';
 const $ = id => document.getElementById(id);
 let user = null, boats = [], inFlight = null, lastFetch = 0, started = false;
 let unreadModal=null;
-const eligible = value => Boolean(value && ['captain', 'inspector'].includes(value.professional_role));
+const eligible = value => Boolean(value?.discussion_access?.available);
 export function unreadBoatIds(list) {
   const result = new Set();
   for (const boat of list) {
@@ -97,9 +97,9 @@ export async function showUnreadDiscussions(){
   renderUnreadList();unreadModal.hidden=false;return true;
 }
 export function setDiscussionBadgeUser(value) {
-  const changed = user?.id !== value?.id;
+  const changed = user?.id !== value?.id||user?.discussion_access?.revision!==value?.discussion_access?.revision;
   user = value;
-  if (changed) { boats = []; lastFetch = 0; pendingReads.clear(); }
+  if (changed) { boats = []; lastFetch = 0; pendingReads.clear();discussionSummaryClient.invalidate(); if(!eligible(user)&&unreadModal){unreadModal.hidden=true;renderUnreadList();} }
   render();
   if (eligible(user)) document.dispatchEvent(new Event('notificationrefresh'));
 }
@@ -107,11 +107,11 @@ export async function refreshDiscussionBadges(force = false) {
   if (!eligible(user) || (!force && document.hidden)) return;
   if (inFlight) return inFlight;
   if (!force && Date.now() - lastFetch < 20_000) return;
-  const owner = user.id;
+  const owner = user.id, revision=user.discussion_access?.revision;
   inFlight = (async () => {
     try {
       const data = await discussionSummaryClient.get(owner);
-      if (user?.id !== owner || !Array.isArray(data)) return;
+      if (user?.id !== owner || user?.discussion_access?.revision!==revision || !eligible(user) || !Array.isArray(data)) return;
       boats = data;
       lastFetch = Date.now();
       render();
