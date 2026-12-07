@@ -26,25 +26,18 @@
   ],
   "conflicts": [],
   "csv": {
-    "id": "51421fae5efbb1c4f20e4a96e0f22bcea683cc439f9503b70d070e35ad6d947b",
-    "path": "csv/51421fae5efbb1c4f20e4a96e0f22bcea683cc439f9503b70d070e35ad6d947b.json",
-    "sha256": "51421fae5efbb1c4f20e4a96e0f22bcea683cc439f9503b70d070e35ad6d947b",
-    "bytes": 111965,
-    "publishedAt": "2026-12-07T16:58:08.495Z"
+    "id": "68111405a7f5fb6456012158b6a3ade08bad6f570118b4b383418160da312fc2",
+    "path": "csv/68111405a7f5fb6456012158b6a3ade08bad6f570118b4b383418160da312fc2.json",
+    "sha256": "68111405a7f5fb6456012158b6a3ade08bad6f570118b4b383418160da312fc2",
+    "bytes": 111908,
+    "publishedAt": "2026-12-07T18:36:00.864Z"
   },
   "csvReport": {
-    "status": "error",
-    "hash": "29607850a98ad742c55e049330330c209207cc2f12ade4804a61ea819ee52320",
-    "at": "2026-12-07T18:26:24.745Z",
-    "errors": 1,
+    "status": "valid",
+    "hash": "7d984043705ea2fc55879dfd081716db1a6e826c78a4105788afdf180057dd94",
+    "at": "2026-12-07T18:36:00.864Z",
+    "errors": 0,
     "waiting": 0,
-    "examples": [
-      {
-        "status": "error",
-        "file": "CSV",
-        "reason": "resources/shift-catalog.csv:34 — storico già pubblicato da conservare: DIA1  2026-11-16–2026-12-06",
-        "fix": "Correggere il file indicato e caricare nuovamente entrambi i CSV."
-      }
-    ]
+    "examples": []
   }
 }
