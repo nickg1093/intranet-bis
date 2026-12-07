@@ -1,36 +1,111 @@
 name: Aggiorna GTFS Alilaguna
-
 on:
   schedule:
-    - cron: '23 4 * * 1'
+    - cron: '23 4 * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'resources/shift-catalog.csv'
+      - 'resources/shift-trips.csv'
+      - 'resources/shift-allowances.csv'
+      - 'resources/history/**'
+      - '.github/workflows/update-alilaguna-gtfs.yml'
   workflow_dispatch:
-
+    inputs:
+      action:
+        description: Aggiornamento normale o recupero amministrativo
+        type: choice
+        options: [update, approve, rollback, resume]
+        default: update
+      feed_hash:
+        description: SHA256 del GTFS archiviato (solo approve)
+        type: string
+      from:
+        description: Decorrenza YYYY-MM-DD (solo approve)
+        type: string
+      through:
+        description: Fine YYYY-MM-DD (solo approve)
+        type: string
+      rollback_commit:
+        description: Commit precedente del ramo seasonal-data (solo rollback)
+        type: string
 permissions:
   contents: write
-
 concurrency:
-  group: update-alilaguna-gtfs
+  group: alilaguna-seasonal-data
   cancel-in-progress: false
-
 jobs:
-  update:
+  publish:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v4
         with:
-          node-version: 26
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
           cache: npm
-      - name: Installa dipendenze
-        run: npm ci
-      - name: Scarica e normalizza il GTFS
-        run: npm run gtfs:update
-      - name: Registra una nuova versione del feed
+      - run: npm ci
+      - name: Prepara archivio dati isolato
+        id: stage
+        env:
+          SEASONAL_ACTION: ${{ inputs.action || 'update' }}
+          SEASONAL_HASH: ${{ inputs.feed_hash }}
+          SEASONAL_FROM: ${{ inputs.from }}
+          SEASONAL_THROUGH: ${{ inputs.through }}
+          ROLLBACK_COMMIT: ${{ inputs.rollback_commit }}
         run: |
-          git config user.name "Aggiornamento GTFS Alilaguna"
-          git config user.email "actions@users.noreply.github.com"
-          git add resources/gtfs/alilaguna.json
-          if ! git diff --cached --quiet; then
-            git commit -m "Aggiorna GTFS Alilaguna"
-            git push
+          set -euo pipefail
+          data="$RUNNER_TEMP/ali-seasonal-data"
+          mkdir -p "$data"
+          remote="$(git ls-remote --heads origin refs/heads/seasonal-data)"
+          old="$(printf '%s' "$remote" | cut -f1)"
+          echo "old=$old" >> "$GITHUB_OUTPUT"
+          if [ -n "$old" ]; then
+            git fetch --no-tags origin "$old"
+            git archive "$old" | tar -x -C "$data"
           fi
+          if [ "$SEASONAL_ACTION" = rollback ]; then
+            [[ "$ROLLBACK_COMMIT" =~ ^[a-f0-9]{40}$ ]]
+            [ -n "$old" ]
+            git merge-base --is-ancestor "$ROLLBACK_COMMIT" "$old"
+            git show "$ROLLBACK_COMMIT:manifest.json" > "$RUNNER_TEMP/ali-rollback.json"
+            export SEASONAL_ROLLBACK_FILE="$RUNNER_TEMP/ali-rollback.json"
+          fi
+          export SEASONAL_REPORT="$RUNNER_TEMP/ali-seasonal-report.md"
+          export SEASONAL_RESULT="$RUNNER_TEMP/ali-seasonal-result.json"
+          node scripts/publish-seasonal.mjs "$data"
+      - name: Pubblica manifest e oggetti immutabili in un unico commit dati
+        env:
+          OLD: ${{ steps.stage.outputs.old }}
+        run: |
+          set -euo pipefail
+          data="$RUNNER_TEMP/ali-seasonal-data"
+          [ "$(git rev-parse HEAD)" = "$(git ls-remote --heads origin refs/heads/main | cut -f1)" ] || { echo "main cambiato durante la verifica: ripetere"; exit 1; }
+          [ "$(git ls-remote --heads origin refs/heads/seasonal-data | cut -f1)" = "$OLD" ] || { echo "Archivio cambiato: nessuna sovrascrittura"; exit 1; }
+          export GIT_INDEX_FILE="$RUNNER_TEMP/ali-seasonal-index"
+          if [ -n "$OLD" ]; then git read-tree "$OLD"; else git read-tree --empty; fi
+          git --git-dir="$GITHUB_WORKSPACE/.git" --work-tree="$data" add -A -- .
+          tree="$(git write-tree)"
+          if [ -n "$OLD" ] && [ "$tree" = "$(git rev-parse "$OLD^{tree}")" ]; then echo "Dati invariati"; exit 0; fi
+          git config user.name "ALI Utility dati stagionali"
+          git config user.email "actions@users.noreply.github.com"
+          if [ -n "$OLD" ]; then
+            commit="$(printf '%s\n' 'Aggiorna dati stagionali ALI Utility' | git commit-tree "$tree" -p "$OLD")"
+          else
+            commit="$(printf '%s\n' 'Inizializza archivio stagionale ALI Utility' | git commit-tree "$tree")"
+          fi
+          git push origin "$commit:refs/heads/seasonal-data"
+          echo "Commit dati: $commit" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seasonal-validation-report
+          path: ${{ runner.temp }}/ali-seasonal-report.md
+          if-no-files-found: warn
+      - name: Esito
+        if: success()
+        run: node -e "if(require(process.env.RUNNER_TEMP+'/ali-seasonal-result.json').error)process.exit(1)"
