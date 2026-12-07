@@ -119,3 +119,13 @@ Pannello Assegnazioni e anteprima effettiva: commit b89a377, workflow [317/317](
 | Altre capacità Calendario e catalogo | tests/calendar-authorization.test.js | HTTP verificato; browser scritture/serie e proiezioni Home da completare |
 | Ciclo di vita account | tests/permission-panel.test.js: autoattribuzione, ultimo gestore, reset e riapprovazione | Protezioni aggiunte; esito dell'ultimo SHA da accertare; mandato autonomo, revoca del consenso e ripristino complessivo da completare |
 | Cambi, Prospetto e Bacheca | Adattatore ancora non integrato | Non abilitato dal pannello: pubblico, partecipanti, consenso e proiezioni da verificare |
+
+
+## Aggiornamento verificato — prima integrazione Cambi
+Precedenza sulle righe storiche sopra: SHA `ae26b37e5855cc58d7f8ef266cbd00ffa0db62ce`. [Applicazione 318/318](https://github.com/nickg1093/intranet-bis/actions/runs/47809422984), [browser](https://github.com/nickg1093/intranet-bis/actions/runs/47809423024). Il browser riguarda Assegnazioni e Calendario, non certifica Cambi.
+
+| Capacità / controllo | Ambito, default, vincoli | Punti di controllo | Evidenza e stato |
+|---|---|---|---|
+| swaps.edit_offer | own / swap (marinaio e comandante) / consenso specifico, titolarità, offerta modificabile e senza proposte | authorization-runtime.js; shift-swaps.service.js: editableRequest, editPlan, editRequest, board, history, linkedRequest, notificationProposal, personalPractices; timbro accessRevision; UI tramite editable | Collegato e verificato HTTP (SWAP_EDIT_AUTHORIZATION_OK); browser e restart specifici da completare |
+| swaps.board_extended | pubblico autorizzato distinto / nessuna estensione automatica / consenso originario stessa mansione | shift-swaps-privacy.service.js; board/roster e proiezioni | Non collegato; pubblico reale da decidere; prova sintetica da eseguire |
+| Lifecycle mandati | per operazione, capacità e perimetro; account attivo, verificato, approvato e consenso amministrativo | authorization-policy.js; admin.routes.js; auth/session_version | PERMISSION_ACCOUNT_LIFECYCLE_OK; ultimo gestore, reset, vecchio JWT, mandato parziale verificati HTTP; gestione autonoma e persistenza end-to-end non concluse |
