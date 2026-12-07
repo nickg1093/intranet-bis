@@ -26,7 +26,7 @@ import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=5';
 import { refreshTransitAlerts, setAssignmentRole, refreshAssignmentsIfNeeded } from './machine-assignments-ui.js?v=18';
 import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=83';
 import { askConfirm, showNotice, beginAction, withLoading } from './ui-feedback.js';
-import { initOnboarding } from './onboarding.js?v=10';
+import { initOnboarding } from './onboarding.js?v=11';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';
 import { activateDiscussion, setDiscussionUser, openDiscussion } from './discussion.js?v=5';
 import { initPrivacy, ensurePrivacy, openCrewPrivacy } from './privacy-ui.js?v=9';
