@@ -1,13 +1,19 @@
 // Trasforma il GTFS in corse: partenze alle fermate ordinarie e solo l'arrivo
 // finale al capolinea. I dati geografici sono serviti a parte, su richiesta.
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import {currentArchive,dataRevision} from './gtfs-archive.js';
+import {activeServiceIds} from './seasonal-gtfs.js';
 import { dutyAssignments } from './shift-catalog.service.js';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const feedPath = path.resolve(here, '../../resources/gtfs/alilaguna.json');
-const feed = JSON.parse(fs.readFileSync(feedPath, 'utf8'));
+// Route IDs can change or be reused: known operational prefixes follow
+// the declared line name, not the ID alone.
+export function machinePrefix(trip){
+ if(trip.machinePrefix!==undefined)return trip.machinePrefix;
+ return trip.routeId==='A'?'LA':trip.routeId==='B'?'LB':null;
+}
+function routePrefix(route){
+ const name=String(route?.longName||'').trim().toLowerCase().replace(/^linea\s+/,'');
+ return name==='arancio'?'LA':name==='blu'?'LB':null;
+}
 
 const dayInVenice = () => new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit'
@@ -37,7 +43,7 @@ const stopKey = stop => {
 export function resolveMachineShifts(trips) {
   const intervals = trips.map(trip => {
     const stops = [...trip.stops, ...(trip.terminus ? [trip.terminus] : [])];
-    const prefix = trip.routeId === 'A' ? 'LA' : trip.routeId === 'B' ? 'LB' : null;
+    const prefix = machinePrefix(trip);
     const candidates = [...new Set((trip.duties || []).map(duty => duty.machine)
       .filter(machine => machine && (!prefix || machine.startsWith(prefix))))];
     return { trip, candidates, start: seconds(stops[0]?.time), end: seconds(stops.at(-1)?.time),
@@ -58,7 +64,7 @@ export function resolveMachineShifts(trips) {
         continuity(after, after?.origin === item.destination, after?.start - item.end);
       return { machine, score };
     }).sort((a, b) => a.score - b.score || a.machine.localeCompare(b.machine));
-    if (Number.isFinite(choices[0]?.score)) chosen.set(item.trip.id, choices[0].machine);
+    if (Number.isFinite(choices[0]?.score) && (choices[0].score!==choices[1]?.score)) chosen.set(item.trip.id, choices[0].machine);
   }
   for (const item of intervals) for (const other of intervals) {
     if (item === other || chosen.get(item.trip.id) !== chosen.get(other.trip.id) ||
@@ -78,25 +84,13 @@ export function getDepartures(requestedDate = dayInVenice()) {
   if (!isYmd(requestedDate)) {
     return { available: false, serviceDate: requestedDate, trips: [], message: 'Data non valida.' };
   }
-  const serviceYmd = requestedDate.replaceAll('-', '');
-  const info = feed.feedInfo;
-  if ((info.startDate && serviceYmd < info.startDate) || (info.endDate && serviceYmd > info.endDate)) {
-    return {
-      available: false,
-      serviceDate: requestedDate,
-      trips: [],
-      feedVersion: info.version,
-      validFrom: info.startDate,
-      validThrough: info.endDate,
-      message: 'La data selezionata non è coperta da questa versione del GTFS.'
-    };
-  }
-
-  const weekday = new Date(`${requestedDate}T00:00:00Z`).getUTCDay();
-  const active = new Set(Object.entries(feed.calendar)
-    .filter(([, service]) => service.weekdays[weekday] && serviceYmd >= service.startDate && serviceYmd <= service.endDate)
-    .map(([serviceId]) => serviceId));
-
+  const revision=dataRevision();
+  let selected;
+  try { selected=currentArchive().select(requestedDate); }
+  catch { return {available:false,serviceDate:requestedDate,trips:[],dataRevision:revision,message:'Archivio GTFS temporaneamente non disponibile.'}; }
+  if(!selected)return {available:false,serviceDate:requestedDate,trips:[],dataRevision:revision,message:'Nessun GTFS archiviato per questa data.'};
+  const {feed,feedId,from,through}=selected,info=feed.feedInfo;
+  const active=activeServiceIds(feed,requestedDate);
   // Supporta anche la risorsa precedente. Gli arrivi delle fermate ordinarie
   // non entrano nell'elenco; il capolinea finale è tenuto separato.
   const rows = feed.departures.filter(row => active.has(row.serviceId));
@@ -105,18 +99,19 @@ export function getDepartures(requestedDate = dayInVenice()) {
     let trip = grouped.get(row.tripId);
     if (!trip) {
       const sourceTrip = feed.trips?.[row.tripId] || {};
-      const duties = dutyAssignments(row.tripId, requestedDate);
+      const duties = dutyAssignments(row.tripId, requestedDate,feedId);
       // Il personale può coprire anche un'altra linea (es. LAA2 sul Blu).
       // La macchina appartiene alla linea della corsa: tra i tratti validi
       // scegliamo la prima macchina con il relativo prefisso LA/LB.
       const orderedDuties = duties.filter(duty => duty.machine)
         .sort((a, b) => (a.from || '00:00').localeCompare(b.from || '00:00'));
-      const prefix = row.routeId === 'A' ? 'LA' : row.routeId === 'B' ? 'LB' : null;
+      const prefix = routePrefix(feed.routes[row.routeId]);
       const machineShift = prefix
         ? orderedDuties.find(duty => duty.machine.startsWith(prefix))?.machine || null
         : orderedDuties[0]?.machine || null;
       trip = {
         id: row.tripId,
+        feedId,dataRevision:revision,machinePrefix:prefix,
         routeId: row.routeId,
         serviceId: row.serviceId,
         headsign: sourceTrip.headsign || row.headsign || '',
@@ -156,9 +151,11 @@ export function getDepartures(requestedDate = dayInVenice()) {
     available: true,
     serviceDate: requestedDate,
     feedVersion: info.version,
+    feedId,dataRevision:revision,
+    operationalStatus: !trips.length?'no-service':trips.every(t=>t.duties.length)?'available':trips.some(t=>t.duties.length)?'partial':'unavailable',
     downloadedAt: feed.downloadedAt,
-    validFrom: info.startDate,
-    validThrough: info.endDate,
+    validFrom: from.replaceAll('-',''),
+    validThrough: through.replaceAll('-',''),
     routes: Object.values(feed.routes).sort((a, b) => a.shortName.localeCompare(b.shortName)),
     tripCount: trips.length,
     departureCount: trips.reduce((total, trip) => total + trip.stops.length, 0),
@@ -172,9 +169,11 @@ export function getMapData(requestedDate) {
   if (!schedule.available) return { available: false, serviceDate: schedule.serviceDate, message: schedule.message };
   // Anche le corse del giorno di servizio precedente (oltre 24:00) possono
   // usare una shape assente nel servizio odierno: il feed completo è piccolo.
+  const selected=currentArchive().select(schedule.serviceDate);
+  const feed=selected.feed;
   const shapes = Object.fromEntries(Object.entries(feed.shapes || {}).filter(([, points]) => points.length > 1));
   const stops = Object.fromEntries(Object.entries(feed.stops || {}).filter(([, stop]) =>
     Number.isFinite(stop.lat) && Number.isFinite(stop.lon)));
-  return { available: true, serviceDate: schedule.serviceDate, shapes, stops };
+  return { available: true, serviceDate: schedule.serviceDate, feedId:schedule.feedId,dataRevision:schedule.dataRevision,shapes, stops };
 }
 

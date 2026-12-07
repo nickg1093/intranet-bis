@@ -1,6 +1,6 @@
-import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js?v=4';
-import { hhmm, makeTrack, personnelAt, positionAt, routeStyle, secondsForService, tripHandovers, veniceClock } from './schedule-motion.js?v=3';
-import { getTripAlerts } from './machine-assignments-ui.js?v=10';
+import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js?v=5';
+import { hhmm, makeTrack, personnelAt, positionAt, routeStyle, secondsForService, tripHandovers, veniceClock } from './schedule-motion.js?v=4';
+import { getTripAlerts } from './machine-assignments-ui.js?v=19';
 import { transitAlertCopy } from './transit-alert-copy.js';
 import {boatAt,boatSummary,markerBoatName} from './machine-boat-display.js';
 
@@ -8,7 +8,7 @@ const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const validColor = value => /^[0-9a-f]{6}$/i.test(value || '') ? `#${value}` : '#1763a6';
 let leafletPromise, map, highlightLayer, markerLayer;
-let schedule, geometry, previousTrips = [], active = false, timer;
+let schedule, geometry, mapBounds, previousTrips = [], active = false, timer;
 const assignmentReadAt=new Map(),assignmentReads=new Set();
 let selectedKey = null,filters={line:'',machine:'',duty:''};
 const matches=trip=>(!filters.line||trip.routeId===filters.line)&&(!filters.machine||trip.machineShift===filters.machine)&&(!filters.duty||trip.duties?.some(d=>d.code===filters.duty));
@@ -31,13 +31,13 @@ function loadLeaflet() {
 }
 
 function allTrips() {
-  return schedule?[...schedule.trips.map(trip => ({ trip, date: schedule.serviceDate })), ...previousTrips]:[];
+  return schedule?[...schedule.trips.map(trip => ({ trip, date: schedule.serviceDate, geometry, routes:schedule.routes,feedId:schedule.feedId,dataRevision:schedule.dataRevision })), ...previousTrips]:[];
 }
-const keyOf = item => `${item.date}:${item.trip.id}`;
-const routeOf = trip => schedule.routes.find(route => route.id === trip.routeId) || {};
+const keyOf = item => `${item.date}:${item.feedId||''}:${item.trip.id}`;
+const routeOf = item => item.routes?.find(route => route.id === item.trip.routeId) || {};
 function trackOf(item) {
   const key = keyOf(item);
-  if (!tracks.has(key)) tracks.set(key, makeTrack(item.trip, geometry.shapes, geometry.stops));
+  if (!tracks.has(key)) tracks.set(key, makeTrack(item.trip, item.geometry.shapes, item.geometry.stops));
   return tracks.get(key);
 }
 
@@ -46,7 +46,7 @@ function createMap() {
   const coordinates = Object.values(geometry.stops).filter(stop => Number.isFinite(stop.lat) && Number.isFinite(stop.lon))
     .map(stop => [stop.lat, stop.lon]);
   if (!coordinates.length) throw new Error('Coordinate delle fermate non presenti nel GTFS');
-  const bounds = L.latLngBounds(coordinates).pad(0.14);
+  const bounds = mapBounds=L.latLngBounds(coordinates).pad(0.14);
   map = L.map('schedule-map', { preferCanvas: true, zoomControl: true, maxBounds: bounds,
     maxBoundsViscosity: 1, maxZoom: 16, scrollWheelZoom: true });
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -62,7 +62,7 @@ function createMap() {
   const sizeMap = () => {
     if (!map || !$('schedule-map-panel') || $('schedule-map-panel').hidden) return;
     map.invalidateSize({ animate: false });
-    map.setMinZoom(Math.min(16, Math.max(7, map.getBoundsZoom(bounds))));
+    map.setMinZoom(Math.min(16, Math.max(7, map.getBoundsZoom(mapBounds))));
     keepSelectedMarkerVisible();
   };
   new ResizeObserver(sizeMap).observe($('schedule-map'));
@@ -140,7 +140,7 @@ function updateScrollingStopNames() {
 
 function updateRailTransitNotes(item) {
   if (selectedKey !== keyOf(item)) return;
-  const alerts = getTripAlerts(item.date, item.trip.id).filter(alert => alert.location === 'Tronchetto');
+  const alerts = getTripAlerts(item.date, item.trip.id,item.feedId,item.dataRevision).filter(alert => alert.location === 'Tronchetto');
   const stops = [...item.trip.stops, ...(item.trip.terminus ? [item.trip.terminus] : [])];
   const rows = $('schedule-rail-timeline')?.querySelectorAll('.schedule-rail-stop') || [];
   rows.forEach((row, index) => {
@@ -173,7 +173,7 @@ function updateRail(item, position, nowSeconds, align = false) {
   if (rail.hidden || selectedKey !== keyOf(item)) return;
   const personnel=personnelAt(item.trip,position?nowSeconds:null),host=$('schedule-rail-crew');
   const key=personnel.codes.join('|')+'|'+personnel.uncertain;
-  if(host.dataset.codes!==key){host.dataset.codes=key;host.innerHTML=(personnel.uncertain?'Cambio da verificare: ':'Personale ')+crewCodesHTML(personnel.codes,item.date,item.trip.id);}
+  if(host.dataset.codes!==key){host.dataset.codes=key;host.innerHTML=(personnel.uncertain?'Cambio da verificare: ':'Personale ')+crewCodesHTML(personnel.codes,item.date,item.trip.id,item.trip);}
   $('schedule-rail-boat').textContent = (position?'Barca prevista adesso: '+boatAt(item.trip.boatBands,nowSeconds,{arrival:true})+' · ':'')+boatSummary(item.trip.boatBands);
   const vehicle = $('schedule-rail-vehicle');
   const travel = $('schedule-rail-travel');
@@ -239,7 +239,7 @@ function tick() {
     if (preview) selectedPreview = true;
     keep.add(key);
     if (position) count++;
-    const route = routeOf(item.trip);
+    const route = routeOf(item);
     const machine = item.trip.machineShift || 'non associato';
     const at = position ? nowSeconds : item.trip.departureTime;
     const label = markerBoatName(item.trip.boatBands,at);
@@ -278,14 +278,14 @@ export function openTrip(tripId, date = schedule?.serviceDate) {
   if (!item || !map || !matches(item.trip)) {if(selectedKey)closeRail();return false;}
   $('schedule-map-filter-status').hidden=true;
   selectedKey = keyOf(item);
-  const trip = item.trip, route = routeOf(trip), track = trackOf(item);
+  const trip = item.trip, route = routeOf(item), track = trackOf(item);
   const stops = [...trip.stops, ...(trip.terminus ? [trip.terminus] : [])];
   const events=tripHandovers(trip.duties,stops),handovers=new Map(events.map(event=>[event.time,event]));
   const handoverAt=stop=>handovers.get(stop.time?.slice(0,5));
   const otherEvents=events.filter(event=>!event.stopName);
   const rail = $('schedule-rail');
   rail.innerHTML = `<div class="schedule-rail-title"><h2>Dettaglio corsa</h2><button id="schedule-rail-close" class="detail-control" type="button" aria-label="Chiudi dettaglio corsa"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-close"/></svg></button></div><div class="schedule-rail-head"><div class="schedule-rail-head-main"><div class="schedule-rail-tags"><span class="schedule-route-label" style="${routeStyle(route)}">${esc(route.shortName || trip.routeId)}</span><span class="schedule-rail-machine">Macchina ${esc(trip.machineShift || 'non associata')}</span></div><strong class="schedule-rail-destination">${esc(trip.origin)} → ${esc(trip.destination)}</strong><small id="schedule-rail-boat">${esc(boatSummary(trip.boatBands))}</small><div id="schedule-rail-crew" class="crew-code-line"></div><small>${track?.approximate?'Percorso approssimativo · geometria GTFS assente':'Posizione stimata da orario, non GPS'}</small></div><div class="schedule-rail-actions"><button id="schedule-rail-center" class="detail-control" type="button" aria-label="Ricentra corsa"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-map"/></svg><span>Ricentra</span></button></div></div>
-    <div id="schedule-rail-timeline" class="schedule-rail-timeline" style="${routeStyle(route)}"><div id="schedule-rail-line" class="schedule-rail-line" aria-hidden="true"></div><div id="schedule-rail-travel" class="schedule-rail-travel" hidden></div><div id="schedule-rail-vehicle" class="schedule-rail-vehicle" aria-hidden="true" hidden>${esc(trip.machineShift || route.shortName || trip.routeId)}</div>${stops.map(stop => `<div class="schedule-rail-stop"><span class="schedule-rail-dot" aria-hidden="true"></span><div class="schedule-rail-stop-main"><div class="schedule-rail-stop-name"><strong>${esc(stop.name)}</strong></div>${handoverAt(stop) ? `<span class="schedule-handover-frame"><small class="schedule-handover">${crewHandoverHTML(handoverAt(stop),trip.duties,item.date,trip.id)}</small></span>` : ''}</div><time>${esc(hhmm(stop.time))}</time></div>`).join('')}</div>${otherEvents.length?'<div class="crew-other-handovers"><h4>Altri avvicendamenti</h4>'+otherEvents.map(event=>'<p>'+esc(event.time)+' · '+crewHandoverHTML(event,trip.duties,item.date,trip.id)+'</p>').join('')+'</div>':''}`;
+    <div id="schedule-rail-timeline" class="schedule-rail-timeline" style="${routeStyle(route)}"><div id="schedule-rail-line" class="schedule-rail-line" aria-hidden="true"></div><div id="schedule-rail-travel" class="schedule-rail-travel" hidden></div><div id="schedule-rail-vehicle" class="schedule-rail-vehicle" aria-hidden="true" hidden>${esc(trip.machineShift || route.shortName || trip.routeId)}</div>${stops.map(stop => `<div class="schedule-rail-stop"><span class="schedule-rail-dot" aria-hidden="true"></span><div class="schedule-rail-stop-main"><div class="schedule-rail-stop-name"><strong>${esc(stop.name)}</strong></div>${handoverAt(stop) ? `<span class="schedule-handover-frame"><small class="schedule-handover">${crewHandoverHTML(handoverAt(stop),trip.duties,item.date,trip.id,trip)}</small></span>` : ''}</div><time>${esc(hhmm(stop.time))}</time></div>`).join('')}</div>${otherEvents.length?'<div class="crew-other-handovers"><h4>Altri avvicendamenti</h4>'+otherEvents.map(event=>'<p>'+esc(event.time)+' · '+crewHandoverHTML(event,trip.duties,item.date,trip.id,trip)+'</p>').join('')+'</div>':''}`;
   rail.hidden = false;
   document.dispatchEvent(new CustomEvent('scheduletripopened',{detail:{tripId,date}}));
   railAutoFollow = true;
@@ -341,33 +341,46 @@ export function setMapActive(value) {
   }
 }
 
+let mapRequest=0;
+async function readGeometry(data){
+ const q=new URLSearchParams({date:data.serviceDate});
+ if(data.feedId)q.set('feedId',data.feedId);
+ if(data.dataRevision)q.set('revision',data.dataRevision);
+ const response=await fetch('/api/gtfs/map?'+q,{cache:'no-store'});
+ if(!response.ok)throw Error('Geografia GTFS HTTP '+response.status);
+ const value=await response.json();
+ if(!value.available||data.feedId&&value.feedId!==data.feedId||data.dataRevision&&value.dataRevision!==data.dataRevision)throw Error('Geografia non corrispondente alla versione degli orari');
+ return value;
+}
 export async function showScheduleMap(data) {
-  if (schedule?.serviceDate !== data.serviceDate && selectedKey) closeRail();
-  schedule = data;
-  assignmentReadAt.set(data.serviceDate,Date.now());
-  try {
-    await loadLeaflet();
-    if (geometry?.serviceDate !== data.serviceDate) {
-      const response = await fetch(`/api/gtfs/map?date=${encodeURIComponent(data.serviceDate)}`);
-      if (!response.ok) throw new Error(`Geografia GTFS HTTP ${response.status}`);
-      geometry = await response.json();
+ const request=++mapRequest;
+ try {
+  await loadLeaflet();
+  const next=geometry?.serviceDate===data.serviceDate&&geometry?.feedId===data.feedId&&geometry?.dataRevision===data.dataRevision?geometry:await readGeometry(data);
+  const oldTrips=[];
+  const clock=veniceClock();
+  if(data.serviceDate===clock.date){
+   const date=new Date(data.serviceDate+'T12:00:00Z');date.setUTCDate(date.getUTCDate()-1);
+   const previousDate=date.toISOString().slice(0,10);
+   const prev=await fetch('/api/gtfs/departures?date='+previousDate,{cache:'no-store'}).then(res=>res.ok?res.json():null).catch(()=>null);
+   if(prev?.available&&(!data.dataRevision||prev.dataRevision===data.dataRevision)){
+    const tail=prev.trips.filter(t=>Number((t.terminus?.time||'00:00').split(':')[0])>=24);
+    if(tail.length){
+     const oldGeometry=prev.feedId===data.feedId?next:await readGeometry(prev).catch(()=>null);
+     if(oldGeometry)oldTrips.push(...tail.map(trip=>({trip,date:previousDate,geometry:oldGeometry,routes:prev.routes,feedId:prev.feedId,dataRevision:prev.dataRevision})));
     }
-    if (!geometry.available) throw new Error(geometry.message || 'Geografia GTFS non disponibile');
-    previousTrips = [];
-    const clock = veniceClock();
-    if (clock.seconds < 2 * 3600) {
-      const date = new Date(`${data.serviceDate}T12:00:00Z`);
-      date.setUTCDate(date.getUTCDate() - 1);
-      const previousDate = date.toISOString().slice(0, 10);
-      const prev = await fetch(`/api/gtfs/departures?date=${previousDate}`).then(res => res.ok ? res.json() : null).catch(() => null);
-      if (prev?.available){previousTrips=prev.trips.filter(trip=>trip.terminus?.time&&Number(trip.terminus.time.split(':')[0])>=24).map(trip=>({trip,date:previousDate}));assignmentReadAt.set(previousDate,Date.now());}
-    }
-    tracks.clear();
-    if (!map) createMap(); else map.invalidateSize({ animate: false });
-    setMapActive(true);
-  } catch (error) {
-    $('schedule-map-status').textContent = `Mappa non disponibile: ${error.message}. Usa la vista Elenco.`;
+   }
   }
+  if(request!==mapRequest)return;
+  if(schedule?.serviceDate!==data.serviceDate||schedule?.feedId!==data.feedId||schedule?.dataRevision!==data.dataRevision){if(selectedKey)closeRail();for(const key of markers.keys())removeMarker(key);}
+  schedule=data;geometry=next;previousTrips=oldTrips;
+  assignmentReadAt.set(data.serviceDate,Date.now());
+  tracks.clear();
+  if(!map)createMap();
+  const coordinates=[...Object.values(geometry.stops),...previousTrips.flatMap(item=>Object.values(item.geometry.stops))].filter(s=>Number.isFinite(s.lat)&&Number.isFinite(s.lon)).map(s=>[s.lat,s.lon]);
+  if(coordinates.length){mapBounds=window.L.latLngBounds(coordinates).pad(.14);map.setMaxBounds(mapBounds);}
+  map.invalidateSize({animate:false});setMapActive(true);
+ }catch(error){if(request===mapRequest){setMapActive(false);$('schedule-map-status').textContent='Mappa non disponibile: '+error.message+'. Usa la vista Elenco.';}}
 }
 
 async function refreshVisibleAssignments(){
@@ -376,12 +389,12 @@ async function refreshVisibleAssignments(){
  for(const date of dates){
   if(assignmentReads.has(date)||Date.now()-(assignmentReadAt.get(date)??0)<120000)continue;
   assignmentReads.add(date);const requestSchedule=schedule;assignmentReadAt.set(date,Date.now());
-  try{const response=await fetch('/api/machine-boats?date='+encodeURIComponent(date)+'&compact=1',{cache:'no-store'});if(!response.ok)continue;const data=await response.json();if(schedule===requestSchedule&&data.serviceDate===date&&data.tripAssignments)updateBoatAssignments(date,data.tripAssignments);}catch{}finally{assignmentReads.delete(date);}
+  try{const response=await fetch('/api/machine-boats?date='+encodeURIComponent(date)+'&compact=1',{cache:'no-store'});if(!response.ok)continue;const data=await response.json();if(schedule===requestSchedule&&data.serviceDate===date&&data.tripAssignments)updateBoatAssignments(date,data.tripAssignments,data.feedId,data.dataRevision);}catch{}finally{assignmentReads.delete(date);}
  }
 }
-export function updateBoatAssignments(date,projection){
+export function updateBoatAssignments(date,projection,feedId,revision){
  if(!schedule)return;
  assignmentReadAt.set(date,Date.now());
- for(const item of allTrips())if(item.date===date)item.trip.boatBands=projection[item.trip.id]||[];
+ for(const item of allTrips())if(item.date===date&&(!item.feedId||item.feedId===feedId)&&(!item.dataRevision||item.dataRevision===revision))item.trip.boatBands=projection[item.trip.id]||[];
  if(active)tick();
 }

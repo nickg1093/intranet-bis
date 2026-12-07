@@ -1,25 +1,14 @@
 // Passaggi soggetti a soglia: corse GTFS e trasferimenti a vuoto stimati.
 // Il servizio macchina, non la singola corsa, decide se serve un trasferimento.
+import {machinePrefix} from './gtfs.service.js';
 import { withTideFreshness } from '../../public/js/tide-freshness.js';
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 export const ALERT_HORIZON_HOURS = 3;
-const ZONE = 'Europe/Rome';
-const offsetFormat = new Intl.DateTimeFormat('en-US', { timeZone: ZONE, timeZoneName: 'shortOffset' });
-function offsetAt(instant) {
-  const label = offsetFormat.formatToParts(new Date(instant)).find(part => part.type === 'timeZoneName')?.value || '';
-  const match = /GMT([+-])(\d{1,2})(?::(\d{2}))?/.exec(label);
-  if (!match) throw new Error('Fuso orario di Venezia non disponibile');
-  return (match[1] === '-' ? -1 : 1) * (Number(match[2]) * 60 + Number(match[3] || 0));
-}
-export function serviceInstant(date, time) {
-  const match = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(time || '');
-  if (!match || Number(match[2]) > 59) return NaN;
-  const [year, month, day] = date.split('-').map(Number);
-  const local = Date.UTC(year, month - 1, day, Number(match[1]), Number(match[2]));
-  let instant = local - offsetAt(local) * MINUTE;
-  instant = local - offsetAt(instant) * MINUTE;
-  return instant;
+import {serviceStart} from '../../public/js/schedule-motion.js';
+export function serviceInstant(date,time){
+ const match=/^(\d{1,3}):([0-5]\d)(?::([0-5]\d))?$/.exec(time||'');
+ return match?serviceStart(date)+(Number(match[1])*3600+Number(match[2])*60+Number(match[3]||0))*1000:NaN;
 }
 const ferrovia = name => /ferrovia compartimentale/i.test(name || '');
 const tronchetto = name => /tronchetto/i.test(name || '');
@@ -31,7 +20,7 @@ const allStops = trip => [...(trip.stops || []), ...(trip.terminus ? [trip.termi
 const personnel = trip => [...new Set((trip.duties || []).map(duty => duty.code).filter(Boolean))].join(' / ');
 const makeWindow = (trip, serviceDate, from, to, kind, direction, location, reason = null) =>
   Number.isFinite(from) && Number.isFinite(to) && to > from
-    ? { serviceDate, tripId: trip.id, line: trip.routeId, machine: trip.machineShift, machineAmbiguous: Boolean(trip.machineAmbiguous), personnel: personnel(trip),
+    ? { serviceDate, tripId: trip.id, feedId:trip.feedId,dataRevision:trip.dataRevision,line: trip.routeId, machine: trip.machineShift, machineAmbiguous: Boolean(trip.machineAmbiguous), personnel: personnel(trip),
       from, to, kind, direction, location, reason } : null;
 
 // Solo i tratti che attraversano il punto di controllo. Per Guglie la finestra
@@ -87,7 +76,7 @@ export function machinePassageWindows(trips, serviceDate, emptyMinutes = 9) {
       const next = group.find(other => other !== entry && other.first >= entry.last);
       // Due corse Arancio sullo stesso mezzo terminano e ripartono su lati
       // opposti delle Guglie: il passaggio intermedio non è nel GTFS.
-      if (previous?.trip.routeId === 'A' && entry.trip.routeId === 'A') {
+      if (previous && machinePrefix(previous.trip)==='LA' && machinePrefix(entry.trip)==='LA') {
         const before = guglieSide(stopName(previous.stops.at(-1)));
         const after = guglieSide(stopName(entry.stops[0]));
         if (before && after && before !== after) {
@@ -203,19 +192,28 @@ export function transitAlerts(schedules, assignments, tide, now = Date.now()) {
   const unassigned = new Set(), unresolved = new Set(), items = [];
   const assessed = { Tronchetto: 0, Guglie: 0 };
   const evidence=withTideFreshness(tide||{},now);
-  const byLine=Object.fromEntries(['B','A'].map(code=>[code,{
+  const codes=[...new Set(['B','A',...schedules.flatMap(s=>s.routes?.map(r=>r.id)||s.trips?.map(t=>t.routeId)||[])])];
+  const byLine=Object.fromEntries(codes.map(code=>[code,{
+    label:schedules.flatMap(s=>s.routes||[]).find(r=>r.id===code)?.longName||null,
     available:schedules.some(schedule=>(schedule.trips||[]).some(trip=>trip.routeId===code)),
     evidence_valid:Boolean(tide?.available!==false && evidence.available && evidence.forecast_available),
     assessed:0,blocked:0,replacement:0,unknown:0,unassigned:0,unresolved:0,assignmentUnknown:0
   }]));
-  const missingByLine={A:new Set(),B:new Set()},unresolvedByLine={A:new Set(),B:new Set()};
+  const missingByLine=Object.fromEntries(codes.map(code=>[code,new Set()])),unresolvedByLine=Object.fromEntries(codes.map(code=>[code,new Set()]));
   for (const schedule of schedules) {
     const allWindows = machinePassageWindows(schedule.trips || [], schedule.serviceDate);
     const windows = allWindows
       .filter(window => window.to > now && window.from <= horizon);
     for (const window of windows) {
       const line=byLine[window.line];
-      if (!window.machine) { unresolved.add(`${schedule.serviceDate}:${window.tripId}`); unresolvedByLine[window.line]?.add(`${schedule.serviceDate}:${window.tripId}`);continue; }
+      if (!window.machine) {
+        unresolved.add(`${schedule.serviceDate}:${window.tripId}`); unresolvedByLine[window.line]?.add(`${schedule.serviceDate}:${window.tripId}`);
+        if(window.kind==='corsa'){
+          if(line){line.unknown++;line.assignmentUnknown++;}
+          items.push({...window,status:'unknown',assignmentUnresolved:true,boat:'Barca non determinabile',boatId:null,threshold:null,action:'associazione_mancante',continuity:null});
+        }
+        continue;
+      }
       const boat = typeof assignments==='function'?assignments(window):assignments.get(`${schedule.serviceDate}:${window.machine}`);
       if (!boat) { if (window.machine) {unassigned.add(`${schedule.serviceDate}:${window.machine}`);missingByLine[window.line]?.add(`${schedule.serviceDate}:${window.machine}`);} continue; }
       if(boat.assignmentUnresolved){
@@ -250,14 +248,14 @@ export function transitAlerts(schedules, assignments, tide, now = Date.now()) {
         continuity: feederBlocked ? feeder.kind === 'corsa' ? 'arrivo_frazionato' : 'vuoto_impedito' : null });
     }
   }
-  items.sort((a, b) => a.from - b.from || a.machine.localeCompare(b.machine));
+  items.sort((a, b) => a.from - b.from || String(a.machine||'').localeCompare(String(b.machine||'')));
   const byLocation = Object.fromEntries(['Tronchetto', 'Guglie'].map(location => [location, {
     assessed: assessed[location],
     blocked: items.filter(item => item.location === location && item.status === 'blocked').length,
     replacement: items.filter(item => item.location === location && item.status === 'replacement').length,
     unknown: items.filter(item => item.location === location && item.status === 'unknown').length
   }]));
-  for(const code of ['B','A']) {byLine[code].unassigned=missingByLine[code].size;byLine[code].unresolved=unresolvedByLine[code].size;}
+  for(const code of codes) {byLine[code].unassigned=missingByLine[code].size;byLine[code].unresolved=unresolvedByLine[code].size;}
   return { byLine, blocked: items.filter(item => item.status === 'blocked').length,
     replacement: items.filter(item => item.status === 'replacement').length,
     unknown: items.filter(item => item.status === 'unknown').length,

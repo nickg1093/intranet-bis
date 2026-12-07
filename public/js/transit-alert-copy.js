@@ -2,6 +2,7 @@
 // indicata come necessaria: l'app non conosce l'unità che verrà impiegata.
 export function transitAlertCopy(alert) {
   switch (alert?.action) {
+    case 'associazione_mancante': return {stop:null,short:'Associazioni operative non ancora disponibili',detail:'Passaggio ricavato dal GTFS; barca e transitabilità non verificate.'};
     case 'verifica_assegnazione': return {stop:null,short:'Assegnazione da verificare',detail:'La finestra di passaggio non è attribuibile con certezza a una sola barca.'};
     case 'frazionamento_arrivo':
       return { stop: 'Tronchetto', short: 'Frazionamento a Tronchetto · altra unità necessaria fino a Ferrovia',
