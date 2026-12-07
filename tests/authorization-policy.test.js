@@ -43,7 +43,7 @@ test('Eredità, eccezione positiva reale, revisione concorrente, revoca immediat
   assert.equal(f.engine.decide(1,'weather.read').effective,true);
   assert.equal(f.engine.decide(1,'weather.read').origin,'Eccezione individuale');
   assert.throws(()=>f.engine.apply(f.admin,c),{status:409});
-  assert.equal(f.engine.impact(f.admin,{...c,mode:'allow'}).exceptionsUnchanged,1);
+  assert.equal(f.engine.impact(f.admin,{...c,mode:'allow',revision:f.engine.revision()}).exceptionsUnchanged,1);
   f.engine.apply(f.admin,change(f,{targetType:'default',targetKey:'sailor:member',mode:'allow'}));
   assert.equal(f.engine.decide(1,'weather.read').effective,true);
   const deny=f.engine.apply(f.admin,change(f));assert.equal(f.engine.decide(1,'weather.read').effective,false);

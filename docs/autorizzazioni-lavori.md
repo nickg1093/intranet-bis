@@ -129,3 +129,7 @@ La colonna `audience_json` conserva il pubblico dichiarato C/I dei messaggi prec
 
 ## Verifica successiva
 Matrice riga per riga: [autorizzazioni-matrice-v138.md](autorizzazioni-matrice-v138.md). La suite 316/316 copre i nuovi scenari Flotta/Preferiti, Discussioni, Assegnazioni e Documenti, oltre alle regressioni esistenti. Non equiparare il totale dei test alla copertura di tutte le capacità.
+
+
+### Pannello di gestione: primo flusso reale
+Interfaccia unica (utente/profilo), resolver condiviso, anteprima pura, registro filtrato e ripristino. Le azioni non ancora verificate end-to-end sono mostrate come non gestibili; la scrittura HTTP del pannello è circoscritta alle Assegnazioni. Nessun rilascio parziale. Restano da verificare lifecycle dei mandati, perimetri specifici e tutte le altre famiglie.

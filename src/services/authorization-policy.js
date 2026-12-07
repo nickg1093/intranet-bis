@@ -52,7 +52,7 @@ export function initializeAuthorization(db){
 
 export function createAuthorization(db,{privacy=()=>false,guard=()=>['Vincoli sui dati non verificati.']}={}){
  const revision=()=>db.prepare('SELECT revision FROM authorization_state WHERE singleton=1').get()?.revision;
- const raw=(u,key,scope)=>{
+ const raw=(u,key,scope,override=null)=>{
   const cap=BY_ID.get(key);
   if(!cap||!active(u)||!PROFILES.includes(profileOf(u)))return {allowed:false,origin:'Vincolo sui dati',mode:'deny',reasons:['Account non disponibile o azione sconosciuta.']};
   validateScope(cap,scope);
@@ -61,13 +61,17 @@ export function createAuthorization(db,{privacy=()=>false,guard=()=>['Vincoli su
   // Precedenza esplicita: eccezione specifica > eccezione generale >
   // base specifica > base generale. La base mancante non autorizza.
   for(const [stmt,owner,origin] of [[exception,u.id,'Eccezione individuale'],[defaults,profileOf(u),'Dalla regola di base']]){
-   const exact=stmt.get(owner,key,scope),general=scope==='*'?null:stmt.get(owner,key,'*');
+   const rowAt=at=>{
+    if(override&&override.cap.id===key&&override.targetKey===owner&&override.scope===at&&override.targetType===(origin==='Eccezione individuale'?'exception':'default'))return override.mode==='inherit'?null:{mode:override.mode};
+    return stmt.get(owner,key,at);
+   };
+   const exact=rowAt(scope),general=scope==='*'?null:rowAt('*');
    const row=exact||general;if(row)return {allowed:row.mode==='allow',origin,mode:row.mode,scope:exact?scope:'*',reasons:row.mode==='deny'?['Regola di accesso negativa.']:[]};
   }
   return {allowed:false,origin:'Dalla regola di base',mode:'deny',reasons:['Regola assente.']};
  };
- function decide(userId,key,scope='*',context={}){
-  const u=lookup(db,userId),cap=BY_ID.get(key),policy=raw(u,key,scope);
+ function decide(userId,key,scope='*',context={},override=null){
+  const u=lookup(db,userId),cap=BY_ID.get(key),policy=raw(u,key,scope,override);
   const result={capability:key,revision:revision(),...policy,requested:policy.allowed,effective:false};
   if(!policy.allowed)return result;
   // Gli ambiti non globali richiedono un adattatore che verifichi il record.
@@ -82,7 +86,7 @@ export function createAuthorization(db,{privacy=()=>false,guard=()=>['Vincoli su
   else reasons.push(...data);
   for(const dep of cap.requires){
    const parentScope=BY_ID.get(dep)?.scope===cap.scope?scope:'*';
-   const parent=decide(userId,dep,parentScope,context);
+   const parent=decide(userId,dep,parentScope,context,override);
    if(!parent.effective)reasons.push('Richiede '+BY_ID.get(dep)?.label+'.');
   }
   return {...result,effective:reasons.length===0,origin:reasons.length?'Vincolo sui dati':result.origin,reasons};
@@ -119,16 +123,40 @@ export function createAuthorization(db,{privacy=()=>false,guard=()=>['Vincoli su
   const table=v.targetType==='default'?'authorization_defaults':'authorization_exceptions',column=v.targetType==='default'?'profile':'user_id';
   return {table,column,mode:db.prepare('SELECT mode FROM '+table+' WHERE '+column+'=? AND capability=? AND scope=?').get(v.targetKey,v.cap.id,v.scope)?.mode||'inherit'};
  }
+ // Anteprima pura: stessa decisione, inclusi privacy, precedenza e dipendenze.
  function impact(actorId,change){
   const v=validate(actorId,change),old=existing(v);
-  if(v.targetType==='exception')return {revision:revision(),previous:old.mode,next:v.mode,accounts:1,exceptionsUnchanged:0};
-  const users=db.prepare('SELECT id,professional_role,role,active,verified,approved_at FROM users WHERE active=1 AND verified=1 AND approved_at IS NOT NULL').all().filter(u=>profileOf(u)===v.targetKey);
-  let exceptionsUnchanged=0,accounts=0;
+  if(change.revision!==revision())fail(409,'Le regole sono cambiate. Rileggere il riepilogo.');
+  const users=v.targetType==='exception'?[lookup(db,v.targetKey)]:db.prepare('SELECT id,professional_role,role,active,verified,approved_at FROM users WHERE active=1 AND verified=1 AND approved_at IS NOT NULL').all().filter(u=>profileOf(u)===v.targetKey);
+  let exceptionsUnchanged=0,accounts=0,gained=0,lost=0,before=null,after=null;
   for(const u of users){
-   const e=db.prepare('SELECT 1 FROM authorization_exceptions WHERE user_id=? AND capability=? AND scope IN (?,?)').get(u.id,v.cap.id,v.scope,'*');
-   if(e)exceptionsUnchanged++;else if(old.mode!==v.mode)accounts++;
+   const b=decide(u.id,v.cap.id,v.scope),a=decide(u.id,v.cap.id,v.scope,{},v);
+   if(v.targetType==='exception'){before=b;after=a;}
+   if(b.effective!==a.effective){accounts++;a.effective?gained++:lost++;}
+   if(v.targetType==='default'&&b.origin==='Eccezione individuale'&&b.effective===a.effective)exceptionsUnchanged++;
   }
-  return {revision:revision(),previous:old.mode,next:v.mode,accounts,exceptionsUnchanged};
+  return {revision:revision(),previous:old.mode,next:v.mode,accounts,exceptionsUnchanged,gained,lost,total:users.length,before,after};
+ }
+ // L'interfaccia legge regole e risultati dal resolver, senza ricostruire i default nel browser.
+ function panel(actorId,{targetType,targetKey}){
+  const actor=lookup(db,actorId);
+  if(!active(actor)||!privacy(actorId,'administrative'))fail(403,'Gestione permessi non autorizzata.');
+  const op=targetType==='exception'?'exceptions':targetType==='default'?'defaults':null;
+  if(!op)fail(400,'Destinatario non valido.');
+  const target=targetType==='exception'?lookup(db,targetKey):null;
+  if(targetType==='exception'&&!active(target)||targetType==='default'&&!PROFILES.includes(targetKey))fail(404,'Destinatario non disponibile.');
+  const entries=[];
+  for(const cap of CAPABILITIES){
+   // Per le risorse specifiche il futuro adattatore dovrà fornire un inventario verificato.
+   if(!mandate(actor,op,cap.id,'*')&&!mandate(actor,'audit',cap.id,'*'))continue;
+   const mode=existing({targetType,targetKey,cap,scope:'*'}).mode;
+   const decision=target?decide(target.id,cap.id):null;
+   const ready=cap.integrated&&cap.adapter==='assignments';
+   const editable=ready&&mandate(actor,op,cap.id,'*')&&(target?target.id!==actorId:profileOf(actor)!==targetKey);
+   entries.push({id:cap.id,area:cap.area,label:cap.label,scope:cap.scope,integrated:cap.integrated,ready,editable,mode,decision:ready?decision:null});
+  }
+  if(!entries.length)fail(403,'Mandato di consultazione assente.');
+  return {revision:revision(),targetType,targetKey,profile:target?profileOf(target):targetKey,entries,canAudit:!!db.prepare("SELECT 1 FROM authorization_mandates WHERE actor_id=? AND operation='audit' LIMIT 1").get(actorId)};
  }
  const apply=db.transaction((actorId,body,restoreId=null)=>{
   if(!idOf(actorId)||!Number.isSafeInteger(body?.revision)||body.revision!==revision())fail(409,'Le regole sono cambiate. Rileggere il riepilogo.');
@@ -163,5 +191,5 @@ export function createAuthorization(db,{privacy=()=>false,guard=()=>['Vincoli su
    ORDER BY e.id DESC LIMIT ?`).all(before,before,actorId,limit+1);
   return {items:rows.slice(0,limit),nextBefore:rows.length>limit?rows[limit-1].id:null};
  }
- return {decide,potentialScopes,revision,impact,apply:(actorId,body)=>apply(actorId,body),restore,history};
+ return {decide,potentialScopes,revision,impact,panel,apply:(actorId,body)=>apply(actorId,body),restore,history};
 }

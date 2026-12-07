@@ -136,6 +136,7 @@ export function setAssignmentRole(nextRole) {
 }
 let editor=null,editorGeneration=0,pending=null;
 const planPath=machine=>'/api/machine-boats/'+encodeURIComponent(machine);
+const dateForCurrent=()=>toIsoDate($('machine-service-date').value);
 async function jsonRequest(url,options={}){
  const response=await fetch(url,{cache:'no-store',...options}),data=await response.json();
  if(!response.ok){const error=Error(data.error||'Operazione non disponibile.');error.options=data.options;error.status=response.status;throw error;}
@@ -257,7 +258,7 @@ async function previewEditor(event){
  confirm.classList.toggle('btn-primary',!removing);confirm.classList.toggle('btn-secondary',removing);confirm.classList.toggle('btn-destructive',removing);
  confirm.innerHTML=removing?'<svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-trash"/></svg> Rimuovi':'Salva';
   $('machine-editor-status').textContent='Conferma la modifica, anche per le fasce già trascorse.';
- }catch(error){if(token===editorGeneration){$('machine-editor-status').textContent=error.message;
+ }catch(error){if(token===editorGeneration){if(error.status===403){closeDetailDialog({navigate:true});await loadMachineAssignments(dateForCurrent()).catch(()=>{});showNotice('Permesso non più disponibile.','warning');return;}$('machine-editor-status').textContent=error.message;
    if(error.status===409)$('machine-editor-reload').hidden=false;
  }}finally{release();}
 }
@@ -269,7 +270,7 @@ async function saveEditor(){
   await jsonRequest(planPath(machine)+'/plan',post('PUT',{...body,confirmed:true}));
   await loadMachineAssignments(date);await refreshTransitAlerts();
   if(token===editorGeneration){closeDetailDialog();showNotice('Assegnazione aggiornata.');}
- }catch(e){if(token===editorGeneration){$('machine-editor-status').textContent=e.message;if(e.status===409)$('machine-editor-reload').hidden=false;}}finally{release();}
+ }catch(e){if(token===editorGeneration){if(e.status===403){closeDetailDialog({navigate:true});await loadMachineAssignments(date).catch(()=>{});showNotice('Permesso non più disponibile.','warning');return;}$('machine-editor-status').textContent=e.message;if(e.status===409)$('machine-editor-reload').hidden=false;}}finally{release();}
 }
 let historyCursor=null,historyGeneration=0,historyBusy=false,historyQuery='';
 async function loadMachineChanges(more=false){
@@ -384,6 +385,6 @@ export function initMachineAssignments(callback){
   refreshTransitAlerts();
 }
 
-export function refreshAssignmentsIfNeeded() {
-  if (Date.now() - loadedAt > 180_000) loadMachineAssignments().catch(() => {});
+export function refreshAssignmentsIfNeeded(force=false) {
+  if (force||Date.now() - loadedAt > 180_000) loadMachineAssignments().catch(() => {});
 }

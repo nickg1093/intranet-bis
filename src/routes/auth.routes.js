@@ -154,7 +154,7 @@ router.post('/logout', requireAuth, (req, res) => {
 
 router.get('/me', requireAuth, (req, res) => {
   const user = db.prepare('SELECT id, matricola, nome, cognome, email, role, professional_role, group_name FROM users WHERE id = ?').get(req.user.id);
-  res.json({...user,theme:accountTheme(req.user.id),discussion_access:discussionAccess(req.user.id),authorization_revision:authorization.revision(),favorites_access:{read:authorization.decide(req.user.id,'favorites.read').effective,write:authorization.decide(req.user.id,'favorites.write').effective}});
+  res.json({...user,theme:accountTheme(req.user.id),discussion_access:discussionAccess(req.user.id),authorization_revision:authorization.revision(),favorites_access:{read:authorization.decide(req.user.id,'favorites.read').effective,write:authorization.decide(req.user.id,'favorites.write').effective},permission_management:user.role==='admin'&&Boolean(db.prepare('SELECT 1 FROM authorization_mandates WHERE actor_id=? LIMIT 1').get(req.user.id))});
 });
 
 router.post('/request-update-otp', requireAuth, async (req, res) => {

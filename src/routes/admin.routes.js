@@ -1,3 +1,4 @@
+import permissionRoutes from './permissions.routes.js';
 import {listCatalogReports,reviewCatalogReport,approvedCatalogCsv} from '../services/shift-catalog-reports.service.js';
 import { purgeSwaps,recordSwapConsent,swapConsent,swapPolicy,swapPolicyHash } from '../services/shift-swaps-privacy.service.js';
 import { Router } from 'express';
@@ -11,6 +12,7 @@ import { requirePrivacy } from '../services/privacy.js';
 const router = Router();
 router.use(requireAdmin);
 router.use(requirePrivacy('administrative'));
+router.use('/permissions',permissionRoutes);
 router.get('/privacy-erasures', (req,res) => {
   res.set('Cache-Control','no-store').json(db.prepare('SELECT id,user_id,purpose,state,created_at,updated_at FROM privacy_erasure_jobs ORDER BY id DESC LIMIT 100').all());
 });
