@@ -11,7 +11,6 @@ import { addDays, minutes, validateShift, validDate } from './shift-math.js';
 import { automaticExtras, extrasOf, totalsWithAllowances, allowanceItems, allowanceIds } from './shift-allowances.service.js';
 import { shiftTemplate } from './shift-catalog.service.js';
 import { materializeRules } from '../routes/shifts.routes.js';
-import { authorization } from './authorization-runtime.js';
 // Reuse a bounded set of SQL statements, not authorization or user data.
 const statements=new Map();
 function prepare(sql){if(statements.has(sql))return statements.get(sql);const stmt=db.prepare(sql);if(statements.size>=96)statements.delete(statements.keys().next().value);statements.set(sql,stmt);return stmt;}
@@ -345,12 +344,9 @@ export function searchRequests(id,body){
  }
  return {items:list,roster};
 }
-const canEditOffer=id=>authorization.decide(id,'swaps.edit_offer').effective;
-function requireEditOffer(id){if(!canEditOffer(id))fail('Modifica dell’offerta non autorizzata.',403);}
 function editableRequest(id,rid){
  const r=req(rid);
  if(!workRequest(r)||r.owner_id!==id||directMarker(rid)||!enabled(id))fail('Richiesta non trovata.',404);
- requireEditOffer(id);
  if(r.status!=='open'||expiredRequest(r))fail('La richiesta non è più modificabile.');
  if(hasProposals(rid))fail('La richiesta ha già ricevuto proposte. Per preservare lo storico, annullala e pubblicane una nuova.');
  return r;
@@ -374,7 +370,6 @@ export function previewEdit(id,rid,body){
 }
 export function editRequest(id,rid,body){
  return db.transaction(()=>{
-  requireEditOffer(id);
   const key=validKey(body.id),fingerprint=reviewToken({request:rid,revision:body.revision,input:inputHash(body),token:body.review_token});
   const prior=editOperation(key);
   if(prior){if(prior.request_id!==rid||req(rid)?.owner_id!==id||prior.input_hash!==fingerprint)fail('Identificativo già utilizzato.');return {id:key,request_id:rid};}
@@ -851,7 +846,7 @@ const calendarPolicyHash=policyHash('calendar');
 // Expose only an opaque account-bound stamp, never internal row identifiers.
 export function accessRevision(id,qualification){
  const rows=prepare("SELECT (SELECT id FROM shift_swap_consents WHERE user_id=? ORDER BY id DESC LIMIT 1) AS bacheca, (SELECT id FROM shift_swap_roster_consents WHERE user_id=? ORDER BY id DESC LIMIT 1) AS roster, (SELECT id FROM privacy_events WHERE user_id=? AND purpose='calendar' ORDER BY id DESC LIMIT 1) AS calendar, (SELECT id FROM shift_swap_contact_consents WHERE user_id=? ORDER BY id DESC LIMIT 1) AS contact").get(id,id,id,id);
- return createHmac('sha256',getJwtSecret()).update(JSON.stringify(['shift-swaps/access/v1',id,qualification,rows,swapPolicyHash,rosterPolicyHash,calendarPolicyHash,contactPolicyHash,authorization.revision()])).digest('hex');
+ return createHmac('sha256',getJwtSecret()).update(JSON.stringify(['shift-swaps/access/v1',id,qualification,rows,swapPolicyHash,rosterPolicyHash,calendarPolicyHash,contactPolicyHash])).digest('hex');
 }
 export function operationsStatus(id,body){
  if(!enabled(id))fail('Accesso non disponibile.',403);
@@ -935,7 +930,7 @@ export function acknowledgeRecovery(id,body){
 export function linkedRequest(id,rid){
  const me=enabled(id),r=req(rid);
  if(!me||!workRequest(r)||directMarker(r.id)||!compatibleProfiles(me,enabled(r.owner_id))||r.status!=='open'||expiredRequest(r)||!wantedCurrent(r,parse(r.offer_json))||!current(r.owner_id,parse(r.offer_json),parse(r.source_json))||locked(r.owner_id,parse(r.offer_json),parse(r.offer_json)))fail('Richiesta non disponibile o non compatibile.',404);
- return {...publicReq(r,enabled(r.owner_id)),own:r.owner_id===id,...(r.owner_id===id?{editable:canEditOffer(id)&&!hasProposals(r.id)}:{})};
+ return {...publicReq(r,enabled(r.owner_id)),own:r.owner_id===id,...(r.owner_id===id?{editable:!hasProposals(r.id)}:{})};
 }
 function publicProposal(id,me,p){
   const r=req(p.request_id);if(!workRequest(r)||parse(p.offer_json).kind!=='work')return [];
@@ -953,7 +948,7 @@ export function history(id,query={}){
  if(type==='requests'){
   const sql="SELECT r.* FROM shift_swap_requests r WHERE r.owner_id=? AND json_extract(r.offer_json,'$.kind')='work' AND NOT EXISTS(SELECT 1 FROM shift_swap_direct d WHERE d.request_id=r.id) AND (? IN ('all','work') OR json_extract(r.wanted_json,'$.mode')=?) AND (CASE ? WHEN 'all' THEN 1 WHEN 'active' THEN "+reqActive+" ELSE NOT "+reqActive+" END) ORDER BY r.created_at DESC,r.id DESC LIMIT ? OFFSET ?";
   const all=prepare(sql).all(id,kind,kind,state,today,today,today,today,size+1,offset);
-  return {type,kind,state,page,hasNext:all.length>size,items:all.slice(0,size).map(r=>({...publicReq(r,me),created_at:r.created_at,editable:canEditOffer(id)&&r.status==='open'&&!expiredRequest(r)&&!hasProposals(r.id)}))};
+  return {type,kind,state,page,hasNext:all.length>size,items:all.slice(0,size).map(r=>({...publicReq(r,me),created_at:r.created_at,editable:r.status==='open'&&!expiredRequest(r)&&!hasProposals(r.id)}))};
  }
  // History preserves the existing visibility rules. An inactive or revoked
  // peer must not appear through an older page or through pagination counts.
@@ -995,7 +990,7 @@ export function notificationProposal(id,pid){
  const me=enabled(id),p=prop(pid),r=p&&req(p.request_id);
  if(!me||!r||![r.owner_id,p.proposer_id].includes(id)||!compatibleProfiles(me,enabled(r.owner_id===id?p.proposer_id:r.owner_id)))fail('Pratica non disponibile.',404);
  const proposal=publicProposal(id,me,p)[0];if(!proposal)fail('Pratica non disponibile.',404);
- return {proposal,request:proposal.isOwner&&!proposal.direct?{...publicReq(r,me),editable:canEditOffer(id)&&r.status==='open'&&!hasProposals(r.id)}:null};
+ return {proposal,request:proposal.isOwner&&!proposal.direct?{...publicReq(r,me),editable:r.status==='open'&&!hasProposals(r.id)}:null};
 }
 export function personalPractices(id,query={}){
  const me=enabled(id);if(!me)fail('Accesso non disponibile.',403);
@@ -1045,7 +1040,7 @@ export function personalPractices(id,query={}){
  const found=focus?buckets.flatMap(k=>lists[k].map((g,i)=>({k,g,i}))).find(x=>x.g.id===focus||x.g.proposals.some(v=>v.p.id===focus)||x.g.bundles?.some(v=>v.id===focus)):null;
  const bucket=found?.k||(selected==='auto'?(buckets.find(k=>counts[k])||'todo'):selected);
  const size=20,actualPage=found?Math.floor(found.i/size)+1:Math.min(page,Math.max(1,Math.ceil(counts[bucket]/size)));
- const items=lists[bucket].slice((actualPage-1)*size,actualPage*size).map(g=>g.bundle?({id:g.id,bundle:g.bundle,request:null,proposals:[]}):({id:g.id,request:g.request?{...g.request,editable:canEditOffer(id)&&g.row.status==='open'&&!g.request.expired&&!hasProposals(g.row.id)}:null,proposals:g.proposals.flatMap(({p})=>publicProposal(id,me,p)),bundles:g.bundles||[]}));
+ const items=lists[bucket].slice((actualPage-1)*size,actualPage*size).map(g=>g.bundle?({id:g.id,bundle:g.bundle,request:null,proposals:[]}):({id:g.id,request:g.request?{...g.request,editable:g.row.status==='open'&&!g.request.expired&&!hasProposals(g.row.id)}:null,proposals:g.proposals.flatMap(({p})=>publicProposal(id,me,p)),bundles:g.bundles||[]}));
  return {bucket,page:actualPage,counts,hasNext:actualPage*size<counts[bucket],items};
 }
 export function board(id){
@@ -1071,7 +1066,7 @@ export function board(id){
  const myItems=own.map(r=>evaluate(r,me)),myOpen=myItems.filter(m=>m.available);
  const matches=preferences.matching?available.filter(a=>myOpen.some(m=>mutualMatch(m,a)&&!isLocked(id,m.offer,a.offer)&&!isLocked(a.r.owner_id,a.offer,m.offer)&&screen(id,m.offer,a.offer,m.sources).status==='unknown'&&screen(a.r.owner_id,a.offer,m.offer,a.sources).status==='unknown')):[];
  const proposals=prepare("SELECT p.* FROM shift_swap_proposals p JOIN shift_swap_requests r ON r.id=p.request_id WHERE (r.owner_id=? OR p.proposer_id=?) AND json_extract(r.offer_json,'$.kind')='work' AND json_extract(p.offer_json,'$.kind')='work' ORDER BY CASE WHEN p.status IN ('pending','agreed') THEN 0 ELSE 1 END,p.created_at DESC,p.id LIMIT 200").all(id,id).flatMap(p=>publicProposal(id,me,p));
- return {operation_scope:operationScope(id),bundle_actions:bundleEngine.activity(id).actions,draft:accountDraftSummary(id),board:available.map(a=>a.view),compatible:matches.map(a=>a.view),mine:myItems.map(m=>({...m.view,editable:canEditOffer(id)&&m.r.status==='open'&&!m.view.expired&&!hasProposals(m.r.id)})),proposals,preferences,calendar:canCalendar(id)};
+ return {operation_scope:operationScope(id),bundle_actions:bundleEngine.activity(id).actions,draft:accountDraftSummary(id),board:available.map(a=>a.view),compatible:matches.map(a=>a.view),mine:myItems.map(m=>({...m.view,editable:m.r.status==='open'&&!m.view.expired&&!hasProposals(m.r.id)})),proposals,preferences,calendar:canCalendar(id)};
 }
 
 // All new negotiations use these same validation, recurrence and allowance engines.

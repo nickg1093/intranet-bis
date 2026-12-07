@@ -9,17 +9,9 @@ import { ABSENCE_KINDS, addDays, holiday, minutes, sumTotals, validDate, validat
 import { shiftCatalog, shiftCatalogWarnings, shiftDetail, shiftTemplate } from '../services/shift-catalog.service.js';
 import { allowanceRules, allowanceItems, allowanceIds, extrasOf, automaticExtras, totalsWithAllowances } from '../services/shift-allowances.service.js';
 import { getDepartures } from '../services/gtfs.service.js';
-import {authorization,requireCapability} from '../services/authorization-runtime.js';
 import {ruleDates,projectRule,fromCatalog} from '../services/shift-recurrence.service.js';
 
 const router = Router();
-const calendarToday=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-const allowed=(req,key)=>authorization.decide(req.user.id,key).effective;
-const permissions=req=>Object.fromEntries(['read','detail','history','summary','insert','edit','series','delete'].map(k=>[k,allowed(req,'calendar.'+k)]).concat([['catalog',allowed(req,'catalog.read')],['report',allowed(req,'catalog.report')]]));
-const denied=res=>res.status(403).json({error:'Operazione calendario non autorizzata.',code:'CAPABILITY_DENIED'});
-const authorizedRange=(req,from,to)=>{const first=allowed(req,'calendar.history')?from:(from<calendarToday()?calendarToday():from);return first<=to?[first,to]:null;};
-router.use((req,res,next)=>{res.set('Cache-Control','private, no-store');res.set('X-Authorization-Revision',String(authorization.revision()));next();});
-router.get('/access',(req,res)=>res.json({permissions:permissions(req),authorization_revision:authorization.revision()}));
 router.use((req,res,next) => {
   if (['POST','PUT'].includes(req.method) && ['sickness','injury','law104','leave'].includes(req.body.kind))
     return res.status(400).json({ error:'Usa Assenza generica. Le causali specifiche non vengono più raccolte.' });
@@ -29,17 +21,16 @@ router.use((req,res,next) => {
 const catalogPeriods = () => [...new Set(shiftCatalog.map(item => item.valido_dal + '/' + item.valido_al))].sort().map(period => {
   const [from,to]=period.split('/');return {from,to};
 });
-router.get('/catalog', requireCapability('catalog.read'), (_req, res) => res.json({ items: shiftCatalog, allowances: allowanceRules, allowanceItems, periods:catalogPeriods(),
+router.get('/catalog', (_req, res) => res.json({ items: shiftCatalog, allowances: allowanceRules, allowanceItems, periods:catalogPeriods(),
   validity: 'Le date di validità sono lette dai CSV. Orari, mezzi e cambi si riferiscono al prospetto valido per la data scelta.',
   unmatchedTrips: shiftCatalogWarnings.length }));
-router.post('/catalog/reports',requireCapability('catalog.report'),(req,res,next)=>{try{res.json(submitCatalogReport(req.user,req.body));}catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}});
-router.get('/detail', requireCapability('calendar.detail'),requireCapability('catalog.read'),(req, res) => {
+router.post('/catalog/reports',(req,res,next)=>{try{res.json(submitCatalogReport(req.user,req.body));}catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}});
+router.get('/detail', (req, res) => {
   const code = String(req.query.code || ''), date = String(req.query.date || '');
   if (!validDate(date) || !/^[A-Z0-9]{1,32}$/.test(code)) return res.status(400).json({ error: 'Turno o data non validi.' });
-  if(date<calendarToday()&&!allowed(req,'calendar.history'))return denied(res);
   const detail = shiftDetail(code, date, getDepartures(date));
   if (!detail) return res.status(404).json({ error: 'Dettaglio non presente nel catalogo per questa data.' });
-  res.set('Cache-Control','private, no-store').json(detail);
+  res.set('Cache-Control', 'private, max-age=300').json(detail);
 });
 const columns = 'shift_date, code, kind, start_time, end_time, paid_minutes, break_start, break_end, note, extras_json, color';
 const list = db.prepare('SELECT * FROM personal_shifts WHERE user_id = ? AND shift_date BETWEEN ? AND ? ORDER BY shift_date, start_time, id');
@@ -86,13 +77,12 @@ export function materializeRules(user, from, to) {
   return unavailable;
 }
 
-router.get('/annual', requireCapability('calendar.summary'),(req, res) => {
+router.get('/annual', (req, res) => {
   const year = String(req.query.year || '');
   if (!/^[1-9]\d{3}$/.test(year)) return res.status(400).json({error:'Anno non valido.'});
   const from = `${year}-01-01`, to = `${year}-12-31`;
-  const range=authorizedRange(req,from,to);
-  const unavailable=range?materializeRules(req.user,...range):0;
-  const items=(range?list.all(req.user.id,...range):[]).map(item => ({...item, extras:JSON.parse(item.extras_json)}));
+  const unavailable = materializeRules(req.user, from, to);
+  const items = list.all(req.user.id, from, to).map(item => ({...item, extras:JSON.parse(item.extras_json)}));
   const byMonth = new Map();
   for (const item of items) {
     const month = item.shift_date.slice(0,7);
@@ -101,31 +91,28 @@ router.get('/annual', requireCapability('calendar.summary'),(req, res) => {
   }
   const months = [...byMonth].map(([month, entries]) => ({date:`${month}-01`, totals:totalsWithAllowances(entries)}));
   res.set('Cache-Control','private, no-store').json({totals:totalsWithAllowances(items), months,
-    item_count:items.length, unavailable_catalog_dates:unavailable,history_omitted:!allowed(req,'calendar.history')&&from<calendarToday(),permissions:permissions(req),authorization_revision:authorization.revision()});
+    item_count:items.length, unavailable_catalog_dates:unavailable});
 });
 
 router.get('/', (req, res) => {
   const from = String(req.query.from || ''), to = String(req.query.to || '');
   if (!validDate(from) || !validDate(to) || from > to || to > addDays(from, 93)) return res.status(400).json({ error: 'Intervallo non valido (massimo 93 giorni).' });
-  const access=permissions(req);
-  if(!access.read&&!(req.query.detail==='1'&&access.summary))return denied(res);
-  const range=authorizedRange(req,from,to);
-  const unavailable=range?materializeRules(req.user,...range):0;
-  const items=range?list.all(req.user.id,...range):[];
+  const unavailable=materializeRules(req.user, from, to);
+  const items = list.all(req.user.id, from, to);
   for (const item of items) { item.extras = JSON.parse(item.extras_json); item.extras_auto = item.extras.__auto === 1; delete item.extras.__auto; delete item.extras_json; }
-  const totals=access.summary?totalsWithAllowances(items):null;
+  const totals = totalsWithAllowances(items);
   // La scomposizione usa lo stesso calcolo del totale mensile: include i
   // conguagli negativi e attribuisce l'intero turno al giorno di servizio.
   let daily_totals;
-  if (req.query.detail === '1'&&access.summary) {
+  if (req.query.detail === '1') {
     const byDate = new Map();
     for (const item of items) byDate.set(item.shift_date, [...(byDate.get(item.shift_date) || []), item]);
     daily_totals = [...byDate].map(([date, entries]) => {
       const dayTotals = totalsWithAllowances(entries);
       const causals = [...new Set(entries.map(item => item.kind === 'work' ? item.code : ABSENCE_KINDS[item.kind] || item.code))];
       // Solo note del calendario personale autenticato, senza accesso amministrativo.
-      const notes=access.read&&access.detail?entries.filter(item=>item.note).map(item=>({code:item.code,text:item.note})):[];
-      return { date, totals: dayTotals, causals:access.read?causals:[], notes, holiday: holiday(date) };
+      const notes = entries.filter(item => item.note).map(item => ({ code:item.code, text:item.note }));
+      return { date, totals: dayTotals, causals, notes, holiday: holiday(date) };
     });
   }
   const special_days = {};
@@ -133,13 +120,12 @@ router.get('/', (req, res) => {
     const feast = holiday(date);
     if (feast) special_days[date] = { holiday: feast };
   }
-  const visibleItems=!access.read?[]:access.detail?items:items.map(({id,shift_date,code,kind,color,series_id})=>({id,shift_date,code,kind,color,series_id,detail_available:false}));
-  res.json({ items:visibleItems, totals, daily_totals, unavailable_catalog_dates:unavailable, history_omitted:!access.history&&from<calendarToday(), regular_minutes: 390, permissions:access,authorization_revision:authorization.revision(),
+  res.json({ items, totals, daily_totals, unavailable_catalog_dates:unavailable, regular_minutes: 390,
     special_days,
     basis: 'Durata da inizio/fine; le ore retribuite seguono il prospetto. Il turno oltre mezzanotte appartiene al giorno di servizio iniziale. Notturno 22–05. Straordinario feriale e festivo distinti.' });
 });
 
-router.post('/', requireCapability('calendar.insert'),(req, res) => {
+router.post('/', (req, res) => {
   if (!extrasOf(req.body)) return res.status(400).json({ error: 'Contatori del turno non validi.' });
   const shift = buildShift(req.body);
   if (!validateShift(shift) || !validShiftColor(shift.color)) return res.status(400).json({ error: 'Controlla data, orari, colore, ore retribuite e codice del turno.' });
@@ -149,8 +135,6 @@ router.post('/', requireCapability('calendar.insert'),(req, res) => {
   if (!Number.isSafeInteger(step) || step < 0 || step > 366 || !validDate(until) || until < shift.shift_date ||
       (!forever && until > addDays(shift.shift_date, 366)) || (step === 0 && (until !== shift.shift_date || forever)) || (step > 0 && !forever && !req.body.until))
     return res.status(400).json({ error: 'Inserisci ogni quanti giorni ripetere (1–366) e scegli una data finale entro un anno oppure senza scadenza.' });
-  if(shift.shift_date<calendarToday()&&!allowed(req,'calendar.history'))return denied(res);
-  if(step>0&&!allowed(req,'calendar.series'))return denied(res);
   if (forever) {
     const series = randomUUID();
     const dated=req.body.follow_catalog===true&&shift.kind==='work' ? fromCatalog(shift,shift.shift_date) : shift;
@@ -210,7 +194,7 @@ function targetsFor(userId, previous, scope) {
   const params=scope==='future' ? [previous.series_id,previous.shift_date] : scope==='future_code' ? [previous.code,previous.shift_date] : [previous.id];
   return db.prepare('SELECT * FROM personal_shifts WHERE user_id=? AND '+condition).all(userId,...params);
 }
-router.put('/:id', requireCapability('calendar.edit'),(req,res)=>{
+router.put('/:id', (req,res)=>{
   const id=Number(req.params.id), scope=req.body.scope || 'single';
   if(!Number.isSafeInteger(id)||id<1) return res.status(400).json({error:'Turno non valido.'});
   const previous=own.get(id,req.user.id);
@@ -218,8 +202,6 @@ router.put('/:id', requireCapability('calendar.edit'),(req,res)=>{
   const shift=buildShift(req.body), follows=req.body.follow_catalog===true && shift.kind==='work';
   if(!validateShift(shift)||!validShiftColor(shift.color)||!extrasOf(req.body)||!['single','future','future_code'].includes(scope)||
     (scope==='future' && !previous.series_id)) return res.status(400).json({error:'Modifica non valida.'});
-  if((previous.shift_date<calendarToday()||shift.shift_date<calendarToday())&&!allowed(req,'calendar.history'))return denied(res);
-  if(scope!=='single'&&!allowed(req,'calendar.series'))return denied(res);
   if(scope!=='single' && shift.shift_date!==previous.shift_date)
     return res.status(400).json({error:'Per modificare la data di più turni, cambia le singole date.'});
   const targets=targetsFor(req.user.id,previous,scope), rules=rulesFor(req.user.id,previous,scope);
@@ -256,14 +238,12 @@ router.put('/:id', requireCapability('calendar.edit'),(req,res)=>{
   syncAutoRosterAfterCalendar(req.user.id);
   res.json({updated:entries.length});
 });
-router.delete('/:id',requireCapability('calendar.delete'),(req,res)=>{
+router.delete('/:id',(req,res)=>{
   const id=Number(req.params.id),scope=String(req.query.scope||'single');
   if(!Number.isSafeInteger(id)||id<1||!['single','future','future_code'].includes(scope))
     return res.status(400).json({error:'Richiesta non valida.'});
   const previous=own.get(id,req.user.id);
   if(!previous)return res.status(404).json({error:'Turno non trovato.'});
-  if(previous.shift_date<calendarToday()&&!allowed(req,'calendar.history'))return denied(res);
-  if(scope!=='single'&&!allowed(req,'calendar.series'))return denied(res);
   if(scope==='future'&&!previous.series_id)return res.status(400).json({error:'Il turno non appartiene a una serie.'});
   const deleted=db.transaction(()=>{
     for(const rule of rulesFor(req.user.id,previous,scope))

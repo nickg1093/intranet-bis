@@ -974,7 +974,7 @@ async function loadUser({ announce = true } = {}) {
   if(currentUser&&currentUser.id!==u.id){location.reload();return;}
   const changed=currentUser&&currentUser.authorization_revision!==u.authorization_revision;
   currentUser = u;
-  if(changed){boatRecords=[];favoriteBoatIds.clear();closeVesselSuggestions();renderFavorites();renderBoatSummary();renderTideSVG();renderTideTransitCards();void loadBoats();}
+  
   document.getElementById('btn-favorites').hidden=u.favorites_access?.read===false;
   if(u.role!=='admin'){closePermissionPanel();if(adminEdit)finishAdminEditor();document.getElementById('modal-admin').hidden=true;adminUsers=[];++adminLoadRequest;}
   setPreferenceAccount(u.id);
@@ -991,7 +991,7 @@ async function loadUser({ announce = true } = {}) {
     showReminder('access');
   }
   setAssignmentRole(u.role);
-  if(changed){refreshAssignmentsIfNeeded(true);void loadHomeShifts();}
+  if(changed){refreshAssignmentsIfNeeded(true);if(!document.querySelector('[data-view="turni"]').hidden)refreshActiveShifts(u);}
   document.getElementById('btn-admin').hidden = u.role !== 'admin';
   document.getElementById('fleet-tab-reports').hidden = reportsReadOnly();
   document.querySelector('.fleet-reports-panel').hidden = true;

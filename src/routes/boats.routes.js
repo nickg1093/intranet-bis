@@ -1,8 +1,6 @@
 import { Router } from 'express';
 import db from '../config/database.js';
 import { getTideData } from '../services/tide.service.js';
-import {authorization} from '../services/authorization-runtime.js';
-import {authorizedTide} from '../services/tide-authorization.js';
 
 const router = Router();
 export function exposeBoat(boat) {
@@ -62,22 +60,14 @@ router.get('/', async (req, res) => {
   // volta al browser e i transiti sono calcolati lì: 73 schede non duplicano
   // la stessa previsione in ogni risposta e il server evita lavoro inutile.
   const boats = db.prepare('SELECT * FROM boats ORDER BY nome COLLATE NOCASE ASC').all();
-  const id=req.user.id;
-  res.set('Cache-Control','private, no-store');
-  res.json(boats.filter(boat=>authorization.decide(id,'fleet.list',String(boat.id)).effective).map(boat=>{
-    const detail=authorization.decide(id,'fleet.detail',String(boat.id)).effective;
-    return detail?{...exposeBoat(boat),detail_available:true}:{id:boat.id,nome:boat.nome,detail_available:false};
-  }));
+  res.json(boats.map(exposeBoat));
 });
 
 router.get('/:id', async (req, res) => {
   const boat = db.prepare('SELECT * FROM boats WHERE id = ?').get(req.params.id);
   if (!boat) return res.status(404).json({ error: 'Imbarcazione non trovata.' });
-  const canRead=()=>authorization.decide(req.user.id,'fleet.detail',String(boat.id)).effective;
-  if(!canRead())return res.status(403).json({error:'Scheda non autorizzata.',code:'CAPABILITY_DENIED'});
   const tide = await getTideData();
-  if(!canRead())return res.status(403).json({error:'Scheda non autorizzata.',code:'CAPABILITY_DENIED'});
-  res.set('Cache-Control','private, no-store').json({ boat: withTransit(boat, tide), tide:authorizedTide(req.user.id,tide) });
+  res.json({ boat: withTransit(boat, tide), tide });
 });
 
 export { transitForThreshold, nextTwoHours };

@@ -129,3 +129,15 @@ Precedenza sulle righe storiche sopra: SHA `ae26b37e5855cc58d7f8ef266cbd00ffa0db
 | swaps.edit_offer | own / swap (marinaio e comandante) / consenso specifico, titolarità, offerta modificabile e senza proposte | authorization-runtime.js; shift-swaps.service.js: editableRequest, editPlan, editRequest, board, history, linkedRequest, notificationProposal, personalPractices; timbro accessRevision; UI tramite editable | Collegato e verificato HTTP (SWAP_EDIT_AUTHORIZATION_OK); browser e restart specifici da completare |
 | swaps.board_extended | pubblico autorizzato distinto / nessuna estensione automatica / consenso originario stessa mansione | shift-swaps-privacy.service.js; board/roster e proiezioni | Non collegato; pubblico reale da decidere; prova sintetica da eseguire |
 | Lifecycle mandati | per operazione, capacità e perimetro; account attivo, verificato, approvato e consenso amministrativo | authorization-policy.js; admin.routes.js; auth/session_version | PERMISSION_ACCOUNT_LIFECYCLE_OK; ultimo gestore, reset, vecchio JWT, mandato parziale verificati HTTP; gestione autonoma e persistenza end-to-end non concluse |
+
+
+## Specifica sostitutiva: solo sei regole configurabili
+| Sezione | Restrizione v137 | Default | Eccezione individuale |
+|---|---|---|---|
+| Assegnazioni | Operazioni riservate agli amministratori | Amministratore | Operatività (assegna, correggi, copia, conferma, rimuovi) |
+| Assegnazioni | Registro modifiche amministrativo separato dalla lettura pubblica | Amministratore | Storico modifiche |
+| Documenti utili | Gestione raccolta e documenti non pubblicati | Amministratore | Gestione raccolta; presa visione per scrittura |
+| Discussioni | Accesso per qualifica | Comandante, Ispettore | Accesso, senza ampliamento del pubblico |
+| Discussioni | Rimozione messaggi riservata al ruolo amministrativo | Amministratore C/I | Moderazione nei dati già consultabili |
+| Calendario | Segnalazione turno mancante | Comandante, Marinaio | Segnalazione turni mancanti |
+Il controllo filigrana rimane amministrativo; nessuna eccezione account. Cambi: stessa qualifica, consensi e partecipazione inderogabili. Nessuna delega interqualifica. Mantieni: persistenza, registro, adattatori di queste sezioni, protezioni pubblico, session_version. Semplifica: pannello, API, alias operativi e default fissi. Rimuovi: regole globali, mandati, granularità non richiesta e gates aggiuntivi su sezioni aperte; ripristina i file relativi a quelle sezioni da main. Test da confermare sul nuovo SHA, non autorizza il rilascio.
