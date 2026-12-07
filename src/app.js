@@ -11,6 +11,7 @@ import { persistPendingWrites } from './config/database.js';
 import { trackUsage } from './services/usage.js';
 
 import { requireAuth } from './middleware/auth.js';
+import { requireCapability } from './services/authorization-runtime.js';
 import authRoutes from './routes/auth.routes.js';
 import boatsRoutes from './routes/boats.routes.js';
 import chatRoutes from './routes/chat.routes.js';
@@ -135,7 +136,7 @@ app.use('/api/auth', authRoutes);
 app.use(requireAuth);
 app.get('/cambi', (req,res) => {const id=req.query.richiesta;const valid=typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);return res.set('Cache-Control','no-store, private').set('X-Robots-Tag','noindex, nofollow').redirect('/?view=cambi'+(valid?'&richiesta='+encodeURIComponent(id):''));});
 app.get('/documenti', (req,res)=>{if(req.query.gestione==='1'&&req.user.role!=='admin')return res.status(403).send('Accesso riservato agli amministratori.');res.set('Cache-Control','no-store, private').set('X-Robots-Tag','noindex, nofollow').redirect('/?view=documenti'+(req.query.gestione==='1'?'&gestione=1':''));});
-app.get('/ordinanze', (_req,res) => res.set('Cache-Control','no-store, private').set('X-Robots-Tag','noindex, nofollow').sendFile(path.join(__dirname,'views/ordinanze.html')));
+app.get('/ordinanze', requireCapability('ordinances.open'), (_req,res) => res.set('Cache-Control','no-store, private').set('X-Robots-Tag','noindex, nofollow').sendFile(path.join(__dirname,'views/ordinanze.html')));
 app.use('/api', (req, res, next) => {
   if(!req.user)return next();
   if(req.method==='GET'&&/^\/shift-swaps\/consent\/?$/i.test(req.path))return swapAccessLimiter(req,res,next);
@@ -166,8 +167,8 @@ app.use('/api/chat', chatRoutes);
 app.use('/api/gtfs', requirePrivacy('operational'), gtfsRoutes);
 app.use('/api/crew', crewRoutes);
 app.use('/api/tide', requirePrivacy('operational'), tideRoutes);
-app.use('/api/mose', requirePrivacy('operational'), moseRoutes);
-app.get('/api/ordinances', requirePrivacy('operational'), async (req,res)=>{
+app.use('/api/mose', requireCapability('mose.read'), moseRoutes);
+app.get('/api/ordinances', requireCapability('ordinances.read'), async (req,res)=>{
   res.set('Cache-Control','private, no-store');
   let fallback=false;
   if(req.query.view==='search'){
@@ -188,7 +189,7 @@ app.get('/api/ordinances', requirePrivacy('operational'), async (req,res)=>{
   try { const {ordinancesCollector}=await import('./services/ordinances.service.js'); const {combineOrdinances}=await import('./services/ordinances-snapshot.js'); const remoteModule=await import('./services/ordinances-remote.js'); const remote=remoteModule.configuredRemoteArchive(); const remoteFlight=!process.env.ORDINANCES_ARCHIVE_PATH&&remote?remote.refresh():null; const snapshot=await ordinancesCollector.refresh(); const result=await combineOrdinances(snapshot,undefined,remoteFlight?{refresh:()=>remoteFlight}:remote); res.json(fallback?{...result,mode:'legacy-fallback',archiveStatus:'Modalità di riserva: '+(result.archiveStatus||'archivio precedente')}:result); }
   catch { res.status(503).json({error:'Ordinanze temporaneamente non disponibili.'}); }
 });
-app.use('/api/visibility', requirePrivacy('operational'), visibilityRoutes);
+app.use('/api/visibility', visibilityRoutes);
 app.use('/api/favorites', favoritesRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/shifts', requirePrivacy('calendar'), shiftsRoutes);

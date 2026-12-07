@@ -1,0 +1,113 @@
+# Autorizzazioni operative — area di sviluppo, NON distribuire
+
+Base: d41f1aac66b48757d799c91d7d0704dfbff2732b. I due pacchetti pilota v1/v2 sono stati letti: nessun flag ALI_SECTION_ACCESS_PILOT, nessuna tabella dei piloti e nessuna loro restrizione sovrapposta sono stati copiati. Il catalogo è inventario di azioni; solo le cinque azioni marcate integrate sono utilizzati dal resolver. Non costituisce copertura della PWA.
+
+## Vincoli
+- L'informativa attuale delle Discussioni dichiara Comandante/Ispettore, conservazione 30 giorni dall'ultima risposta. Occorre un pubblico per messaggio, conservazione del pubblico originale, un'estensione autorizzata e tracciata e una nuova scelta dell'interessato dove necessaria. Non modificare la privacy policy per rendere vera una concessione senza questo passaggio.
+- Il pannello non deve consentire al delegato di approvare o attribuirsi ruoli che cambiano il proprio mandato. Integrare ciclo di vita account, ultimo gestore, delega/ritiro mandato e ripristino cifrato prima di pubblicare le scritture amministrative.
+- Risposte aggregate: Marea restituisce storico insieme a misura e previsione; Partenze include assegnazioni; Documenti usa admin per lettura bozze separatamente da scrittura con presa visione. Occorre separare i dati senza cambiare la base preesistente.
+- Export privacy e export dei propri cambi prima del gate consenso sono diritti/operazioni personali protette, non export amministrativi. Login, recupero, logout, consensi, cancellazione e richieste dell'interessato non vanno esposti come deleghe.
+
+## Stato delle azioni
+
+| ID | Area | Azione | Perimetro | Base iniziale | Vincolo | Stato |
+|---|---|---|---|---|---|---|
+| fleet.list | Flotta | Consultare elenco e schede | boat | all | operational | Adattatore da implementare |
+| fleet.detail | Flotta | Aprire scheda imbarcazione | boat | all | operational | Adattatore da implementare |
+| discussion.read | Discussioni | Leggere messaggi correnti | boat | discussion | discussion | Adattatore da implementare |
+| discussion.history | Discussioni | Consultare lo storico dei messaggi | boat | discussion | discussion | Adattatore da implementare |
+| discussion.publish | Discussioni | Pubblicare un messaggio | boat | discussion | discussion | Adattatore da implementare |
+| discussion.reply | Discussioni | Rispondere a un messaggio | boat | discussion | discussion | Adattatore da implementare |
+| discussion.moderate | Discussioni | Rimuovere un messaggio | boat | discussionAdmin | discussion | Adattatore da implementare |
+| discussion.mark_read | Discussioni | Registrare la lettura | boat | discussion | discussion | Adattatore da implementare |
+| discussion.watermark | Discussioni | Ottenere la propria filigrana | own | discussion | discussion | Adattatore da implementare |
+| discussion.verify_watermark | Discussioni | Verificare la filigrana | global | discussionAdmin | discussion | Adattatore da implementare |
+| schedule.departures | Orari | Consultare Partenze | global | all | operational | Adattatore da implementare |
+| schedule.map | Orari | Consultare Mappa | global | all | operational | Adattatore da implementare |
+| schedule.trip_detail | Orari | Consultare dettaglio corsa e avvicendamenti | global | all | operational | Adattatore da implementare |
+| schedule.transits | Orari | Consultare Transiti e avvisi | global | all | operational | Adattatore da implementare |
+| crew.names | Orari | Consultare equipaggio nominativo | shared | all | — | Adattatore da implementare |
+| assignments.read | Assegnazioni | Consultare fasce | global | all | operational | Adattatore da implementare |
+| assignments.assign | Assegnazioni | Assegnare inizialmente una barca | global | admin | operational | Adattatore da implementare |
+| assignments.change | Assegnazioni | Cambiare barca nel turno | global | admin | operational | Adattatore da implementare |
+| assignments.correct | Assegnazioni | Correggere una fascia | global | admin | operational | Adattatore da implementare |
+| assignments.remove | Assegnazioni | Rimuovere una fascia | global | admin | operational | Adattatore da implementare |
+| assignments.copy | Assegnazioni | Copia da ieri | global | admin | operational | Adattatore da implementare |
+| assignments.confirm | Assegnazioni | Confermare turno operativo | global | admin | operational | Adattatore da implementare |
+| assignments.history | Assegnazioni | Consultare lo storico nominativo | global | admin | operational | Adattatore da implementare |
+| weather.read | Meteo lagunare | Consultare valori correnti e fonti | global | all | operational | Middleware collegato; verificare HTTP, client e revoca |
+| weather.history | Meteo lagunare | Consultare storico e grafici | global | all | operational | Middleware collegato; verificare HTTP, client e revoca |
+| tide.read | Marea | Consultare livello e previsioni | global | all | operational | Adattatore da implementare |
+| tide.history | Marea | Consultare storico e grafici | global | all | operational | Adattatore da implementare |
+| mose.read | Marea | Consultare MOSE | global | all | operational | Middleware collegato; verificare HTTP, client e revoca |
+| ordinances.open | Ordinanze | Aprire la sezione | global | all | — | Middleware collegato; verificare HTTP, client e revoca |
+| ordinances.read | Ordinanze | Consultare gli atti acquisiti | global | all | operational | Middleware collegato; verificare HTTP, client e revoca |
+| ordinances.history | Ordinanze | Ricercare nell'archivio | global | all | operational | Adattatore da implementare |
+| calendar.read | Calendario turni | Consultare il proprio calendario | own | all | calendar | Adattatore da implementare |
+| calendar.detail | Calendario turni | Consultare dettaglio turno | own | all | calendar | Adattatore da implementare |
+| calendar.history | Calendario turni | Consultare giornate conservate | own | all | calendar | Adattatore da implementare |
+| calendar.summary | Calendario turni | Consultare riepiloghi e indennità | own | all | calendar | Adattatore da implementare |
+| calendar.insert | Calendario turni | Inserire turno o riposo | own | all | calendar | Adattatore da implementare |
+| calendar.edit | Calendario turni | Modificare turno o riposo | own | all | calendar | Adattatore da implementare |
+| calendar.series | Calendario turni | Gestire serie di turni | own | all | calendar | Adattatore da implementare |
+| calendar.delete | Calendario turni | Eliminare turno o serie | own | all | calendar | Adattatore da implementare |
+| catalog.read | Calendario turni | Consultare catalogo e causali | global | all | calendar | Adattatore da implementare |
+| catalog.report | Calendario turni | Segnalare turno mancante | own | all | calendar | Adattatore da implementare |
+| swaps.board | Cambio turno | Consultare Bacheca della propria qualifica | qualification | swap | swap | Adattatore da implementare |
+| swaps.board_extended | Cambio turno | Consultare offerte di altre qualifiche autorizzate | shared | none | swap | Adattatore da implementare |
+| swaps.roster | Cambio turno | Consultare Prospetto condiviso | qualification | swap | swap | Adattatore da implementare |
+| swaps.practices | Cambio turno | Consultare le proprie pratiche | participant | swap | swap | Adattatore da implementare |
+| swaps.history | Cambio turno | Consultare storico delle proprie pratiche | participant | swap | swap | Adattatore da implementare |
+| swaps.publish | Cambio turno | Pubblicare un'offerta | own | swap | swap | Adattatore da implementare |
+| swaps.edit_offer | Cambio turno | Modificare offerta | own | swap | swap | Adattatore da implementare |
+| swaps.direct | Cambio turno | Proporre cambio privato | participant | swap | swap | Adattatore da implementare |
+| swaps.reply | Cambio turno | Rispondere a un'offerta | participant | swap | swap | Adattatore da implementare |
+| swaps.counter | Cambio turno | Inviare controproposta | participant | swap | swap | Adattatore da implementare |
+| swaps.accept | Cambio turno | Accettare o rifiutare proposta | participant | swap | swap | Adattatore da implementare |
+| swaps.cancel | Cambio turno | Annullare o ritirare pratica | participant | swap | swap | Adattatore da implementare |
+| swaps.draft | Cambio turno | Gestire bozza | own | swap | swap | Adattatore da implementare |
+| swaps.mail | Cambio turno | Preparare bozza email | participant | swap | swap | Adattatore da implementare |
+| swaps.cc | Cambio turno | Autorizzare copia conoscenza | own | swap | swap | Adattatore da implementare |
+| swaps.apply | Cambio turno | Confermare aggiornamento dei calendari | participant | swap | swap | Adattatore da implementare |
+| swaps.activity | Cambio turno | Consultare attività delle proprie pratiche | own | swap | swap | Adattatore da implementare |
+| swaps.mark_read | Cambio turno | Registrare lettura attività | own | swap | swap | Adattatore da implementare |
+| documents.read | Documenti utili | Consultare raccolta pubblicata | document | all | — | Adattatore da implementare |
+| documents.preview | Documenti utili | Aprire anteprima | document | all | — | Adattatore da implementare |
+| documents.download | Documenti utili | Scaricare documento | document | all | — | Adattatore da implementare |
+| documents.hidden | Documenti utili | Consultare documenti nascosti | document | admin | — | Adattatore da implementare |
+| documents.upload | Documenti utili | Caricare documento | global | admin | administrative | Adattatore da implementare |
+| documents.edit | Documenti utili | Modificare metadati | document | admin | administrative | Adattatore da implementare |
+| documents.replace | Documenti utili | Sostituire file | document | admin | administrative | Adattatore da implementare |
+| documents.publish | Documenti utili | Pubblicare documento | document | admin | administrative | Adattatore da implementare |
+| documents.hide | Documenti utili | Occultare documento | document | admin | administrative | Adattatore da implementare |
+| documents.reorder | Documenti utili | Riordinare raccolta | global | admin | administrative | Adattatore da implementare |
+| documents.delete | Documenti utili | Rimuovere documento | document | admin | administrative | Adattatore da implementare |
+| notifications.read | Notifiche | Consultare notifiche | own | all | — | Adattatore da implementare |
+| notifications.mark_read | Notifiche | Segnare notifiche come lette | own | all | — | Adattatore da implementare |
+| notifications.open | Notifiche | Aprire contenuto notificato | own | all | — | Adattatore da implementare |
+| favorites.read | Preferiti | Consultare preferiti | own | all | — | Adattatore da implementare |
+| favorites.write | Preferiti | Aggiungere e rimuovere preferiti | own | all | — | Adattatore da implementare |
+| preferences.read | Preferenze | Consultare preferenze | own | all | — | Adattatore da implementare |
+| preferences.home | Preferenze | Modificare ordine Home | own | all | — | Adattatore da implementare |
+| preferences.theme | Preferenze | Modificare tema | own | all | — | Adattatore da implementare |
+| guide.read | Guida all’uso | Consultare Guida all’uso | own | all | — | Adattatore da implementare |
+| preferences.colors | Preferenze | Gestire colori memorizzati | own | all | calendar | Adattatore da implementare |
+| admin.accounts | Gestione utenti | Consultare account | global | admin | administrative | Adattatore da implementare |
+| admin.approve | Gestione utenti | Approvare account | global | admin | administrative | Adattatore da implementare |
+| admin.edit | Gestione utenti | Modificare account | global | admin | administrative | Adattatore da implementare |
+| admin.reset | Gestione utenti | Disattivare account | global | admin | administrative | Adattatore da implementare |
+| admin.delete | Gestione utenti | Eliminare account | global | admin | administrative | Adattatore da implementare |
+| admin.reports_read | Gestione utenti | Consultare segnalazioni | global | admin | administrative | Adattatore da implementare |
+| admin.reports_review | Gestione utenti | Approvare o rifiutare segnalazioni | global | admin | administrative | Adattatore da implementare |
+| admin.reports_csv | Gestione utenti | Esportare CSV dei contributi | global | admin | administrative | Adattatore da implementare |
+| admin.usage | Gestione utenti | Consultare dati d’uso | global | admin | administrative | Adattatore da implementare |
+| admin.erasures | Gestione utenti | Consultare richieste di cancellazione | global | admin | administrative | Adattatore da implementare |
+| admin.backup | Gestione utenti | Scaricare backup cifrato | global | admin | administrative | Adattatore da implementare |
+
+Intestazione colonne: ID, area, azione, perimetro, base iniziale, vincolo, stato. La base iniziale delle voci non integrate è un'ipotesi di migrazione da confrontare con gli endpoint effettivi e non è attivabile.
+
+## Rollback
+Non pubblicare questo ramo. Finché nessuna regola operativa è stata pubblicata, il rollback è tornare allo SHA base. Dopo il rilascio definitivo il rollback deve congelare le scritture, ripristinare insieme versione del codice e snapshot coerente del database cifrato con regole, mandati e registro; mai ritornare ai gate legacy ignorando le revoche già attive. Il restore di una regola produce un nuovo evento. Testare la persistenza e l'archivio conflittuale con fixture.
+
+## Prossimi adattatori
+Flotta e Discussioni (ACL sul singolo record e tutte le proiezioni), Documenti (operazioni specifiche, bozze, file), Assegnazioni (diff verificato server e storico), Calendario/Cambi (titolarità e invarianti), Notifiche/Guida/Home, amministrazione e revisione client. Nessun pannello di grant è esposto prima di questa integrazione.

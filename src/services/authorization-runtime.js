@@ -1,0 +1,24 @@
+import db from '../config/database.js';
+import {initializeAuthorization,createAuthorization} from './authorization-policy.js';
+import {hasPrivacyConsent,requirePrivacy} from './privacy.js';
+import {BY_ID} from './authorization-catalog.js';
+
+// Integrazione di sviluppo: solo adattatori con vincoli realmente verificati.
+// Gli altri restano fuori dal resolver finché tutte le proiezioni sono migrate.
+initializeAuthorization(db);
+export const authorization=createAuthorization(db,{
+ privacy:(id,purpose)=>hasPrivacyConsent(id,purpose),
+ guard:({capability})=>['weather','mose','ordinances'].includes(capability.adapter)?[]:['Adattatore del dato non verificato.']
+});
+export function requireCapability(key){
+ return (req,res,next)=>{
+  if(!req.user)return res.status(401).json({error:'Autenticazione richiesta.'});
+  const result=authorization.decide(req.user.id,key);
+  res.set('Cache-Control','private, no-store');res.set('X-Authorization-Revision',String(result.revision));
+  // Il vincolo privacy mantiene il contratto HTTP già utilizzato dalla PWA.
+  const purpose=BY_ID.get(key)?.privacy;
+  if(purpose&&!hasPrivacyConsent(req.user.id,purpose))return requirePrivacy(purpose)(req,res,next);
+  if(!result.effective)return res.status(403).json({error:'Operazione non autorizzata.',code:'CAPABILITY_DENIED'});
+  next();
+ };
+}
