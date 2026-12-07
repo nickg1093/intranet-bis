@@ -1,0 +1,31 @@
+name: Diagnostica sorgente GTFS (sola lettura)
+on:
+  push:
+    branches: ['ops/v140-source-diagnostic']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Controlla URL ufficiale e destinazione, senza pubblicare
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          for (const host of ['alilaguna.it','www.alilaguna.it']) {
+            let url=new URL('https://'+host+'/attuale/alilaguna.zip');
+            try {
+              for(let i=0;i<6;i++) {
+                const r=await fetch(url,{headers:{'User-Agent':'ALI-Utility-GTFS/1.0',Accept:'application/zip'},signal:AbortSignal.timeout(20000),redirect:'manual'});
+                console.log(JSON.stringify({origin:url.origin,path:url.pathname,status:r.status,type:r.headers.get('content-type')}));
+                const loc=r.headers.get('location');
+                await r.body?.cancel();
+                if(!loc||r.status<300||r.status>=400)break;
+                const next=new URL(loc,url);
+                console.log(JSON.stringify({redirectOrigin:next.origin,redirectPath:next.pathname}));
+                if(next.protocol!=='https:'||!['alilaguna.it','www.alilaguna.it'].includes(next.hostname)){console.log('Destinazione fuori dalla lista autorizzata; non seguita.');break;}
+                url=next;
+              }
+            }catch(e){console.log('Errore rete:',e.message);}
+          }
+          JS
