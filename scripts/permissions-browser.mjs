@@ -27,9 +27,9 @@ async function adminPanel(p,u){
  await p.locator('[data-user-id="'+u.id+'"] .admin-permissions-open').click();
  await p.locator('#permission-dialog[open]').waitFor();await p.locator('[data-permission-id="assignments.change"]').waitFor();await loading(p);
 }
-const row=p=>p.locator('[data-permission-id="assignments.change"]');
-async function rule(p,mode,reason,name){
- await row(p).getByRole('button',{name:/Modifica permesso/}).click();await choose(p,'permission-mode',mode);
+const row=(p,cap='assignments.change')=>p.locator('[data-permission-id="'+cap+'"]');
+async function rule(p,mode,reason,name,cap='assignments.change'){
+ await row(p,cap).getByRole('button',{name:/Modifica permesso/}).click();await choose(p,'permission-mode',mode);
  await p.locator('#permission-reason').fill(reason);await p.locator('#permission-preview').click();await p.locator('#permission-impact').waitFor();await loading(p);
  await shot(p,name+'-anteprima');await p.locator('#permission-save').click();await p.locator('#permission-status').filter({hasText:'Regola salvata'}).waitFor();await loading(p);
  await shot(p,name+'-salvata');
@@ -73,6 +73,48 @@ try{
  await a.p.locator('#permission-history-back').click();await row(a.p).waitFor();await rule(a.p,'Eredita','Ripristino regola iniziale','09-eredita');
  await a.p.keyboard.press('Escape');await a.p.locator('#permission-dialog').waitFor({state:'hidden'});
  assert.equal(await a.p.locator('[data-user-id="'+m.u.id+'"] .admin-permissions-open').evaluate(n=>n===document.activeElement),true);
+ // Calendar: same browser session, separate synthetic account and private data.
+ const cal=await session('DEMO2');
+ try{
+  const path=base+'/api/shifts',oldDate='2026-11-23',nextDate='2026-11-25';
+  for(const [shift_date,code,note] of [[oldDate,'QAHISTORY','QA nota storica riservata'],[nextDate,'QAFUTURE','QA nota futura riservata']]){
+   const seed=await cal.c.request.post(path,{data:{shift_date,kind:'work',code,start_time:'06:00',end_time:'12:30',paid_minutes:390,note,color:'blue'}});
+   assert.equal(seed.status(),201,await seed.text());
+  }
+  await a.p.locator('#admin-search').fill(cal.u.matricola);
+  await a.p.locator('[data-user-id="'+cal.u.id+'"] .admin-permissions-open').click();
+  await a.p.locator('#permission-dialog[open]').waitFor();await loading(a.p);
+  await choose(a.p,'permission-section','Calendario turni');
+  await row(a.p,'calendar.detail').waitFor();
+  await cal.p.locator('[data-open-view="turni"]').click();await loading(cal.p);
+  const old=cal.p.locator('#shift-calendar .shift-chip').filter({hasText:'QAHISTORY'});
+  const future=cal.p.locator('#shift-calendar .shift-chip').filter({hasText:'QAFUTURE'});
+  const dialog=cal.p.locator('#shift-preview-modal');
+  const refresh=()=>cal.p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await future.click();await dialog.locator('.shift-private-note').filter({hasText:'QA nota futura riservata'}).waitFor();
+  await shot(cal.p,'11-calendario-dettaglio-iniziale');
+  await rule(a.p,'Nega','Revoca dettaglio calendario sintetico','12-calendario-revoca-dettaglio','calendar.detail');
+  await refresh();await dialog.waitFor({state:'hidden'});await future.waitFor();
+  assert.equal(await cal.p.locator('#shift-detail').textContent(),'');
+  await future.click();await dialog.getByText('Dettaglio del turno non autorizzato.').waitFor();
+  assert.equal(await dialog.locator('#shift-preview-edit').isVisible(),false);
+  assert.equal(await dialog.locator('.shift-private-note').count(),0);
+  await shot(cal.p,'13-calendario-dettaglio-negato');
+  await dialog.locator('#shift-preview-close').click();
+  await rule(a.p,'Eredita','Ripristino dettaglio calendario sintetico','14-calendario-eredita-dettaglio','calendar.detail');
+  await refresh();
+  await cal.p.waitForFunction(()=>document.querySelector('#shift-calendar .shift-chip[title="QAFUTURE"]')?.getAttribute('aria-label')?.includes('06:00'));
+  await future.click();await dialog.locator('.shift-private-note').filter({hasText:'QA nota futura riservata'}).waitFor();
+  await dialog.locator('#shift-preview-close').click();
+  await rule(a.p,'Nega','Revoca storico calendario sintetico','15-calendario-revoca-storico','calendar.history');
+  await refresh();await old.waitFor({state:'detached'});await future.waitFor();
+  assert.equal(await cal.p.locator('[data-date="'+oldDate+'"] .shift-day-number').isDisabled(),true);
+  await shot(cal.p,'16-calendario-storico-negato');
+  await rule(a.p,'Eredita','Ripristino storico calendario sintetico','17-calendario-eredita-storico','calendar.history');
+  await refresh();await old.waitFor();
+  assert.equal((await cal.c.request.get(base+'/api/auth/me')).status(),200);
+  await a.p.keyboard.press('Escape');await a.p.locator('#permission-dialog').waitFor({state:'hidden'});
+ }finally{await cal.c.close();}
  await a.p.locator('#admin-permission-profiles').click();await row(a.p).waitFor();
  await row(a.p).getByRole('button',{name:/Modifica permesso/}).click();await choose(a.p,'permission-mode','Consenti');
  await a.p.locator('#permission-reason').fill('Anteprima profilo senza salvataggio');await a.p.locator('#permission-preview').click();await a.p.locator('#permission-impact').waitFor();
@@ -85,6 +127,6 @@ try{
    await z.p.keyboard.press('Escape');await z.p.locator('#permission-section-choices').waitFor({state:'hidden'});assert.equal(await trigger.evaluate(n=>n===document.activeElement),true);
   }finally{await z.c.close();}
  }
- checks.push('grant via UI','use via UI','copy denied','confirm denied','revocation in existing session','audit log','inherit','profile impact','responsive/keyboard');
+ checks.push('grant via UI','use via UI','copy denied','confirm denied','revocation in existing session','audit log','inherit','profile impact','responsive/keyboard','calendar detail denial and restoration','calendar history denial and restoration','calendar stale detail cleared in existing session');
  console.log('PERMISSIONS_BROWSER_OK '+JSON.stringify(checks));
 }finally{await writeFile(out+'/results.json',JSON.stringify({checks,files},null,2));await browser.close();}
