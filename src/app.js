@@ -1,3 +1,4 @@
+import {seasonalHealth} from './services/seasonal-remote.js';
 import documentsRoutes from './routes/documents.routes.js';
 import notificationRoutes from './routes/notifications.routes.js';
 // Carica la configurazione locale prima dei moduli che leggono le variabili d'ambiente.
@@ -87,6 +88,8 @@ const authLimiter = rateLimit({
 app.get('/healthz', (req, res) => {
   const revision = process.env.RENDER_GIT_COMMIT;
   if (/^[a-f0-9]{40}$/i.test(revision || '')) res.set('X-Deploy-Commit', revision.slice(0, 12));
+  const data=seasonalHealth();
+  res.set('X-ALI-Data-Revision',data.revision).set('X-ALI-Feed-Id',data.feedId||'none').set('X-ALI-CSV-Id',data.csvId||'bootstrap').set('X-ALI-Feed-From',data.from||'none').set('X-ALI-Feed-Through',data.through||'none');
   res.set('Cache-Control', 'no-store').status(200).send('OK');
 });
 app.use(['/api/auth/login', '/api/auth/register', '/api/auth/verify-otp', '/api/auth/request-update-otp'], authLimiter);

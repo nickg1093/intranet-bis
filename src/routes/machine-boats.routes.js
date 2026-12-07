@@ -2,6 +2,7 @@ import { Router } from 'express';
 import db from '../config/database.js';
 import {requireCapability,authorization} from '../services/authorization-runtime.js';
 import {assignmentPermissions,canAssignment,canEditPlan,authorizePlan,requireAnyAssignment,assignmentDenied} from '../services/assignment-authorization.js';
+import {dataRevision} from '../services/gtfs-archive.js';
 import { getDepartures } from '../services/gtfs.service.js';
 import { addDays, validDate } from '../services/shift-math.js';
 import { getTideData } from '../services/tide.service.js';
@@ -20,7 +21,7 @@ const dateOrError = req => String(req.query.date || req.body?.service_date || ''
 // La mappa e l'elenco ricevono solo gli identificativi delle corse critiche.
 // I trasferimenti a vuoto non hanno un elemento da selezionare sulla mappa.
 const tripAlerts = data => data.items.filter(item => item.kind === 'corsa').map(item => ({
-  serviceDate: item.serviceDate, tripId: item.tripId, location: item.location,
+  serviceDate: item.serviceDate, tripId: item.tripId, feedId:item.feedId,dataRevision:item.dataRevision,location: item.location,
   status: item.status, threshold: item.threshold, action: item.action, continuity: item.continuity,
   direction: item.direction
 }));
@@ -28,23 +29,25 @@ const compactAlerts = data => ({ ...data, items: data.items.slice(0, 1), tripAle
 const detailedAlerts = data => ({ ...data, items: data.items.slice(0, 8), tripAlerts: tripAlerts(data) });
 
 router.get('/alerts', requireCapability('assignments.read'), async (req, res) => {
-  if (alertCache && Date.now() - alertCache.at < 55_000) {
+  if (alertCache && alertCache.revision===dataRevision() && Date.now() - alertCache.at < 55_000) {
     return res.json(req.query.detail === '1' ? detailedAlerts(alertCache.data) : compactAlerts(alertCache.data));
   }
   const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const dates = [addDays(date, -1), date, addDays(date, 1)];
-  const schedules = dates.map(getDepartures).filter(schedule => schedule.available);
+  let schedules = dates.map(getDepartures).filter(schedule => schedule.available);
+  const revision=dataRevision();
   const generation=assignmentGeneration;
   let plans = new Map(schedules.map(schedule=>[schedule.serviceDate,machinePlans(schedule.serviceDate,schedule)]));
   const assigned = window=>plans.has(window.serviceDate)?passageBoat(plans.get(window.serviceDate),window):null;
   const tide = await getTideData();
-  if(generation!==assignmentGeneration)plans=new Map(schedules.map(schedule=>[schedule.serviceDate,machinePlans(schedule.serviceDate,schedule)]));
+  if(revision!==dataRevision())schedules=dates.map(getDepartures).filter(s=>s.available);
+  if(generation!==assignmentGeneration||revision!==dataRevision())plans=new Map(schedules.map(schedule=>[schedule.serviceDate,machinePlans(schedule.serviceDate,schedule)]));
   if(!canAssignment(req.user.id,'read'))return res.status(403).json(assignmentDenied());
   const summary = transitAlerts(schedules, assigned, tide);
   const data = { ...summary, updated_at: new Date().toISOString(),
     tide_updated_at:tide.updated_at,forecast_updated_at:tide.forecast_updated_at,
     tide_available: tide.available, forecast_available: tide.forecast_available };
-  alertCache = { at: Date.now(), data };
+  alertCache = { at: Date.now(), revision:dataRevision(),data };
   res.set('Cache-Control', 'private, no-store')
     .json(req.query.detail === '1' ? detailedAlerts(data) : compactAlerts(data));
 });
@@ -55,10 +58,10 @@ router.get('/', requireCapability('assignments.read'), (req, res) => {
   const schedule = getDepartures(date);
   const state=machinePlans(date,schedule),tripAssignments=projectTripAssignments(state);
   if (req.query.compact === '1') return res.set('Cache-Control', 'no-store, private')
-    .json({ serviceDate: date, assignments: list.all(date), tripAssignments });
+    .json({ serviceDate: date,feedId:schedule.feedId,dataRevision:schedule.dataRevision,assignments: list.all(date), tripAssignments });
   const machines = [...state.plans.keys()];
   const boats = db.prepare('SELECT id, nome, soglia_tronchetto FROM boats ORDER BY nome COLLATE NOCASE').all();
-  res.set('Cache-Control', 'no-store, private').json({ serviceDate: date, machines, boats, assignments: list.all(date), tripAssignments, plans:[...state.plans.values()].map(p=>publicPlan(p)),feedAvailable:schedule.available,feedMessage:schedule.message,availableCodes:canAssignment(req.user.id,'confirm')?state.availableCodes:[],permissions:assignmentPermissions(req.user.id),authorization_revision:authorization.revision() });
+  res.set('Cache-Control', 'no-store, private').json({ serviceDate: date,feedId:schedule.feedId,dataRevision:schedule.dataRevision,operationalStatus:schedule.operationalStatus,machines, boats, assignments: list.all(date), tripAssignments, plans:[...state.plans.values()].map(p=>publicPlan(p)),feedAvailable:schedule.available,feedMessage:schedule.message,availableCodes:canAssignment(req.user.id,'confirm')?state.availableCodes:[],permissions:assignmentPermissions(req.user.id),authorization_revision:authorization.revision() });
 });
 
 router.post('/confirm-operational',requireCapability('assignments.confirm'),(req,res)=>{

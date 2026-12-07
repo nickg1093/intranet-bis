@@ -112,13 +112,14 @@ export function crewTripInScope(date,trip,now=new Date()){
  const end=seconds(trip.terminus?.time||trip.stops?.at(-1)?.time);
  return end!=null&&end>86400+scope.second;
 }
-export function crewForRequest({date,code,tripId,at=null},now=new Date()){
+export function crewForRequest({date,code,tripId,at=null,feedId=null,revision=null},now=new Date()){
  if(!validDate(date)||!/^[A-Z0-9]{1,32}$/.test(code)||!tripId||tripId.length>128||at!==null&&!/^\d{2}:\d{2}$/.test(at))return {status:400};
  const scope=crewDateScope(date,now);if(!scope.current&&!scope.previous)return {status:403,reason:'CREW_DATE_SCOPE'};
  if(!shiftTemplate(code,date))return {status:404};
  const schedule=getDepartures(date),trip=schedule.trips.find(t=>t.id===tripId);
+ if(feedId&&feedId!==schedule.feedId||revision&&revision!==schedule.dataRevision)return {status:409,reason:'CREW_VERSION'};
  if(!schedule.available||!trip||!trip.duties.some(d=>d.code===code))return {status:404};
  if(!crewTripInScope(date,trip,now))return {status:403,reason:'CREW_DATE_SCOPE'};
  const data=db.transaction(()=>resolveCrew({trip,date,code,at,rows:calendarCrewRows(date),otherTrips:schedule.trips}))();
- return data?{status:200,data}:{status:404};
+ return data?{status:200,data:{...data,feedId:schedule.feedId,dataRevision:schedule.dataRevision}}:{status:404};
 }

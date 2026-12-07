@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import db from '../config/database.js';
-import {getDepartures} from './gtfs.service.js';
+import {getDepartures,machinePrefix} from './gtfs.service.js';
 import {serviceInstant,machinePassageWindows} from './schedule-transit.service.js';
 import {shiftCatalog,inPeriod} from './shift-catalog.service.js';
 import {machineContext,serviceSeconds,serviceTime,resolveAnchor,bandsFor,sliceBands,boatForInterval,manualContext} from './machine-boat-bands.js';
@@ -16,14 +16,10 @@ export function machineCatalogCodes(date){
  return [...new Set(shiftCatalog.filter(r=>inPeriod(r,date)).map(r=>r.turno_macchina).filter(code=>/^[A-Z0-9]{2,20}$/.test(code||'')))].sort();
 }
 function unresolvedCandidates(schedule){
- return new Set((schedule.trips||[]).filter(t=>t.machineAmbiguous||!t.machineShift).flatMap(t=>(t.duties||[]).map(d=>d.machine).filter(code=>code&&(t.routeId!=='A'&&t.routeId!=='B'||code.startsWith(t.routeId==='A'?'LA':'LB')))));
+ return new Set((schedule.trips||[]).filter(t=>t.machineAmbiguous||!t.machineShift).flatMap(t=>(t.duties||[]).map(d=>d.machine).filter(code=>code&&(!machinePrefix(t)||code.startsWith(machinePrefix(t))))));
 }
 // Convert existing estimated passage boundaries, not a new transfer model.
-const civilParts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
-function serviceSecondAt(date,instant){
- const parts=Object.fromEntries(civilParts.formatToParts(new Date(instant)).map(p=>[p.type,p.value]));
- return (Date.UTC(+parts.year,+parts.month-1,+parts.day,+parts.hour,+parts.minute,+parts.second)-Date.parse(date+'T00:00:00Z'))/1000;
-}
+function serviceSecondAt(date,instant){return (instant-serviceInstant(date,'00:00'))/1000;}
 export function extendMachineContext(ctx,date,windows,machine){
  if(ctx?.mode!=='gtfs'||ctx.ambiguous)return ctx;
  const relevant=windows.filter(w=>w.serviceDate===date&&w.machine===machine&&!w.machineAmbiguous&&w.kind==='vuoto_stimato');
@@ -37,7 +33,7 @@ export function machinePlans(date,schedule=getDepartures(date)){
  const initial=initialRows.all(date),changes=changesRows.all(date),confirmed=confirmedRows.all(date),events=new Map(latestEvents.all(date).map(e=>[e.machine_code,e.revision]));
  const operational=new Set(confirmed.map(r=>r.machine_code)),uncertain=unresolvedCandidates(schedule),catalog=machineCatalogCodes(date);
  const machines=[...new Set([...(schedule.trips||[]).map(t=>t.machineShift).filter(Boolean),...uncertain,...operational,...initial.map(r=>r.machine_code),...changes.map(r=>r.machine_code)])].sort();
- const canBeManual=code=>!uncertain.has(code)&&!(schedule.trips||[]).some(t=>!t.machineShift&&((t.routeId==='A'&&code.startsWith('LA'))||(t.routeId==='B'&&code.startsWith('LB'))));
+ const canBeManual=code=>!uncertain.has(code)&&!(schedule.trips||[]).some(t=>!t.machineShift&&(machinePrefix(t)?code.startsWith(machinePrefix(t)):t.duties?.some(d=>d.machine===code)));
  const windows=schedule.available?machinePassageWindows(schedule.trips||[],date):[];
  const plans=new Map();
  for(const machine of machines){
@@ -50,7 +46,7 @@ export function machinePlans(date,schedule=getDepartures(date)){
   const start=initial.find(r=>r.machine_code===machine),rows=changes.filter(r=>r.machine_code===machine);
   const bands=bandsFor(ctx,start,rows);
   const warnings=rows.filter(r=>!bands.some(b=>b.from_second===r.from_second&&b.verified)).map(r=>({time:serviceTime(r.from_second),message:'Riferimento non più verificabile: controlla l’assegnazione.'}));
-  const revision=hash([date,machine,start||null,rows,events.get(machine)||0,schedule.feedVersion,ctx.from,ctx.to,ctx.options,ctx.ambiguous,ctx.mode,operational.has(machine)]);
+  const revision=hash([date,machine,start||null,rows,events.get(machine)||0,schedule.feedId||schedule.feedVersion,schedule.dataRevision,ctx.from,ctx.to,ctx.options,ctx.ambiguous,ctx.mode,operational.has(machine)]);
   plans.set(machine,{machine,ctx,start,rows,bands,warnings,revision,confirmed:operational.has(machine),date});
  }
  const availableCodes=schedule.available?catalog.filter(code=>!operational.has(code)&&canBeManual(code)&&!(schedule.trips||[]).some(t=>t.machineShift===code)):[];
