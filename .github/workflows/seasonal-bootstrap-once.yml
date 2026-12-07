@@ -1,0 +1,79 @@
+name: Inizializzazione controllata seasonal-data v140
+on:
+  push:
+    branches: ['ops/v140-seasonal-bootstrap']
+permissions:
+  contents: write
+concurrency:
+  group: alilaguna-seasonal-data
+  cancel-in-progress: false
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'aaca9468d96204cead62d5e3770770f7896e0c27'
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+      - run: npm ci
+      - name: Confronta dati di avvio con la v139 Live e prepara archivio
+        run: |
+          set -euo pipefail
+          main='41297e91ec7e064bb08eca01eea69bcf1ca1e470'
+          test "$(git ls-remote --heads origin refs/heads/main | cut -f1)" = "$main"
+          test -z "$(git ls-remote --heads origin refs/heads/seasonal-data)"
+          git diff --exit-code "$main" HEAD -- resources/gtfs/alilaguna.json resources/shift-catalog.csv resources/shift-trips.csv resources/shift-allowances.csv resources/history/ resources/boats.csv
+          export BOOTSTRAP_ROOT="$RUNNER_TEMP/ali-seasonal-bootstrap"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import {join} from 'node:path';
+          import {planSeasonal} from './scripts/publish-seasonal.mjs';
+          import {readCatalogFiles} from './src/services/catalog-package.js';
+          import {bootstrapCsvPackage} from './src/services/shift-catalog.service.js';
+          import {bootstrapArchive} from './src/services/gtfs-archive.js';
+          import {digest} from './src/services/seasonal-gtfs.js';
+          import {getDepartures} from './src/services/gtfs.service.js';
+          import {createSeasonalReader} from './src/services/seasonal-remote.js';
+          const root=process.env.BOOTSTRAP_ROOT, files=readCatalogFiles('resources'), seed=bootstrapArchive();
+          assert.deepEqual(files,bootstrapCsvPackage.files,'CSV bootstrap diversi dai CSV approvati su main');
+          const result=await planSeasonal({root,files,download:false});
+          const m=result.manifest;
+          assert.equal(m.csvReport.status,'valid');
+          assert.equal(m.feeds.length,1);
+          assert.deepEqual(m.selections,seed.manifest.selections);
+          assert.equal(m.feeds[0].id,seed.feed.sourceHash);
+          for(const d of [...m.feeds,m.csv]){
+            const bytes=readFileSync(join(root,d.path));
+            assert.equal(bytes.length,d.bytes);assert.equal(digest(bytes),d.sha256);
+          }
+          assert.deepEqual(JSON.parse(readFileSync(join(root,m.csv.path))).files,files);
+          const normalized=data=>JSON.parse(JSON.stringify(data,(k,v)=>k==='dataRevision'?undefined:v));
+          const dates=['2026-11-24','2026-12-07','2027-04-30','2027-05-01'];
+          const before=dates.map(d=>normalized(getDepartures(d)));
+          const reader=createSeasonalReader({fetchFn:async url=>new Response(readFileSync(join(root,new URL(url).pathname.split('/contents/')[1])))});
+          const loaded=await reader.refresh({force:true});assert.equal(loaded.error,null);
+          assert.deepEqual(dates.map(d=>normalized(getDepartures(d))),before);
+          reader.close();
+          console.log(JSON.stringify({manifest:digest(readFileSync(join(root,'manifest.json'))),feed:m.feeds[0].id,csv:m.csv.id,selections:m.selections,unchangedDates:dates},null,2));
+          JS
+      - name: Pubblica solo il nuovo archivio immutabile
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote --heads origin refs/heads/main | cut -f1)" = '41297e91ec7e064bb08eca01eea69bcf1ca1e470'
+          test -z "$(git ls-remote --heads origin refs/heads/seasonal-data)"
+          export GIT_INDEX_FILE="$RUNNER_TEMP/ali-bootstrap-index"
+          git read-tree --empty
+          data="$RUNNER_TEMP/ali-seasonal-bootstrap"
+          git -C "$data" --git-dir="$GITHUB_WORKSPACE/.git" --work-tree="$data" add -A -- .
+          tree="$(git write-tree)"
+          git config user.name "ALI Utility dati stagionali"
+          git config user.email "actions@users.noreply.github.com"
+          commit="$(printf '%s\n' 'Inizializza archivio stagionale dai dati approvati v139' | git commit-tree "$tree")"
+          git push origin "$commit:refs/heads/seasonal-data"
+          echo "Commit dati $commit"
