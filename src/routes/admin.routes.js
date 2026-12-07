@@ -89,7 +89,7 @@ router.post('/users/:id/reset', (req, res) => {
     recordAccountAuthorizationChange(db,req.user.id,id,'Disattivazione account',{clearExceptions:true,clearMandates:true});
     db.prepare('DELETE FROM notification_admin_reads WHERE user_id=? OR item_key LIKE ?').run(id,'registration:'+id+':%');
     if(swapConsent(id).previous!=='unset')recordSwapConsent(id,'revoke',swapPolicy.version,swapPolicyHash);
-    db.prepare("UPDATE users SET active = 0, verified = 0, approved_at = NULL, approved_by = NULL, role = 'member', password_hash = ? WHERE id = ?")
+    db.prepare("UPDATE users SET active = 0, verified = 0, approved_at = NULL, approved_by = NULL, role = 'member', password_hash = ?, session_version = session_version + 1 WHERE id = ?")
       .run(bcrypt.hashSync(randomBytes(32).toString('hex'), 12), id);
   })();}catch(e){if(e.status)return res.status(e.status).json({error:e.message,code:e.code});throw e;}
   res.json({ success: true, message: 'Account disattivato. Può registrarsi di nuovo con la stessa matricola ed email.' });

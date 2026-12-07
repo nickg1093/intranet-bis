@@ -110,3 +110,12 @@ Riferimento esaminato: `aa7a9051c318fb9eec58285a21c75d392bfb3c99`; suite applica
 
 ## Aggiornamento pannello e Calendario
 Pannello Assegnazioni e anteprima effettiva: commit b89a377, workflow [317/317](https://github.com/nickg1093/intranet-bis/actions/runs/47794003549) e [browser](https://github.com/nickg1093/intranet-bis/actions/runs/47794005123). Le altre 10 capacità Calendario/catalogo sono collegate al resolver, all'API pannello e al client; prova specifica `tests/calendar-authorization.test.js`. In attesa dell'esito sul nuovo SHA. La tabella precedente rappresenta lo stato alla revisione indicata, non la release.
+
+
+## Avanzamento ripresa v138 — 7 dicembre 2026
+| Blocco | Evidenza | Stato |
+|---|---|---|
+| calendar.detail, calendar.history | CALENDAR_DELEGATION_OK; PERMISSIONS_BROWSER_OK sullo SHA b5fecb2: [HTTP 318/318](https://github.com/nickg1093/intranet-bis/actions/runs/47807544961), [browser e screenshot](https://github.com/nickg1093/intranet-bis/actions/runs/47807544929) | Collegato e verificato per revoca/ripristino, nota privata, storico e sessione già aperta |
+| Altre capacità Calendario e catalogo | tests/calendar-authorization.test.js | HTTP verificato; browser scritture/serie e proiezioni Home da completare |
+| Ciclo di vita account | tests/permission-panel.test.js: autoattribuzione, ultimo gestore, reset e riapprovazione | Protezioni aggiunte; esito dell'ultimo SHA da accertare; mandato autonomo, revoca del consenso e ripristino complessivo da completare |
+| Cambi, Prospetto e Bacheca | Adattatore ancora non integrato | Non abilitato dal pannello: pubblico, partecipanti, consenso e proiezioni da verificare |

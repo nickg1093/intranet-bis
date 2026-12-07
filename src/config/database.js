@@ -59,6 +59,7 @@ nativeDb.exec(`
     ,approved_by INTEGER
     ,privacy_ack_at TEXT
     ,sensitive_consent_at TEXT
+    ,session_version INTEGER NOT NULL DEFAULT 0
   );
   CREATE TABLE IF NOT EXISTS otps (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -245,6 +246,7 @@ for (const [name, definition] of [
   ,['approved_by', 'INTEGER']
   ,['privacy_ack_at', 'TEXT']
   ,['sensitive_consent_at', 'TEXT']
+  ,['session_version', 'INTEGER NOT NULL DEFAULT 0']
 ]) {
   if (!userColumns.has(name)) {
     nativeDb.exec(`ALTER TABLE users ADD COLUMN ${name} ${definition}`);

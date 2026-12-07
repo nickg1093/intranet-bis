@@ -64,6 +64,7 @@ test('Pannello HTTP: mandato distinto, anteprima effettiva, concessione, conflit
   db.prepare('UPDATE users SET active=1,verified=1 WHERE id=?').run(member);
   assert.equal((await mutation(a,accounts+member+'/approve','POST',{professional_role:'sailor',role:'member'})).status,200);
   assert.equal(authorization.decide(member,'assignments.change').effective,false);
+  assert.equal((await call(m,'/api/auth/me')).status,401,'A reset JWT must remain invalid after reapproval');
   assert.equal(db.prepare('SELECT count(*) n FROM authorization_mandates WHERE actor_id=?').get(member).n,0);
   console.log('PERMISSION_ACCOUNT_LIFECYCLE_OK');
   console.log('PERMISSION_PANEL_HTTP_OK');

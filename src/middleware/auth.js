@@ -44,8 +44,8 @@ export function requireAuth(req, res, next) {
 
   try {
     const decoded = jwt.verify(token, getJwtSecret());
-    const account = db.prepare('SELECT id, role, professional_role, group_name, active, verified, approved_at FROM users WHERE id = ?').get(decoded.id);
-    if (!account || account.active !== 1 || account.verified !== 1 || !account.approved_at) throw new Error('Account non attivo');
+    const account = db.prepare('SELECT id, role, professional_role, group_name, active, verified, approved_at, session_version FROM users WHERE id = ?').get(decoded.id);
+    if (!account || account.active !== 1 || account.verified !== 1 || !account.approved_at || (decoded.session_version??0)!==account.session_version) throw new Error('Account non attivo');
     req.user = { ...decoded, role: account.role, professional_role: account.professional_role, group_name: account.group_name };
     res.set('Cache-Control', 'no-store, private');
     next();
