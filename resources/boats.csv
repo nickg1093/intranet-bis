@@ -1,5 +1,5 @@
 #dati imbarcazioni;;;;;;;
-nome;portata_passeggeri;equipaggio;tronchetto;scomenzera;guglie;vhf_id;mmsi
+Nome;portata_passeggeri;equipaggio;tronchetto;scomenzera;guglie;Call Sign;MMSI
 ALILAGUNA 1;100;2;90;55;;IVZQ;247521200
 ALILAGUNA 2;93;2;85;50;;IVZU;247521300
 ALILAGUNA 3;87;2;85;50;;ITHT;
