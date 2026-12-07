@@ -4,7 +4,7 @@ import {initDocuments,activateDocuments,deactivateDocuments,endDocumentSession,r
 import {initDetailDialogs,closeDetailDialog} from './detail-dialog.js?v=2';
 import {initHeaderNavigation} from './header-navigation.js?v=2';
 import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=73';
-import {initCatalogReports,openCatalogReports} from './shift-catalog-reports-ui.js?v=65';
+import {initCatalogReports,openCatalogReports,updateCatalogContributionAccess} from './shift-catalog-reports-ui.js?v=66';
 import {initSwapActivity,setSwapActivityUser,clearSwapActivityNotice} from './shift-swap-activity.js?v=66';
 import { formatInstant } from './date-format.js';
 import { activateSwapView, deactivateSwapView, handleSwapBack, requestSwapHome, openNotificationProposal } from './shift-swaps-ui.js?v=92';
@@ -24,7 +24,7 @@ import { moseEventTime } from './mose-event.js';
 import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded,handleScheduleBack } from './schedule-ui.js?v=14';
 import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=5';
 import { refreshTransitAlerts, setAssignmentRole, refreshAssignmentsIfNeeded } from './machine-assignments-ui.js?v=14';
-import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=80';
+import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=81';
 import { askConfirm, showNotice, beginAction, withLoading } from './ui-feedback.js';
 import { initOnboarding } from './onboarding.js?v=3';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';
@@ -857,7 +857,7 @@ function renderBoatSummary() {
   }
   renderTransitPassages(container.querySelector('#boat-transit-comparison'),{boat,tide:tideData,basis:transitBasis(),onGraph:focusTideGraph,headingTag:'h5'});
   if (!reportsReadOnly()) appendBoatDiscussion(container, boat.id);
-  container.querySelector('#btn-boat-favorite').hidden=currentUser?.favorites_access?.write===false;
+
   container.querySelector('#btn-boat-favorite').addEventListener('click', async event => {
     const wasFavorite = favoriteBoatIds.has(Number(boat.id));
     if (!await askConfirm(`${wasFavorite ? 'Rimuovere' : 'Aggiungere'} ${boat.nome} ${wasFavorite ? 'dalle' : 'alle'} preferite?`, wasFavorite ? 'Rimuovi' : 'Aggiungi')) return;
@@ -974,8 +974,9 @@ async function loadUser({ announce = true } = {}) {
   if(currentUser&&currentUser.id!==u.id){location.reload();return;}
   const changed=currentUser&&currentUser.authorization_revision!==u.authorization_revision;
   currentUser = u;
+  updateCatalogContributionAccess(u.catalog_report);
   
-  document.getElementById('btn-favorites').hidden=u.favorites_access?.read===false;
+
   if(u.role!=='admin'){closePermissionPanel();if(adminEdit)finishAdminEditor();document.getElementById('modal-admin').hidden=true;adminUsers=[];++adminLoadRequest;}
   setPreferenceAccount(u.id);
   applyAccountTheme(u.theme);

@@ -68,7 +68,7 @@ router.patch('/users/:id', (req, res) => {
   if (!['admin', 'member'].includes(role) || !['captain', 'sailor', 'inspector'].includes(professionalRole) || (group != null && (typeof group !== 'string' || group.trim().length < 2 || group.trim().length > 50))) {
     return res.status(400).json({ error: 'Ruolo o gruppo non valido.' });
   }
-  if (id === req.user.id && (role !== user.role || professionalRole !== user.professional_role)) return res.status(403).json({ error: 'La modifica del proprio profilo di accesso richiede un altro gestore.' });
+  if (id === req.user.id && role !== 'admin') return res.status(400).json({ error: 'Non puoi revocare il tuo ruolo amministratore.' });
   try{db.transaction(()=>{
     db.prepare('UPDATE users SET role = ?, professional_role = ?, group_name = COALESCE(?, group_name) WHERE id = ?').run(role, professionalRole, group?.trim() ?? null, id);
     if(role!==user.role||professionalRole!==user.professional_role)recordAccountAuthorizationChange(db,req.user.id,id,'Variazione profilo account');

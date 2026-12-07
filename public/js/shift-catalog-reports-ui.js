@@ -21,6 +21,9 @@ function read(){
 }
 function close(){if(busy)return;epoch++;closePickers();$('dialog').close();$('form').reset();$('form').hidden=true;$('list').replaceChildren();selected=null;error();if(mode==='admin')document.getElementById('modal-admin').hidden=false;returnFocus?.focus();returnFocus=null;}
 function start(next){returnFocus=document.activeElement;mode=next;selected=null;epoch++;error();if(mode==='admin')document.getElementById('modal-admin').hidden=true;$('status').textContent='';$('form').hidden=true;$('admin').hidden=mode!=='admin';$('title').textContent=mode==='admin'?'Segnalazioni turni':'Segnala turno mancante';if(!$('dialog').open)$('dialog').showModal();}
+export function updateCatalogContributionAccess(allowed){
+ if(!allowed&&mode==='member'&&$('dialog').open){if(busy){epoch++;$('dialog').close();$('form').reset();$('form').hidden=true;selected=null;closePickers();}else close();}
+}
 export function openCatalogContribution(turn,date){
  if(busy)return;start('member');fill(turn);$('help').textContent='Completa i dati del turno osservato il '+formatDate(date)+'. Le date di validità e i dettagli sconosciuti possono restare vuoti. Verranno verificati dall’amministratore. Non vengono inviati note, indennità o il tuo calendario.';
  $('linea').focus();
