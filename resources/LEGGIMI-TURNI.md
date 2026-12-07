@@ -18,7 +18,7 @@ Il sistema **non interpreta fotografie**, non importa prospetti automaticamente 
 2. Se il vecchio turno scade il 30/11/2026, imposta `valido_al=30/11/2026`.
 3. **Copia** la vecchia riga, aggiorna gli orari e imposta `valido_dal=01/12/2026`; lascia `valido_al` vuoto se senza scadenza.
 4. Tocca `shift-trips.csv` solo se cambiano le corse o i cambi. Una associazione GTFS invariata puo attraversare due versioni consecutive dello stesso turno.
-5. Fai commit e push dei CSV su GitHub; attendi il risultato verde di **Verifica applicazione**. Poi segui la normale pubblicazione GitHub/Render.
+5. Fai commit e push dei due CSV su GitHub, preferibilmente insieme. In Actions consulta **Aggiorna GTFS Alilaguna** e il rapporto. Non serve un deploy di codice per i successivi aggiornamenti dei dati.
 
 Esempio **inventato, non un orario reale**:
 ```csv
@@ -35,13 +35,31 @@ Arancio;LAA1;06:15;12:45;06:30;LAA0;Salute;San Marco;;01/12/2026;;prospetto nuov
 - `linea` non e limitata ad Arancio/Blu (es. `20`, `5.1`, `Gite`). Codici turno in maiuscolo, 1–32 caratteri alfanumerici.
 - `turno_macchina` indica un codice (es. `LAA0`), **non** la barca. I campi pontile, cavana e attivita possono rimanere vuoti.
 - Per i servizi che **non hanno corse nel GTFS**, compila solamente `shift-catalog.csv`. Non inventare `trip_id`.
-- In `shift-trips.csv` il `trip_id` deve comparire nel GTFS effettivamente pubblicato. Se cambiano le corse nel feed ufficiale, serve aggiornare anche il GTFS dell'app: compilare il solo CSV non basta a creare le nuove corse.
+- In `shift-trips.csv` il `trip_id` deve comparire nel GTFS effettivamente pubblicato. Se cambiano le corse, usa i nuovi `trip_id` dell'inventario `ali-seasonal-corse.csv` allegato al workflow. Il GTFS viene acquisito e convertito automaticamente; il CSV non crea corse.
 - `shift-allowances.csv`: `qualifica` = `captain`, `sailor`, `inspector`, `*`; `linea` e `codice` accettano `*`; `automatico=1` attiva la spunta, `0` la lascia manuale, `min_ore_retribuite` e in minuti. Date vuote = indennita permanente. Il buono pasto NON va nel CSV: resta calcolato dalle 6h30 retribuite nel codice.
 
-## Controllo automatico e pubblicazione
+## Cambio stagionale: cosa fare
 
-Dopo ogni commit GitHub Actions esegue `shifts:check` e i test; non devi lanciare comandi locali. Le verifiche segnalano nome del file, riga e tipo di errore, senza cambiare i tuoi file. Se il risultato e rosso, correggi prima di pubblicare in produzione.
+1. Quando arriva l'avviso del nuovo GTFS, apri GitHub → Actions → **Aggiorna GTFS Alilaguna**. Nel riepilogo trovi i periodi effettivi, i feed selezionati e gli esiti; negli artefatti trovi il rapporto e l'inventario delle corse con ID, direzioni, fermate e orari.
+2. Aggiorna `resources/shift-catalog.csv` e `resources/shift-trips.csv`, delimitando le vecchie validità e aggiungendo le nuove righe. Aggiorna `shift-allowances.csv` solo se cambiano le regole.
+3. Carica i file su main senza cambiare intestazioni o separatore. L'azione riparte anche se ne cambia uno solo.
+4. Leggi il rapporto: **valid** = pacchetto pubblicabile; **waiting** = feed del periodo non ancora disponibile; **error** = correggere file e riga indicati; **waiting-open** = coda di un periodo aperto non ancora verificabile. L'ultima coppia coerente resta attiva nelle sue date.
+5. Il riepilogo deve confermare il consumo su Render del manifest atteso. In caso contrario l'aggiornamento non è verificato: controlla il workflow e gli avvisi amministrativi. Il lettore controlla i dati ogni cinque minuti.
 
-I vecchi prospetti in `resources/history/` restano disponibili; se aggiungi nuovi archivi `shift-catalog-*.csv` o `shift-trips-*.csv`, vengono letti senza scrivere date o nomi nel codice. Per gli aggiornamenti ordinari basta conservare piu versioni nello stesso CSV.
+## Come funziona
 
-I turni personali gia salvati non vengono sovrascritti; per quelli futuri e possibile chiedere esplicitamente il riallineamento. Le assegnazioni barca-turno macchina rimangono nella PWA, separate dai CSV. Render deve eseguire un nuovo deploy per leggere i CSV pubblicati: se Auto Deploy non e attivo, il deploy resta manuale.
+Il workflow quotidiano (04:23 UTC) scarica lo ZIP ufficiale, valida le tabelle e deduplica per SHA-256. Le versioni normalizzate e i pacchetti CSV immutabili sono nel ramo `seasonal-data`; il manifest è l'unico puntatore di pubblicazione. Il feed incorporato nel codice è solo il bootstrap documentato 28/10/2026–30/04/2027. Non modificarlo a mano.
+
+In Orari → Partenze / Mappa scegli la data di servizio. Una nuova decorrenza ufficiale successiva prende precedenza solo nel suo intervallo; le sovrapposizioni non dimostrabili conservano il feed già verificato e producono un avviso. Non si presume che la versione o gli ID più recenti siano giusti per ogni giorno. Le corse oltre 24:00 appartengono alla data di servizio precedente; il calendario applica anche le eccezioni festive.
+
+Il GTFS può essere pubblicato senza il nuovo prospetto: orari e mappa restano consultabili; le associazioni operative assenti non sono inventate. In assenza di servizio programmato non si confonde il giorno vuoto con un feed non disponibile. La consultazione nominativa dell'equipaggio resta soggetta ai permessi e alla giornata di servizio consentita.
+
+## Recupero amministrativo
+
+Actions → Aggiorna GTFS Alilaguna → Run workflow:
+- `update`: ripete il controllo della fonte e dei CSV.
+- `approve`: solo con evidenza ufficiale della decorrenza, specifica hash, data iniziale e finale di un feed archiviato.
+- `rollback`: specifica un commit precedente del ramo dati. Il manifest torna alla selezione e al pacchetto validi, gli oggetti restano archiviati; l'automatismo si sospende.
+- `resume`: riprende la pubblicazione dopo avere verificato la fonte e corretto i CSV.
+
+Non riscrivere gli archivi esistenti o cancellare le righe storiche. I turni personali, le assegnazioni di barche e i dati salvati non sono modificati dal lettore. Non usare il vecchio comando `gtfs:apply` per sostituire il bootstrap.

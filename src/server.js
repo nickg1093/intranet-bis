@@ -1,3 +1,4 @@
+import {startSeasonalReader,stopSeasonalReader} from './services/seasonal-remote.js';
 import {startMoseCollector,stopMoseCollector} from './services/mose.service.js';
 import app from './app.js';
 import db, { persistInitialDatabase, persistPendingWrites, hasArchiveConflict, onArchiveConflict } from './config/database.js';
@@ -18,6 +19,7 @@ const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 // prima che il controllo di salute possa dichiarare il servizio pronto.
 const importedBoats = await syncBoatsFromCsv(db, path.join(projectRoot, 'resources', 'boats.csv'));
 console.log(`Imbarcazioni caricate dal CSV: ${importedBoats}`);
+await startSeasonalReader();
 syncAllRosters();
 pruneExpiredOtps(db);
 try { await persistInitialDatabase(); } catch(error) { await retryStartup(error,db); }
@@ -54,7 +56,7 @@ async function closeGracefully(signal) {
   const deadline=setTimeout(()=>{console.error('Tempo di chiusura esaurito: ultimo consolidamento non confermato.');process.exit(1);},25_000);
   deadline.unref();
   try {
-    await drainAndPersist(server,[stopTideCollector,stopMeteoCollector,stopMoseCollector,stopRosterSync],async () => {
+    await drainAndPersist(server,[stopTideCollector,stopMeteoCollector,stopMoseCollector,stopRosterSync,stopSeasonalReader],async () => {
       // A stale instance must never flush its database over the newer archive.
       // Requests not durably saved receive 503; Render restarts and restores
       // the authoritative snapshot before accepting traffic again.

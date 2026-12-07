@@ -7,7 +7,7 @@ const root=path.resolve(import.meta.dirname,'..');
 process.env.NODE_ENV='test';process.env.CREW_CALENDAR_ENABLED='1';process.env.CREW_CALENDAR_APPROVED_VERSION='crew-calendar-v2';process.env.GITHUB_TOKEN='';process.env.GITHUB_DATA_REPO='';process.env.DATA_ENCRYPTION_KEY='';
 process.env.JWT_SECRET='synthetic-local-review-fixture-only';
 const tempDir=await mkdtemp(path.join(os.tmpdir(),'ali-review-'));process.env.DB_PATH=path.join(tempDir,'review.sqlite');
-const instant=Date.parse('2026-11-24T09:00:00Z'),NativeDate=Date;
+let instant=Date.parse('2026-11-24T09:00:00Z');const NativeDate=Date;
 globalThis.Date=class extends NativeDate {constructor(...args){super(...(args.length?args:[instant]));}static now(){return NativeDate.now();}};
 globalThis.fetch=async()=>{throw Error('External sources disabled in review fixture');};
 const {default:db}=await import('../src/config/database.js');
@@ -104,10 +104,55 @@ fixture.put('/__qa/legacy-machine-change',requireAuth,(req,res)=>{
  db.prepare('INSERT INTO machine_boat_changes(service_date,machine_code,from_second,boat_id,anchor_kind,trip_id,stop_sequence,stop_id,anchor_time,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?)').run(service_date,machine_code,anchor.second,boat_id,'stop',anchor.trip_id,anchor.stop_sequence,anchor.stop_id,anchor.anchor_time,req.user.id);
  res.json({success:true,anchor});
 });
+if(process.env.QA_SEASONAL_FIXTURE==='1'){
+ const {planSeasonal}=await import('./publish-seasonal.mjs');
+ const {summerZip,summerCsv}=await import('../tests/fixtures/seasonal-feed.js');
+ const {bootstrapCsvPackage}=await import('../src/services/shift-catalog.service.js');
+ const {createSeasonalReader}=await import('../src/services/seasonal-remote.js');
+ const {digest}=await import('../src/services/seasonal-gtfs.js');
+ const {machinePassageWindows}=await import('../src/services/schedule-transit.service.js');
+ const summerDate='2027-05-01';
+ for(const [matricola,nome,cognome,profession,code,start,end] of [
+  ['CREWS1','Alice','EstateQA','captain','LRX2','09:45','10:15'],
+  ['CREWS2','Bruno','EstateQA','sailor','LRX3','10:15','11:00'],
+  ['CREWS3','Carlo','EstateQA','captain','LRX1','08:00','12:00']]){
+  const id=db.prepare("INSERT INTO users(matricola,nome,cognome,email,password_hash,verified,approved_at,professional_role,role) VALUES(?,?,?,?,?,1,CURRENT_TIMESTAMP,?,'member')").run(matricola,nome,cognome,matricola+'@example.invalid',bcrypt.hashSync('DemoPassword!8',4),profession).lastInsertRowid;
+  for(const [purpose,policy]of Object.entries(policies))db.prepare('INSERT INTO privacy_events(user_id,purpose,choice,version,policy_hash,policy_text) VALUES(?,?,?,?,?,?)').run(id,purpose,'accept',policy.version,policyHash(purpose),JSON.stringify(policy));
+  for(const [notice,version]of Object.entries(reminderVersions))db.prepare('INSERT INTO user_notice_preferences(user_id,notice_id,version) VALUES(?,?,?)').run(id,notice,version);
+  db.prepare("INSERT INTO personal_shifts(user_id,shift_date,code,kind,start_time,end_time,paid_minutes,note) VALUES(?,?,?,'work',?,?,60,'Nota fixture privata')").run(id,summerDate,code,start,end);
+ }
+ const firstBoat=db.prepare('INSERT INTO boats(nome,portata_passeggeri,soglia_tronchetto,soglia_guglie) VALUES(?,100,50,50)').run('QA Barca Prima').lastInsertRowid;
+ const secondBoat=db.prepare('INSERT INTO boats(nome,portata_passeggeri,soglia_tronchetto,soglia_guglie) VALUES(?,100,55,55)').run('QA Barca Seconda').lastInsertRowid;
+ db.prepare('INSERT INTO machine_boats(service_date,machine_code,boat_id,updated_by) VALUES(?,?,?,?)').run(summerDate,'LRX0',firstBoat,user);
+ db.prepare('INSERT INTO machine_boat_changes(service_date,machine_code,from_second,boat_id,anchor_kind,trip_id,stop_sequence,stop_id,anchor_time,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?)').run(summerDate,'LRX0',39600,secondBoat,'departure','R_NEXT',1,'S2','11:00:00',user);
+ fixture.put('/__qa/seasonal/clock',requireAuth,(req,res)=>{
+  if(req.user.role!=='admin')return res.sendStatus(403);
+  const target={'winter':'2026-11-24T09:00:00Z','summer':'2027-05-01T05:30:00Z'}[req.body.season];
+  if(!target)return res.sendStatus(400);
+  instant=Date.parse(target);res.json({instant});
+ });
+ fixture.get('/__qa/seasonal/passages',requireAuth,(req,res)=>{
+  if(req.user.role!=='admin')return res.sendStatus(403);
+  const schedule=getDepartures(summerDate),state=machineResolver.machinePlans(summerDate,schedule);
+  res.json(machinePassageWindows(schedule.trips,summerDate).map(w=>({...w,boat:machineResolver.passageBoat(state,w)})));
+ });
+ const dir=path.join(tempDir,'seasonal'),seed=bootstrapCsvPackage.files;
+ await planSeasonal({root:dir,files:seed,download:false,zip:summerZip()});
+ const reader=createSeasonalReader({fetchFn:async url=>new Response(await readFile(path.join(dir,new URL(url).pathname.split('/contents/')[1])))});
+ if((await reader.refresh({force:true})).error)throw Error('Fixture stagionale non inizializzata');
+ const state=()=>({shifts:digest(JSON.stringify(db.prepare('SELECT * FROM personal_shifts ORDER BY id').all())),boats:digest(JSON.stringify(db.prepare('SELECT * FROM machine_boats ORDER BY service_date,machine_code').all())),changes:digest(JSON.stringify(db.prepare('SELECT * FROM machine_boat_changes ORDER BY id').all()))});
+ fixture.get('/__qa/seasonal/state',requireAuth,(req,res)=>req.user.role==='admin'?res.json(state()):res.sendStatus(403));
+ fixture.put('/__qa/seasonal',requireAuth,async(req,res)=>{
+  if(req.user.role!=='admin')return res.sendStatus(403);
+  const result=await planSeasonal({root:dir,files:summerCsv(seed),download:false});
+  const read=await reader.refresh({force:true});
+  res.json({status:result.manifest.csvReport.status,reader:read,state:state()});
+ });
+}
 fixture.get('/api/tide/version',requireAuth,(_req,res)=>res.json({version:'review-'+revision,checked_at:new Date().toISOString()}));
 fixture.get('/api/tide',requireAuth,(_req,res)=>res.json(tide()));
 fixture.get('/api/machine-boats/alerts',requireAuth,(_req,res)=>{
-  const schedule=getDepartures(scenario.transitNow?'2026-12-06':'2026-11-24'),assigned=new Map(db.prepare(`SELECT m.service_date,m.machine_code,b.* FROM machine_boats m JOIN boats b ON b.id=m.boat_id`).all()
+  const schedule=getDepartures(process.env.QA_SEASONAL_FIXTURE==='1'?new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()):scenario.transitNow?'2026-12-06':'2026-11-24'),assigned=new Map(db.prepare(`SELECT m.service_date,m.machine_code,b.* FROM machine_boats m JOIN boats b ON b.id=m.boat_id`).all()
     .map(row=>[row.service_date+':'+row.machine_code,row]));
   const plan=machineResolver?.machinePlans(schedule.serviceDate,schedule);
   const summary=transitAlerts([schedule],plan?window=>machineResolver.passageBoat(plan,window):assigned,tide(),scenario.transitNow??instant);

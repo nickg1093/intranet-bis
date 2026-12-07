@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {chromium} from 'playwright';
+const base='http://127.0.0.1:3135',out=process.env.QA_SEASONAL_SW==='1'?'work/seasonal/browser-sw':'work/seasonal/browser';
+await mkdir(out,{recursive:true});
+const browser=await chromium.launch({headless:true,channel:'chrome'});
+const c=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:process.env.QA_SEASONAL_SW==='1'?'allow':'block'});
+await c.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
+const p=await c.newPage();p.setDefaultTimeout(20000);
+const checks=[],errors=[];p.on('pageerror',e=>errors.push(String(e)));
+const loading=()=>p.locator('#ui-loading').waitFor({state:'hidden'});
+const shot=async n=>p.screenshot({path:out+'/'+n+'.png',fullPage:true});
+const json=async url=>{const r=await c.request.get(base+url);assert.equal(r.status(),200);return r.json();};
+const setClock=async season=>{
+ const response=await c.request.put(base+'/__qa/seasonal/clock',{data:{season}});assert.equal(response.status(),200);
+ const data=await response.json();await p.evaluate(n=>globalThis.__qaSetClock(n),data.instant);
+};
+const openCrew=async (button,expected,forbidden,filename)=>{
+ await button.waitFor();await button.click();
+ const result=p.locator('#crew-result');await result.locator('h3').first().waitFor();
+ const value=await result.innerText();for(const name of expected)assert.ok(value.includes(name),value);
+ for(const name of forbidden)assert.ok(!value.includes(name),value);
+ await shot(filename);await p.locator('#crew-panel [data-crew-close]').click();
+ await p.locator('#crew-panel').waitFor({state:'hidden'});assert.equal(await result.textContent(),'');
+ return value;
+};
+const chooseDate=async date=>{
+ const wait=p.waitForResponse(r=>r.url().includes('/api/gtfs/departures?date='+date)&&r.status()===200);
+ await p.locator('#gtfs-service-date').fill(date);await p.locator('#gtfs-service-date').dispatchEvent('change');
+ await wait;await loading();
+};
+try{
+ assert.equal((await c.request.post(base+'/api/auth/login',{data:{matricola:'DEMO',password:'DemoPassword!8'}})).status(),200);
+ const before=await json('/__qa/seasonal/state');
+ await p.goto(base+'/');await p.waitForFunction(()=>document.getElementById('prof-mat')?.textContent==='DEMO');
+ if(process.env.QA_SEASONAL_SW==='1'){
+  await p.evaluate(async()=>{await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;});
+  await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
+  assert.ok(await p.evaluate(async()=>{const keys=await caches.keys();return keys.some(k=>k.startsWith('intranet-nav-'));}));
+  checks.push('Service worker attivo e cache popolata');
+ }
+ await p.locator('[data-open-view="orari"]').click();await loading();
+ await p.locator('#schedule-tab-list').click();
+ await p.locator('#gtfs-service-date').waitFor();await shot('01-inverno');
+ const allScope=p.locator('#gtfs-scope [data-scope=all]');if(await allScope.count())await allScope.click();
+ const reused='B_AERO_FERR_1';
+ await p.locator('#gtfs-list button[data-trip="'+reused+'"]').first().click();await loading();
+ await openCrew(p.locator('#schedule-rail button[data-crew-code=LBA1][data-crew-at="06:51"]').first(),['Mario EsempioA','Andrea EsempioB'],['EstateQA'],'09-inverno-avvicendamento');
+ await p.locator('#schedule-rail-close').click();await p.locator('#schedule-tab-list').click();
+ await setClock('summer');
+ await chooseDate('2027-05-01');
+ await p.locator('#gtfs-source-state').filter({hasText:'Associazioni operative non ancora disponibili'}).waitFor();
+ assert.equal(await p.locator('#gtfs-line-filter option[value="R"]').count(),1);
+ await p.locator('#gtfs-list button[data-trip="R_NEW"]').waitFor();await shot('02-estate-senza-csv');
+ checks.push('Partenze e linea Rossa senza CSV');
+ await p.locator('#gtfs-list button[data-trip="R_NEW"]').click();await loading();
+ await p.locator('#schedule-rail').waitFor();await p.locator('#schedule-rail').filter({hasText:'Tronchetto nuovo pontile'}).waitFor();
+ await shot('03-mappa-senza-csv');checks.push('Mappa e fermate della nuova versione');
+ await p.locator('#schedule-rail-close').click();await p.locator('#schedule-tab-list').click();
+ await p.locator('#gtfs-list button[data-trip="'+reused+'"]').first().click();await loading();
+ await p.locator('#schedule-rail').filter({hasText:'Pontile QA avvicendamento'}).waitFor();
+ assert.equal(await p.locator('#schedule-rail button[data-crew-at]:not([data-crew-at=""])').count(),0);
+ await shot('10-id-riutilizzato-senza-csv');await p.locator('#schedule-rail-close').click();
+ const missingPassages=await json('/__qa/seasonal/passages');assert.ok(missingPassages.every(w=>w.kind==='corsa'&&!w.boat?.id));
+ await p.locator('#schedule-tab-assignments').click();
+ await p.locator('#machine-service-date').fill('01/05/2027');await p.locator('#machine-service-date').dispatchEvent('change');await loading();
+ await shot('04-assegnazioni-senza-csv');
+ assert.equal((await json('/api/gtfs/departures?date=2027-05-01')).operationalStatus,'unavailable');
+ const applied=await (await c.request.put(base+'/__qa/seasonal',{data:{}})).json();assert.equal(applied.status,'valid');assert.equal(applied.reader.error,null);assert.deepEqual(applied.state,before);
+ await p.reload();await p.waitForFunction(()=>document.getElementById('prof-mat')?.textContent==='DEMO');await loading();
+ if(await p.locator('[data-open-view="orari"]').isVisible()){await p.locator('[data-open-view="orari"]').click();await loading();}
+ await p.locator('#schedule-tab-list').click();await chooseDate('2027-05-01');
+ await p.locator('#gtfs-list').filter({hasText:'LRX1'}).waitFor();await shot('05-estate-csv-validi');
+ const next=await json('/api/gtfs/departures?date=2027-05-01');
+ assert.equal(next.trips.find(t=>t.id==='R_NEW').duties[0].code,'LRX1');
+ const invalidVersion=await c.request.get(base+'/api/crew?date=2027-05-01&trip=R_NEW&code=LRX1&feedId=wrong');assert.equal(invalidVersion.status(),409);
+ const other=await c.request.get(base+'/api/crew?date=2026-11-24&trip='+reused+'&code=LBA1');assert.equal(other.status(),403);
+ const listEntry=p.locator('#gtfs-list button[data-trip="'+reused+'"]').first().locator('..');
+ await openCrew(listEntry.locator('button[data-crew-code=LRX2]'),['Alice EstateQA'],['EsempioA','EsempioB'],'11-equipaggio-partenze');
+ await p.locator('#gtfs-list button[data-trip="'+reused+'"]').first().click();await loading();
+ await openCrew(p.locator('#schedule-rail button[data-crew-code=LRX2][data-crew-at="10:15"]').first(),['Alice EstateQA','Bruno EstateQA'],['EsempioA','EsempioB','06:51'],'12-estate-avvicendamento');
+ await p.locator('#schedule-rail-close').click();await p.locator('#schedule-tab-list').click();
+ const passages=await json('/__qa/seasonal/passages');
+ assert.equal(passages.find(w=>w.tripId==='R_NEW'&&w.kind==='corsa').boat.nome,'QA Barca Prima');
+ assert.equal(passages.find(w=>w.tripId==='R_NEXT'&&w.kind==='corsa').boat.nome,'QA Barca Seconda');
+ assert.ok(passages.some(w=>w.kind==='vuoto_stimato'&&w.boat?.nome==='QA Barca Prima'));
+ assert.ok(passages.some(w=>w.kind==='vuoto_stimato'&&w.boat?.nome==='QA Barca Seconda'));
+ checks.push('Avvicendamenti, equipaggio, transiti e cambio barca verificati tra stagioni');
+ checks.push('CSV applicati e privacy equipaggio invariata');
+ await p.locator('#schedule-tab-assignments').click();
+ await p.locator('#machine-service-date').fill('01/05/2027');await p.locator('#machine-service-date').dispatchEvent('change');
+ await p.locator('button[data-machine-plan="LRX0"]').waitFor();await loading();await shot('06-assegnazioni-csv-validi');
+ checks.push('Assegnazioni della stagione nuova');
+ await p.locator('#schedule-tab-transit').click();await p.locator('#schedule-transit-panel').waitFor();await shot('07-transiti');
+ await openCrew(p.locator('#schedule-transit-alerts button[data-crew-trip="R_NEW"][data-crew-code=LRX1]').first(),['Carlo EstateQA'],['EsempioA','EsempioB'],'13-equipaggio-transiti');
+ const cc=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+ try{
+  await cc.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
+  assert.equal((await cc.request.post(base+'/api/auth/login',{data:{matricola:'CREWS1',password:'DemoPassword!8'}})).status(),200);
+  const cp=await cc.newPage();await cp.goto(base+'/');await cp.waitForFunction(()=>document.getElementById('prof-mat')?.textContent==='CREWS1');
+  await cp.locator('[data-open-view="turni"]').click();
+  await cp.locator('#shift-calendar [data-date="2027-05-01"] .shift-day-number').click();
+  const detail=cp.locator('#shift-preview-modal');await detail.waitFor();
+  const code=detail.locator('button[data-crew-trip="'+reused+'"][data-crew-code=LRX2][data-crew-at=""]').first();
+  const target=code.locator('xpath=ancestor::details[1]');await target.waitFor({state:'attached'});if(!await target.evaluate(e=>e.open))await target.locator('summary').click();
+  await code.click();const crew=cp.locator('#crew-result');await crew.locator('h3').first().waitFor();assert.match(await crew.innerText(),/Alice EstateQA/);assert.doesNotMatch(await crew.innerText(),/EsempioA|EsempioB/);
+  await cp.screenshot({path:out+'/14-equipaggio-calendario.png',fullPage:true});
+ }finally{await cc.close();}
+ await setClock('winter');
+ await p.locator('#schedule-tab-list').click();await chooseDate('2026-11-24');await p.locator('#gtfs-line-filter option[value="A"]').waitFor({state:'attached'});await shot('08-ritorno-inverno');
+ assert.equal(await p.locator('#gtfs-line-filter option[value="R"]').count(),0);
+ const scope=p.locator('#gtfs-scope [data-scope=all]');if(await scope.count())await scope.click();
+ await p.locator('#gtfs-list button[data-trip="'+reused+'"]').first().click();await loading();
+ await openCrew(p.locator('#schedule-rail button[data-crew-code=LBA1][data-crew-at="06:51"]').first(),['Mario EsempioA','Andrea EsempioB'],['EstateQA','10:15'],'15-ritorno-inverno-avvicendamento');
+ assert.deepEqual(await json('/__qa/seasonal/state'),before);checks.push('Storico e dati salvati immutati');
+ assert.deepEqual(errors,[]);
+ console.log(checks);
+}finally{await writeFile(out+'/report.json',JSON.stringify({checks,errors},null,2));await browser.close();}
