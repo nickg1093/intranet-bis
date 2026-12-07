@@ -9,6 +9,11 @@ on:
       - 'resources/shift-trips.csv'
       - 'resources/shift-allowances.csv'
       - 'resources/history/**'
+      - 'resources/boats.csv'
+      - 'resources/boats.columns.json'
+      - 'scripts/publish-fleet.mjs'
+      - 'src/services/fleet-package.js'
+      - 'src/services/boats-csv.js'
       - '.github/workflows/update-alilaguna-gtfs.yml'
   workflow_dispatch:
     inputs:
@@ -78,6 +83,8 @@ jobs:
           export SEASONAL_REPORT="$RUNNER_TEMP/ali-seasonal-report.md"
           export SEASONAL_RESULT="$RUNNER_TEMP/ali-seasonal-result.json"
           export SEASONAL_INVENTORY="$RUNNER_TEMP/ali-seasonal-corse.csv"
+          export FLEET_RESULT="$RUNNER_TEMP/ali-fleet-result.json"
+          node scripts/publish-fleet.mjs "$data"
           node scripts/publish-seasonal.mjs "$data"
       - name: Pubblica manifest e oggetti immutabili in un unico commit dati
         env:
@@ -105,12 +112,21 @@ jobs:
         run: |
           set -euo pipefail
           expected="$(sha256sum "$RUNNER_TEMP/ali-seasonal-data/manifest.json" | cut -d' ' -f1)"
+          expected_fleet="$(sha256sum "$RUNNER_TEMP/ali-seasonal-data/fleet-manifest.json" | cut -d' ' -f1)"
+          expected_boat_id="$(node -p "require(process.env.RUNNER_TEMP+'/ali-seasonal-data/fleet-manifest.json').active?.id || 'bootstrap'")"
           url="https://intranet-imbarcazioni-aziendali.onrender.com/healthz"
           for attempt in $(seq 1 36); do
             headers="$(curl -fsS --max-time 15 -D - -o /dev/null "$url" || true)"
             actual="$(printf '%s\n' "$headers" | tr -d '\r' | awk 'tolower($1)=="x-ali-data-revision:" {print $2}')"
-            if [ "$actual" = "$expected" ]; then
-              echo "Render ha letto il manifest $actual" >> "$GITHUB_STEP_SUMMARY"
+            actual_fleet="$(printf '%s\n' "$headers" | tr -d '\r' | awk 'tolower($1)=="x-ali-fleet-revision:" {print $2}')"
+            actual_boat_id="$(printf '%s\n' "$headers" | tr -d '\r' | awk 'tolower($1)=="x-ali-fleet-id:" {print $2}')"
+            if [ "$actual" = "$expected" ] && [ -z "$actual_fleet" ]; then
+              echo "::warning::Lettore flotta non ancora distribuito; primo deploy necessario"
+              echo "GTFS confermato; flotta pubblicata ma non ancora verificabile (prima distribuzione)." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [ "$actual" = "$expected" ] && [ "$actual_fleet" = "$expected_fleet" ] && [ "$actual_boat_id" = "$expected_boat_id" ]; then
+              echo "Render ha letto il manifest $actual e flotta $actual_fleet ($actual_boat_id)" >> "$GITHUB_STEP_SUMMARY"
               printf '%s\n' "$headers" | grep -i '^x-ali-' >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
@@ -133,4 +149,4 @@ jobs:
           if-no-files-found: warn
       - name: Esito
         if: success()
-        run: node -e "if(require(process.env.RUNNER_TEMP+'/ali-seasonal-result.json').error)process.exit(1)"
+        run: node -e "if(require(process.env.RUNNER_TEMP+'/ali-seasonal-result.json').error||require(process.env.RUNNER_TEMP+'/ali-fleet-result.json').error)process.exit(1)"

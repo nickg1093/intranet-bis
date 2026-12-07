@@ -1,4 +1,5 @@
 import {seasonalHealth} from './services/seasonal-remote.js';
+import {fleetHealth} from './services/fleet-remote.js';
 import documentsRoutes from './routes/documents.routes.js';
 import notificationRoutes from './routes/notifications.routes.js';
 // Carica la configurazione locale prima dei moduli che leggono le variabili d'ambiente.
@@ -90,6 +91,8 @@ app.get('/healthz', (req, res) => {
   if (/^[a-f0-9]{40}$/i.test(revision || '')) res.set('X-Deploy-Commit', revision.slice(0, 12));
   const data=seasonalHealth();
   res.set('X-ALI-Data-Revision',data.revision).set('X-ALI-Feed-Id',data.feedId||'none').set('X-ALI-CSV-Id',data.csvId||'bootstrap').set('X-ALI-Feed-From',data.from||'none').set('X-ALI-Feed-Through',data.through||'none');
+  const fleet=fleetHealth();
+  res.set('X-ALI-Fleet-Revision',fleet.revision||'bootstrap').set('X-ALI-Fleet-Id',fleet.active||'bootstrap');
   res.set('Cache-Control', 'no-store').status(200).send('OK');
 });
 app.use(['/api/auth/login', '/api/auth/register', '/api/auth/verify-otp', '/api/auth/request-update-otp'], authLimiter);

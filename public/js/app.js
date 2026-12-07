@@ -139,7 +139,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const view = [...document.querySelectorAll('.app-view')].find(panel => !panel.hidden)?.dataset.view || null;
     checkTide();
     loadVisibility();
-    if (Date.now() - boatsLoadedAt > 10 * 60_000) loadBoats();
+    if (Date.now() - boatsLoadedAt > 5 * 60_000) loadBoats();
     if (!view && Date.now() - homeShiftsLoadedAt > 2 * 60_000) loadHomeShifts();
     refreshSession();
     void loadUser({announce:false}).catch(()=>{});
@@ -460,6 +460,7 @@ async function showFleetTab(name, focusSearch = false) {
     tab.tabIndex = active ? 0 : -1;
     document.getElementById(`fleet-${key}`).hidden = !active;
   }
+  if (name === 'vessel') await loadBoats();
   if (name === 'reports') { await withLoading('Caricamento discussioni…',async()=>{await loadAllReports();if(selectedBoatId)await openDiscussion(selectedBoatId);}); showChatGuidance(); }
   if (focusSearch) document.getElementById('vessel-query').focus();
   syncReportProtection();
@@ -704,7 +705,7 @@ async function loadBoats() {
   const request=++boatLoadRequest;
   boatsLoadedAt = Date.now();
   try {
-    const res = await fetch('/api/boats');
+    const res = await fetch('/api/boats',{cache:'no-store'});
     if (!res.ok) throw new Error(`Imbarcazioni HTTP ${res.status}`);
     const boats = await res.json();
     const favoritesResponse = await fetch('/api/favorites');

@@ -127,14 +127,23 @@ export function parseBoatsCsv(text, columns = {}) {
   return items;
 }
 
-export async function syncBoatsFromCsv(database, filePath) {
+export async function readBoatsFiles(filePath) {
   const bytes = await readFile(filePath);
   const contents=bytes[0]===0xff&&bytes[1]===0xfe ? bytes.subarray(2).toString('utf16le') :
     new TextDecoder('utf-8',{fatal:true}).decode(bytes);
   let config={};
   try {config=JSON.parse(await readFile(filePath.replace(/\.csv$/i,'.columns.json'),'utf8'));}
   catch(error){if(error.code!=='ENOENT')throw error;}
-  const boats = parseBoatsCsv(contents,config);
+  return {schemaVersion:1,csv:contents,columns:config};
+}
+
+export async function syncBoatsFromCsv(database, filePath) {
+  const {csv,columns}=await readBoatsFiles(filePath);
+  return syncBoatsRows(database,parseBoatsCsv(csv,columns));
+}
+
+// The same transaction is used by startup and the verified remote reader.
+export function syncBoatsRows(database, boats) {
   if(!database.prepare('PRAGMA table_info(boats)').all().some(column=>column.name==='attributes_json'))
     database.exec("ALTER TABLE boats ADD COLUMN attributes_json TEXT NOT NULL DEFAULT '[]'");
   const upsert = database.prepare(`
