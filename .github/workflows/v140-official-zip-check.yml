@@ -1,0 +1,27 @@
+name: Verifica reale ZIP GTFS (sola lettura)
+on:
+  push:
+    branches: ['ops/v140-official-zip-check']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'a40ddf90f22db7f738f407f6e2ac69bad975ae2d'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - run: npm ci
+      - run: node --test tests/seasonal-gtfs.test.js
+      - name: Scarica e valida ZIP ufficiale senza pubblicare
+        run: |
+          node --input-type=module <<'JS'
+          import {downloadZip,convertZip} from './src/services/gtfs-normalize.js';
+          import {feedCoverage} from './src/services/seasonal-gtfs.js';
+          const bytes=await downloadZip();
+          const feed=convertZip(bytes);
+          console.log(JSON.stringify({bytes:bytes.length,id:feed.sourceHash,version:feed.feedInfo.version,coverage:feedCoverage(feed),routes:Object.keys(feed.routes).length}));
+          JS
