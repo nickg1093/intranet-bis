@@ -34,15 +34,15 @@
   },
   "csvReport": {
     "status": "error",
-    "hash": "dd8738e3a524efec7b0ca45fd2fc28abea1a38c3fe7edfb67aa01a646138d2fe",
-    "at": "2026-12-07T18:23:09.593Z",
+    "hash": "29607850a98ad742c55e049330330c209207cc2f12ade4804a61ea819ee52320",
+    "at": "2026-12-07T18:26:24.745Z",
     "errors": 1,
     "waiting": 0,
     "examples": [
       {
         "status": "error",
         "file": "CSV",
-        "reason": "resources/shift-catalog.csv:48 — turno : orario, ore o validità non validi",
+        "reason": "resources/shift-catalog.csv:34 — storico già pubblicato da conservare: DIA1  2026-11-16–2026-12-06",
         "fix": "Correggere il file indicato e caricare nuovamente entrambi i CSV."
       }
     ]
