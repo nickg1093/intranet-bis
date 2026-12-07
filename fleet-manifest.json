@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "active": {
+    "id": "9bcc4aa8b9c29e9809c08fb3f8a150a08e6c5b5b02a195c5b01ec1fd53ebe152",
+    "path": "fleet/9bcc4aa8b9c29e9809c08fb3f8a150a08e6c5b5b02a195c5b01ec1fd53ebe152.json",
+    "sha256": "9bcc4aa8b9c29e9809c08fb3f8a150a08e6c5b5b02a195c5b01ec1fd53ebe152",
+    "bytes": 2937
+  },
+  "report": {
+    "status": "valid",
+    "message": ""
+  }
+}
