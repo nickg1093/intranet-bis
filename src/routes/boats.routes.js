@@ -60,14 +60,14 @@ router.get('/', async (req, res) => {
   // volta al browser e i transiti sono calcolati lì: 73 schede non duplicano
   // la stessa previsione in ogni risposta e il server evita lavoro inutile.
   const boats = db.prepare('SELECT * FROM boats ORDER BY nome COLLATE NOCASE ASC').all();
-  res.json(boats.map(exposeBoat));
+  res.set('Cache-Control','private, no-store').json(boats.map(exposeBoat));
 });
 
 router.get('/:id', async (req, res) => {
   const boat = db.prepare('SELECT * FROM boats WHERE id = ?').get(req.params.id);
   if (!boat) return res.status(404).json({ error: 'Imbarcazione non trovata.' });
   const tide = await getTideData();
-  res.json({ boat: withTransit(boat, tide), tide });
+  res.set('Cache-Control','private, no-store').json({ boat: withTransit(boat, tide), tide });
 });
 
 export { transitForThreshold, nextTwoHours };

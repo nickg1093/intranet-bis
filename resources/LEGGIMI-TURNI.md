@@ -63,3 +63,7 @@ Actions → Aggiorna GTFS Alilaguna → Run workflow:
 - `resume`: riprende la pubblicazione dopo avere verificato la fonte e corretto i CSV.
 
 Non riscrivere gli archivi esistenti o cancellare le righe storiche. I turni personali, le assegnazioni di barche e i dati salvati non sono modificati dal lettore. Non usare il vecchio comando `gtfs:apply` per sostituire il bootstrap.
+
+## Flotta e indennità
+
+Anche `boats.csv` (ed eventuale `boats.columns.json`) viene pubblicato automaticamente senza deploy, separatamente dal pacchetto turni. `shift-allowances.csv` è già parte del pacchetto turni e viene ricaricato insieme al catalogo. Non modificare direttamente `seasonal-data`. Le colonne aggiuntive della flotta non richiedono un JSON di configurazione; le nuove regole di indennità si applicano secondo date e condizioni definite nel CSV. Riaprire la sezione dopo che il workflow ha confermato il consumo su Render.

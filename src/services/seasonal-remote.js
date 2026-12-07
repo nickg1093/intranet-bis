@@ -7,21 +7,9 @@ import {prepareCatalogInstall,installCatalogPackage,shiftCatalog} from './shift-
 import {parseAllowanceRules} from './allowance-package.js';
 import {installAllowanceRules} from './shift-allowances.service.js';
 import {MAX_MANIFEST_BYTES,validateManifest,describeFeed,digest,selectDescriptor,serviceDay,plusDay} from './seasonal-gtfs.js';
-const BASE='https://api.github.com/repos/nickg1093/intranet-bis/contents/';
-const REF='seasonal-data';
+import {readBounded} from './remote-data.js';
+import {fleetNotice} from './fleet-remote.js';
 const TTL=5*60_000;
-async function readBounded(fetchFn,token,path,max,signal){
- if(path!=='manifest.json'&&!/^(?:feeds|csv)\/[a-f0-9]{64}\.json$/.test(path))throw Error('Percorso dati non consentito');
- const headers={Accept:'application/vnd.github.raw+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'ALI-Utility-Seasonal'};
- if(token)headers.Authorization='Bearer '+token;
- const res=await fetchFn(BASE+path+'?ref='+REF,{headers,redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(6000)])});
- if(!res.ok||!res.body)throw Error('Archivio stagionale non disponibile (HTTP '+res.status+')');
- if(Number(res.headers.get('content-length'))>max){await res.body.cancel();throw Error('Risorsa stagionale troppo grande');}
- const reader=res.body.getReader(),chunks=[];let total=0;
- try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>max)throw Error('Risorsa stagionale troppo grande');chunks.push(value);}}
- finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
- return Buffer.concat(chunks,total);
-}
 export function createSeasonalReader({fetchFn=globalThis.fetch,token='',clock=Date.now,onInstall=null}={}){
  const root=mkdtempSync(resolve(tmpdir(),'ali-seasonal-'));
  let lastAttempt=null,lastSuccess=null,installed=null,flight=null,error=null,failures=0;
@@ -87,6 +75,7 @@ export function seasonalHealth(date=serviceDay()){
 const stamp=at=>new Date(at).toISOString().slice(0,19).replace('T',' ');
 export function seasonalNotices(date=serviceDay()){
  const m=currentArchive().manifest,seed=bootstrapArchive().feed.sourceHash,notices=[];
+ const fleet=fleetNotice();if(fleet)notices.push(fleet);
  const add=(id,title,detail,at)=>notices.push({key:'notice:seasonal-'+id,title,detail,created_at:stamp(at)});
  for(const f of m.feeds.filter(f=>f.id!==seed).slice(-8)){
   const segments=m.selections.filter(s=>s.feedId===f.id);

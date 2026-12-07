@@ -2,7 +2,7 @@
 
 Il file operativo rimane `resources/boats.csv`, modificabile manualmente.
 La revisione del software non modifica questo file né gli altri CSV operativi.
-L'importazione avviene all'avvio, in transazione. Nessuna riga viene eliminata
+In produzione il workflow Aggiorna GTFS Alilaguna pubblica un pacchetto flotta immutabile e il server lo acquisisce ogni 5 minuti senza deploy. L'importazione avviene in transazione anche a server già avviato. In locale il CSV è importato all'avvio. Un riavvio in produzione non sovrascrive i dati ripristinati con il CSV di un vecchio deploy. Nessuna riga viene eliminata
 dal database per la sola assenza dal CSV: restano ID e collegamenti a preferiti,
 discussioni e assegnazioni.
 
@@ -59,3 +59,7 @@ vengono rifiutati prima di aggiornare le righe.
 Esempi completi: `boats.example.csv` e `boats.example.columns.json`.
 Verifica: `npm test`, inclusi test di migrazione, rollback, rinomina, rimozione
 di colonne, isolamento delle soglie, ID e riferimenti.
+
+## Aggiornamento remoto
+
+Modificare soltanto `resources/boats.csv` ed eventualmente `resources/boats.columns.json` su `main`. Il workflow valida separatamente flotta e turni, pubblica `fleet-manifest.json` e l'oggetto verificato su `seasonal-data`. Un errore mantiene il pacchetto precedente e genera una segnalazione; un errore nelle associazioni dei turni non blocca un pacchetto flotta valido. Il lettore verifica dimensione e SHA-256 prima della transazione SQLite e non elimina imbarcazioni o riferimenti. Riaprire Flotta per aggiornare la scheda. `/healthz` espone `X-ALI-Fleet-Revision` e `X-ALI-Fleet-Id`. Il JSON di configurazione è facoltativo; senza di esso le nuove colonne sono testo.
