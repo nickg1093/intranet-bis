@@ -15,6 +15,7 @@ on:
       - 'src/services/notifications.service.js'
       - 'src/routes/documents.routes.js'
       - 'src/routes/notifications.routes.js'
+      - 'scripts/review-fixture.mjs'
       - 'scripts/guide-browser.mjs'
       - 'tests/guide.test.js'
       - '.github/workflows/guide-browser.yml'
