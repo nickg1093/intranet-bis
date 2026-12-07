@@ -5,7 +5,7 @@ import {minutes,validDate} from './shift-math.js';
 import {digest,plusDay,tripSignature} from './seasonal-gtfs.js';
 export const catalogFields = ['linea', 'codice', 'inizio', 'fine', 'ore_retribuite',
   'turno_macchina', 'pontile_cambio', 'cavana', 'attivita', 'valido_dal', 'valido_al', 'fonte'];
-const linkFields = ['linea', 'codice', 'trip_id', 'da_ora', 'a_ora', 'stato', 'nota',
+export const linkFields = ['linea', 'codice', 'trip_id', 'da_ora', 'a_ora', 'stato', 'nota',
   'valido_dal', 'valido_al', 'fonte'];
 
 // Le date mancanti rappresentano periodi aperti, senza date fisse nel codice.

@@ -1,11 +1,10 @@
 // Public runtime projection of the validated versioned CSV package.
-import {fileURLToPath} from 'node:url';
+import {readFileSync} from 'node:fs';
 import {tripHandovers} from '../../public/js/schedule-motion.js';
 import {currentArchive} from './gtfs-archive.js';
-import {readCatalogFiles,validateCatalogPackage,validateStoredPackage,linkKey,inPeriod,periodsOverlap} from './catalog-package.js';
+import {validateCatalogPackage,validateStoredPackage,linkKey,inPeriod,periodsOverlap} from './catalog-package.js';
 export {catalogFields,linkFields,inPeriod,periodStart,periodEnd,periodsOverlap} from './catalog-package.js';
-const resourceRoot=fileURLToPath(new URL('../../resources/',import.meta.url));
-const seedFiles=readCatalogFiles(resourceRoot);
+const seedFiles=JSON.parse(readFileSync(new URL('../../resources/gtfs/bootstrap-csv.json',import.meta.url),'utf8'));
 const seedValidation=validateCatalogPackage(seedFiles,currentArchive());
 export const bootstrapCsvPackage={schemaVersion:1,files:seedFiles,bindings:seedValidation.bindings};
 export const shiftCatalog=[],shiftTripLinks=[],shiftCatalogWarnings=[];
