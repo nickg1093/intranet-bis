@@ -193,3 +193,32 @@ export function createAuthorization(db,{privacy=()=>false,guard=()=>['Vincoli su
  }
  return {decide,potentialScopes,revision,impact,panel,apply:(actorId,body)=>apply(actorId,body),restore,history};
 }
+
+// Account lifecycle is deliberately separate from grants. Reset never silently
+// reactivates a former mandate or an individual exception at the next approval.
+// Call these functions inside the same transaction as the account mutation.
+export function assertManagerCanBeRemoved(db,userId,privacy){
+ const eligible=id=>{
+  const u=lookup(db,id);
+  return active(u)&&u.role==='admin'&&privacy(id,'administrative')&&Boolean(db.prepare("SELECT 1 FROM authorization_mandates WHERE actor_id=? AND operation IN ('defaults','exceptions') LIMIT 1").get(id));
+ };
+ if(!eligible(userId))return;
+ const others=db.prepare("SELECT DISTINCT actor_id FROM authorization_mandates WHERE actor_id<>? AND operation IN ('defaults','exceptions')").all(userId);
+ if(!others.some(row=>eligible(row.actor_id)))fail(409,'Non puoi rimuovere l’ultimo gestore legittimo delle autorizzazioni.');
+}
+export function recordAccountAuthorizationChange(db,actorId,userId,reason,{clearExceptions=false,clearMandates=false}={}){
+ const next=db.prepare('SELECT revision FROM authorization_state WHERE singleton=1').get().revision+1;
+ const event=db.prepare('INSERT INTO authorization_events(revision,actor_id,target_type,target_key,capability,scope,previous_mode,next_mode,reason) VALUES(?,?,?,?,?,?,?,?,?)');
+ if(clearExceptions){
+  for(const row of db.prepare('SELECT capability,scope,mode FROM authorization_exceptions WHERE user_id=?').all(userId))
+   event.run(next,actorId,'exception',String(userId),row.capability,row.scope,row.mode,'inherit',reason);
+  db.prepare('DELETE FROM authorization_exceptions WHERE user_id=?').run(userId);
+ }
+ if(clearMandates){
+  for(const row of db.prepare('SELECT operation,capability,scope FROM authorization_mandates WHERE actor_id=?').all(userId))
+   event.run(next,actorId,'mandate:'+row.operation,String(userId),row.capability,row.scope,'allow','inherit',reason);
+  db.prepare('DELETE FROM authorization_mandates WHERE actor_id=?').run(userId);
+ }
+ db.prepare('UPDATE authorization_state SET revision=? WHERE singleton=1').run(next);
+ return next;
+}
