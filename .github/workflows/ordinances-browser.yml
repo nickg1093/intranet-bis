@@ -3,6 +3,8 @@ on:
   push:
     branches: [main,'release-candidate/**']
     paths:
+      - 'src/app.js'
+      - 'public/js/app.js'
       - 'src/views/ordinanze.html'
       - 'public/js/ordinances-page.js'
       - 'public/js/ordinances-ui.js'

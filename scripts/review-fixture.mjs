@@ -104,6 +104,25 @@ fixture.put('/__qa/legacy-machine-change',requireAuth,(req,res)=>{
  db.prepare('INSERT INTO machine_boat_changes(service_date,machine_code,from_second,boat_id,anchor_kind,trip_id,stop_sequence,stop_id,anchor_time,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?)').run(service_date,machine_code,anchor.second,boat_id,'stop',anchor.trip_id,anchor.stop_sequence,anchor.stop_id,anchor.anchor_time,req.user.id);
  res.json({success:true,anchor});
 });
+if(process.env.QA_SEASONAL_FIXTURE==='1'){
+ const {planSeasonal}=await import('./publish-seasonal.mjs');
+ const {summerZip,summerCsv}=await import('../tests/fixtures/seasonal-feed.js');
+ const {bootstrapCsvPackage}=await import('../src/services/shift-catalog.service.js');
+ const {createSeasonalReader}=await import('../src/services/seasonal-remote.js');
+ const {digest}=await import('../src/services/seasonal-gtfs.js');
+ const dir=path.join(tempDir,'seasonal'),seed=bootstrapCsvPackage.files;
+ await planSeasonal({root:dir,files:seed,download:false,zip:summerZip()});
+ const reader=createSeasonalReader({fetchFn:async url=>new Response(await readFile(path.join(dir,new URL(url).pathname.split('/contents/')[1])))});
+ if((await reader.refresh({force:true})).error)throw Error('Fixture stagionale non inizializzata');
+ const state=()=>({shifts:digest(JSON.stringify(db.prepare('SELECT * FROM personal_shifts ORDER BY id').all())),boats:digest(JSON.stringify(db.prepare('SELECT * FROM machine_boats ORDER BY service_date,machine_code').all()))});
+ fixture.get('/__qa/seasonal/state',requireAuth,(req,res)=>req.user.role==='admin'?res.json(state()):res.sendStatus(403));
+ fixture.put('/__qa/seasonal',requireAuth,async(req,res)=>{
+  if(req.user.role!=='admin')return res.sendStatus(403);
+  const result=await planSeasonal({root:dir,files:summerCsv(seed),download:false});
+  const read=await reader.refresh({force:true});
+  res.json({status:result.manifest.csvReport.status,reader:read,state:state()});
+ });
+}
 fixture.get('/api/tide/version',requireAuth,(_req,res)=>res.json({version:'review-'+revision,checked_at:new Date().toISOString()}));
 fixture.get('/api/tide',requireAuth,(_req,res)=>res.json(tide()));
 fixture.get('/api/machine-boats/alerts',requireAuth,(_req,res)=>{

@@ -68,6 +68,25 @@ export function readCatalogPackage(files){
  }
  return {catalog,links};
 }
+// Refuse a replacement that erases already published historical dates.
+export function preserveHistoricalPeriods(before,after,through){
+ for(const [kind,fields] of [['catalog',catalogFields],['links',linkFields]]){
+  const signature=r=>JSON.stringify(fields.filter(f=>!['valido_dal','valido_al','fonte','nota'].includes(f)).map(f=>r[f]||''));
+  const next=after[kind];
+  for(const old of before[kind]){
+   const from=periodStart(old),end=periodEnd(old)<through?periodEnd(old):through;
+   if(from>end)continue;
+   let required=from;
+   for(const row of next.filter(r=>signature(r)===signature(old)).sort((a,b)=>periodStart(a).localeCompare(periodStart(b)))){
+    if(periodEnd(row)<required)continue;
+    if(periodStart(row)>required)break;
+    if(periodEnd(row)>=end){required=null;break;}
+    required=plusDay(periodEnd(row),1);
+   }
+   if(required)throw Error(location(old)+' — storico già pubblicato da conservare: '+(old.codice||'')+' '+(old.trip_id||'')+' '+required+'–'+end);
+  }
+ }
+}
 export function coveredByCatalog(link,catalog){
  const related=catalog.filter(row=>row.codice===link.codice&&periodsOverlap(row,link)).sort((a,b)=>periodStart(a).localeCompare(periodStart(b)));
  let required=periodStart(link);

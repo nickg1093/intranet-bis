@@ -83,11 +83,11 @@ function sorted(selections){
 }
 // The official declared later start is evidence of a new interval. Same-start,
 // backward-dated, or undeclared overlapping revisions are not inferred.
-export function addFeed(manifest,descriptor,{approval=null}={}){
+export function addFeed(manifest,descriptor,{approval=null,reconsider=false}={}){
  validateManifest(manifest);const next=structuredClone(manifest);
  const known=next.feeds.find(f=>f.id===descriptor.id);
  if(known&&known.sha256!==descriptor.sha256)throw Error('Versione immutabile con contenuto diverso');
- if(known&&!approval)return next;
+ if(known&&!approval&&!reconsider)return next;
  if(!known)next.feeds.push(descriptor);
  const proposed={feedId:descriptor.id,from:descriptor.from,through:descriptor.through};
  if(approval){
@@ -98,7 +98,7 @@ export function addFeed(manifest,descriptor,{approval=null}={}){
  for(const current of next.selections){
   if(current.through<proposed.from||current.from>proposed.through){kept.push(current);continue;}
   const old=next.feeds.find(f=>f.id===current.feedId);
-  const replace=Boolean(approval||descriptor.declaredFrom&&descriptor.declaredFrom===descriptor.from&&descriptor.from>old.from);
+  const replace=Boolean(current.feedId===descriptor.id||approval||descriptor.declaredFrom&&descriptor.declaredFrom===descriptor.from&&descriptor.from>old.from);
   if(replace){kept.push(...subtract(current,proposed));}
   else{
    kept.push(current);pending=pending.flatMap(r=>subtract(r,current));

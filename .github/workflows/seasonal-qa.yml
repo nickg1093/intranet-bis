@@ -7,6 +7,9 @@ on:
       - 'src/services/*seasonal*'
       - 'src/services/catalog-package.js'
       - 'scripts/publish-seasonal.mjs'
+      - 'scripts/seasonal-browser.mjs'
+      - 'scripts/review-fixture.mjs'
+      - 'public/js/schedule*'
       - 'tests/seasonal*'
       - 'tests/fixtures/seasonal-feed.js'
       - '.github/workflows/seasonal-qa.yml'
@@ -34,6 +37,22 @@ jobs:
           else
             echo "Archivio non scaricabile; prova sintetica dichiarata." | tee work/seasonal/storico.txt
           fi
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.58.2
+      - name: Browser con lettore remoto isolato
+        env:
+          QA_SEASONAL_FIXTURE: '1'
+        run: |
+          mkdir -p work/seasonal/browser
+          node --import ./scripts/isolated-env.mjs scripts/review-fixture.mjs >work/seasonal/browser/fixture.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3135/login.html >/dev/null; then break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then cat work/seasonal/browser/fixture.log; exit 1; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3135/login.html >/dev/null
+          node scripts/seasonal-browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

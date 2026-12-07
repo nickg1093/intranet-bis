@@ -6,8 +6,8 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {bootstrapArchive,archiveView} from '../src/services/gtfs-archive.js';
 import {bootstrapCsvPackage} from '../src/services/shift-catalog.service.js';
 import {parseAllowanceRules} from '../src/services/allowance-package.js';
-import {readCatalogFiles,validateCatalogPackage,validateStoredPackage} from '../src/services/catalog-package.js';
-import {addFeed,describeFeed,digest,validateManifest,HASH} from '../src/services/seasonal-gtfs.js';
+import {readCatalogFiles,readCatalogPackage,validateCatalogPackage,validateStoredPackage,preserveHistoricalPeriods} from '../src/services/catalog-package.js';
+import {addFeed,describeFeed,digest,validateManifest,HASH,plusDay} from '../src/services/seasonal-gtfs.js';
 import {convertZip,downloadZip} from '../src/services/gtfs-normalize.js';
 const project=fileURLToPath(new URL('../',import.meta.url));
 function objectWrite(root,path,body){
@@ -73,6 +73,8 @@ export async function planSeasonal({root,files,zip=null,fetchFn=globalThis.fetch
     const feed=convertZip(bytes,now),raw=JSON.stringify(feed),desc=describeFeed(feed,raw);
     objectWrite(root,desc.path,raw);
     m=addFeed(m,desc);
+   }else if(resume){
+    m=addFeed(m,m.feeds.find(f=>f.id===id),{reconsider:true});
    }
    delete m.sourceIssue;
   }catch(error){
@@ -92,6 +94,7 @@ export async function planSeasonal({root,files,zip=null,fetchFn=globalThis.fetch
    if(name.startsWith('history/')&&files[name]!==value)throw Error(name+' — archivio storico rimosso o modificato; conservare la risorsa già pubblicata');
   }
   const checked=validateCatalogPackage(files,archiveView(m,root),prior);
+  preserveHistoricalPeriods(readCatalogPackage(prior.files),checked.parsed,plusDay(now.slice(0,10),-1));
   issues=checked.issues;
   // A finite uncovered period is pending, not an invalid reference. The
   // previous pair remains active. Open-ended trailing coverage can wait

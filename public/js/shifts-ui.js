@@ -554,7 +554,7 @@ function refreshCatalog(initial=false){
  catalogFlight=api('/catalog').then(data=>{
    if(!Array.isArray(data.items))throw Error('Catalogo non disponibile.');
    const first=!catalogLoaded;catalog=data.items;catalogLoaded=true;
-   if(first){allowanceRules=data.allowances||[];allowanceItems=data.allowanceItems||[MEAL_ALLOWANCE];summaryGroups[2].fields=allowanceItems.map(x=>[x.id,x.label]);createDynamicAllowanceFields();applyTemplateFromCatalog();load({silent:true});}
+   if(first||el('shift-pane-editor').hidden&&(JSON.stringify(allowanceRules)!==JSON.stringify(data.allowances||[])||JSON.stringify(allowanceItems)!==JSON.stringify(data.allowanceItems||[MEAL_ALLOWANCE]))){allowanceRules=data.allowances||[];allowanceItems=data.allowanceItems||[MEAL_ALLOWANCE];summaryGroups[2].fields=allowanceItems.map(x=>[x.id,x.label]);createDynamicAllowanceFields();if(first)applyTemplateFromCatalog();load({silent:true});}
    if(document.activeElement===el('shift-code'))showCodeOptions();
  }).catch(()=>{if(initial)el('shift-status').textContent='Catalogo turni non disponibile; puoi comunque inserire un turno manualmente.';}).finally(()=>{catalogFlight=null;});
  return catalogFlight;
