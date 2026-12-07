@@ -39,6 +39,33 @@ test('Pannello HTTP: mandato distinto, anteprima effettiva, concessione, conflit
   assert.equal((await call(a,root+'/restore',{eventId:saved.eventId,revision:restored.revision,reason:'Ripristino iniziale'})).status,200);
   assert.equal((await (await call(m,'/api/machine-boats?date=2026-11-24')).json()).permissions.change,false);
   assert.equal(db.prepare('SELECT professional_role,role FROM users WHERE id=?').get(member).role,'member');
+  // A legacy administrator without a mandate cannot remove the last actual manager.
+  const mutation=(cookie,path,method,data)=>fetch(base+path,{method,headers:{Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(data||{})});
+  const accounts='/api/admin/users/';
+  assert.equal((await mutation(a,accounts+admin,'PATCH',{professional_role:'sailor'})).status,403);
+  assert.equal((await mutation(o,accounts+admin,'PATCH',{role:'member'})).status,409);
+  assert.equal((await mutation(o,accounts+admin+'/reset','POST')).status,409);
+  assert.equal((await mutation(o,accounts+admin,'DELETE')).status,409);
+  assert.equal(db.prepare('SELECT role,active FROM users WHERE id=?').get(admin).active,1);
+  // Reset preserves the identity and audit but must not preserve old authority.
+  const again=await call(a,root,{...body,revision:authorization.revision()});assert.equal(again.status,200);
+  db.prepare("INSERT INTO authorization_mandates VALUES(?,'audit',?,'*')").run(member,'assignments.change');
+  const beforeReset=authorization.revision();
+  assert.equal((await mutation(a,accounts+member+'/reset','POST')).status,200);
+  assert.ok(authorization.revision()>beforeReset);
+  assert.equal(db.prepare('SELECT count(*) n FROM authorization_exceptions WHERE user_id=?').get(member).n,0);
+  assert.equal(db.prepare('SELECT count(*) n FROM authorization_mandates WHERE actor_id=?').get(member).n,0);
+  assert.equal((await call(m,'/api/auth/me')).status,401);
+  const lifecycle=await (await call(a,root+'/history')).json();
+  const removed=lifecycle.items.find(e=>e.target_type==='mandate:audit'&&e.target_key===String(member));
+  assert.ok(removed);assert.equal(removed.restorable,false);
+  assert.equal((await call(a,root+'/restore',{eventId:removed.id,revision:authorization.revision(),reason:'Ripristino mandato non ammesso'})).status,409);
+  // Simulate the already verified account at the approval boundary; no email is sent.
+  db.prepare('UPDATE users SET active=1,verified=1 WHERE id=?').run(member);
+  assert.equal((await mutation(a,accounts+member+'/approve','POST',{professional_role:'sailor',role:'member'})).status,200);
+  assert.equal(authorization.decide(member,'assignments.change').effective,false);
+  assert.equal(db.prepare('SELECT count(*) n FROM authorization_mandates WHERE actor_id=?').get(member).n,0);
+  console.log('PERMISSION_ACCOUNT_LIFECYCLE_OK');
   console.log('PERMISSION_PANEL_HTTP_OK');
  }finally{await new Promise(r=>srv.close(r));}
 });
