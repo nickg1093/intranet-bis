@@ -5,22 +5,10 @@ import { withTideFreshness } from '../../public/js/tide-freshness.js';
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 export const ALERT_HORIZON_HOURS = 3;
-const ZONE = 'Europe/Rome';
-const offsetFormat = new Intl.DateTimeFormat('en-US', { timeZone: ZONE, timeZoneName: 'shortOffset' });
-function offsetAt(instant) {
-  const label = offsetFormat.formatToParts(new Date(instant)).find(part => part.type === 'timeZoneName')?.value || '';
-  const match = /GMT([+-])(\d{1,2})(?::(\d{2}))?/.exec(label);
-  if (!match) throw new Error('Fuso orario di Venezia non disponibile');
-  return (match[1] === '-' ? -1 : 1) * (Number(match[2]) * 60 + Number(match[3] || 0));
-}
-export function serviceInstant(date, time) {
-  const match = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(time || '');
-  if (!match || Number(match[2]) > 59) return NaN;
-  const [year, month, day] = date.split('-').map(Number);
-  const local = Date.UTC(year, month - 1, day, Number(match[1]), Number(match[2]));
-  let instant = local - offsetAt(local) * MINUTE;
-  instant = local - offsetAt(instant) * MINUTE;
-  return instant;
+import {serviceStart} from '../../public/js/schedule-motion.js';
+export function serviceInstant(date,time){
+ const match=/^(\d{1,3}):([0-5]\d)(?::([0-5]\d))?$/.exec(time||'');
+ return match?serviceStart(date)+(Number(match[1])*3600+Number(match[2])*60+Number(match[3]||0))*1000:NaN;
 }
 const ferrovia = name => /ferrovia compartimentale/i.test(name || '');
 const tronchetto = name => /tronchetto/i.test(name || '');

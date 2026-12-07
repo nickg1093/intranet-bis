@@ -36,8 +36,9 @@ try{
  await shot('04-assegnazioni-senza-csv');
  assert.equal((await json('/api/gtfs/departures?date=2027-05-01')).operationalStatus,'unavailable');
  const applied=await (await c.request.put(base+'/__qa/seasonal',{data:{}})).json();assert.equal(applied.status,'valid');assert.equal(applied.reader.error,null);assert.deepEqual(applied.state,before);
- await p.reload();await p.waitForFunction(()=>document.getElementById('prof-mat')?.textContent==='DEMO');
- await p.locator('[data-open-view="orari"]').click();await loading();await p.locator('#schedule-tab-list').click();await chooseDate('2027-05-01');
+ await p.reload();await p.waitForFunction(()=>document.getElementById('prof-mat')?.textContent==='DEMO');await loading();
+ if(await p.locator('[data-open-view="orari"]').isVisible()){await p.locator('[data-open-view="orari"]').click();await loading();}
+ await p.locator('#schedule-tab-list').click();await chooseDate('2027-05-01');
  await p.locator('#gtfs-list').filter({hasText:'LRX1'}).waitFor();await shot('05-estate-csv-validi');
  const next=await json('/api/gtfs/departures?date=2027-05-01');
  assert.equal(next.trips.find(t=>t.id==='R_NEW').duties[0].code,'LRX1');

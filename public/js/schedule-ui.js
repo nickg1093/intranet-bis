@@ -3,7 +3,7 @@ import {crewCodesHTML} from './crew-ui.js?v=5';
 import { withLoading } from './ui-feedback.js';
 import { formatCivilDate } from './date-format.js';
 import { futureDepartures, groupTripsByDestination, hhmm, routeStyle, secondsForService, secondsOf, veniceClock } from './schedule-motion.js';
-import { getTripAlerts, initMachineAssignments, refreshAssignmentsIfNeeded, refreshTransitAlerts } from './machine-assignments-ui.js?v=17';
+import { getTripAlerts, initMachineAssignments, refreshAssignmentsIfNeeded, refreshTransitAlerts } from './machine-assignments-ui.js?v=18';
 import { transitAlertCopy } from './transit-alert-copy.js';
 import {boatAt} from './machine-boat-display.js';
 
@@ -205,10 +205,15 @@ function renderList() {
 
 async function loadSchedule() {
   const request=++scheduleRequest,clock=veniceClock();
-  const date=manualDate||clock.date;
+  let date=manualDate||clock.date;
   const response=await fetch('/api/gtfs/departures?date='+encodeURIComponent(date),{cache:'no-store'});
   if(!response.ok)throw Error('GTFS HTTP '+response.status);
-  const data=await response.json();
+  let data=await response.json();
+  if(!manualDate&&clock.seconds<3*3600){
+   const earlier=await fetch('/api/gtfs/departures?date='+previousDate(clock.date),{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+   const second=earlier&&secondsForService(earlier.serviceDate,clock);
+   if(earlier?.available&&(!data.dataRevision||earlier.dataRevision===data.dataRevision)&&earlier.trips.some(t=>(secondsOf(t.terminus?.time||t.departureTime)??-1)>second)){data=earlier;date=earlier.serviceDate;}
+  }
   if(request!==scheduleRequest)return;
   $('gtfs-service-date').value=date;
   schedule = data; loadedAt = Date.now();
@@ -248,7 +253,7 @@ async function selectTab(next) {
   }
   if (next !== 'map') { mapModule?.setMapActive(false); return; }
   if (!schedule?.available) return;
-  if (!mapLoading) mapLoading = import('./schedule-map.js?v=15').then(module => { mapModule = module; return module; });
+  if (!mapLoading) mapLoading = import('./schedule-map.js?v=16').then(module => { mapModule = module; return module; });
   try {
     const module = await mapLoading;
     module.setMapFilters(mapFilters());
@@ -368,7 +373,8 @@ export async function activateSchedule() {
 export function deactivateSchedule() { active = false; tripNavigation=null;mapModule?.setMapActive(false);mapModule?.closeRail(); }
 export function refreshScheduleIfNeeded() {
   const clock = veniceClock();
-  const serviceCurrent=schedule?.serviceDate===(manualDate||clock.date);
+  const previous=!manualDate&&clock.seconds<3*3600&&schedule?.serviceDate===previousDate(clock.date)&&schedule.trips.some(t=>(secondsOf(t.terminus?.time||t.departureTime)??-1)>secondsForService(schedule.serviceDate,clock));
+  const serviceCurrent=schedule?.serviceDate===(manualDate||clock.date)||previous;
   if (active && (!schedule || !serviceCurrent || Date.now() - loadedAt > 5 * 60 * 1000)) activateSchedule();
   else if (active && Date.now() - assignmentsLoadedAt > 120_000) refreshCurrentAssignments().catch(() => {});
   if (active && tab === 'list' && schedule?.available) renderList();

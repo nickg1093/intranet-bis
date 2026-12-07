@@ -1,6 +1,6 @@
 import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js?v=5';
-import { hhmm, makeTrack, personnelAt, positionAt, routeStyle, secondsForService, tripHandovers, veniceClock } from './schedule-motion.js?v=3';
-import { getTripAlerts } from './machine-assignments-ui.js?v=17';
+import { hhmm, makeTrack, personnelAt, positionAt, routeStyle, secondsForService, tripHandovers, veniceClock } from './schedule-motion.js?v=4';
+import { getTripAlerts } from './machine-assignments-ui.js?v=18';
 import { transitAlertCopy } from './transit-alert-copy.js';
 import {boatAt,boatSummary,markerBoatName} from './machine-boat-display.js';
 

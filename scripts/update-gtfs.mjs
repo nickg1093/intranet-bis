@@ -12,6 +12,7 @@ const argument = name => { const index = process.argv.indexOf(name); return inde
 const sourceFile = argument('--zip');
 const output = path.resolve(argument('--output') || activeOutput);
 
+if(output===activeOutput)throw Error('Feed iniziale immutabile: usa --output per una verifica isolata oppure Actions → Aggiorna GTFS Alilaguna.');
 const bytes=sourceFile?new Uint8Array(fs.readFileSync(path.resolve(sourceFile))):await downloadZip();
 const data=convertZip(bytes);
 const sourceHash=data.sourceHash;

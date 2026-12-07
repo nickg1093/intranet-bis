@@ -1,7 +1,7 @@
 // Names live only in the active shared consultation panel. Never persisted.
 import {openDetailDialog,openDetailPanel,closeDetailDialog} from './detail-dialog.js?v=2';
 import {formatCivilDate} from './date-format.js';
-import {HANDOVER_LABELS} from './schedule-motion.js?v=3';
+import {HANDOVER_LABELS} from './schedule-motion.js?v=4';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 let enabled=false,ready=false,request=0,controller=null;
 const panel=()=>document.getElementById('crew-panel'),result=()=>document.getElementById('crew-result');

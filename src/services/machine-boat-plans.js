@@ -19,11 +19,7 @@ function unresolvedCandidates(schedule){
  return new Set((schedule.trips||[]).filter(t=>t.machineAmbiguous||!t.machineShift).flatMap(t=>(t.duties||[]).map(d=>d.machine).filter(code=>code&&(!machinePrefix(t)||code.startsWith(machinePrefix(t))))));
 }
 // Convert existing estimated passage boundaries, not a new transfer model.
-const civilParts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
-function serviceSecondAt(date,instant){
- const parts=Object.fromEntries(civilParts.formatToParts(new Date(instant)).map(p=>[p.type,p.value]));
- return (Date.UTC(+parts.year,+parts.month-1,+parts.day,+parts.hour,+parts.minute,+parts.second)-Date.parse(date+'T00:00:00Z'))/1000;
-}
+function serviceSecondAt(date,instant){return (instant-serviceInstant(date,'00:00'))/1000;}
 export function extendMachineContext(ctx,date,windows,machine){
  if(ctx?.mode!=='gtfs'||ctx.ambiguous)return ctx;
  const relevant=windows.filter(w=>w.serviceDate===date&&w.machine===machine&&!w.machineAmbiguous&&w.kind==='vuoto_stimato');

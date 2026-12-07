@@ -3,7 +3,7 @@ import { formatInstant } from './date-format.js';
 import { signalIcon } from './transit-table.js';
 import { operationalLineState } from './operational-summary.js?v=3';
 import { formatDate, setupShiftPickers, toIsoDate } from './shift-pickers.js?v=2';
-import { veniceClock,secondsForService } from './schedule-motion.js?v=3';
+import { veniceClock,secondsForService } from './schedule-motion.js?v=4';
 import { transitAlertCopy } from './transit-alert-copy.js';
 import { askConfirm, showNotice, beginAction } from './ui-feedback.js';
 import {openDetailDialog,closeDetailDialog} from './detail-dialog.js?v=2';
@@ -28,8 +28,8 @@ const mayEdit=()=>['assign','change','correct','remove'].some(may);
 export const getTripAlerts = (date, tripId,feedId,revision) => tripAlerts.filter(item => item.serviceDate === date && item.tripId === tripId&&(!feedId||item.feedId===feedId)&&(!revision||item.dataRevision===revision));
 
 function renderAssignments(data) {
-  const previousRevision=current?.authorization_revision;current=data;loadedAt=Date.now();
-  if(previousRevision!=null&&previousRevision!==data.authorization_revision){
+  const previousRevision=current?.authorization_revision,previousData=current?.dataRevision;current=data;loadedAt=Date.now();
+  if(previousRevision!=null&&previousRevision!==data.authorization_revision||previousData&&previousData!==data.dataRevision){
    // Non conservare un'anteprima o una pagina storica autorizzata dalla revisione precedente.
    if($('machine-editor-dialog').open||$('machine-history-dialog').open)closeDetailDialog();
    editor=null;pending=null;++editorGeneration;++historyGeneration;historyBusy=false;
@@ -46,7 +46,7 @@ function renderAssignments(data) {
    if(codes.includes(previous))select.value=previous;
    syncChoicePicker('machine-operational-code');lastCodes=codeKey;
   }
-  $('machine-assignments-status').textContent=plans.filter(p=>p.hasAssignments).length+' turni con barca assegnata · '+dateLabel(data.serviceDate)+(data.feedAvailable?'':' · Orari non disponibili');
+  $('machine-assignments-status').textContent=plans.filter(p=>p.hasAssignments).length+' turni con barca assegnata · '+dateLabel(data.serviceDate)+(data.feedAvailable?(data.operationalStatus==='unavailable'||data.operationalStatus==='partial'?' · Associazioni operative non ancora disponibili':''):' · Orari non disponibili');
   const markup=plans.map(p=>{
     const assigned=p.bands.filter(b=>b.nome&&b.verified),changes=assigned.slice(1).filter((b,i)=>b.boat_id!==assigned[i].boat_id).length;
     const c=veniceClock(),now=secondsForService(data.serviceDate,c);

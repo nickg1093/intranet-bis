@@ -10,6 +10,14 @@ import {createSeasonalReader} from '../src/services/seasonal-remote.js';
 import {getDepartures,getMapData} from '../src/services/gtfs.service.js';
 import {bootstrapArchive,archiveCacheStats} from '../src/services/gtfs-archive.js';
 import {digest} from '../src/services/seasonal-gtfs.js';
+import {serviceStart,secondsForService,veniceClock} from '../public/js/schedule-motion.js';
+import {serviceInstant} from '../src/services/schedule-transit.service.js';
+test('orologio GTFS: fuso dell’agenzia, DST e coda 25:00 del servizio precedente',()=>{
+ assert.equal(new Date(serviceStart('2027-03-28')).toISOString(),'2027-03-27T22:00:00.000Z');
+ assert.equal(new Date(serviceStart('2027-10-31')).toISOString(),'2027-10-30T23:00:00.000Z');
+ const instant=serviceInstant('2027-04-30','25:00:00');
+ assert.equal(secondsForService('2027-04-30',veniceClock(new Date(instant))),90000);
+});
 test('end-to-end: pubblicazione distinta, lettore reale con trasporto isolato, rifiuto e ripristino',async()=>{
  const root=mkdtempSync(join(tmpdir(),'ali-seasonal-qa-')),seed=bootstrapCsvPackage.files;
  let reader,second;

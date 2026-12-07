@@ -135,5 +135,18 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
  const report=formatReport(result);console.log(report);
  if(process.env.GITHUB_STEP_SUMMARY)writeFileSync(process.env.GITHUB_STEP_SUMMARY,report,{flag:'a'});
  if(process.env.SEASONAL_REPORT)writeFileSync(process.env.SEASONAL_REPORT,report);
+ if(process.env.SEASONAL_INVENTORY){
+  const view=archiveView(result.manifest,root),header=['feed_id','valido_dal','valido_al','linea','trip_id','direzione','partenza','arrivo','fermate'];
+  const quote=x=>'"'+String(x??'').replaceAll('"','""')+'"';
+  const lines=[header.join(';')];
+  for(const s of result.manifest.selections.filter(s=>s.through>=new Date().toISOString().slice(0,10))){
+   const feed=view.feed(s.feedId);
+   for(const t of Object.values(feed.trips)){
+    const stops=feed.departures.filter(d=>d.tripId===t.id).sort((a,b)=>a.stopSequence-b.stopSequence);
+    lines.push([s.feedId,s.from,s.through,feed.routes[t.routeId]?.longName,t.id,t.directionId,stops[0]?.time,t.terminus?.time,[...stops.map(d=>d.stopName+' '+d.time),t.terminus?.name+' '+t.terminus?.time].join(' / ')].map(quote).join(';'));
+   }
+  }
+  writeFileSync(process.env.SEASONAL_INVENTORY,lines.join('\n')+'\n');
+ }
  if(process.env.SEASONAL_RESULT)writeFileSync(process.env.SEASONAL_RESULT,JSON.stringify({error:result.sourceFailed||result.manifest.csvReport?.status==='error',changed:result.changed}));
 }
