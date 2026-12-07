@@ -106,7 +106,7 @@ try{
  await m.p.locator('#discussion-text').waitFor();await m.p.waitForFunction(()=>!document.getElementById('discussion-text')?.disabled);
  assert.ok(!(await m.p.locator('#discussion-log').innerText()).includes('QA pubblico C/I preesistente'));
  await m.p.locator('#discussion-text').fill('QA messaggio proprio');await m.p.locator('#discussion-send').click();
- await m.p.locator('#discussion-log').getByText('QA messaggio proprio').waitFor();
+ await m.p.locator('#discussion-log').getByText('QA messaggio proprio').waitFor();await m.p.waitForFunction(()=>!document.getElementById('discussion-send')?.disabled);
  await m.p.locator('#discussion-log').getByRole('button',{name:'Rispondi'}).first().click();await m.p.locator('#discussion-reply').waitFor();
  await shot(m.p,'19-discussione-aperta');await rule(a.p,'Nega','','20-discussioni-revoca','discussion.access');await refreshAccess(m.p);
  await m.p.locator('#fleet-tab-reports').waitFor({state:'hidden'});await m.p.waitForFunction(()=>!document.getElementById('discussion-log')?.textContent&&!document.getElementById('discussion-reply-text')?.textContent);

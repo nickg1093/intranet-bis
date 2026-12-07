@@ -126,7 +126,14 @@ test('Eccezioni individuali v137: sei regole, default, API reali, pubblico, Camb
   const tid=randomUUID(),proposal={id:tid,peer:bundleEngine.contactKey(captain),exchanges:[{own_date:'2026-12-14',other_date:'2026-12-14'}]};
   assert.equal((await call(m,p+'/bundles/preview',proposal,'POST',headers)).status,404);
   assert.notEqual((await call(m,p+'/bundles',{...proposal,operation_id:randomUUID(),review_token:'fake'},'POST',headers)).status,200);
+  // A persisted invalid cross-qualification practice must also be inaccessible
+  // to a participant, not just to someone who guesses a nonexistent ID.
+  db.prepare("INSERT INTO shift_swap_threads(id,a_id,b_id,origin,revision,author_id,sender_id,status,exchanges_json) VALUES(?,?,?,'direct',1,?,?,'pending','[]')").run(tid,member,captain,captain,member);
+  const shiftsBefore=db.prepare('SELECT * FROM personal_shifts ORDER BY id').all();
+  assert.equal((await call(m,p+'/bundles/'+tid)).status,404);
   for(const suffix of ['/action','/calendar-preview','/calendar'])assert.equal((await call(m,p+'/bundles/'+tid+suffix,{revision:1,action:'accept'},'POST',headers)).status,404);
+  assert.deepEqual(db.prepare('SELECT * FROM personal_shifts ORDER BY id').all(),shiftsBefore);
+  assert.equal(db.prepare('SELECT status FROM shift_swap_threads WHERE id=?').get(tid).status,'pending');
   assert.equal((await call(m,p+'/bundles/'+tid+'/mail')).status,404);
   assert.equal((await read(i,p+'/consent')).eligible,false);
   const hist=await read(a,root+'/history?targetKey='+member);assert.ok(hist.items.length);assert.ok(hist.items.every(e=>e.target_key===String(member)&&e.actor_id===admin));
