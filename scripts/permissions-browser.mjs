@@ -26,7 +26,7 @@ async function openTarget(p,u){
  await p.locator('#permission-dialog[open]').waitFor();await row(p).waitFor();await loading(p);
 }
 const closePanel=async p=>{await p.keyboard.press('Escape');await p.locator('#permission-dialog').waitFor({state:'hidden'});};
-const refreshAccess=p=>p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+const refreshAccess=async p=>{await p.bringToFront();await p.waitForFunction(()=>!document.hidden);const response=p.waitForResponse(r=>r.url().endsWith('/api/auth/me'));await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));assert.equal((await response).status(),200);};
 async function adminPanel(p,u){
  const more=p.locator('#nav-more');if(!await more.evaluate(e=>e.open))await more.locator('summary').click();
  await p.locator('#btn-admin').click();await p.locator('#admin-users').waitFor();await loading(p);
@@ -125,7 +125,7 @@ try{
  await i.p.locator('[data-open-view="turni"]').click();await loading(i.p);
  await i.p.locator('.shift-chip').filter({hasText:'QAMISSING'}).click();assert.equal(await i.p.locator('#shift-report-missing').isVisible(),false);await i.p.keyboard.press('Escape');
  await openTarget(a.p,i.u);await rule(a.p,'Consenti','','26-segnalazioni','catalog.contribute');
- const reportRefresh=i.p.waitForResponse(r=>r.url().endsWith('/api/auth/me'));await refreshAccess(i.p);await reportRefresh;await i.p.waitForFunction(()=>!document.getElementById('ui-loading')||document.getElementById('ui-loading').hidden);
+ await refreshAccess(i.p);await i.p.waitForFunction(()=>!document.getElementById('ui-loading')||document.getElementById('ui-loading').hidden);
  await i.p.locator('.shift-chip').filter({hasText:'QAMISSING'}).click();await i.p.locator('#shift-report-missing').click();await i.p.locator('#catalog-report-dialog[open]').waitFor();
  await shot(i.p,'27-segnalazione-aperta');await rule(a.p,'Nega','','28-segnalazioni-revoca','catalog.contribute');await refreshAccess(i.p);
  await i.p.locator('#catalog-report-dialog').waitFor({state:'hidden'});await rule(a.p,'Eredita','','29-segnalazioni-eredita','catalog.contribute');await closePanel(a.p);await i.c.close();
