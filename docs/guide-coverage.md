@@ -40,9 +40,9 @@ Base: v135 `8a8cfccc74d0b1b3cf1e995a034207c72f757627`. Riferimenti storici: audi
 | Orari | Controllare i transiti sotto i ponti | Orari → Transiti | member | orari-transit | `#schedule-tab-transit` | Catalogo + controllo sorgente; browser secondo suite |
 | Orari | Leggere avvicendamenti e personale | Orari → Partenze o Mappa → corsa | crew | orari-crew | `#crew-title` | Catalogo + controllo sorgente; browser secondo suite |
 | Orari | Consultare le assegnazioni delle barche | Orari → Assegnazioni | member | orari-assignments | `#schedule-tab-assignments` | Catalogo + controllo sorgente; browser secondo suite |
-| Orari | Assegnare una barca o copiare da ieri | Orari → Assegnazioni | admin | orari-assign | `#machine-copy-previous` | Catalogo + controllo sorgente; browser secondo suite |
-| Orari | Cambiare barca durante un turno | Orari → Assegnazioni → Data di servizio → Modifica | admin | orari-change | `#machine-editor-submit` | Catalogo + controllo sorgente; browser secondo suite |
-| Orari | Correggere, rimuovere o verificare lo storico | Orari → Assegnazioni | admin | orari-history | `#machine-changes-details` | Catalogo + controllo sorgente; browser secondo suite |
+| Orari | Assegnare una barca o copiare da ieri | Orari → Assegnazioni | Operatività | orari-assign | `#machine-copy-previous` | Catalogo + controllo sorgente; browser secondo suite |
+| Orari | Cambiare barca durante un turno | Orari → Assegnazioni → Data di servizio → Modifica | Operatività | orari-change | `#machine-editor-submit` | Catalogo + controllo sorgente; browser secondo suite |
+| Orari | Consultare lo storico delle assegnazioni | Orari → Assegnazioni | Storico modifiche | orari-history | `#machine-changes-details` | Catalogo + controllo sorgente; browser secondo suite |
 | Flotta | Trovare e consultare una barca | Home → Flotta → Scheda imbarcazione | member | flotta-boat | `#vessel-query` | Catalogo + controllo sorgente; browser secondo suite |
 | Flotta | Salvare e ritrovare un’imbarcazione preferita | Flotta → Scheda imbarcazione / Altre azioni | member | flotta-favorites | `#btn-favorites` | Catalogo + controllo sorgente; browser secondo suite |
 | Flotta | Consultare e scrivere nella Discussione | Flotta → Discussione | discussion | flotta-discussion | `#fleet-tab-reports` | Catalogo + controllo sorgente; browser secondo suite |
@@ -55,7 +55,7 @@ Base: v135 `8a8cfccc74d0b1b3cf1e995a034207c72f757627`. Riferimenti storici: audi
 | Ordinanze | Aprire l’atto originale e verificare la validità | Ordinanze → risultato / Fonti e aggiornamento | member | ordinanze-official | `#ordinances-sources-dialog` | Catalogo + controllo sorgente; browser secondo suite |
 | Documenti utili | Trovare un documento | Home → Documenti utili | member | documenti-search | `#documents-search` | Catalogo + controllo sorgente; browser secondo suite |
 | Documenti utili | Aprire, ingrandire o scaricare un file | Documenti utili → Apri file | member | documenti-open | `#document-preview` | Catalogo + controllo sorgente; browser secondo suite |
-| Documenti utili | Caricare, modificare o rimuovere un documento | Documenti utili → Gestisci documenti / Gestione utenti → Gestisci documenti | admin | documenti-manage | `#documents-manage` | Catalogo + controllo sorgente; browser secondo suite |
+| Documenti utili | Caricare, modificare o rimuovere un documento | Documenti utili → Gestisci documenti / Gestione utenti → Gestisci documenti | Gestione raccolta | documenti-manage | `#documents-manage` | Catalogo + controllo sorgente; browser secondo suite |
 | Notifiche | Aprire una notifica e raggiungere il contenuto | Barra superiore → Notifiche | member | notifiche-open | `#btn-notifications` | Catalogo + controllo sorgente; browser secondo suite |
 | Notifiche | Segnare le notifiche come lette | Notifiche | member | notifiche-read | `#notification-read-all` | Catalogo + controllo sorgente; browser secondo suite |
 | Notifiche | Consultare i nuovi documenti pubblicati | Notifiche → Documenti → Apri documento | member | notifiche-documenti | `[data-notification-filter="documents"]` | Catalogo + controllo sorgente; browser secondo suite |
@@ -65,3 +65,6 @@ Base: v135 `8a8cfccc74d0b1b3cf1e995a034207c72f757627`. Riferimenti storici: audi
 | Cambio turno | Cambiare turno nella stessa giornata | Cambio turno → proposta → Stessa giornata | swap | cambi-stessa-giornata | `#swap-bundle-panel` | Browser e motore esistente |
 | Cambio turno | Spostare un riposo con un cambio su due giornate | Cambio turno → proposta → Due giornate | swap | cambi-spostare-riposo | `#swap-bundle-panel` | Browser e motore esistente |
 | Gestione utenti | Modificare un account | Gestione utenti → Utenti → Modifica | admin | admin-edit | `#admin-edit-modal` | Browser, API amministrativa invariata |
+
+| Orari | Correggere o rimuovere una fascia | Orari → Assegnazioni | Operatività | orari-correct | `#machine-editor-submit` | Browser/API permessi |
+| Gestione utenti | Modificare i permessi individuali | Gestione utenti → Utenti → Permessi | admin | admin-permissions | `#permission-dialog` | Browser/API permessi |

@@ -1,5 +1,5 @@
 // Read-only guide. No operational API, synthetic clicks, preference or consent writes.
-import {guideGroups} from './guide-catalog.js?v=2';
+import {guideGroups} from './guide-catalog.js?v=3';
 import {openDetailDialog,closeDetailDialog} from './detail-dialog.js?v=2';
 
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -10,6 +10,7 @@ const roles={guest:'',member:'',swap:'Comandante e Marinaio',discussion:'Comanda
 export function guideAllowed(entry,account){
  if(entry.access==='guest')return true;
  if(!account?.id)return false;
+ if(entry.permission&&account.individual_access&&Object.hasOwn(account.individual_access,entry.permission))return account.individual_access[entry.permission]===true;
  return entry.access==='member'||entry.access==='admin'&&account.role==='admin'||entry.access==='swap'&&['captain','sailor'].includes(account.professional_role)||entry.access==='discussion'&&['captain','inspector'].includes(account.professional_role)||entry.access==='crew'&&['captain','sailor','inspector'].includes(account.professional_role);
 }
 export function searchGuide(query,account){
@@ -67,7 +68,7 @@ function startTour(entry){
 function renderCard(group,entry){
  heading.textContent=entry.title;heading.tabIndex=-1;body.replaceChildren();
  const add=(q,text)=>{body.append(node('h3',q),node('p',text));};
- if(roles[entry.access])body.append(node('p',roles[entry.access],'measurement-meta'));
+ if(entry.permission)body.append(node('p','Secondo qualifica, ruolo o permesso individuale','measurement-meta'));else if(roles[entry.access])body.append(node('p',roles[entry.access],'measurement-meta'));
  add('A cosa serve?',entry.purpose);add('Dove lo trovo?',entry.path);
  body.append(node('h3','Cosa devo fare?'));const list=node('ol',null,'guide-steps');for(const step of entry.steps)list.append(node('li',step));body.append(list);
  add('Cosa succede dopo?',entry.after);

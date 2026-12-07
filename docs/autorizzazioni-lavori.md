@@ -152,3 +152,6 @@ Il consenso Cambio turno 2026-12-05.2 e il consenso Prospetto 2026-12-04.roster.
 
 ## Revisione del 7 dicembre: perimetro ridotto
 La roadmap delle 91 capacità è superata. Le righe precedenti sono storico, non specifica attuale. Solo sei regole individuali sono ammesse: operatività Assegnazioni, storico amministrativo Assegnazioni, gestione Documenti, accesso Discussioni (pubblico invariato), moderazione Discussioni, segnalazione turni mancanti. Nessun interruttore per dati aperti a tutti, Calendario personale, Cambi, consensi, titolarità o poteri account. I vecchi registri SQLite non vengono cancellati; le vecchie capacità non sono applicabili tramite API. Nessuna regola globale o mandato modificabile. Restano da verificare suite, parità con main e tutti i flussi browser prima del rilascio.
+
+### Perimetro ridotto collaudato
+Il candidato 14b63db8f8865f35f3988f22b938466b82dec128 ha superato i workflow applicativo e browser; le sei regole e i vincoli effettivi sono nella nuova matrice. La cronologia precedente documenta una roadmap sostituita, non funzionalità da pubblicare. La Guida è stata aggiornata soltanto dopo le prove positive. Resta obbligatoria la verifica sullo SHA finale prima della release.
