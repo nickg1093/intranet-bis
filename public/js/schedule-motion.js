@@ -69,21 +69,30 @@ export function groupTripsByDestination(trips) {
       a.departureTime.localeCompare(b.departureTime) || a.routeId.localeCompare(b.routeId) || a.id.localeCompare(b.id)) }));
 }
 
+// GTFS measures service time from local noon minus 12 hours, including DST.
+const serviceOffset=new Intl.DateTimeFormat('en-US',{timeZone:'Europe/Rome',timeZoneName:'shortOffset'});
+export function serviceStart(date){
+ const noon=Date.parse(date+'T12:00:00Z');if(!Number.isFinite(noon))return NaN;
+ const label=serviceOffset.formatToParts(new Date(noon)).find(p=>p.type==='timeZoneName')?.value||'';
+ const m=/GMT([+-])(\d{1,2})(?::(\d{2}))?/.exec(label);if(!m)return NaN;
+ const minutes=(m[1]==='-'?-1:1)*(Number(m[2])*60+Number(m[3]||0));
+ return noon-minutes*60000-43200000;
+}
 export function veniceClock(now = new Date()) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Europe/Rome', hourCycle: 'h23', year: 'numeric', month: '2-digit',
     day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit'
   }).formatToParts(now).filter(part => part.type !== 'literal').map(part => [part.type, part.value]));
   return { date: `${parts.year}-${parts.month}-${parts.day}`,
-    seconds: +parts.hour * 3600 + +parts.minute * 60 + +parts.second };
+    seconds: +parts.hour * 3600 + +parts.minute * 60 + +parts.second, instant:now.getTime() };
 }
 
 export function secondsForService(serviceDate, clock) {
-  if (serviceDate === clock.date) return clock.seconds;
+  if (serviceDate === clock.date) return Number.isFinite(clock.instant)?(clock.instant-serviceStart(serviceDate))/1000:clock.seconds;
   const previous = new Date(`${serviceDate}T12:00:00Z`);
   if (!Number.isFinite(previous.getTime())) return null;
   previous.setUTCDate(previous.getUTCDate() + 1);
-  return previous.toISOString().slice(0, 10) === clock.date ? clock.seconds + 86400 : null;
+  return previous.toISOString().slice(0, 10) === clock.date ? (Number.isFinite(clock.instant)?(clock.instant-serviceStart(serviceDate))/1000:clock.seconds + 86400) : null;
 }
 
 // Il filtro usa la data di servizio GTFS: 25:00 appartiene ancora al giorno

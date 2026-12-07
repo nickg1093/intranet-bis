@@ -1,9 +1,9 @@
 import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=5';
-import {crewCodesHTML} from './crew-ui.js?v=4';
+import {crewCodesHTML} from './crew-ui.js?v=5';
 import { withLoading } from './ui-feedback.js';
 import { formatCivilDate } from './date-format.js';
 import { futureDepartures, groupTripsByDestination, hhmm, routeStyle, secondsForService, secondsOf, veniceClock } from './schedule-motion.js';
-import { getTripAlerts, initMachineAssignments, refreshAssignmentsIfNeeded, refreshTransitAlerts } from './machine-assignments-ui.js?v=15';
+import { getTripAlerts, initMachineAssignments, refreshAssignmentsIfNeeded, refreshTransitAlerts } from './machine-assignments-ui.js?v=18';
 import { transitAlertCopy } from './transit-alert-copy.js';
 import {boatAt} from './machine-boat-display.js';
 
@@ -12,6 +12,7 @@ const formatFeedDate = value => /^\d{8}$/.test(value || '') ? `${value.slice(6, 
 const previousDate = date => new Date(Date.parse(`${date}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const tabs = ['transit', 'map', 'list', 'assignments'];
+let manualDate='',scheduleRequest=0;
 let schedule = null, loadedAt = 0, assignmentsLoadedAt = 0, active = false, tab = 'transit', visibleCount = 35, showAllTrips = false;
 let mapModule = null, mapLoading = null;
 let stopNames = [];
@@ -72,13 +73,13 @@ function machineHistory(trips) {
 }
 const tripButton = (trip, time = trip.departureTime, description = '') => {
   const route = routeOf(trip);
-  const tronchetto = getTripAlerts(schedule?.serviceDate, trip.id).find(item => item.location === 'Tronchetto');
+  const tronchetto = getTripAlerts(schedule?.serviceDate, trip.id,schedule?.feedId,schedule?.dataRevision).find(item => item.location === 'Tronchetto');
   const warning = tronchetto ? `<small class="schedule-trip-warning">${esc(transitAlertCopy(tronchetto).short)}</small>` : '';
   return `<div class="schedule-trip-entry"><button class="schedule-trip-row" type="button" data-trip="${esc(trip.id)}" aria-label="Apri corsa ${esc(route.shortName || trip.routeId)}, macchina ${esc(trip.machineShift || 'non associata')}, ${esc(trip.origin)} verso ${esc(trip.destination)}${tronchetto ? `; ${esc(transitAlertCopy(tronchetto).short)}` : ''}">
     <span class="gtfs-route-badge" style="${routeStyle(route)}">${esc(route.shortName || trip.routeId)}</span>
     <span class="schedule-machine-badge">${esc(trip.machineShift || '—')}</span>
     <span class="schedule-trip-copy"><strong>${esc(description || `${trip.origin} → ${trip.destination}`)}</strong><small>${esc(boatAt(trip.boatBands,time,{arrival:true}))} · programmato</small>${warning}</span>
-    <time>${esc(hhmm(time))}</time></button><div class="schedule-duty-label crew-code-line">${trip.duties?.some(d=>d.status==='cambio_da_verificare')?'Cambio da verificare: ':'Personale '}${crewCodesHTML((trip.duties||[]).map(d=>d.code),schedule.serviceDate,trip.id)}</div></div>`;
+    <time>${esc(hhmm(time))}</time></button><div class="schedule-duty-label crew-code-line">${trip.duties?.some(d=>d.status==='cambio_da_verificare')?'Cambio da verificare: ':'Personale '}${crewCodesHTML((trip.duties||[]).map(d=>d.code),schedule.serviceDate,trip.id,trip)}</div></div>`;
 };
 
 function updateStopNames() {
@@ -104,8 +105,8 @@ function refreshLineFilters() {
 }
 
 function applyAssignments(data) {
-  mapModule?.updateBoatAssignments(data.serviceDate,data.tripAssignments||{});
-  if (!schedule?.available || data.serviceDate !== schedule.serviceDate) return;
+  mapModule?.updateBoatAssignments(data.serviceDate,data.tripAssignments||{},data.feedId,data.dataRevision);
+  if (!schedule?.available || data.serviceDate !== schedule.serviceDate||schedule.feedId&&data.feedId!==schedule.feedId||schedule.dataRevision&&data.dataRevision!==schedule.dataRevision) return;
   for (const trip of schedule.trips) trip.boatBands=data.tripAssignments?.[trip.id]||[];
   renderList();
 }
@@ -115,6 +116,7 @@ async function refreshCurrentAssignments() {
   if (!response.ok) return;
   const data = await response.json();
   if (data.serviceDate !== schedule.serviceDate) return;
+  if(schedule.feedId&&data.feedId!==schedule.feedId||schedule.dataRevision&&data.dataRevision!==schedule.dataRevision){loadedAt=0;return;}
   applyAssignments(data);
   assignmentsLoadedAt = Date.now();
 }
@@ -202,26 +204,28 @@ function renderList() {
 }
 
 async function loadSchedule() {
-  const response = await fetch('/api/gtfs/departures');
-  if (!response.ok) throw new Error(`GTFS HTTP ${response.status}`);
-  let data = await response.json();
-  const clock = veniceClock();
-  // Dopo mezzanotte le corse GTFS 24:xx/25:xx restano nel servizio di ieri.
-  if (clock.seconds < 3 * 3600) {
-    const earlier = await fetch(`/api/gtfs/departures?date=${previousDate(clock.date)}`)
-      .then(result => result.ok ? result.json() : null).catch(() => null);
-    if (earlier?.available && earlier.trips.some(trip =>
-      (secondsOf(trip.terminus?.time || trip.departureTime) ?? -1) > 86_400 + clock.seconds)) data = earlier;
+  const request=++scheduleRequest,clock=veniceClock();
+  let date=manualDate||clock.date;
+  const response=await fetch('/api/gtfs/departures?date='+encodeURIComponent(date),{cache:'no-store'});
+  if(!response.ok)throw Error('GTFS HTTP '+response.status);
+  let data=await response.json();
+  if(!manualDate&&clock.seconds<3*3600){
+   const earlier=await fetch('/api/gtfs/departures?date='+previousDate(clock.date),{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+   const second=earlier&&secondsForService(earlier.serviceDate,clock);
+   if(earlier?.available&&(!data.dataRevision||earlier.dataRevision===data.dataRevision)&&earlier.trips.some(t=>(secondsOf(t.terminus?.time||t.departureTime)??-1)>second)){data=earlier;date=earlier.serviceDate;}
   }
+  if(request!==scheduleRequest)return;
+  $('gtfs-service-date').value=date;
   schedule = data; loadedAt = Date.now();
   const sourceState = $('gtfs-source-state');
   sourceState.dataset.state = data.available ? 'current' : 'unavailable';
   sourceState.textContent = data.available
-    ? `GTFS ${data.feedVersion || 'senza versione'} · valido ${formatFeedDate(data.validFrom)}–${formatFeedDate(data.validThrough)}`
+    ? `GTFS ${data.feedVersion || 'senza versione'} · valido ${formatFeedDate(data.validFrom)}–${formatFeedDate(data.validThrough)}${data.operationalStatus==='unavailable'||data.operationalStatus==='partial'?' · Associazioni operative non ancora disponibili per tutte le corse':''}`
     : `GTFS non valido per il servizio selezionato${data.validFrom ? ` · validità ${formatFeedDate(data.validFrom)}–${formatFeedDate(data.validThrough)}` : ''}`;
   if (!data.available) {
+    mapModule?.setMapActive(false);
     $('gtfs-status').textContent = data.message || 'Orari non disponibili.';
-    $('gtfs-list').textContent = data.validFrom ? `Feed valido dal ${formatFeedDate(data.validFrom)} al ${formatFeedDate(data.validThrough)}.` : '';
+    $('gtfs-list').textContent = data.message || (data.validFrom ? `Feed valido dal ${formatFeedDate(data.validFrom)} al ${formatFeedDate(data.validThrough)}.` : '');
     $('schedule-map-status').textContent = 'Mappa non disponibile per questa data.';
     return;
   }
@@ -240,6 +244,7 @@ async function loadSchedule() {
 async function selectTab(next) {
   tab = next;
   $('gtfs-shared-filters').hidden=!['map','list'].includes(next);
+  $('gtfs-service-date-field').hidden=!['map','list'].includes(next);
   for (const key of tabs) {
     const selected = key === next, button = $(`schedule-tab-${key}`);
     button.setAttribute('aria-selected', String(selected));
@@ -248,7 +253,7 @@ async function selectTab(next) {
   }
   if (next !== 'map') { mapModule?.setMapActive(false); return; }
   if (!schedule?.available) return;
-  if (!mapLoading) mapLoading = import('./schedule-map.js?v=13').then(module => { mapModule = module; return module; });
+  if (!mapLoading) mapLoading = import('./schedule-map.js?v=16').then(module => { mapModule = module; return module; });
   try {
     const module = await mapLoading;
     module.setMapFilters(mapFilters());
@@ -284,6 +289,7 @@ async function openTripOnMap(tripId, serviceDate, origin) {
 
 export function initSchedule() {
   initMachineAssignments(applyAssignments);
+  $('gtfs-service-date').addEventListener('change',()=>{manualDate=$('gtfs-service-date').value;void withLoading('Caricamento orari…',async()=>{await loadSchedule();if(tab==='map')await selectTab('map');});});
   for(const id of ['gtfs-line-filter','gtfs-machine-filter','gtfs-duty-filter'])setupChoicePicker(id,{allowEmpty:true});
   if(history.state?.[tripHistoryKey]){const state={...history.state};delete state[tripHistoryKey];history.replaceState(state,'',location.href);}
   window.addEventListener('popstate',restoreTripNavigation,true);
@@ -354,7 +360,7 @@ export async function activateSchedule() {
   active = true;
   refreshTransitAlerts(true);
   try {
-    if (!schedule || Date.now() - loadedAt > 60 * 60 * 1000 || schedule.serviceDate !== veniceClock().date) await loadSchedule();
+    if (!schedule || Date.now() - loadedAt > 5 * 60 * 1000 || schedule.serviceDate !== (manualDate||veniceClock().date)) await loadSchedule();
     if (tab === 'map' && schedule?.available) await selectTab('map');
   } catch (error) {
     $('gtfs-status').textContent = 'Orari GTFS non disponibili. Riprova più tardi.';
@@ -367,10 +373,9 @@ export async function activateSchedule() {
 export function deactivateSchedule() { active = false; tripNavigation=null;mapModule?.setMapActive(false);mapModule?.closeRail(); }
 export function refreshScheduleIfNeeded() {
   const clock = veniceClock();
-  const previous = clock.seconds < 3 * 3600 && schedule?.serviceDate === previousDate(clock.date);
-  const serviceCurrent = schedule?.serviceDate === clock.date || (previous && schedule.trips.some(trip =>
-    (secondsOf(trip.terminus?.time || trip.departureTime) ?? -1) > 86_400 + clock.seconds));
-  if (active && (!schedule || !serviceCurrent || Date.now() - loadedAt > 60 * 60 * 1000)) activateSchedule();
+  const previous=!manualDate&&clock.seconds<3*3600&&schedule?.serviceDate===previousDate(clock.date)&&schedule.trips.some(t=>(secondsOf(t.terminus?.time||t.departureTime)??-1)>secondsForService(schedule.serviceDate,clock));
+  const serviceCurrent=schedule?.serviceDate===(manualDate||clock.date)||previous;
+  if (active && (!schedule || !serviceCurrent || Date.now() - loadedAt > 5 * 60 * 1000)) activateSchedule();
   else if (active && Date.now() - assignmentsLoadedAt > 120_000) refreshCurrentAssignments().catch(() => {});
   if (active && tab === 'list' && schedule?.available) renderList();
   if (active) refreshAssignmentsIfNeeded();

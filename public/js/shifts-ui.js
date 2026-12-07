@@ -1,6 +1,6 @@
 import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=5';
 import {boatSummary} from './machine-boat-display.js';
-import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js?v=4';
+import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js?v=5';
 import {openCatalogContribution} from './shift-catalog-reports-ui.js?v=66';
 import { getUiPreferences, refreshUiPreferences } from './preferences-ui.js?v=62';
 import { colorPreferenceKey } from './shift-colors.js?v=2';
@@ -329,7 +329,7 @@ async function showShiftDetail(item) {
         boatLabels.push([trip, boat]);
       }
       summary.append(context); card.append(summary);
-      const codes=detailNode('div','','crew-code-line');codes.innerHTML='Personale '+crewCodesHTML((trip.duties||[]).map(d=>d.code),item.shift_date,trip.id);card.append(codes);
+      const codes=detailNode('div','','crew-code-line');codes.innerHTML='Personale '+crewCodesHTML((trip.duties||[]).map(d=>d.code),item.shift_date,trip.id,trip);card.append(codes);
       if (trip.note) card.append(detailNode('p', trip.note, 'shift-run-note'));
       const itemDate=item.shift_date;
       const stops = document.createElement('ol'); stops.className = 'shift-run-stops';
@@ -340,7 +340,7 @@ async function showShiftDetail(item) {
         const stopName = detailNode('span', stop.name);
         const handover = handovers.get(time);
         if (handover) {
-          const change=detailNode('span','','shift-handover');change.innerHTML=crewHandoverHTML(handover,trip.duties,itemDate,trip.id);stopName.append(change);
+          const change=detailNode('span','','shift-handover');change.innerHTML=crewHandoverHTML(handover,trip.duties,itemDate,trip.id,trip);stopName.append(change);
           handovers.delete(time);
         }
         item.append(detailNode('time', time), stopName); stops.append(item);
@@ -350,7 +350,7 @@ async function showShiftDetail(item) {
         const otherChanges = document.createElement('ul'); otherChanges.className = 'shift-run-handovers';
         for (const { time, stopName, ...event } of handovers.values()) {
           const change = document.createElement('li');
-          const label=detailNode('span');if(stopName)label.append(document.createTextNode(stopName+' · '));const action=detailNode('span');action.innerHTML=crewHandoverHTML({time,stopName,...event},trip.duties,itemDate,trip.id);label.append(action);change.append(detailNode('time', time),label);
+          const label=detailNode('span');if(stopName)label.append(document.createTextNode(stopName+' · '));const action=detailNode('span');action.innerHTML=crewHandoverHTML({time,stopName,...event},trip.duties,itemDate,trip.id,trip);label.append(action);change.append(detailNode('time', time),label);
           otherChanges.append(change);
         }
         card.append(detailNode('h5', 'Altri avvicendamenti della corsa', 'shift-run-handovers-title'), otherChanges);
@@ -554,7 +554,7 @@ function refreshCatalog(initial=false){
  catalogFlight=api('/catalog').then(data=>{
    if(!Array.isArray(data.items))throw Error('Catalogo non disponibile.');
    const first=!catalogLoaded;catalog=data.items;catalogLoaded=true;
-   if(first){allowanceRules=data.allowances||[];allowanceItems=data.allowanceItems||[MEAL_ALLOWANCE];summaryGroups[2].fields=allowanceItems.map(x=>[x.id,x.label]);createDynamicAllowanceFields();applyTemplateFromCatalog();load({silent:true});}
+   if(first||el('shift-pane-editor').hidden&&(JSON.stringify(allowanceRules)!==JSON.stringify(data.allowances||[])||JSON.stringify(allowanceItems)!==JSON.stringify(data.allowanceItems||[MEAL_ALLOWANCE]))){allowanceRules=data.allowances||[];allowanceItems=data.allowanceItems||[MEAL_ALLOWANCE];summaryGroups[2].fields=allowanceItems.map(x=>[x.id,x.label]);createDynamicAllowanceFields();if(first)applyTemplateFromCatalog();load({silent:true});}
    if(document.activeElement===el('shift-code'))showCodeOptions();
  }).catch(()=>{if(initial)el('shift-status').textContent='Catalogo turni non disponibile; puoi comunque inserire un turno manualmente.';}).finally(()=>{catalogFlight=null;});
  return catalogFlight;

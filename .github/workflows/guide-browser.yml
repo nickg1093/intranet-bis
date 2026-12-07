@@ -1,7 +1,7 @@
 name: Guida e notifiche documenti browser
 on:
   push:
-    branches: [main]
+    branches: [main,'release-candidate/**']
     paths:
       - 'public/js/guide-*.js'
       - 'public/js/onboarding.js'
