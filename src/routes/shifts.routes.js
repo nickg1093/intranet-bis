@@ -21,7 +21,7 @@ router.use((req,res,next) => {
 const catalogPeriods = () => [...new Set(shiftCatalog.map(item => item.valido_dal + '/' + item.valido_al))].sort().map(period => {
   const [from,to]=period.split('/');return {from,to};
 });
-router.get('/catalog', (_req, res) => res.json({ items: shiftCatalog, allowances: allowanceRules, allowanceItems, periods:catalogPeriods(),
+router.get('/catalog', (_req, res) => res.set('Cache-Control','private, no-store').json({ items: shiftCatalog, allowances: allowanceRules, allowanceItems, periods:catalogPeriods(),
   validity: 'Le date di validità sono lette dai CSV. Orari, mezzi e cambi si riferiscono al prospetto valido per la data scelta.',
   unmatchedTrips: shiftCatalogWarnings.length }));
 router.post('/catalog/reports',(req,res,next)=>{try{res.json(submitCatalogReport(req.user,req.body));}catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}});
@@ -30,7 +30,7 @@ router.get('/detail', (req, res) => {
   if (!validDate(date) || !/^[A-Z0-9]{1,32}$/.test(code)) return res.status(400).json({ error: 'Turno o data non validi.' });
   const detail = shiftDetail(code, date, getDepartures(date));
   if (!detail) return res.status(404).json({ error: 'Dettaglio non presente nel catalogo per questa data.' });
-  res.set('Cache-Control', 'private, max-age=300').json(detail);
+  res.set('Cache-Control', 'private, no-store').json(detail);
 });
 const columns = 'shift_date, code, kind, start_time, end_time, paid_minutes, break_start, break_end, note, extras_json, color';
 const list = db.prepare('SELECT * FROM personal_shifts WHERE user_id = ? AND shift_date BETWEEN ? AND ? ORDER BY shift_date, start_time, id');
