@@ -1105,13 +1105,13 @@ export const guideGroups = [
         "purpose": "Consentire o negare una delle sei regole già previste per ruolo o qualifica.",
         "path": "Gestione utenti → Utenti → Permessi",
         "steps": [
-          "Cerca l’utente e apri «Permessi», separato da «Modifica».",
-          "Leggi l’accesso effettivo e la sua origine; scegli «Modifica permesso».",
-          "Seleziona «Eredita», «Consenti» oppure «Nega».",
-          "Usa «Verifica modifica», leggi l’effetto e scegli «Salva permesso».",
+          "Cerca l’utente e apri «Permessi», separato da «Modifica account».",
+          "Leggi lo stato effettivo e la sua origine; tocca la riga del permesso da modificare.",
+          "Scegli «Usa la regola del ruolo o della qualifica», «Consenti» oppure «Nega».",
+          "Leggi l’anteprima automatica, anche quando un vincolo impedisce l’accesso. Usa «Salva modifica» oppure «Annulla».",
           "Consulta «Registro modifiche» per verificare autore e data."
         ],
-        "after": "La modifica vale anche per le sessioni già aperte; tornando a Eredita si ripristina la regola di base.",
+        "after": "Dopo il salvataggio torni alla riga aggiornata. La modifica vale anche per le sessioni già aperte; usando la regola del ruolo o della qualifica si ripristina il valore ereditato.",
         "note": "Non modifica qualifica, consensi, pubblico dei messaggi o compatibilità dei Cambi. Gli scambi restano tra colleghi della stessa qualifica.",
         "anchor": "#permission-dialog"
       },

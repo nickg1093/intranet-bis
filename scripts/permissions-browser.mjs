@@ -36,10 +36,11 @@ async function adminPanel(p,u){
 }
 const row=(p,cap='assignments.operations')=>p.locator('[data-permission-id="'+cap+'"]');
 async function rule(p,mode,reason,name,cap='assignments.operations'){
- await row(p,cap).getByRole('button',{name:/Modifica permesso/}).click();await choose(p,'permission-mode',mode);
- await p.locator('#permission-preview').click();await p.locator('#permission-impact').waitFor();await loading(p);
+ await row(p,cap).click();await p.locator('#permission-edit').waitFor();assert.equal(await p.locator('#permission-rules').isVisible(),false);await loading(p);
+ await choose(p,'permission-mode',mode==='Eredita'?'Usa la regola del ruolo o della qualifica':mode);
+ await p.locator('#permission-save').waitFor();await p.waitForFunction(()=>!document.getElementById('permission-save').disabled);await loading(p);
  await shot(p,name+'-anteprima');await p.locator('#permission-save').click();await p.locator('#permission-status').filter({hasText:'Regola salvata'}).waitFor();await loading(p);
- await shot(p,name+'-salvata');
+ assert.equal(await row(p,cap).evaluate(n=>n===document.activeElement),true);assert.equal(await p.locator('#permission-edit').isVisible(),false);await shot(p,name+'-salvata');
 }
 async function assignments(p){
  await p.locator('[data-open-view="orari"]').click();await loading(p);await p.locator('#schedule-tab-assignments').click();
@@ -60,6 +61,31 @@ try{
  const initial=await plan(a.c);const seed=await a.c.request.put(base+'/api/machine-boats/'+machine+'/plan',{data:{service_date:date,revision:initial.revision,operation:'add',start:{kind:'initial'},boat_id:A.id,confirmed:true}});assert.equal(seed.status(),200,await seed.text());
  await assignments(m.p);await m.p.locator('button[data-machine-plan="DIB0"]').click();await m.p.locator('#machine-editor-dialog[open]').waitFor();assert.equal(await m.p.locator('#machine-assignments-form').isVisible(),false);await m.p.keyboard.press('Escape');await m.p.locator('#machine-editor-dialog').waitFor({state:'hidden'});await shot(m.p,'01-prima-della-concessione');
  await adminPanel(a.p,m.u);assert.match(await row(a.p).innerText(),/Non consentito/);
+ assert.equal(await a.p.locator('[data-permission-id]').count(),6);
+ assert.match(await a.p.locator('#permission-target').innerText(),/Marinaio/);
+ await shot(a.p,'ux-elenco-390-light');
+ // Cancellation leaves both the stored rule and the user's access unchanged.
+ await row(a.p).click();await loading(a.p);await choose(a.p,'permission-mode','Consenti');
+ await a.p.waitForFunction(()=>!document.getElementById('permission-save').disabled);
+ await shot(a.p,'ux-modifica-390-light');
+ await a.p.locator('#permission-cancel').click();assert.match(await row(a.p).innerText(),/Non consentito/);
+ assert.equal(await row(a.p).evaluate(n=>n===document.activeElement),true);
+ // A failed save must retain the edit and allow an explicit retry.
+ await row(a.p).click();await loading(a.p);await choose(a.p,'permission-mode','Consenti');
+ await a.p.waitForFunction(()=>!document.getElementById('permission-save').disabled);
+ const url=base+'/api/admin/permissions';
+ const reject=route=>route.request().method()==='POST'?route.fulfill({status:503,json:{error:'Errore QA di salvataggio'}}):route.continue();
+ await a.p.route(url,reject);await a.p.locator('#permission-save').click();await a.p.locator('#permission-status').filter({hasText:'Errore QA di salvataggio'}).waitFor();await loading(a.p);
+ assert.equal(await a.p.locator('#permission-edit').isVisible(),true);assert.equal(await a.p.locator('#permission-save').isEnabled(),true);
+ await a.p.unroute(url,reject);await a.p.locator('#permission-cancel').click();assert.match(await row(a.p).innerText(),/Non consentito/);
+ // Moderation alone must not grant access to discussion.
+ await row(a.p,'discussion.management').click();await loading(a.p);await choose(a.p,'permission-mode','Consenti');
+ await a.p.waitForFunction(()=>!document.getElementById('permission-save').disabled);
+ assert.match(await a.p.locator('#permission-impact-text').innerText(),/Resta non consentito/);assert.match(await a.p.locator('#permission-impact-text').innerText(),/accesso alle Discussioni/);
+ await shot(a.p,'ux-dipendenza-bloccata');await a.p.locator('#permission-save').click();await a.p.locator('#permission-status').filter({hasText:'Regola salvata'}).waitFor();await loading(a.p);
+ assert.match(await row(a.p,'discussion.management').innerText(),/Non consentito.*Eccezione individuale/i);
+ await rule(a.p,'Eredita','','ux-ripristino-dipendenza','discussion.management');
+ checks.push('cancel, failure without losing edit, blocked dependency and restore');
  await rule(a.p,'Consenti','Concessione al marinaio di prova','02-concessione');
  // Lo stesso account resta autenticato. Una richiesta nuova alla lista applica la revisione.
  await m.p.locator('#machine-service-date').dispatchEvent('change');await m.p.locator('button[data-machine-plan="DIB0"]').filter({hasText:'Modifica'}).waitFor();
@@ -130,12 +156,15 @@ try{
  await shot(i.p,'27-segnalazione-aperta');await rule(a.p,'Nega','','28-segnalazioni-revoca','catalog.contribute');await refreshAccess(i.p);
  await i.p.locator('#catalog-report-dialog').waitFor({state:'hidden'});await rule(a.p,'Eredita','','29-segnalazioni-eredita','catalog.contribute');await closePanel(a.p);await i.c.close();
  checks.push('catalog contribution grant and open form revocation');
- for(const [width,theme,zoom] of [[320,'dark',200],[1280,'light',100],[390,'dark',100]]){
+ for(const [width,theme,zoom] of [[320,'light',100],[320,'dark',200],[390,'light',100],[390,'dark',100],[1280,'light',100],[1280,'dark',200]]){
   const z=await session('DEMO',width,theme,zoom);try{await adminPanel(z.p,m.u);
    const d=z.p.locator('#permission-dialog');const bounds=await d.evaluate(n=>({client:n.clientWidth,scroll:n.scrollWidth,width:innerWidth,rect:n.getBoundingClientRect().toJSON()}));assert.ok(bounds.scroll<=bounds.client+1&&bounds.rect.left>=-1&&bounds.rect.right<=bounds.width+1,JSON.stringify(bounds));
-   await shot(z.p,'layout-'+width+'-'+theme+'-'+zoom);
-   await row(z.p).getByRole('button',{name:/Modifica permesso/}).click();const trigger=z.p.locator('#permission-mode-trigger');await trigger.scrollIntoViewIfNeeded();const before=await trigger.boundingBox();await trigger.click();await z.p.locator('#permission-mode-choices').waitFor();const after=await trigger.boundingBox();assert.ok(['x','y','width','height'].every(k=>Math.abs(before[k]-after[k])<=1));
+   await shot(z.p,'layout-'+width+'-'+theme+'-'+zoom);assert.ok(await row(z.p).evaluate(n=>parseFloat(getComputedStyle(n).borderTopLeftRadius)<n.getBoundingClientRect().height/2));
+   const scroll=await d.evaluate(n=>{const h=n.querySelector('.modal-header'),b=n.querySelector('#permission-body'),top=h.getBoundingClientRect().top;b.scrollTop=b.scrollHeight;return {top,after:h.getBoundingClientRect().top,bodyTop:b.getBoundingClientRect().top,headerBottom:h.getBoundingClientRect().bottom,bodyScroll:b.scrollTop,dialogScroll:n.scrollTop,overflow:getComputedStyle(b).overflowY};});assert.ok(Math.abs(scroll.top-scroll.after)<=1&&scroll.bodyTop>=scroll.headerBottom-1&&scroll.dialogScroll===0&&scroll.overflow==='auto',JSON.stringify(scroll));
+   await row(z.p).focus();await row(z.p).press('Enter');await loading(z.p);const trigger=z.p.locator('#permission-mode-trigger');await trigger.scrollIntoViewIfNeeded();const before=await trigger.boundingBox();await trigger.click();await z.p.locator('#permission-mode-choices').waitFor();const after=await trigger.boundingBox();assert.ok(['x','y','width','height'].every(k=>Math.abs(before[k]-after[k])<=1));
    await z.p.keyboard.press('Escape');await z.p.locator('#permission-mode-choices').waitFor({state:'hidden'});assert.equal(await trigger.evaluate(n=>n===document.activeElement),true);
+   await shot(z.p,'edit-'+width+'-'+theme+'-'+zoom);
+   await z.p.keyboard.press('Escape');await row(z.p).waitFor();assert.equal(await row(z.p).evaluate(n=>n===document.activeElement),true);
   }finally{await z.c.close();}
  }
  checks.push('grouped assignment grant','use via UI','history remains restricted','revocation in existing session','audit log','inherit','responsive/keyboard');

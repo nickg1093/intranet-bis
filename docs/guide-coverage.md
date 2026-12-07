@@ -68,3 +68,5 @@ Base: v135 `8a8cfccc74d0b1b3cf1e995a034207c72f757627`. Riferimenti storici: audi
 
 | Orari | Correggere o rimuovere una fascia | Orari → Assegnazioni | Operatività | orari-correct | `#machine-editor-submit` | Browser/API permessi |
 | Gestione utenti | Modificare i permessi individuali | Gestione utenti → Utenti → Permessi | admin | admin-permissions | `#permission-dialog` | Browser/API permessi |
+
+Percorso Permessi individuali: tocco della riga, anteprima automatica lato server, Salva modifica/Annulla, ritorno alla riga; collaudo candidato 4c9ec7a7187ac0112e2a9258033422739bbd818f, [Permessi browser](https://github.com/nickg1093/intranet-bis/actions/runs/47838173703). Nessuna variazione al perimetro delle sei regole.

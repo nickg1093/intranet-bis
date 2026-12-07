@@ -1,4 +1,4 @@
-const CACHE_NAME = 'intranet-nav-v138';
+const CACHE_NAME = 'intranet-nav-v139';
 const STATIC_ASSETS = [
   '/login.html',
   '/legal.html',
@@ -11,8 +11,8 @@ const STATIC_ASSETS = [
   '/js/app-update-core.js',
   '/js/ui-feedback.js',
   '/js/guide-login.js?v=1',
-  '/js/guide-ui.js?v=2',
-  '/js/guide-catalog.js?v=2',
+  '/js/guide-ui.js?v=4',
+  '/js/guide-catalog.js?v=4',
   '/js/detail-dialog.js?v=2',
   '/icons/sprite.svg',
   '/icons/app-icon.svg?v=3',
