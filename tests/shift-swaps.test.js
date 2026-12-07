@@ -15,6 +15,8 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
  const {default:db}=await import('../src/config/database.js');
  const {default:app}=await import('../src/app.js');
  const {swapPolicy,swapPolicyHash}=await import('../src/services/shift-swaps-privacy.service.js');
+ const {authorization}=await import('../src/services/authorization-runtime.js');
+ const {grantFixturePrivacy}=await import('../scripts/privacy-test-fixture.mjs');
  const insert=db.prepare("INSERT INTO users(matricola,nome,cognome,email,password_hash,verified,approved_at,professional_role,group_name) VALUES(?,?,?,?,?,1,CURRENT_TIMESTAMP,?,?)");
  for(const [i,role,group] of [['A','captain','G'],['B','captain','ALTRO'],['C','sailor','G'],['D','captain','G']])insert.run('SW'+i,'Test',i,'swap'+i+'@example.invalid',bcrypt.hashSync('Password!8',4),role,group);
  const server=createServer(app);await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -101,6 +103,26 @@ test('BETA isolata: autenticazione, consenso, idempotenza, ACL, accordo, esiti e
   const editDraft={offer,wanted:{mode:'same',code:'LAA2'},revision:beforeEdit.revision};
   const ep=await (await call('A',p+'/requests/'+rid+'/edit-preview','POST',editDraft)).json();assert.ok(ep.review_token);
   const ek=randomUUID(),editBody={...editDraft,id:ek,review_token:ep.review_token};
+  // Separate administrator and owner, with their original authenticated sessions.
+  db.prepare("UPDATE users SET role='admin' WHERE matricola='SWD'").run();
+  grantFixturePrivacy(db);
+  const managerId=db.prepare("SELECT id FROM users WHERE matricola='SWD'").get().id;
+  for(const op of ['defaults','exceptions','audit'])db.prepare("INSERT INTO authorization_mandates VALUES(?,?,?,'*')").run(managerId,op,'swaps.edit_offer');
+  const panel='/api/admin/permissions',rule={targetType:'exception',targetKey:ownerIdLegacy,capability:'swaps.edit_offer',scope:'*',reason:'Verifica modifica offerta',mode:'deny',revision:authorization.revision()};
+  const previousStamp=(await (await call('A',p+'/consent')).json()).access_revision;
+  const decision=await (await call('D',panel+'/preview','POST',rule)).json();assert.equal(decision.before.effective,true);assert.equal(decision.after.effective,false);
+  const deniedEdit=await (await call('D',panel,'POST',rule)).json();assert.equal(deniedEdit.changed,true);
+  assert.notEqual((await (await call('A',p+'/consent')).json()).access_revision,previousStamp);
+  assert.equal((await call('A',p+'/requests/'+rid+'/edit')).status,403);
+  assert.equal((await call('A',p+'/requests/'+rid+'/edit-preview','POST',editDraft)).status,403);
+  assert.equal((await call('A',p+'/requests/'+rid+'/edit','PUT',editBody)).status,403);
+  assert.equal((await (await call('A',p)).json()).mine[0].editable,false);
+  assert.equal((await (await call('A',p+'/history?type=requests')).json()).items[0].editable,false);
+  assert.equal((await (await call('A',p+'/requests/'+rid)).json()).editable,false);
+  assert.equal((await call('C',p+'/requests/'+rid)).status,404);
+  assert.equal((await call('D',panel,'POST',{...rule,mode:'inherit',revision:deniedEdit.revision})).status,200);
+  assert.equal((await (await call('A',p)).json()).mine[0].editable,true);
+  console.log('SWAP_EDIT_AUTHORIZATION_OK');
   assert.equal((await call('A',p+'/requests/'+rid+'/edit','PUT',editBody)).status,200);
   assert.equal((await call('A',p+'/requests/'+rid+'/edit','PUT',editBody)).status,200);
   assert.equal((await call('A',p+'/requests/'+rid+'/edit','PUT',{...editBody,id:randomUUID()})).status,409);

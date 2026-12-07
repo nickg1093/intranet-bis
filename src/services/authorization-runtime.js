@@ -2,13 +2,15 @@ import db from '../config/database.js';
 import {initializeAuthorization,createAuthorization} from './authorization-policy.js';
 import {hasPrivacyConsent,requirePrivacy} from './privacy.js';
 import {BY_ID} from './authorization-catalog.js';
+import {swapConsent} from './shift-swaps-privacy.service.js';
 
 // Integrazione di sviluppo: solo adattatori con vincoli realmente verificati.
 // Gli altri restano fuori dal resolver finché tutte le proiezioni sono migrate.
 initializeAuthorization(db);
 export const authorization=createAuthorization(db,{
- privacy:(id,purpose)=>hasPrivacyConsent(id,purpose),
- guard:({capability,scope,context})=>{
+ privacy:(id,purpose)=>purpose==='swap'?swapConsent(id).choice==='accept':hasPrivacyConsent(id,purpose),
+ guard:({capability,scope,context,user})=>{
+  if(capability.id==='swaps.edit_offer')return [];
   if(['weather','mose','ordinances','tide','assignments','favorites','calendar'].includes(capability.adapter))return [];
   if(capability.adapter==='documents')return scope==='*'||context.document?.id===scope?[]:['Documento non verificato.'];
   if(['discussion','fleet'].includes(capability.adapter))return capability.scope!=='boat'||scope==='*'||db.prepare('SELECT 1 FROM boats WHERE id=?').get(Number(scope))?[]:['Imbarcazione non disponibile.'];

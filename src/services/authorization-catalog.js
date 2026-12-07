@@ -566,7 +566,7 @@ export const CAPABILITIES=Object.freeze([
     "privacy": "swap",
     "adapter": "swaps",
     "requires": [],
-    "integrated": false
+    "integrated": true
   },
   {
     "id": "swaps.direct",
@@ -1050,4 +1050,4 @@ export function baseline(profile,cap){const [q,r]=profile.split(':');switch(cap.
 
 // Ready means the corresponding management flow has an actual data adapter.
 // Scoped resources and other families require their own checked inventory.
-export const managementReady=cap=>!!cap?.integrated&&['assignments','calendar'].includes(cap.adapter);
+export const managementReady=cap=>!!cap?.integrated&&(['assignments','calendar'].includes(cap.adapter)||cap.id==='swaps.edit_offer');

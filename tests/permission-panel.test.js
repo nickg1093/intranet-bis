@@ -47,6 +47,10 @@ test('Pannello HTTP: mandato distinto, anteprima effettiva, concessione, conflit
   assert.equal((await mutation(o,accounts+admin+'/reset','POST')).status,409);
   assert.equal((await mutation(o,accounts+admin,'DELETE')).status,409);
   assert.equal(db.prepare('SELECT role,active FROM users WHERE id=?').get(admin).active,1);
+  // A partial mandate is not a substitute for the only remaining default manager.
+  db.prepare("INSERT INTO authorization_mandates VALUES(?,'exceptions',?,'*')").run(other,'assignments.change');
+  assert.equal((await mutation(o,accounts+admin,'PATCH',{role:'member'})).status,409);
+  db.prepare('DELETE FROM authorization_mandates WHERE actor_id=?').run(other);
   // Reset preserves the identity and audit but must not preserve old authority.
   const again=await call(a,root,{...body,revision:authorization.revision()});assert.equal(again.status,200);
   db.prepare("INSERT INTO authorization_mandates VALUES(?,'audit',?,'*')").run(member,'assignments.change');

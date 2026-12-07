@@ -203,8 +203,9 @@ export function assertManagerCanBeRemoved(db,userId,privacy){
   return active(u)&&u.role==='admin'&&privacy(id,'administrative')&&Boolean(db.prepare("SELECT 1 FROM authorization_mandates WHERE actor_id=? AND operation IN ('defaults','exceptions') LIMIT 1").get(id));
  };
  if(!eligible(userId))return;
- const others=db.prepare("SELECT DISTINCT actor_id FROM authorization_mandates WHERE actor_id<>? AND operation IN ('defaults','exceptions')").all(userId);
- if(!others.some(row=>eligible(row.actor_id)))fail(409,'Non puoi rimuovere l’ultimo gestore legittimo delle autorizzazioni.');
+ const held=db.prepare("SELECT operation,capability,scope FROM authorization_mandates WHERE actor_id=? AND operation IN ('defaults','exceptions')").all(userId);
+ const candidates=db.prepare("SELECT actor_id FROM authorization_mandates WHERE actor_id<>? AND operation=? AND capability=? AND (scope=? OR scope='*')");
+ for(const m of held)if(!candidates.all(userId,m.operation,m.capability,m.scope).some(row=>eligible(row.actor_id)))fail(409,'Non puoi rimuovere l’ultimo gestore legittimo delle autorizzazioni.');
 }
 export function recordAccountAuthorizationChange(db,actorId,userId,reason,{clearExceptions=false,clearMandates=false}={}){
  const next=db.prepare('SELECT revision FROM authorization_state WHERE singleton=1').get().revision+1;
