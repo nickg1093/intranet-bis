@@ -50,7 +50,7 @@ export function initializeArchive(root,now){
  m.csv=csvWrite(root,bootstrapCsvPackage,now);
  return m;
 }
-export async function planSeasonal({root,files,zip=null,fetchFn=globalThis.fetch,download=true,now=new Date().toISOString(),approval=null,rollback=null,resume=false}){
+export async function planSeasonal({root,files,zip=null,fetchFn=globalThis.fetch,download=true,now=new Date().toISOString(),approval=null,rollback=null,resume=false,manual=false}){
  let m=initializeArchive(root,now),issues=[],sourceFailed=false;
  const prior=readObject(root,m.csv);
  validateStoredPackage(prior,archiveView(m,root));
@@ -73,12 +73,13 @@ export async function planSeasonal({root,files,zip=null,fetchFn=globalThis.fetch
     const feed=convertZip(bytes,now),raw=JSON.stringify(feed),desc=describeFeed(feed,raw);
     objectWrite(root,desc.path,raw);
     m=addFeed(m,desc);
+    if(manual)m.manualImport={feedId:id,at:now};
    }else if(resume){
     m=addFeed(m,m.feeds.find(f=>f.id===id),{reconsider:true});
    }
-   delete m.sourceIssue;
+   if(!manual)delete m.sourceIssue;
   }catch(error){
-   sourceFailed=true;sourceIssue(m,'source-or-format',now);
+   sourceFailed=true;if(!manual)sourceIssue(m,'source-or-format',now);
    console.error('GTFS non acquisito: '+error.message);
   }
  }
@@ -132,7 +133,8 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
  if(approval&&!HASH.test(approval.feedId||''))throw Error('Hash GTFS richiesto');
  const rollback=action==='rollback'?JSON.parse(readFileSync(process.env.SEASONAL_ROLLBACK_FILE,'utf8')):null;
  const zip=action==='import'?readFileSync(process.env.SEASONAL_IMPORT_FILE):null;
- const result=await planSeasonal({root,files:readCatalogFiles(resolve(project,'resources')),zip,approval,rollback,resume:action==='resume'});
+ const result=await planSeasonal({root,files:readCatalogFiles(resolve(project,'resources')),zip,approval,rollback,resume:action==='resume',manual:action==='import'});
+ if(action==='import'&&(result.sourceFailed||result.paused||result.manifest.csvReport?.status==='error'))throw Error('Importazione non pubblicata: archivio sospeso o validazione non riuscita.');
  const report=formatReport(result);console.log(report);
  if(process.env.GITHUB_STEP_SUMMARY)writeFileSync(process.env.GITHUB_STEP_SUMMARY,report,{flag:'a'});
  if(process.env.SEASONAL_REPORT)writeFileSync(process.env.SEASONAL_REPORT,report);

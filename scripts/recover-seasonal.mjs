@@ -50,11 +50,12 @@ export function createSeasonalGit({token,fetchFn=fetch,signal=AbortSignal.timeou
  }
  return {ref,read,list,publish};
 }
-export async function recoverSeasonal({git,fetchFn=fetch,now=new Date().toISOString()}){
- const root=await mkdtemp(join(tmpdir(),'ali-recovery-')),data=join(root,'data'),resources=join(root,'resources');
+export async function recoverSeasonal({git,fetchFn=fetch,now=new Date().toISOString(),zip=null,preview=false,expected=null,scratchRoot=tmpdir()}){
+ const root=await mkdtemp(join(scratchRoot,'ali-recovery-')),data=join(root,'data'),resources=join(root,'resources');
  const before=new Map();
  try{
   const [main,base]=await Promise.all([git.ref('main'),git.ref('seasonal-data')]);
+  if(expected&&(expected.main!==main||expected.base!==base||expected.hash!==digest(zip)))fail('Archivio o risorse cambiati: ripetere la verifica del file');
   const save=async(path,max,sha=null,size=null)=>{
    const raw=await git.read(base,path,max);
    if(raw.length>max||sha&&(digest(raw)!==sha||raw.length!==size))fail('Integrità archivio non confermata');
@@ -72,7 +73,7 @@ export async function recoverSeasonal({git,fetchFn=fetch,now=new Date().toISOStr
   let total=0;await mkdir(join(resources,'history'),{recursive:true});
   for(const path of names){const bytes=await git.read(main,path,4*1024*1024);total+=bytes.length;if(total>8*1024*1024)fail('Risorse CSV troppo grandi');const dest=join(root,path);await mkdir(dirname(dest),{recursive:true});await writeFile(dest,bytes);}
   const fleetResult=await planFleet({root:data,readPackage:()=>readBoatsFiles(join(resources,'boats.csv'))});
-  const result=await planSeasonal({root:data,files:readCatalogFiles(resources),fetchFn,now});
+  const result=await planSeasonal({root:data,files:readCatalogFiles(resources),fetchFn,now,zip,manual:!!zip});
   const entries=[];
   async function walk(dir,relative=''){
    for(const e of await readdir(dir,{withFileTypes:true})){
@@ -82,12 +83,32 @@ export async function recoverSeasonal({git,fetchFn=fetch,now=new Date().toISOStr
    }
   }
   await walk(data);
+  const revision=digest(await readFile(join(data,'manifest.json'))),fleetRevision=digest(await readFile(join(data,'fleet-manifest.json')));
+  const output={changed:entries.length>0,revision,fleetRevision,sourceFailed:result.sourceFailed,csvStatus:result.manifest.csvReport?.status,fleetStatus:fleetResult.manifest.report.status};
+  if(zip){
+   const hash=digest(zip),desc=result.manifest.feeds.find(x=>x.id===hash);
+   if(result.sourceFailed||!desc)fail('File GTFS non valido o incompleto');
+   const feed=JSON.parse(await readFile(join(data,desc.path)));
+   const summary={hash,version:desc.version,from:desc.from,through:desc.through,trips:Object.keys(feed.trips).length,stops:Object.keys(feed.stops).length,routes:Object.keys(feed.routes).length,selected:result.manifest.selections.filter(x=>x.feedId===hash).map(({from,through})=>({from,through})),conflicts:result.manifest.conflicts.filter(x=>x.feedId===hash).length,csvStatus:output.csvStatus,fleetStatus:output.fleetStatus,changed:output.changed};
+   const allowed=output.csvStatus!=='error'&&output.fleetStatus==='valid';
+   const plan={main,base,hash,now,revision,fleetRevision};
+   if(preview)return {...output,summary,plan,allowed};
+   if(!allowed)fail('Importazione non pubblicata: validazione CSV o flotta non riuscita');
+   if(!expected||expected.revision!==revision||expected.fleetRevision!==fleetRevision)fail('Esito della verifica cambiato: ripetere la verifica del file');
+  }
   const commit=await git.publish({main,base,entries});
-  return {changed:entries.length>0,commit,revision:digest(await readFile(join(data,'manifest.json'))),fleetRevision:digest(await readFile(join(data,'fleet-manifest.json'))),sourceFailed:result.sourceFailed,csvStatus:result.manifest.csvReport?.status,fleetStatus:fleetResult.manifest.report.status};
+  return {...output,commit};
  }finally{await rm(root,{recursive:true,force:true});}
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
  if(process.env.ALI_RECOVERY_CHILD!=='1')fail('Avvio riservato al recupero controllato');
- try{const result=await recoverSeasonal({git:createSeasonalGit({token:process.env.GITHUB_TOKEN})});console.log('ALI_RECOVERY_RESULT '+JSON.stringify(result));}
+ try{
+  const mode=process.env.ALI_RECOVERY_MODE||'automatic',scratchRoot=process.env.ALI_RECOVERY_ROOT;
+  if(!scratchRoot||!['automatic','preview','import'].includes(mode))fail('Modalità recupero non valida');
+  const zip=mode==='automatic'?null:await readFile(join(scratchRoot,'input.zip'));
+  if(zip&&zip.length>5242880)fail('ZIP oltre 5 MB');
+  const expected=mode==='import'?JSON.parse(process.env.ALI_RECOVERY_EXPECTED):null;
+  const result=await recoverSeasonal({git:createSeasonalGit({token:process.env.GITHUB_TOKEN}),zip,preview:mode==='preview',expected,now:expected?.now||new Date().toISOString(),scratchRoot});console.log('ALI_RECOVERY_RESULT '+JSON.stringify(result));
+ }
  catch(e){console.error('ALI_RECOVERY_ERROR '+String(e.message).slice(0,200));process.exitCode=1;}
 }

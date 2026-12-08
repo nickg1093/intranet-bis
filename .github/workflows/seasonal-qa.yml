@@ -7,6 +7,7 @@ on:
       - 'src/services/*seasonal*'
       - 'src/services/catalog-package.js'
       - 'scripts/publish-seasonal.mjs'
+      - 'scripts/recover-seasonal.mjs'
       - 'scripts/seasonal-browser.mjs'
       - 'scripts/review-fixture.mjs'
       - 'public/js/schedule*'
@@ -27,7 +28,7 @@ jobs:
           node-version: '26'
           cache: npm
       - run: npm ci
-      - run: node --test tests/seasonal-gtfs.test.js tests/seasonal-publication.test.js
+      - run: node --test tests/seasonal-gtfs.test.js tests/seasonal-publication.test.js tests/seasonal-recovery.test.js tests/seasonal-manual.test.js
       - name: Tentativo feed storico reale (non pubblica)
         run: |
           mkdir -p work/seasonal
