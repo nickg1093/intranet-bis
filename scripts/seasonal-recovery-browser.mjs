@@ -62,6 +62,8 @@ try{
  await geometry(other.p,'#admin-seasonal-tools','1280-light-deduplicated');await other.p.locator('#admin-seasonal-cancel').click();
  await other.p.setViewportSize({width:320,height:844});await other.p.evaluate(()=>document.documentElement.style.fontSize='200%');
  await geometry(other.p,'#admin-seasonal-tools','320-light-200-panel');
+ const buttons=await other.p.locator('#admin-seasonal-tools .btn > span').evaluateAll(nodes=>nodes.filter(n=>n.getClientRects().length).map(n=>{const r=n.closest('button').getBoundingClientRect(),range=document.createRange();range.selectNodeContents(n);return {label:n.textContent,inside:[...range.getClientRects()].every(t=>t.left>=r.left+2&&t.right<=r.right-2)};}));
+ assert.ok(buttons.length>=3&&buttons.every(x=>x.inside),JSON.stringify(buttons));
  await other.p.locator('#admin-seasonal-check').click();await other.p.locator('.ui-confirm').getByRole('button',{name:'Verifica aggiornamenti',exact:true}).click();
  await other.p.locator('#admin-seasonal-status').filter({hasText:'Dati invariati'}).waitFor();
  assert.equal((await state()).publishes,1);
