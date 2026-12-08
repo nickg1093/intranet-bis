@@ -65,7 +65,7 @@ async function probeState(p,label){
   // are separately exercised end-to-end. Never capture the value of credentials.
   const input=p.locator('#'+f.id);if(!await input.isVisible()||!await input.isEditable()||!['text','search','email','password','textarea','number'].includes(f.type))continue;
   const previous=await input.inputValue(),value=f.type==='email'?'qa@example.invalid':f.type==='password'?'DemoPassword!8':f.type==='number'?'2':f.inputMode==='numeric'?'123456':'QA';
-  await input.fill(value);assert.equal(await input.inputValue(),value,f.id);await input.fill(previous);await p.keyboard.press('Escape');checks.push({id:f.id,action:'write/restore',label});
+  await input.fill(value);assert.equal(await input.inputValue(),value,f.id);await input.fill(previous);if(await input.getAttribute('aria-expanded')==='true')await p.keyboard.press('Escape');checks.push({id:f.id,action:'write/restore',label});
  }
 }
 async function view(p,name){await p.goto(base+'/?view='+name);await p.locator('.app-view[data-view="'+name+'"]').waitFor();await loading(p);}
@@ -73,6 +73,7 @@ async function admin(p){if(!await p.locator('#btn-admin').isVisible())await p.lo
 async function digits(p,id,raw,expected){const f=p.locator('#'+id);await f.fill('');await f.pressSequentially(raw);assert.equal(await f.inputValue(),expected,id);checks.push({id,action:'numeric keyboard sequence',expected});}
 try{
  const guest=await session(null);await probeState(guest.p,'01-accesso');await guest.p.locator('#form-login [type=submit]').click();await guest.p.locator('.field-validation-error').first().waitFor();await shot(guest.p,'01-accesso-errore');await guest.p.locator('#show-register').click();await probeState(guest.p,'02-registrazione');
+ try{
  const m=await session('DEMO3'),p=m.p;
  await view(p,'turni');await p.locator('#shift-add').click();await p.locator('#shift-pane-editor').waitFor();
  await p.waitForFunction(()=>!document.getElementById('shift-code').disabled);
@@ -99,15 +100,21 @@ try{
  assert.equal(await q.locator('#catalog-report-valido_dal').inputValue(),'');assert.equal(await q.locator('#catalog-report-valido_al').inputValue(),'');
  const accepted=q.waitForResponse(r=>/\/api\/admin\/catalog\/reports\/\d+$/.test(r.url())&&r.request().method()==='POST');await q.locator('#catalog-report-submit').click();const approval=await accepted;assert.ok(approval.ok(),await approval.text());await q.locator('#catalog-report-status').filter({hasText:'Turno approvato'}).waitFor();
  const catalog=await (await m.c.request.get(base+'/api/shifts/catalog')).json();assert.ok(catalog.items.some(x=>x.codice==='QAAUDIT144'&&!x.valido_dal&&!x.valido_al&&x.ore_retribuite==='06:15'));checks.push({action:'calendar -> report -> approve unbounded validity'});
- await q.locator('#catalog-report-close').click();await q.locator('#modal-admin').waitFor();await q.locator('#admin-otp-tools > summary').click();await probeState(q,'10-admin-verifica-assistita');await q.locator('#admin-otp-history > summary').click();await inspect(q,'11-admin-storico');await q.locator('#admin-otp-tools > summary').click();await q.locator('#admin-seasonal-tools > summary').click();await inspect(q,'12-admin-GTFS');
- await q.locator('.modal-close-admin').click();await view(q,'orari');
+ }catch(e){failures.push({scenario:'calendar-report-approval',error:String(e)});console.error(e);}
+ const a=await session('QA01'),q=a.p;await admin(q);await q.locator('#modal-admin').waitFor();await q.locator('#admin-otp-tools > summary').click();await probeState(q,'10-admin-verifica-assistita');await q.locator('#admin-otp-history > summary').click();await inspect(q,'11-admin-storico');await q.locator('#admin-otp-tools > summary').click();await q.locator('#admin-seasonal-tools > summary').click();await inspect(q,'12-admin-GTFS');
+ await q.locator('.modal-close-admin').click();
+ const scenarios=[];
+ const run=async(label,fn)=>{try{await fn();}catch(e){failures.push({scenario:label,error:String(e)});console.error(label,e);await shot(q,'failure-'+label).catch(()=>{});}};
+ await run('orari',async()=>{await view(q,'orari');
  for(const tab of ['transit','list','map','assignments']){await q.locator('#schedule-tab-'+tab).click();await loading(q);await probeState(q,'13-orari-'+tab);}
- await view(q,'marea');await probeState(q,'14-marea');
- await view(q,'visibilita');for(const tab of ['visibilita','vento','altri']){await q.locator('#meteo-tab-'+tab).click();await probeState(q,'15-meteo-'+tab);}
- await view(q,'flotta');await probeState(q,'16-flotta');await q.locator('#fleet-tab-reports').click();await probeState(q,'17-discussioni');
- await view(q,'documenti');await probeState(q,'18-documenti');await q.locator('#documents-manage').click();await probeState(q,'19-documenti-editor');await q.locator('#document-cancel').click();
- await q.goto(base+'/ordinanze');await q.locator('#ordinances-query').waitFor();await probeState(q,'20-ordinanze');
- await q.goto(base+'/');await q.waitForFunction(()=>document.getElementById('prof-mat')?.textContent==='DEMO');if(!await q.locator('#btn-profile').isVisible())await q.locator('#nav-more summary').click();await q.locator('#btn-profile').click();await probeState(q,'21-profilo');
- for(const [width,theme,zoom]of [[320,'dark',200],[430,'light',100],[1280,'light',100]]){const s=await session('QA01',width,theme,zoom);await admin(s.p);await inspect(s.p,'22-admin-'+width+'-'+theme+'-'+zoom);await s.p.locator('.modal-close-admin').click();await view(s.p,'turni');await s.p.locator('#shift-add').click();await inspect(s.p,'23-calendario-'+width+'-'+theme+'-'+zoom);await probePicker(s.p,'shift-date','23-'+width);await probePicker(s.p,'shift-paid','23-'+width);await s.c.close();}
+ });
+ await run('marea',async()=>{await view(q,'marea');await probeState(q,'14-marea');});
+ await run('meteo',async()=>{await view(q,'visibilita');for(const tab of ['visibilita','vento','altri']){await q.locator('#meteo-tab-'+tab).click();await probeState(q,'15-meteo-'+tab);}});
+ await run('flotta',async()=>{await view(q,'flotta');await probeState(q,'16-flotta');await q.locator('#fleet-tab-reports').click();await probeState(q,'17-discussioni');});
+ await run('documenti',async()=>{await view(q,'documenti');await probeState(q,'18-documenti');await q.locator('#documents-manage').click();await probeState(q,'19-documenti-editor');if(await q.locator('#document-cancel').isVisible())await q.locator('#document-cancel').click();});
+ await run('ordinanze',async()=>{await q.goto(base+'/ordinanze');await q.locator('#ordinances-query').waitFor();await probeState(q,'20-ordinanze');});
+ await run('profilo',async()=>{await q.goto(base+'/');await q.waitForFunction(()=>document.getElementById('prof-mat')?.textContent==='QA01');if(!await q.locator('#btn-profile').isVisible())await q.locator('#nav-more summary').click();await q.locator('#btn-profile').click();await probeState(q,'21-profilo');});
+ await run('cambi',async()=>{await q.goto(base+'/cambi');await q.locator('#swap-main').waitFor();await q.locator('#swap-filter-toggle').click();await probeState(q,'24-cambi-filtri');await q.keyboard.press('Escape');await q.locator('.swap-sheet-overlay').waitFor({state:'hidden'});await q.locator('#swap-new').click();await q.locator('#swap-bundle-panel').getByRole('button',{name:/Offri un turno/}).click();await probeState(q,'25-cambi-offerta');if(await q.locator('#swap-manual').isVisible()){await q.locator('#swap-manual').check();await probeState(q,'26-cambi-manuale');}await q.locator('#swap-wanted-advanced-open').click();await probeState(q,'27-cambi-preferenze');});
+ for(const [width,theme,zoom]of [[320,'dark',200],[430,'light',100],[1280,'light',100]]){await run('viewport-'+width,async()=>{const s=await session('QA01',width,theme,zoom);await admin(s.p);await inspect(s.p,'22-admin-'+width+'-'+theme+'-'+zoom);await s.p.locator('.modal-close-admin').click();await view(s.p,'turni');await s.p.locator('#shift-add').click();await inspect(s.p,'23-calendario-'+width+'-'+theme+'-'+zoom);await probePicker(s.p,'shift-date','23-'+width);await probePicker(s.p,'shift-paid','23-'+width);await s.c.close();});}
  assert.deepEqual(failures,[]);console.log('CONTROL_AUDIT_OK '+states.length+' states; '+checks.length+' interactions');
 }finally{await writeFile(out+'/results.json',JSON.stringify({states,checks,failures,limitations:['Browser Chromium emulation, no physical keyboard or real OS picker','Destructive actions on disposable fixture only','Existing dedicated workflows separately cover full swap, OTP, documents, permissions, notifications and assignments state machines']},null,2));await Promise.all(contexts.map(c=>c.close().catch(()=>{})));await browser.close();}
