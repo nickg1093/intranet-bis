@@ -23,6 +23,7 @@ const pad = n => String(n).padStart(2, '0');
 const fmt = n => n == null ? 'Da completare' : `${n < 0 ? '−' : ''}${Math.floor(Math.abs(n) / 60)}:${pad(Math.abs(n) % 60)}`;
 const durationLabel = n => n == null ? 'Da completare' : `${n < 0 ? '−' : ''}${Math.floor(Math.abs(n) / 60)} ore e ${Math.abs(n) % 60} minuti`;
 const decimalHours = n => n == null ? 'Da completare' : `${new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n / 60)} ore`;
+const durationInput = n => Number.isSafeInteger(n)&&n>=0&&n<1440 ? pad(Math.floor(n/60))+':'+pad(n%60) : '';
 const paid = value => { const match = /^(\d{1,2}):([0-5]\d)$/.exec(value); return match ? Number(match[1]) * 60 + Number(match[2]) : NaN; };
 const span = () => { const start = paid(el('shift-start').value), end = paid(el('shift-end').value); return Number.isFinite(start) && Number.isFinite(end) && start !== end ? (end <= start ? end + 1440 : end) - start : NaN; };
 const summaryGroups = [
@@ -440,7 +441,7 @@ function edit(item) {
   reset(); setPane('editor');
   el('shift-id').dataset.series = item.series_id || '';
   for (const [id, value] of Object.entries({ 'shift-id': item.id, 'shift-date': item.shift_date, 'shift-kind': item.kind || 'work', 'shift-code': ['work', 'missed_rest'].includes(item.kind) && !['Turno libero', 'Mancato riposo'].includes(item.code) ? item.code : '',
-    'shift-start': item.start_time, 'shift-end': item.end_time, 'shift-paid': ['work', 'missed_rest'].includes(item.kind) ? fmt(item.paid_minutes) : '',
+    'shift-start': item.start_time, 'shift-end': item.end_time, 'shift-paid': ['work', 'missed_rest'].includes(item.kind) ? durationInput(item.paid_minutes) : '',
     'shift-note': item.note })) el(id).value = value;
   setShiftColorValue(el('shift-color'),item.color);
   preferenceIdentity=colorPreferenceKey(item.kind,item.code);explicitColor=true;syncChoicePicker('shift-kind');
@@ -607,7 +608,7 @@ function init() {
   for (const id of ['shift-start', 'shift-end']) el(id).addEventListener('change', () => {
     el('shift-follow-catalog').checked = false;
     const duration = span(), reduction = Number(el('shift-paid').dataset.reduction || 0);
-    if (Number.isFinite(duration) && el('shift-paid').value) el('shift-paid').value = fmt(Math.max(0, duration - reduction));
+    if (Number.isFinite(duration) && el('shift-paid').value) el('shift-paid').value = durationInput(Math.max(0, duration - reduction));
     if (!el('shift-id').value && el('shift-kind').value === 'work') applyAutomaticAllowances();
   });
   document.querySelectorAll('[data-shift-summary]').forEach(button => button.addEventListener('click', () => {
