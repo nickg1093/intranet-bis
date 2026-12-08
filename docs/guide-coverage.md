@@ -75,3 +75,7 @@ Percorso Permessi individuali: tocco della riga, anteprima automatica lato serve
 ## Aggiornamento stagionale
 
 La scheda `orari-departures` include la data di servizio; `admin-gtfs` include il recupero e l’importazione manuale. La guida operativa dettagliata è `resources/LEGGIMI-TURNI.md`. I risultati di collaudo sono nel workflow GTFS stagionale isolato; le verifiche di consumo reale sono separate.
+
+## Materiali illustrati v146
+
+Riferimento Live: `85f223db2bb1c508d35b8ad063778f90807f8f30` (8 dicembre 2026). La [scheda documentale v146](materiali-guida-v146.md) registra la provenienza delle schermate, le esclusioni e le condizioni per la pubblicazione protetta. La matrice precedente resta lo storico dei controlli, non un'attestazione di nuova esecuzione integrale.
