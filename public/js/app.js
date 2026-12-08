@@ -22,7 +22,7 @@ import { initAppUpdates } from './app-update.js';
 import { renderTideChart } from './tide-chart.js?v=2';
 import { loadVisibility } from './visibility.js?v=5';
 import { moseEventTime } from './mose-event.js';
-import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded,handleScheduleBack } from './schedule-ui.js?v=20';
+import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded,handleScheduleBack } from './schedule-ui.js?v=21';
 import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=7';
 import { refreshTransitAlerts, setAssignmentRole, refreshAssignmentsIfNeeded } from './machine-assignments-ui.js?v=20';
 import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=85';

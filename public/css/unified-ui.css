@@ -2257,3 +2257,65 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .meteo-history-controls .meteo-history-field{min-width:0;max-width:100%;font-size:var(--fs-sm)}
 .meteo-history-field .shared-choice-trigger{font:inherit;font-weight:400}
 .meteo-history-field .shared-choice{min-width:0;max-width:100%}
+
+/* Shared GTFS rail in map and standard consultation dialog. */
+#schedule-list-rail{position:static;inset:auto;z-index:auto;width:100%;max-height:none;min-width:0;padding:0;overflow:visible;border:0;border-radius:0;box-shadow:none;background:transparent}
+#schedule-trip-dialog{scroll-padding-block:56px 12px}
+#schedule-list-rail .schedule-rail-title{top:0}
+.schedule-rail-timeline{overflow-anchor:none}
+.schedule-rail-stop{grid-template-columns:48px minmax(0,1fr) auto;min-height:56px}
+.schedule-rail-stop-name,.schedule-handover-frame{white-space:normal;overflow:visible}
+.schedule-rail-stop-name strong,.schedule-handover-frame .schedule-handover{display:block;width:auto;max-width:100%;white-space:normal;overflow-wrap:anywhere;animation:none}
+.schedule-rail .crew-code{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.schedule-rail-vehicle{box-sizing:border-box;width:36px;height:36px;min-width:36px;max-width:36px;padding:0;border-radius:50%;border-width:2px;pointer-events:none;transition:none}
+.schedule-rail-vehicle .schedule-rail-boat-icon{width:24px;height:24px;flex:none;color:var(--fg)}
+.schedule-rail-travel{transition:none}
+.schedule-rail-vehicle[hidden],.schedule-rail-travel[hidden],.schedule-rail-line[hidden],#schedule-list-rail[hidden]{display:none!important}
+
+.schedule-rail-stop{min-height:60px}
+.schedule-rail-dot{z-index:5}
+.schedule-rail-stop.is-boat-at-stop .schedule-rail-dot{visibility:hidden}
+
+/* Preserve readable time and full stop/alert text at narrow widths or large type. */
+.schedule-rail-timeline{container-type:inline-size;min-width:0;max-width:100%}
+.schedule-rail-stop,.schedule-rail-stop-main{min-width:0;max-width:100%}
+.schedule-rail-stop-main,.schedule-rail-transit-note{overflow-wrap:anywhere}
+.schedule-rail-stop .crew-code{min-width:min(44px,100%)}
+@container (max-width:19em){
+ .schedule-rail-stop{grid-template-columns:48px minmax(0,1fr);grid-template-areas:"dot time" "dot text";row-gap:4px;align-items:start;padding-block:9px}
+ .schedule-rail-stop .schedule-rail-dot{grid-area:dot;align-self:center}
+ .schedule-rail-stop .schedule-rail-stop-main{grid-area:text}
+ .schedule-rail-stop time{grid-area:time;justify-self:start;padding:0}
+}
+
+/* Keep the close hit target in its own track, even when a long trip widens intrinsic content. */
+.schedule-rail-title{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;max-width:100%;box-sizing:border-box}
+.schedule-rail-title h2{min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal}
+.schedule-rail-title .detail-control{position:relative;z-index:1;justify-self:end;box-sizing:border-box}
+#schedule-trip-dialog{overflow-x:hidden}
+#schedule-list-rail{box-sizing:border-box;max-width:100%;overflow-wrap:anywhere}
+.schedule-rail-head-main{grid-template-columns:minmax(0,1fr);max-width:100%}
+.schedule-rail-head .schedule-rail-destination{overflow-wrap:anywhere}
+
+/* Keep the native trip consultation centered in the viewport, independently of the departure list scroll. */
+#schedule-trip-dialog[open]{position:fixed;inset:0;margin:auto;max-height:calc(100dvh - 24px);overflow-y:auto;overflow-x:hidden;backdrop-filter:none;-webkit-backdrop-filter:none;overflow-anchor:none}
+/* A consultation header is not part of its scrollport: the close action always stays in reach. */
+#schedule-trip-dialog[open]:has(>#schedule-list-rail:not([hidden])){overflow:hidden;padding:clamp(12px,3vw,20px)}
+#schedule-list-rail:not([hidden]){display:flex;flex-direction:column;min-height:0;max-height:calc(100dvh - 24px - 2 * clamp(12px,3vw,20px) - 2px);overflow:hidden}
+#schedule-list-rail>.schedule-rail-title{position:static;isolation:auto;flex:0 0 auto;z-index:auto;display:flex;align-items:center;justify-content:space-between}
+#schedule-list-rail>.schedule-rail-title h2{flex:1 1 0;min-width:0}
+#schedule-list-rail>.schedule-rail-title>.detail-control{flex:0 0 44px;position:static;display:inline-grid;place-items:center;min-width:44px;width:44px;height:44px}
+#schedule-list-rail>.schedule-rail-content{flex:1 1 auto;min-height:0;min-width:0;max-width:100%;overflow:auto;overflow-x:hidden;overscroll-behavior:contain;overflow-anchor:none;scroll-padding-block:8px}
+
+/* Departures must not enlarge the layout viewport at 200% text size. */
+#schedule-list-panel,#gtfs-list{min-width:0;max-width:100%;overflow-wrap:anywhere}
+#gtfs-list{width:100%;grid-template-columns:minmax(0,1fr);contain:inline-size}
+#gtfs-list :is(.schedule-destination,.schedule-direction,.schedule-destination-rows,.schedule-trip-entry,.schedule-trip-row,.schedule-trip-copy,.schedule-destination-head){min-width:0;max-width:100%}
+#gtfs-list :is(.schedule-direction,.schedule-trip-copy){grid-template-columns:minmax(0,1fr)}
+#gtfs-list .schedule-destination-head{flex-wrap:wrap}
+#gtfs-list .schedule-destination-head h3{flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+#gtfs-list .schedule-destination-head span{max-width:100%;overflow-wrap:anywhere}
+#gtfs-list .crew-code{white-space:normal;overflow-wrap:anywhere}
+#gtfs-scope button{min-width:0;max-width:100%;overflow-wrap:anywhere}
+#gtfs-scope button span{min-width:0;overflow-wrap:anywhere}
+#schedule-trip-dialog[open]{min-width:0;width:min(680px,calc(100vw - 24px),calc(100% - 24px));max-width:calc(100vw - 24px)}

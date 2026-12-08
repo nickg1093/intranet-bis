@@ -140,13 +140,28 @@ export function makeTrack(trip, shapes, stops) {
   return { points, cumulative, timed, approximate:!(Array.isArray(rawShape)&&rawShape.length>1) };
 }
 
-export function positionAt(track, seconds) {
-  const stops = track?.timed;
-  if (!stops?.length || seconds < stops[0].seconds || seconds > stops.at(-1).seconds) return null;
+// Temporal interpolation is independent of geometry, used by both rail and map.
+export const TRIP_DETAIL_INTERVAL = 10_000;
+export function timedPositionAt(stops, seconds) {
+  if (!Number.isFinite(seconds) || !stops || stops.length < 2 ||
+      stops.some((stop,i)=>!Number.isFinite(stop.seconds)||(i>0&&stop.seconds<stops[i-1].seconds)) ||
+      stops[0].seconds===stops.at(-1).seconds || seconds < stops[0].seconds || seconds > stops.at(-1).seconds) return null;
   let index = 0;
   while (index + 1 < stops.length && seconds > stops[index + 1].seconds) index++;
   const a = stops[index], b = stops[Math.min(index + 1, stops.length - 1)];
   const fraction = b.seconds === a.seconds ? 0 : Math.max(0, Math.min(1, (seconds - a.seconds) / (b.seconds - a.seconds)));
+  return {stopIndex:index,fraction};
+}
+export function railTrack(trip) {
+  return [...(trip.stops||[]), ...(trip.terminus ? [trip.terminus] : [])]
+    .map((stop,railIndex)=>({...stop,railIndex,seconds:secondsOf(stop.time)}));
+}
+export function positionAt(track, seconds) {
+  const stops = track?.timed;
+  const position = timedPositionAt(stops,seconds);
+  if (!position) return null;
+  const {stopIndex:index,fraction}=position;
+  const a = stops[index], b = stops[Math.min(index + 1, stops.length - 1)];
   const offset = a.offset + (b.offset - a.offset) * fraction;
   const cumulative = track.cumulative;
   let segment = 0;

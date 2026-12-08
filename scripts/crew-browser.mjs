@@ -37,7 +37,34 @@ async function mapCase(version,url,width,theme,zoom,i){
   await pickChoice(page,'gtfs-duty-filter','LBA1');const scope=page.locator('#gtfs-scope [data-scope=all]');if(await scope.count())await scope.click();else await page.locator('#gtfs-scope').click();
   const row=page.locator('#gtfs-list button[data-trip="'+trip+'"]').first();await row.waitFor();const entry=row.locator('..');
   if(strict){const code=entry.locator('button[data-crew-code=LBA1]').first();await code.waitFor();const body=await openCrew(page,code,version,key,'equipaggio-partenze');if(compare){referenceBody=body;assert.match(body,/Mario EsempioA/);assert.match(body,/Luca EsempioM/);assert.doesNotMatch(body,/Assegnazione da verificare|Equipaggio potenzialmente incompleto/);}}else{await row.scrollIntoViewIfNeeded();await shot(page,version,key,'equipaggio-partenze');}
-  await row.click();await page.locator('#schedule-rail').waitFor();await page.locator('#ui-loading').waitFor({state:'hidden'});
+  if(strict){
+   const service=await (await context.request.get(url+'/api/gtfs/departures?date='+date)).json(),selected=service.trips.find(t=>t.id===trip);
+   const [h,m,s]=selected.departureTime.split(':').map(Number);
+   await page.evaluate(n=>globalThis.__qaSetClock(n),Date.parse(date+'T00:00:00+01:00')+(h*3600+m*60+s+60)*1000);
+   const maps=[];page.on('request',r=>{if(/\/vendor\/leaflet|\/api\/gtfs\/map|tile\.openstreetmap/.test(r.url()))maps.push(r.url());});
+   await row.click();const listRail=page.locator('#schedule-list-rail');await listRail.waitFor();
+   assert.ok(await page.locator('#schedule-trip-dialog').evaluate(e=>e.matches(':modal')));
+   assert.equal(await page.locator('#schedule-tab-list').getAttribute('aria-selected'),'true');
+   assert.equal(await listRail.locator('.schedule-rail-actions').count(),0);
+   assert.equal(await listRail.locator('.schedule-rail-vehicle use').getAttribute('href'),'/icons/sprite.svg#i-boat');
+   await listRail.locator('.schedule-rail-vehicle').waitFor();
+   const content=await listRail.locator('.schedule-rail-stop').allTextContents();
+   const position=await listRail.locator('.schedule-rail-stop[aria-current=step]').textContent();
+   await shot(page,version,key,'stessa-corsa-partenze');
+   if(compare){
+    const body=await openCrew(page,listRail.locator('button[data-crew-code=LBA1][data-crew-at="06:51"]').first(),version,key,'avvicendamento-partenze',true);
+    assert.match(body,/Smonta/);assert.match(body,/Monta/);
+   }
+   assert.deepEqual(maps,[]);await listRail.locator('#schedule-list-rail-close').click();await listRail.waitFor({state:'hidden'});
+   assert.ok(await row.evaluate(e=>document.activeElement===e));
+   await page.locator('#schedule-tab-map').click();await page.locator('#ui-loading').waitFor({state:'hidden'});
+   await page.locator('#schedule-map [data-trip-id="'+trip+'"][data-service-date="'+date+'"]').click();
+   await page.locator('#schedule-rail').waitFor();
+   assert.deepEqual(await page.locator('#schedule-rail .schedule-rail-stop').allTextContents(),content);
+   assert.equal(await page.locator('#schedule-rail .schedule-rail-stop[aria-current=step]').textContent(),position);
+   assert.equal(await page.locator('#schedule-rail-vehicle use').getAttribute('href'),'/icons/sprite.svg#i-boat');
+   await page.locator('#schedule-rail-vehicle').evaluate(e=>e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));await shot(page,version,key,'stessa-corsa-mappa');
+  }else{await row.click();await page.locator('#schedule-rail').waitFor();await page.locator('#ui-loading').waitFor({state:'hidden'});}
   await page.locator('#schedule-map').scrollIntoViewIfNeeded();await shot(page,version,key,'mappa-mobile');
   if(strict){
    assert.equal(await page.locator('#gtfs-duty-filter').inputValue(),'LBA1');assert.ok(await page.locator('#gtfs-duty-filter-trigger').isVisible());
@@ -60,10 +87,10 @@ async function mapCase(version,url,width,theme,zoom,i){
    await pickChoice(page,'gtfs-duty-filter','LBA1');
    const tripRow=page.locator('#gtfs-list button[data-trip="'+trip+'"]').first();
    if(await tripRow.count()){
-    await tripRow.click();const rail=page.locator('#schedule-rail');await rail.waitFor();
-    const close=rail.locator('#schedule-rail-close');
-    await rail.evaluate(n=>{n.dispatchEvent(new Event('wheel'));n.scrollTop=n.scrollHeight;});
-    const visible=await close.evaluate(n=>{const r=n.getBoundingClientRect(),p=n.closest('.schedule-rail').getBoundingClientRect();return r.width>=44&&r.height>=44&&r.top>=p.top-1&&r.bottom<=p.bottom+1&&r.right<=p.right+1&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')===n;});
+    await tripRow.click();const rail=page.locator('#schedule-list-rail');await rail.waitFor();
+    const close=rail.locator('#schedule-list-rail-close');
+    await rail.locator('.schedule-rail-content').evaluate(n=>{n.scrollTop=n.scrollHeight;});
+    const visible=await close.evaluate(n=>{const r=n.getBoundingClientRect(),p=n.closest('dialog').getBoundingClientRect();return r.width>=44&&r.height>=44&&r.top>=p.top-1&&r.bottom<=p.bottom+1&&r.right<=p.right+1&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')===n;});
     assert.ok(visible,'Trip dismissal must remain reachable while scrolling');
     await shot(page,version,key,'chiusura-dettaglio-corsa');await close.click();await rail.waitFor({state:'hidden'});
    }

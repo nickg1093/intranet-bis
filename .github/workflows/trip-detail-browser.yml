@@ -1,0 +1,43 @@
+name: Dettaglio corsa browser
+on:
+  push:
+    branches: ['main','release-candidate/**']
+    paths:
+      - 'public/**'
+      - 'scripts/trip-detail-browser.mjs'
+      - 'scripts/review-fixture.mjs'
+      - 'src/**'
+      - '.github/workflows/trip-detail-browser.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.58.2
+      - name: Confronto Partenze e Mappa su fixture GTFS isolata
+        run: |
+          mkdir -p work/trip-detail-browser
+          node --import ./scripts/isolated-env.mjs scripts/review-fixture.mjs >work/trip-detail-browser/fixture.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3135/login.html >/dev/null; then break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then cat work/trip-detail-browser/fixture.log; exit 1; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3135/login.html >/dev/null
+          node scripts/trip-detail-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trip-detail-browser-results
+          path: work/trip-detail-browser/

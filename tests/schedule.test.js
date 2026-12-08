@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getDepartures, getMapData, resolveMachineShifts } from '../src/services/gtfs.service.js';
-import { futureDepartures, groupTripsByDestination, hhmm, makeTrack, personnelAt, positionAt, secondsForService, secondsOf, veniceClock } from '../public/js/schedule-motion.js';
+import { futureDepartures, groupTripsByDestination, hhmm, makeTrack, personnelAt, positionAt, secondsForService, secondsOf, veniceClock, railTrack, timedPositionAt } from '../public/js/schedule-motion.js';
 
 test('il GTFS mostra partenze ordinarie e solo l’arrivo al capolinea', () => {
   const schedule = getDepartures('2026-11-11');
@@ -106,3 +106,15 @@ test('un codice macchina incompatibile non viene attribuito a due corse contempo
  const day='2026-11-11',s=getDepartures(day),m=getMapData(day),trip=s.trips.find(t=>t.stops.length>1&&m.shapes[t.shapeId]);
  assert.ok(trip);assert.equal(makeTrack(trip,m.shapes,m.stops).approximate,false);assert.equal(makeTrack(trip,{},m.stops).approximate,true);
  });
+
+test('dettaglio corsa senza cartografia: tempo GTFS condiviso, mezzanotte e avvicendamento parziale',()=>{
+ const trip={stops:[{name:'Prima',time:'23:55:00',stopId:'A'},{name:'Cambio',time:'24:10:00',stopId:'B'}],terminus:{name:'Ultima',time:'24:25:00',stopId:'C'},duties:[{code:'CONTINUA'},{code:'ESCE',through:'24:10'},{code:'ENTRA',from:'24:10'}]};
+ const stops=railTrack(trip),at=secondsForService('2026-11-24',veniceClock(new Date('2026-11-24T23:17:30Z')));
+ assert.deepEqual(timedPositionAt(stops,at),{stopIndex:1,fraction:.5});
+ const geo=makeTrack(trip,{}, {A:{lat:45.4,lon:12.3},B:{lat:45.41,lon:12.31},C:{lat:45.42,lon:12.32}});
+ const p=positionAt(geo,at);assert.equal(p.stopIndex,1);assert.equal(p.fraction,.5);
+ assert.equal(timedPositionAt(stops,at+9999),null);assert.equal(timedPositionAt(stops,0),null);assert.equal(timedPositionAt(stops,null),null);
+ assert.equal(timedPositionAt(railTrack({stops:[{time:'23:55:00'},{time:''}],terminus:trip.terminus}),at),null);
+ assert.deepEqual(personnelAt(trip,24*3600+9*60).codes,['CONTINUA','ESCE']);
+ assert.deepEqual(personnelAt(trip,24*3600+10*60).codes,['CONTINUA','ENTRA']);
+});
