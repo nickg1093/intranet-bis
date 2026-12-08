@@ -33,7 +33,7 @@ nativeDb.pragma('secure_delete = ON');
 nativeDb.pragma('cache_size = -8192');
 const requiredSchemaObjects = new Set([
   ...swapSchemaObjects, 'shift_catalog_reports', 'idx_catalog_reports_status', 'notification_admin_reads', 'notification_notice_reads', 'notification_notice_presentations',
-  'users', 'otps', 'assisted_otp_requests', 'assisted_otp_audit', 'boats', 'reports', 'report_updates', 'boat_favorites', 'user_notifications', 'tide_observations', 'app_settings',
+  'users', 'otps', 'assisted_otp_requests', 'assisted_otp_audit', 'registration_attempts', 'boats', 'reports', 'report_updates', 'boat_favorites', 'user_notifications', 'tide_observations', 'app_settings',
   'machine_boats', 'machine_operational_days', 'meteo_observations', 'user_discussion_reads',
   'idx_reports_boat_created', 'idx_updates_report_created', 'idx_notifications_user_created'
 ]);
@@ -84,6 +84,17 @@ nativeDb.exec(`
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL,
     completed_at TEXT
+  );
+  CREATE TABLE IF NOT EXISTS registration_attempts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    otp_id INTEGER UNIQUE REFERENCES otps(id) ON DELETE SET NULL,
+    matricola TEXT NOT NULL,
+    nome TEXT NOT NULL,
+    cognome TEXT NOT NULL,
+    email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    created_at TEXT NOT NULL,
+    last_send_at TEXT NOT NULL,
+    delivery TEXT NOT NULL CHECK(delivery IN ('pending','accepted','unconfirmed'))
   );
   CREATE TABLE IF NOT EXISTS boats (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -32,7 +32,7 @@ try {
     const objects=new Set(database.prepare("SELECT name FROM sqlite_master WHERE type IN ('table','index')").all().map(row=>row.name));
     if(swapSchemaObjects.some(name=>!objects.has(name)))throw new Error('Archivio precedente o incompleto: schema Cambi richiesto non presente integralmente.');
   }
-  if(strictContinuity&&['assisted_otp_requests','assisted_otp_audit','app_settings'].some(name=>!tables.has(name)))throw new Error('Archivio precedente o incompleto: schema continuità non presente.');
+  if(strictContinuity&&['assisted_otp_requests','assisted_otp_audit','registration_attempts','app_settings'].some(name=>!tables.has(name)))throw new Error('Archivio precedente o incompleto: schema continuità non presente.');
   console.log(`Ripristino di prova riuscito: integrità SQLite e chiavi esterne OK${strictCambio?', schema Cambi completo':''}, ${archive.length} byte cifrati.`);
 } finally {
   database?.close();

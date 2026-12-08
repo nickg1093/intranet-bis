@@ -7,6 +7,7 @@ import { randomInt } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import db from '../config/database.js';
+import {recordRegistration,recordDelivery,registrationEmailForReference,finishRegistration} from '../services/registration-attempts.js';
 import { createOtpReference,checkOtp,completeAssistedOtp } from '../services/assisted-otp.js';
 import { sendOTP } from '../services/service.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -63,10 +64,12 @@ router.post('/register', async (req, res) => {
   const passwordHash = await bcrypt.hash(password, 10);
   const payload = JSON.stringify({ matricola, nome: nome.trim(), cognome: cognome.trim(), email, passwordHash });
 
-  const reference=db.transaction(()=>{
+  const {reference,otpId}=db.transaction(()=>{
     db.prepare('DELETE FROM otps WHERE email = ? AND type = ?').run(email, 'REGISTER');
     const result=db.prepare('INSERT INTO otps (email, code, type, payload, expires_at) VALUES (?, ?, ?, ?, ?)').run(email,code,'REGISTER',payload,expiresAt);
-    return createOtpReference(db,result.lastInsertRowid);
+    const otpId=result.lastInsertRowid;
+    recordRegistration(db,otpId,{matricola,nome,cognome,email});
+    return {reference:createOtpReference(db,otpId),otpId};
   })();
 
   // Conferma la persistenza cifrata prima di inviare il codice: ogni OTP ricevuto deve essere verificabile dopo un riavvio.
@@ -78,11 +81,12 @@ router.post('/register', async (req, res) => {
   }
 
   const delivered=await sendOTP(email,code,'REGISTER');
+  recordDelivery(db,otpId,code,delivered);
   res.json({delivered,reference,message:delivered?'Codice OTP di verifica inviato alla mail indicata.':'Invio email non confermato. Se il codice non arriva, contatta un amministratore e comunica il riferimento.'});
 });
 
 router.post('/verify-otp', (req, res) => {
-  const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const email = req.body.reference!==undefined ? registrationEmailForReference(db,req.body.reference) : typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const code = typeof req.body.code === 'string' ? req.body.code.trim() : '';
   if (!/^\d{6}$/.test(code) || !email) return res.status(400).json({ error: 'Inserisci email e codice a sei cifre.' });
 
@@ -110,6 +114,7 @@ router.post('/verify-otp', (req, res) => {
       );
     }
     completeAssistedOtp(db,otpRecord.id);
+    finishRegistration(db,matricola);
     db.prepare('DELETE FROM otps WHERE email = ?').run(email);
     return true;
   });
