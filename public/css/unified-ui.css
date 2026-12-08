@@ -2157,3 +2157,24 @@ button.home-panel .home-panel-title::after{content:'›';font-size:1.35em;margin
 /* Use the shared control radius for wrapped row content; preserve a readable primary label. */
 .permission-dialog #permission-edit .shift-form-actions .btn-primary{flex:1 1 10.5rem}
 .permission-dialog #permission-edit .shift-form-actions .btn-secondary{flex:1 1 7rem}
+
+/* Verifica assistita: stessi dettagli, campi e pulsanti del sistema UI. */
+.assisted-otp-panel { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+.assisted-otp-panel summary { min-width:0; }
+.assisted-otp-panel .btn > .ic { flex:none; }
+.assisted-otp-panel .btn > span { min-width:0; overflow-wrap:normal; }
+.assisted-otp-panel input { min-width:0; max-width:100%; width:100%; }
+.assisted-otp-panel .btn { max-width:100%; white-space:normal; }
+#admin-otp-tools { flex:1 1 100%; }
+#admin-otp-history { box-sizing:border-box; min-width:0; max-width:100%; padding-inline:5px; }
+#admin-otp-history-list { box-sizing:border-box; margin-inline:0; min-width:0; max-width:100%; overflow-wrap:anywhere; }
+#admin-otp-history-list li { min-width:0; overflow-wrap:anywhere; }
+
+/* Keep intrinsic grid tracks and shared controls within the mobile viewport. */
+.auth-form{grid-template-columns:minmax(0,1fr);min-width:0}
+.auth-form>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.auth-form .btn{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.auth-form .field{min-width:0}
+#registration-attempt-dialog{overflow-wrap:anywhere}
+#registration-attempt-dialog .field{min-width:0}
+#registration-attempt-dialog .btn{min-width:0;max-width:100%;white-space:normal}

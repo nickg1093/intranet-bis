@@ -7,6 +7,7 @@ import { syncBoatsFromCsv } from './services/boats-csv.js';
 import { startTideCollector, stopTideCollector } from './services/tide.service.js';
 import { startMeteoCollector, stopMeteoCollector } from './services/meteo-history.service.js';
 import { drainAndPersist } from './services/graceful-shutdown.js';
+import { startContinuityMonitor,stopContinuityMonitor } from './services/continuity-monitor.js';
 import { retryStartup } from './services/startup-retry.js';
 import { syncAllRosters } from './services/shift-swaps.service.js';
 import { pruneExpiredOtps } from './services/privacy-retention.js';
@@ -37,6 +38,7 @@ const server = app.listen(PORT, () => {
 startTideCollector();
 startMeteoCollector();
 startMoseCollector();
+startContinuityMonitor();
 let rosterSyncFlight=null;
 const rosterTimer=setInterval(()=>{
  if(rosterSyncFlight||hasArchiveConflict())return;
@@ -61,7 +63,7 @@ async function closeGracefully(signal) {
   const deadline=setTimeout(()=>{console.error('Tempo di chiusura esaurito: ultimo consolidamento non confermato.');process.exit(1);},25_000);
   deadline.unref();
   try {
-    await drainAndPersist(server,[stopTideCollector,stopMeteoCollector,stopMoseCollector,stopRosterSync,stopSeasonalReader,stopFleetReader],async () => {
+    await drainAndPersist(server,[stopTideCollector,stopMeteoCollector,stopMoseCollector,stopRosterSync,stopSeasonalReader,stopFleetReader,stopContinuityMonitor],async () => {
       // A stale instance must never flush its database over the newer archive.
       // Requests not durably saved receive 503; Render restarts and restores
       // the authoritative snapshot before accepting traffic again.

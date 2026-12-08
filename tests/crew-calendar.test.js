@@ -9,7 +9,7 @@ test('crew: real Blu 06:51, authorization, conflicts, recurrence, midnight, same
  const {default:app}=await import('../src/app.js');
  const {policies,policyHash}=await import('../src/services/privacy.js');
  const {legalNotice}=await import('../src/services/legal-notice.js');
- assert.equal(legalNotice.version,'2026-12-05.6');assert.equal((legalNotice.html.match(/id="crew-calendar"/g)||[]).length,1);assert.equal(policies.crew_calendar.kind,'consent');assert.equal(policies.calendar.version,'2026-11-19.1');assert.equal(policies.operational.version,'2026-11-19.1');
+ assert.equal(legalNotice.version,'2026-12-08.7');assert.equal((legalNotice.html.match(/id="crew-calendar"/g)||[]).length,1);assert.equal(policies.crew_calendar.kind,'consent');assert.equal(policies.calendar.version,'2026-11-19.1');assert.equal(policies.operational.version,'2026-11-19.1');
  const {resolveCrew,calendarCrewRows,crewForRequest,crewTripInScope}=await import('../src/services/crew-calendar.service.js');
  const {getDepartures}=await import('../src/services/gtfs.service.js');
  const {shiftTemplate}=await import('../src/services/shift-catalog.service.js');

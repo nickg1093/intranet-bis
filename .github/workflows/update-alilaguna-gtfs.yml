@@ -2,6 +2,7 @@ name: Aggiorna GTFS Alilaguna
 on:
   schedule:
     - cron: '23 4 * * *'
+    - cron: '47 5 * * *'
   push:
     branches: [main]
     paths:
@@ -36,6 +37,7 @@ on:
         type: string
 permissions:
   contents: write
+  actions: read
 concurrency:
   group: alilaguna-seasonal-data
   cancel-in-progress: false
@@ -53,8 +55,16 @@ jobs:
         with:
           node-version: '26'
           cache: npm
+      - name: Controlla se serve l'avvio di riserva
+        id: reserve
+        if: github.event_name == 'schedule' && github.event.schedule == '47 5 * * *'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/seasonal-reserve.mjs
       - run: npm ci
+        if: steps.reserve.outputs.skip != 'true'
       - name: Prepara archivio dati isolato
+        if: steps.reserve.outputs.skip != 'true'
         id: stage
         env:
           SEASONAL_ACTION: ${{ inputs.action || 'update' }}
@@ -87,6 +97,7 @@ jobs:
           node scripts/publish-fleet.mjs "$data"
           node scripts/publish-seasonal.mjs "$data"
       - name: Pubblica manifest e oggetti immutabili in un unico commit dati
+        if: steps.reserve.outputs.skip != 'true'
         env:
           OLD: ${{ steps.stage.outputs.old }}
         run: |
@@ -109,6 +120,7 @@ jobs:
           git push origin "$commit:refs/heads/seasonal-data"
           echo "Commit dati: $commit" >> "$GITHUB_STEP_SUMMARY"
       - name: Verifica il consumo effettivo su Render
+        if: steps.reserve.outputs.skip != 'true'
         run: |
           set -euo pipefail
           expected="$(sha256sum "$RUNNER_TEMP/ali-seasonal-data/manifest.json" | cut -d' ' -f1)"
@@ -140,7 +152,7 @@ jobs:
           echo "Render non ha confermato il manifest atteso" >> "$GITHUB_STEP_SUMMARY"
           exit 1
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.reserve.outputs.skip != 'true'
         with:
           name: seasonal-validation-report
           path: |
@@ -148,5 +160,5 @@ jobs:
             ${{ runner.temp }}/ali-seasonal-corse.csv
           if-no-files-found: warn
       - name: Esito
-        if: success()
+        if: success() && steps.reserve.outputs.skip != 'true'
         run: node -e "if(require(process.env.RUNNER_TEMP+'/ali-seasonal-result.json').error||require(process.env.RUNNER_TEMP+'/ali-fleet-result.json').error)process.exit(1)"

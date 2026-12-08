@@ -17,6 +17,7 @@ async function session(account,width=390,theme='light'){
  assert.ok((await context.cookies()).some(c=>c.name==='auth_token'&&c.expires>Date.now()/1000),'Fixture session must be valid at real wall-clock time');
  const page=await context.newPage();page.setDefaultTimeout(15000);
  page.on('pageerror',e=>errors.push({account,width,theme,message:e.message}));
+ page.on('response',r=>{if(r.status()===429)console.error('UX_RATE_LIMIT '+account+' '+new URL(r.url()).pathname);});
  return {context,page};
 }
 async function ready(page,account){
@@ -71,6 +72,10 @@ async function notification(page,body,id,{slow=false,fail=false}={}){
   else{await page.locator('#discussion-log .discussion-message').filter({hasText:body}).waitFor();await loading.waitFor({state:'hidden'});assert.equal(await page.locator('#discussion-boat').inputValue(),String(id));assert.equal(await page.locator('#modal-notifications').isHidden(),true);await page.locator('.discussion-history .report-watermark').waitFor({state:'visible'});}
   const result={label:'notification-'+(fail?'read-error':slow?'slow':'normal'),elapsedMs:Date.now()-start,synthetic:true,passed:true};
   results.push(result);console.log('UX_NOTIFICATION_OK '+JSON.stringify(result));
+ }catch(e){
+  await page.screenshot({path:path.join(output,'notification-'+(fail?'fail':slow?'slow':'normal')+'-failure.png')}).catch(()=>{});
+  console.error('UX_NOTIFICATION_FAILURE '+JSON.stringify(await page.evaluate(()=>({status:document.getElementById('notification-status')?.textContent,discussion:document.getElementById('discussion-status')?.textContent,boat:document.getElementById('discussion-boat')?.value,view:[...document.querySelectorAll('.app-view')].find(e=>!e.hidden)?.dataset.view,dialogs:[...document.querySelectorAll('[role=dialog]')].filter(e=>e.getClientRects().length).map(e=>e.getAttribute('aria-labelledby'))})).catch(()=>null)));
+  throw e;
  }finally{await page.unroute('**/api/notifications/read',handler);}
 }
 try{
@@ -139,7 +144,7 @@ try{
     assert.match(await row.innerText(),new RegExp(original));
     await row.getByRole('button',{name:'Modifica account',exact:true}).click();await edit.waitFor();await page.evaluate(()=>document.documentElement.style.fontSize='200%');await capture(page,'E14-modifica-200pct',width,theme,{enlarged:true});await page.evaluate(()=>document.documentElement.style.fontSize='');await page.keyboard.press('Escape');await edit.waitFor({state:'hidden'});
    }
-   await page.locator('.admin-service-tools summary').click();await capture(page,'E14-strumenti-servizio',width,theme);await page.locator('.modal-close-admin').click();
+   await page.locator('.admin-service-tools > summary').click();await capture(page,'E14-strumenti-servizio',width,theme);await page.locator('.modal-close-admin').click();
    if(width===390&&theme==='dark'){
     await page.evaluate(()=>document.documentElement.style.fontSize='200%');
     for(const view of ['marea','visibilita','flotta','orari','turni']){await open(page,view);await capture(page,'200pct-'+view,width,theme,{enlarged:true});}
@@ -150,15 +155,17 @@ try{
   }finally{await context.close();}
  }
  // Actual authorized chat and notification projection with a second synthetic captain.
- const a=await session('DEMO'),b=await session('DEMO3');
+ // A separate real account for the notification scenario prevents earlier
+ // matrices from consuming its 600-request operational budget.
+ const a=await session('QANOTIFY'),b=await session('DEMO3');
  try{
-  const {page,context}=a;await ready(page,'DEMO');
+  const {page,context}=a;await ready(page,'QANOTIFY');
   const boats=await (await b.context.request.get(base+'/api/chat/boats')).json();assert.ok(boats.length>=2);
   const id=boats[0].id,second=boats[1].id;
   for(const [suffix,opts] of [['normal',{}],['slow',{slow:true}],['failure',{fail:true}]]){
    const msg='QA synthetic notification '+suffix;
    assert.equal((await b.context.request.post(base+'/api/chat/messages',{data:{boat_id:id,body:msg}})).status(),201);
-   await ready(page,'DEMO');await notification(page,msg,id,opts);
+   await ready(page,'QANOTIFY');await notification(page,msg,id,opts);
   }
   await notification(page,'QA synthetic notification failure',id);
   await page.locator('#discussion-text').fill('Bozza da conservare su errore');

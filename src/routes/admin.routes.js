@@ -1,6 +1,10 @@
 import permissionRoutes from './permissions.routes.js';
 import {listCatalogReports,reviewCatalogReport,approvedCatalogCsv} from '../services/shift-catalog-reports.service.js';
 import { purgeSwaps,recordSwapConsent,swapConsent,swapPolicy,swapPolicyHash } from '../services/shift-swaps-privacy.service.js';
+import {inspectAssistedOtp,issueAssistedOtp,assistedOtpHistory} from '../services/assisted-otp.js';
+import {listRegistrations,reviseRegistration,recordDelivery,deleteRegistration} from '../services/registration-attempts.js';
+import {sendOTP} from '../services/service.js';
+import {persistPendingWrites} from '../config/database.js';
 import { Router } from 'express';
 import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
@@ -34,6 +38,32 @@ router.get('/backup', async (req, res) => {
   }
 });
 
+router.get('/assisted-otp/history',(_req,res)=>res.set('Cache-Control','no-store, private').json(assistedOtpHistory(db)));
+router.post('/assisted-otp/inspect',(req,res,next)=>{
+  try{res.json(inspectAssistedOtp(db,req.body.reference));}catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}
+});
+router.post('/assisted-otp/issue',(req,res,next)=>{
+  try{res.json(issueAssistedOtp(db,req.user.id,req.body.reference,req.body.confirmed));}catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}
+});
+
+router.get('/registration-attempts',(_req,res)=>res.set('Cache-Control','no-store, private').json(listRegistrations(db)));
+router.post('/registration-attempts/:id/resend',async(req,res,next)=>{
+ try{
+  const result=reviseRegistration(db,Number(req.params.id),req.body);
+  await persistPendingWrites();
+  const delivered=await sendOTP(result.email,result.code,'REGISTER');
+  recordDelivery(db,result.otpId,result.code,delivered);
+  res.json({delivered,email:result.email,expires_at:result.expires_at});
+ }catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}
+});
+router.post('/registration-attempts/:id/assist',(req,res,next)=>{
+ try{res.json(issueAssistedOtp(db,req.user.id,req.body.reference,req.body.confirmed,Date.now(),Number(req.params.id)));}
+ catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}
+});
+router.delete('/registration-attempts/:id',(req,res,next)=>{
+ try{deleteRegistration(db,Number(req.params.id));res.json({success:true});}
+ catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}
+});
 router.get('/users', (req, res) => {
   res.set('Cache-Control', 'no-store, private').json(db.prepare('SELECT id, matricola, nome, cognome, email, role, professional_role, group_name, active, verified, approved_at, created_at FROM users ORDER BY CASE WHEN active = 1 AND verified = 1 AND approved_at IS NULL THEN 0 ELSE 1 END, cognome, nome').all());
 });

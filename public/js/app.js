@@ -1,7 +1,7 @@
 import {initPermissionPanel,openUserPermissions,closePermissionPanel} from './permissions-ui.js?v=3';
 import {initCrewUI} from './crew-ui.js?v=5';
 import {initDocuments,activateDocuments,deactivateDocuments,endDocumentSession,revealPublishedDocument} from './documents-ui.js?v=6';
-import {initDetailDialogs,closeDetailDialog} from './detail-dialog.js?v=2';
+import {initDetailDialogs,openDetailDialog,closeDetailDialog} from './detail-dialog.js?v=2';
 import {initHeaderNavigation} from './header-navigation.js?v=2';
 import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=73';
 import {initCatalogReports,openCatalogReports,updateCatalogContributionAccess} from './shift-catalog-reports-ui.js?v=66';
@@ -259,7 +259,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const initialContext=history.state?.aliLegalReturn;
   if(initialContext?.view==='marea'&&['24','48','72'].includes(initialContext.interval)){document.getElementById('tide-interval').value=initialContext.interval;syncChoicePicker('tide-interval');}
   void showView(new URL(location.href).searchParams.get('view')).then(()=>{if(initialContext){const state={...history.state};delete state.aliLegalReturn;history.replaceState(state,'',location.href);requestAnimationFrame(()=>window.scrollTo({top:initialContext.scroll||0,behavior:'instant'}));}});
-  document.getElementById('btn-admin').addEventListener('click', async () => { if(!await ensurePrivacy('administrative'))return; modalAdmin.hidden = false; await withLoading('Caricamento amministrazione…',async()=>{await Promise.all([loadAdminUsers(),loadAdminUsage()]); selectAdminTab(adminUsers.some(isPendingUser) ? 'pending' : 'users');}); });
+  document.getElementById('btn-admin').addEventListener('click', async () => { if(!await ensurePrivacy('administrative'))return; modalAdmin.hidden = false; await withLoading('Caricamento amministrazione…',async()=>{await Promise.all([loadAdminUsers(),loadAdminUsage()]); selectAdminTab(adminUsers.some(isPendingUser) ? 'pending' : adminAttempts.length ? 'verify' : 'users');}); });
   document.getElementById('admin-documents').addEventListener('click',async()=>{if(!await ensurePrivacy('administrative'))return;modalAdmin.hidden=true;await openView('documenti',null,true);});
   document.getElementById('admin-download-backup').addEventListener('click', async event => {
     const finish = beginAction(event.currentTarget, 'Preparazione…'); if (!finish) return;
@@ -276,12 +276,12 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('[data-admin-tab]').forEach(button => button.addEventListener('click',()=>selectAdminTab(button.dataset.adminTab)));
   document.getElementById('admin-tabs').addEventListener('keydown',event=>{
     if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
-    event.preventDefault(); selectAdminTab(event.key==='Home'?'pending':event.key==='End'?'users':adminTab==='pending'?'users':'pending');
+    event.preventDefault();const tabs=['verify','pending','users'],index=tabs.indexOf(adminTab);selectAdminTab(event.key==='Home'?tabs[0]:event.key==='End'?tabs[2]:tabs[(index+(event.key==='ArrowRight'?1:2))%3]);
     document.querySelector(`[data-admin-tab="${adminTab}"]`).focus();
   });
   document.getElementById('admin-search').addEventListener('input', renderAdminUsers);
   document.getElementById('admin-show-inactive').addEventListener('change', renderAdminUsers);
-  initAdminEditor();initPermissionPanel();
+  initAdminEditor();initPermissionPanel();initAssistedOtp();initRegistrationAttempts();
 
   document.getElementById('fleet-tab-vessel').addEventListener('click', () => showFleetTab('vessel'));
   document.getElementById('fleet-tab-reports').addEventListener('click', () => showFleetTab('reports'));
@@ -979,7 +979,7 @@ async function loadUser({ announce = true } = {}) {
   updateCatalogContributionAccess(u.catalog_report);
   
 
-  if(u.role!=='admin'){closePermissionPanel();if(adminEdit)finishAdminEditor();document.getElementById('modal-admin').hidden=true;adminUsers=[];++adminLoadRequest;}
+  if(u.role!=='admin'){closePermissionPanel();if(adminEdit)finishAdminEditor();document.getElementById('modal-admin').hidden=true;adminUsers=[];adminAttempts=[];if(adminEl('registration-attempt-dialog')?.open)closeDetailDialog({navigate:true});++adminLoadRequest;}
   setPreferenceAccount(u.id);
   applyAccountTheme(u.theme);
   const canUseSwaps=['captain','sailor'].includes(u.professional_role);
@@ -1010,6 +1010,7 @@ async function loadUser({ announce = true } = {}) {
 }
 
 // Le bozze restano nella finestra, non alterano l’elenco. Le risposte obsolete non sostituiscono i dati di un altro account.
+let adminAttempts=[],registrationAttempt=null,registrationConfirming=false;
 let adminLoadRequest = 0, adminMutationPending = false, adminEdit=null, adminClosing=false;
 const adminHistoryKey='aliAdminEdit';
 const adminEl=id=>document.getElementById(id);
@@ -1017,18 +1018,19 @@ const qualificationNames={sailor:'Marinaio',captain:'Comandante',inspector:'Ispe
 async function loadAdminUsers() {
   const request = ++adminLoadRequest, accountId=currentUser?.id;
   try {
-    const response = await fetch('/api/admin/users', { cache: 'no-store' });
-    if (!response.ok) throw new Error('Elenco utenti non disponibile.');
-    const users = await response.json();
+    const [response,attemptResponse]=await Promise.all(['/api/admin/users','/api/admin/registration-attempts'].map(url=>fetch(url,{cache:'no-store'})));
+    if (!response.ok||!attemptResponse.ok) throw new Error('Elenco utenti o registrazioni non disponibile.');
+    const [users,attempts]=await Promise.all([response.json(),attemptResponse.json()]);
     if (request !== adminLoadRequest||currentUser?.id!==accountId||currentUser?.role!=='admin') return false;
-    adminUsers = users;
+    adminUsers = users;adminAttempts=attempts;
+    adminEl('admin-verify-count').textContent=attempts.length;
 
     document.getElementById('admin-tab-count').textContent=users.filter(isPendingUser).length;
     const pending = users.filter(user => user.active && user.verified && !user.approved_at).length;
     const badge = document.getElementById('admin-pending-count');
     badge.hidden = true; badge.textContent = pending;
     document.getElementById('btn-admin').setAttribute('aria-label', pending ? `Gestione utenti: ${pending} in attesa di approvazione` : 'Gestione utenti');
-    if (!adminMutationPending&&!adminEdit&&!document.getElementById('permission-dialog').open) renderAdminUsers();
+    if (!adminMutationPending&&!adminEdit&&!registrationAttempt&&!document.getElementById('permission-dialog').open) renderAdminUsers();
     return true;
   } catch (error) {
     if (request === adminLoadRequest) document.getElementById('admin-status').textContent = error.message;
@@ -1049,18 +1051,19 @@ async function loadAdminUsage() {
 const isPendingUser = user => Boolean(user.active && user.verified && !user.approved_at);
 let adminTab = 'users';
 function selectAdminTab(tab) {
-  if(adminMutationPending)return;
+  if(adminMutationPending||registrationAttempt)return;
   adminTab=tab;
   document.querySelectorAll('[data-admin-tab]').forEach(button=>{
     const active=button.dataset.adminTab===tab;button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;
   });
-  document.getElementById('admin-show-inactive').closest('label').hidden=tab==='pending';
+  document.getElementById('admin-show-inactive').closest('label').hidden=tab!=='users';
   document.getElementById('admin-users').setAttribute('aria-labelledby',`admin-tab-${tab}`);
   renderAdminUsers();
 }
 function renderAdminUsers() {
-  if (adminMutationPending||adminEdit) return;
+  if (adminMutationPending||adminEdit||registrationAttempt) return;
   const query = adminEl('admin-search').value.trim().toLocaleLowerCase('it');
+  if(adminTab==='verify'){renderRegistrationAttempts(query);return;}
   const showInactive = adminEl('admin-show-inactive').checked;
   const users = adminUsers.filter(user => (adminTab === 'pending' ? isPendingUser(user) : !isPendingUser(user) && (showInactive || user.active)) && [user.nome, user.cognome, user.matricola, user.email, user.group_name].some(value => String(value || '').toLocaleLowerCase('it').includes(query)));
   adminEl('admin-count').textContent = users.length ? users.length+' '+(adminTab==='pending'?(users.length===1?'richiesta da approvare':'richieste da approvare'):(users.length===1?'utente visualizzato':'utenti visualizzati')) : adminTab==='pending'?'Nessuna richiesta in attesa di approvazione.':'Nessun utente corrisponde alla ricerca.';
@@ -1068,6 +1071,136 @@ function renderAdminUsers() {
   list.innerHTML=users.map(user=>'<article class="admin-user" data-user-id="'+user.id+'"><div class="admin-user-identity"><strong>'+escapeHtml(user.nome)+' '+escapeHtml(user.cognome)+'</strong><small>Matricola '+escapeHtml(user.matricola)+'</small><small>'+escapeHtml(user.email)+'</small></div><div class="admin-user-actions"><button class="btn btn-secondary btn-sm admin-edit-open" data-id="'+user.id+'" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-edit"/></svg>Modifica account</button>'+(currentUser?.permission_management&&user.active&&user.approved_at?'<button class="btn btn-secondary btn-sm admin-permissions-open" data-id="'+user.id+'" type="button"><svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-lock"/></svg>Permessi</button>':'')+'</div><div class="admin-user-meta"><span><small>Qualifica</small>'+escapeHtml(qualificationNames[user.professional_role]||'Non definita')+'</span><span><small>Accesso</small>'+(user.role==='admin'?'Amministratore':'Utente')+'</span><span><small>Stato</small>'+(!user.active?'Disattivato':!user.approved_at?'In attesa di approvazione':'Attivo')+'</span>'+(user.group_name?'<span><small>Gruppo</small>'+escapeHtml(user.group_name)+'</span>':'')+'</div></article>').join('');
   for(const button of list.querySelectorAll('.admin-edit-open'))button.addEventListener('click',()=>openAdminEditor(button));
   for(const button of list.querySelectorAll('.admin-permissions-open'))button.addEventListener('click',()=>{const u=adminUsers.find(u=>String(u.id)===button.dataset.id);if(u)void openUserPermissions(u,button);});
+}
+function registrationAttemptState(a){
+ if(a.issued_at&&a.expires_at&&Date.parse(a.expires_at)>Date.now())return 'Codice assistito emesso';
+ if(!a.usable)return 'Richiesta scaduta o codice non più utilizzabile';
+ return a.delivery==='unconfirmed'?'Invio email non confermato':a.delivery==='accepted'?'Invio accettato, verifica non completata':'Invio in attesa di conferma';
+}
+function renderRegistrationAttempts(query){
+ const rows=adminAttempts.filter(a=>[a.nome,a.cognome,a.matricola,a.email].some(v=>String(v||'').toLocaleLowerCase('it').includes(query)));
+ adminEl('admin-count').textContent=rows.length?rows.length+' '+(rows.length===1?'richiesta da verificare':'richieste da verificare'):'Nessuna registrazione incompleta.';
+ const list=adminEl('admin-users');list.replaceChildren();
+ for(const a of rows){
+  const card=document.createElement('article');card.className='admin-user';card.dataset.registrationAttemptId=String(a.id);
+  const identity=document.createElement('div');identity.className='admin-user-identity';
+  const name=document.createElement('strong');name.textContent=a.nome+' '+a.cognome;identity.append(name);
+  for(const label of ['Matricola '+a.matricola,a.email,registrationAttemptState(a),new Date(a.created_at).toLocaleString('it-IT',{timeZone:'Europe/Rome'})]){
+   const small=document.createElement('small');small.textContent=label;identity.append(small);
+  }
+  const button=document.createElement('button');button.type='button';button.className='btn btn-secondary btn-sm admin-edit-open';
+  button.innerHTML='<svg class="ic sm" aria-hidden="true"><use href="/icons/sprite.svg#i-edit"/></svg>Gestisci';
+  button.addEventListener('click',()=>openRegistrationAttempt(a,button));card.append(identity,button);list.append(card);
+ }
+}
+function openRegistrationAttempt(a,button){
+ if(registrationAttempt||registrationConfirming||adminMutationPending||currentUser?.role!=='admin')return false;
+ const d=adminEl('registration-attempt-dialog');registrationAttempt={id:a.id,email:a.email,button,accountId:currentUser.id};
+ adminEl('registration-attempt-person').textContent=a.nome+' '+a.cognome+' · Matricola '+a.matricola;
+ adminEl('registration-attempt-state').textContent=registrationAttemptState(a);
+ adminEl('registration-attempt-email').value=a.email;adminEl('registration-attempt-email').readOnly=!a.usable;
+ adminEl('registration-attempt-active').hidden=!a.usable;
+ adminEl('registration-attempt-reference').value='';
+ adminEl('registration-attempt-code').hidden=true;adminEl('registration-attempt-code').textContent='';
+ adminEl('registration-attempt-status').textContent=a.usable?'':registrationAttemptState(a)==='Codice assistito emesso'?'Il collega può completare la verifica con il codice già emesso.':'Chiedi al collega di ripetere la registrazione. Il tentativo può essere eliminato.';
+ if(!openDetailDialog(d,button)){registrationAttempt=null;return false;}
+ adminEl('registration-attempt-title').focus();return true;
+}
+function initRegistrationAttempts(){
+ const d=adminEl('registration-attempt-dialog'),email=adminEl('registration-attempt-email'),ref=adminEl('registration-attempt-reference'),status=adminEl('registration-attempt-status'),code=adminEl('registration-attempt-code');
+ d.addEventListener('detailclosed',()=>{const old=registrationAttempt;registrationAttempt=null;ref.value='';code.textContent='';code.hidden=true;renderAdminUsers();if(!adminEl('modal-admin').hidden){(adminEl('admin-users').querySelector('[data-registration-attempt-id="'+old?.id+'"] button')||adminEl('admin-search')).focus({preventScroll:true});}});
+ new MutationObserver(()=>{if(adminEl('modal-admin').hidden&&d.open)closeDetailDialog({navigate:true});}).observe(adminEl('modal-admin'),{attributes:true,attributeFilter:['hidden']});
+ async function action(kind,button){
+  const a=registrationAttempt;if(!a||registrationConfirming||currentUser?.role!=='admin')return;
+  const reference=ref.value.trim().toUpperCase(),target=email.value.trim().toLowerCase();
+  if(kind!=='delete'&&!/^[A-F0-9]{24}$/.test(reference)){status.textContent='Inserisci il riferimento completo.';ref.focus();return;}
+  if(kind==='assist'&&target!==a.email.toLowerCase()){status.textContent='Salva prima la correzione email e reinvia il codice.';return;}
+  if(kind==='resend'&&(!target||!email.checkValidity())){status.textContent='Inserisci un indirizzo email valido.';email.focus();email.reportValidity();return;}
+  const message=kind==='delete'?'Eliminare questa richiesta incompleta? Il collega dovrà registrarsi nuovamente.':'Confermi di aver verificato personalmente l’identità del collega tramite un recapito già conosciuto e il riferimento della richiesta?';
+  // Use the existing managed dialog history and the shared confirmation.
+  registrationConfirming=true;
+  let ok=false;
+  try{
+   await new Promise(resolve=>{d.addEventListener('detailclosed',resolve,{once:true});closeDetailDialog();});
+   if(currentUser?.id!==a.accountId||currentUser?.role!=='admin'||adminEl('modal-admin').hidden)return;
+   ok=await askConfirm(message,kind==='delete'?'Elimina':kind==='assist'?'Genera codice':'Reinvia codice');
+  }finally{registrationConfirming=false;}
+  if(currentUser?.id!==a.accountId||currentUser?.role!=='admin'||adminEl('modal-admin').hidden)return;
+  const latest=adminAttempts.find(x=>x.id===a.id);if(!latest)return;
+  const origin=adminEl('admin-users').querySelector('[data-registration-attempt-id="'+a.id+'"] button')||adminEl('admin-search');
+  if(!openRegistrationAttempt(latest,origin))return;
+  ref.value=reference;email.value=target;
+  if(!ok)return;
+  const active=registrationAttempt;
+  const finish=beginAction(button,'Operazione in corso…',d.querySelectorAll('input,button'));if(!finish)return;
+  try{
+   let url='/api/admin/registration-attempts/'+a.id,method='DELETE',body;
+   if(kind==='resend'){url+='/resend';method='POST';body={reference,email:target,confirmed:true};}
+   if(kind==='assist'){url+='/assist';method='POST';body={reference,confirmed:true};}
+   const r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+   const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.error||'Operazione non riuscita.');
+   await loadAdminUsers();
+   if(registrationAttempt!==active||!d.open)return;
+   if(kind==='delete'){closeDetailDialog();showNotice('Richiesta eliminata.');return;}
+   if(kind==='assist'){code.textContent='Codice monouso: '+data.code+' · Valido 10 minuti. Comunicalo soltanto al collega verificato.';code.hidden=false;adminEl('registration-attempt-active').hidden=true;email.readOnly=true;}
+   else{active.email=data.email;email.value=data.email;const updated=adminAttempts.find(x=>x.id===a.id);if(updated)adminEl('registration-attempt-state').textContent=registrationAttemptState(updated);status.textContent=data.delivered?'Invio accettato. Il collega può usare il nuovo codice.':'Invio email non confermato. Puoi utilizzare la verifica assistita.';}
+  }catch(e){if(registrationAttempt===active)status.textContent=e.message;}finally{finish();}
+ }
+ for(const kind of ['resend','assist','delete'])adminEl('registration-attempt-'+kind).addEventListener('click',e=>void action(kind,e.currentTarget));
+}
+function initAssistedOtp(){
+ const input=adminEl('admin-otp-reference'),result=adminEl('admin-otp-result'),code=adminEl('admin-otp-code'),issue=adminEl('admin-otp-issue'),inspect=adminEl('admin-otp-inspect'),tools=adminEl('admin-otp-tools');
+ let reference=null,generation=0;
+ const clear=()=>{generation++;reference=null;result.textContent='';code.textContent='';code.hidden=true;issue.hidden=true;};
+ input.addEventListener('input',clear);
+ tools.addEventListener('toggle',()=>{if(!tools.open){clear();input.value='';}});
+ const modal=adminEl('modal-admin'),history=adminEl('admin-otp-history'),historyList=adminEl('admin-otp-history-list'),historyStatus=adminEl('admin-otp-history-status'),historyRefresh=adminEl('admin-otp-history-refresh');
+ let historyGeneration=0;
+ const clearHistory=()=>{historyGeneration++;historyList.replaceChildren();historyStatus.textContent='';};
+ async function loadHistory(){
+  const finish=beginAction(historyRefresh,'Aggiornamento…');if(!finish)return;
+  const revision=++historyGeneration;
+  try{
+   const response=await fetch('/api/admin/assisted-otp/history',{cache:'no-store'});
+   if(!response.ok)throw Error('Elenco non disponibile.');
+   const rows=await response.json();if(revision!==historyGeneration||modal.hidden||!history.open||!tools.open)return;
+   historyList.replaceChildren();
+   for(const row of rows){
+    const li=document.createElement('li');
+    const status=row.completed_at?'Completata':Date.parse(row.expires_at)<=Date.now()?'Scaduta':'In attesa';
+    li.textContent=(row.purpose==='REGISTER'?'Registrazione':'Modifica profilo')+' · '+row.target_matricola+' · '+status+' · '+new Date(row.created_at).toLocaleString('it-IT',{timeZone:'Europe/Rome'})+' · Admin '+row.actor;
+    historyList.append(li);
+   }
+   historyStatus.textContent=rows.length?'Ultime '+rows.length+' verifiche.':'Nessuna verifica assistita.';
+  }catch(e){if(revision===historyGeneration)historyStatus.textContent=e.message;}finally{finish();}
+ }
+ history.addEventListener('toggle',()=>{if(history.open&&tools.open&&!modal.hidden)void loadHistory();else clearHistory();});
+ historyRefresh.addEventListener('click',()=>void loadHistory());
+ tools.addEventListener('toggle',()=>{if(!tools.open){history.open=false;clearHistory();}});
+ new MutationObserver(()=>{if(modal.hidden){clear();clearHistory();input.value='';tools.open=false;history.open=false;}}).observe(modal,{attributes:true,attributeFilter:['hidden']});
+ const request=async(action,body)=>{
+  const response=await fetch('/api/admin/assisted-otp/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||'Verifica non disponibile.');return data;
+ };
+ inspect.addEventListener('click',async()=>{
+  clear();const revision=generation,ref=input.value.trim().toUpperCase();
+  if(!/^[A-F0-9]{24}$/.test(ref)){result.textContent='Inserisci il riferimento completo.';return;}
+  const finish=beginAction(inspect,'Verifica…',[input,issue]);if(!finish)return;
+  try{const data=await request('inspect',{reference:ref});if(revision!==generation||modal.hidden)return;
+   reference=ref;result.textContent=(data.type==='REGISTER'?'Registrazione':'Modifica profilo')+' · '+data.nome+' '+data.cognome+' · Matricola '+data.matricola+' · '+data.email;
+   issue.hidden=false;
+  }catch(e){if(revision===generation)result.textContent=e.message;}finally{finish();}
+ });
+ issue.addEventListener('click',async()=>{
+  const ref=reference,revision=generation;if(!ref)return;
+  if(!await askConfirm('Confermi di aver verificato personalmente l’identità del collega tramite un recapito già conosciuto e che il riferimento corrisponde alla sua richiesta?','Genera codice'))return;
+  if(revision!==generation||modal.hidden)return;
+  const finish=beginAction(issue,'Generazione…',[input,inspect]);if(!finish)return;
+  try{const data=await request('issue',{reference:ref,confirmed:true});if(revision!==generation||modal.hidden)return;
+   code.textContent='Codice monouso: '+data.code+' · Valido 10 minuti. Comunicalo soltanto al collega verificato.';code.hidden=false;issue.hidden=true;reference=null;
+   if(history.open)void loadHistory();
+  }catch(e){if(revision===generation){result.textContent=e.message;issue.hidden=true;reference=null;}}finally{finish();}
+ });
 }
 function adminValues(){
   return {professional_role:adminEl('admin-edit-qualification').value,role:adminEl('admin-edit-access').value,group_name:adminEl('admin-edit-group').value.trim()};
@@ -1177,19 +1310,35 @@ async function mutateAdmin(action,button){
    if(adminEdit===edit){if(done){adminClosing=true;if(history.state?.[adminHistoryKey])history.back();else finishAdminEditor();}else paintAdminEditor();}
   }
 }
+function profileOtpFeedback(message){
+ const status=document.getElementById('profile-otp-feedback');status.textContent=message;status.hidden=!message;
+}
 document.getElementById('btn-req-otp-prof').addEventListener('click', async event => {
   const finish = beginAction(event.currentTarget, 'Invio codice…'); if (!finish) return;
+  profileOtpFeedback('');document.getElementById('profile-copy-feedback').textContent='';
   try {
     const response = await fetch('/api/auth/request-update-otp', { method: 'POST' });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || 'Invio del codice non riuscito.');
     document.getElementById('otp-sec-wrap').hidden = false;
-    document.getElementById('prof-otp').focus();
-    showNotice('Codice OTP di sicurezza inviato via email.');
-  } catch (error) { showNotice(error.message, 'error'); }
+    document.getElementById('prof-otp').value='';
+    const help=document.getElementById('profile-assistance');
+    help.hidden=!result.reference;
+    help.open=Boolean(result.reference&&result.delivered===false);
+    document.getElementById('profile-otp-reference').value=result.reference||'';
+    profileOtpFeedback(result.delivered===false?'Invio email non confermato. Puoi usare la verifica assistita.':'Codice di sicurezza inviato via email.');
+    (result.delivered===false?help.querySelector('summary'):document.getElementById('prof-otp')).focus();
+  } catch (error) { profileOtpFeedback(error.message); }
   finally { finish(); }
 });
 
+document.getElementById('profile-otp-copy').addEventListener('click',async()=>{
+  const input=document.getElementById('profile-otp-reference');
+  if(!input.value)return;
+  const feedback=document.getElementById('profile-copy-feedback');
+  try{await navigator.clipboard.writeText(input.value);feedback.textContent='Riferimento copiato.';}
+  catch{input.focus();input.select();feedback.textContent='Copia il riferimento selezionato.';}
+});
 document.getElementById('form-update-profile').addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = e.currentTarget, button = form.querySelector('[type="submit"]');
@@ -1206,11 +1355,11 @@ document.getElementById('form-update-profile').addEventListener('submit', async 
     });
     const result = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(result.error || 'Profilo non aggiornato. Verifica il codice OTP.');
-    form.reset(); document.getElementById('otp-sec-wrap').hidden = true;
+    form.reset(); document.getElementById('otp-sec-wrap').hidden = true;profileOtpFeedback('');document.getElementById('profile-otp-reference').value='';document.getElementById('profile-copy-feedback').textContent='';
     await loadUser({ announce: false }).catch(() => {});
     if (currentUser?.role === 'admin') await loadAdminUsers();
     showNotice('Profilo aggiornato con successo.');
     document.getElementById('modal-profile').hidden = true;
-  } catch (error) { showNotice(error.message || 'Profilo non aggiornato. Riprova.', 'error'); }
+  } catch (error) { profileOtpFeedback(error.message || 'Profilo non aggiornato. Riprova.'); }
   finally { finish(); }
 });

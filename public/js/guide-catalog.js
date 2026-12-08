@@ -28,10 +28,10 @@ export const guideGroups = [
         "steps": [
           "Compila i dati personali richiesti e leggi l’informativa.",
           "Usa «Invia codice via email».",
-          "Inserisci il «Codice ricevuto via email» e usa «Conferma Registrazione».",
+          "Inserisci il «Codice di sicurezza» e usa «Conferma Registrazione». Se non ricevi l’email, apri «Non ricevi il codice?» e comunica il riferimento a un amministratore che conosci.",
           "Attendi l’approvazione."
         ],
-        "after": "La verifica dell’email non equivale ancora all’approvazione.",
+        "after": "La verifica tramite codice, anche assistita, non equivale ancora all’approvazione.",
         "note": "Controlla la cartella spam; se hai dimenticato la password rivolgiti all’amministratore.",
         "anchor": "#show-register"
       },
@@ -62,7 +62,7 @@ export const guideGroups = [
           "Se non ricordi la password o l’account non è attivo, chiedi all’amministratore di verificare la situazione."
         ],
         "after": "Non c’è un recupero password autonomo nella pagina di login.",
-        "note": "Se hai ancora accesso, modifica la password in Area personale con verifica via email.",
+        "note": "Se hai ancora accesso, modifica la password in Area personale con verifica via email o assistita.",
         "anchor": "#form-login"
       }
     ]
@@ -189,7 +189,7 @@ export const guideGroups = [
         "steps": [
           "Compila «Nuovo indirizzo email personale» e/o «Nuova Password».",
           "Usa «Invia codice via email».",
-          "Inserisci «Codice ricevuto via email» e completa il salvataggio del profilo."
+          "Inserisci «Codice di sicurezza» e completa il salvataggio del profilo. Se non ricevi l’email, apri «Non ricevi il codice?» e comunica il riferimento a un amministratore che conosci."
         ],
         "after": "La modifica è registrata dopo la verifica richiesta.",
         "note": "Non condividere codice o password.",
@@ -1073,7 +1073,7 @@ export const guideGroups = [
         "purpose": "Gestire le registrazioni e i permessi.",
         "path": "Altre azioni → Gestione utenti",
         "steps": [
-          "Apri «Da approvare» o «Utenti».",
+          "Apri «Da verificare», «Da approvare» o «Utenti». I tentativi incompleti restano visibili per sette giorni; usa «Gestisci» per correggere l’email, reinviare, verificare con il riferimento o eliminare.",
           "Cerca per nome, matricola o gruppo.",
           "Usa «Modifica» e verifica Qualifica, Accesso e Gruppo nella finestra.",
           "Usa «Approva accesso» per la registrazione e conferma."
@@ -1137,10 +1137,10 @@ export const guideGroups = [
         "purpose": "Esaminare contributi al catalogo e accedere alle funzioni riservate.",
         "path": "Gestione utenti",
         "steps": [
-          "Apri «Segnalazioni turni».",
-          "Controlla i dati e usa «Approva e pubblica» o «Rifiuta» quando previsto.",
+          "Apri «Segnalazioni turni»; controlla i dati e usa «Approva e pubblica» o «Rifiuta» quando previsto.",
           "Consulta «CSV contributi approvati» se necessario.",
           "Usa «Scarica backup cifrato» solo per la gestione autorizzata.",
+          "In «Strumenti di servizio → Verifica assistita», controlla il riferimento e l’identità del collega tramite un recapito già conosciuto prima di generare un codice. Non chiedere mai la password; consulta le ultime verifiche se necessario.",
           "Cambio stagione: leggi gli avvisi, consulta GitHub → Actions → Aggiorna GTFS Alilaguna; aggiorna shift-catalog.csv e shift-trips.csv (shift-allowances.csv solo se necessario) e verifica rapporto e consumo Render."
         ],
         "after": "L’approvazione pubblica il contributo; il backup è cifrato. Gli aggiornamenti stagionali validati sono letti senza deploy di codice.",

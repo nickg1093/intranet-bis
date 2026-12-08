@@ -9,7 +9,22 @@ process.env.JWT_SECRET='synthetic-local-review-fixture-only';
 const tempDir=await mkdtemp(path.join(os.tmpdir(),'ali-review-'));process.env.DB_PATH=path.join(tempDir,'review.sqlite');
 let instant=Date.parse('2026-11-24T09:00:00Z');const NativeDate=Date;
 globalThis.Date=class extends NativeDate {constructor(...args){super(...(args.length?args:[instant]));}static now(){return NativeDate.now();}};
-globalThis.fetch=async()=>{throw Error('External sources disabled in review fixture');};
+let qaDeliveredOtp=null;
+if(process.env.QA_ASSISTED_OTP_FIXTURE==='1'){
+ // Synthetic bridge, intercepted in-process. No email or external request is sent.
+ process.env.GMAIL_BRIDGE_URL='https://mail-bridge.example.invalid/';
+ process.env.GMAIL_BRIDGE_SECRET='synthetic-fixture-only';
+}
+globalThis.fetch=async(url,options)=>{
+ if(process.env.QA_ASSISTED_OTP_FIXTURE==='1'&&String(url)==='https://mail-bridge.example.invalid/'&&options?.method==='POST'){
+  const body=JSON.parse(options.body);
+  if(body.secret==='synthetic-fixture-only'&&body.email==='mailokqa142@example.invalid'&&body.type==='REGISTER'){
+   qaDeliveredOtp=body.code;
+   return new Response(JSON.stringify({ok:true}),{status:200,headers:{'Content-Type':'application/json'}});
+  }
+ }
+ throw Error('External sources disabled in review fixture');
+};
 const {default:db}=await import('../src/config/database.js');
 const {default:bcrypt}=await import('bcryptjs');
 const {policies,policyHash}=await import('../src/services/privacy.js');
@@ -32,7 +47,7 @@ const documentFixture=await import('./document-store-fixture.mjs').catch(e=>{if(
 if(documentFixture){const {setDocumentStoreForTest}=await import('../src/services/documents-store.js');const store=documentFixture.makeDocumentFixture().store;setDocumentStoreForTest(store);// Permission-only data must not change the order or counts in other browser audits.
 if(process.env.QA_PERMISSION_FIXTURE==='1'){await store.upload(0,{title:'Bozza QA permessi',visible:false},documentFixture.PNG);await store.upload(1,{title:'Documento pubblico QA',visible:true},documentFixture.PNG);}}
 await syncBoatsFromCsv(db,path.join(root,'resources/boats.csv'));
-for(const [matricola,role,profession] of [['DEMO','admin','captain'],['DEMO2','member','sailor'],['DEMO3','member','captain'],['DEMO4','member','inspector'],['BOATQA','admin','captain'],['BOATREAD','member','sailor'],['FRESHQA','member','captain'],...Array.from({length:16},(_,i)=>['QA'+String(i+1).padStart(2,'0'),'admin','captain'])]){
+for(const [matricola,role,profession] of [['DEMO','admin','captain'],['DEMO2','member','sailor'],['DEMO3','member','captain'],['DEMO4','member','inspector'],['BOATQA','admin','captain'],['BOATREAD','member','sailor'],['FRESHQA','member','captain'],['QANOTIFY','admin','captain'],...Array.from({length:16},(_,i)=>['QA'+String(i+1).padStart(2,'0'),'admin','captain'])]){
   const user=db.prepare(`INSERT INTO users(matricola,nome,cognome,email,password_hash,verified,approved_at,professional_role,role)
     VALUES(?,'Utente','Dimostrazione',?,?,1,CURRENT_TIMESTAMP,?,?)`).run(matricola,matricola+'@example.invalid',bcrypt.hashSync('DemoPassword!8',4),profession,role).lastInsertRowid;
   if(matricola==='FRESHQA')continue;
@@ -89,6 +104,10 @@ function tide(){
     punti:scenario.available?[...observations,...predictions]:[]};
 }
 const fixture=express();fixture.use(express.json());fixture.use(cookieParser());
+if(process.env.QA_ASSISTED_OTP_FIXTURE==='1'){
+ // Test-only loopback endpoint for the one synthetic successful-delivery case.
+ fixture.get('/__qa/otp/delivered',(_req,res)=>qaDeliveredOtp?res.json({code:qaDeliveredOtp}):res.sendStatus(404));
+}
 fixture.get('/__qa/clock.js',(_req,res)=>res.type('js').send(`const NativeDate=Date;let instant=${instant};globalThis.__qaSetClock=value=>{instant=Number(value);};globalThis.Date=class extends NativeDate{constructor(...args){super(...(args.length?args:[instant]));}static now(){return instant;}};`));
 fixture.put('/__qa/scenario',(req,res)=>{
   if(req.body.level!=null&&Number.isFinite(req.body.level))scenario.level=req.body.level;

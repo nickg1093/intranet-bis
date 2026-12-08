@@ -79,7 +79,7 @@ formRegister.addEventListener('submit', async event => {
   showMessage('');
   const email = document.getElementById('reg-email').value.trim();
   try {
-    await postJson('/api/auth/register', {
+    const result=await postJson('/api/auth/register', {
       matricola: document.getElementById('reg-matricola').value.trim(),
       nome: document.getElementById('reg-nome').value.trim(),
       cognome: document.getElementById('reg-cognome').value.trim(),
@@ -89,7 +89,12 @@ formRegister.addEventListener('submit', async event => {
     });
     pendingEmail = email.toLowerCase();
     showForm(formOtp);
-    showMessage('Codice inviato. Controlla la posta e inseriscilo qui.', true);
+    const help=document.getElementById('register-assistance');
+    help.hidden=!result.reference;
+    help.open=Boolean(result.reference&&result.delivered===false);
+    document.getElementById('register-otp-reference').value=result.reference||'';
+    document.getElementById('register-otp-feedback').textContent='';
+    showMessage(result.delivered===false?'Invio email non confermato. Puoi usare il recupero assistito.':'Codice inviato. Controlla la posta e inseriscilo qui.',result.delivered!==false);
   } catch (error) {
     showMessage(error.message);
     if (error.field) { finish(); document.getElementById(`reg-${error.field}`)?.focus(); }
@@ -98,6 +103,18 @@ formRegister.addEventListener('submit', async event => {
   }
 });
 
+document.getElementById('register-otp-copy').addEventListener('click',async()=>{
+  const input=document.getElementById('register-otp-reference'),feedback=document.getElementById('register-otp-feedback');
+  if(!input.value)return;
+  try{await navigator.clipboard.writeText(input.value);feedback.textContent='Riferimento copiato.';}
+  catch{input.focus();input.select();feedback.textContent='Copia il riferimento selezionato.';}
+});
+document.getElementById('otp-restart').addEventListener('click',()=>{
+  if(formOtp.getAttribute('aria-busy')==='true')return;
+  pendingEmail='';formOtp.reset();
+  document.getElementById('register-otp-reference').value='';
+  showForm(formRegister);
+});
 formOtp.addEventListener('submit', async event => {
   event.preventDefault();
   const finish = beginAuthAction(formOtp, 'Verifica…'); if (!finish) return;
@@ -105,10 +122,13 @@ formOtp.addEventListener('submit', async event => {
   try {
     const result = await postJson('/api/auth/verify-otp', {
       email: pendingEmail,
+      ...(document.getElementById('register-otp-reference').value?{reference:document.getElementById('register-otp-reference').value}:{}),
       code: document.getElementById('otp-code').value.trim()
     });
+    pendingEmail='';formOtp.reset();formRegister.reset();
+    document.getElementById('register-otp-reference').value='';
     showForm(formLogin);
-    showMessage(result.message || 'Email verificata. Attendi l’approvazione di un amministratore.', true);
+    showMessage(result.message || 'Registrazione verificata. Attendi l’approvazione di un amministratore.', true);
   } catch (error) {
     showMessage(error.message);
   } finally { finish(); }
