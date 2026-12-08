@@ -1,6 +1,6 @@
 import { weatherReadingStale, withWeatherAge } from './weather-state.js';
 // Meteo lagunare: presentazione delle letture, senza interpolazioni o classificazioni operative.
-import { initializeMeteoHistory, showMeteoHistory, openMeteoHistory, refreshMeteoHistory } from './meteo-history-ui.js?v=3';
+import { initializeMeteoHistory, showMeteoHistory, openMeteoHistory, refreshMeteoHistory } from './meteo-history-ui.js?v=4';
 import { windDirectionLabel } from './meteo-history-stats.js';
 import { meteoAlert } from './meteo-alerts.js';
 const FORCE_REFRESH_MS = 5 * 60_000;

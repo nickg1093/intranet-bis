@@ -13,3 +13,5 @@ Obiettivo: mantenere la grafica proprietaria e le stesse regole lato client e se
 La suite browser registra le dimensioni, la presenza di SVG, il tipo effettivo e l'obbligatorietà dei campi. I test su più viewport riapplicano il tema e l'ingrandimento anche dopo la navigazione. Ogni scenario funzionale indipendente conserva il proprio esito; un errore non deve nascondere le altre aree. Il report distingue inventario dei comandi e interazioni effettivamente svolte.
 
 La verifica del calendario include la riapertura di un turno già memorizzato, il ricalcolo dopo una modifica dell’orario, il mantenimento della riduzione delle ore retribuite, la conferma della modifica e l’annullamento di una cancellazione più ampia. Le durate precompilate nel campo usano sempre due cifre per le ore, anche se il riepilogo usa una notazione più sintetica.
+
+I menu dello storico meteo sono creati dinamicamente: anche misura, stazione e intervallo usano il componente proprietario. I menu avanzati dei cambi e del prospetto non hanno più una seconda implementazione separata. Il collaudo attende esplicitamente le opzioni effettivamente caricate prima di censire i campi asincroni.

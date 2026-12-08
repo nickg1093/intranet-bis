@@ -29,7 +29,7 @@ export function createSwapSheets({node,svg,closeMenus,isActive}){
   const entry=stack.at(-1);if(!entry||e.defaultPrevented||document.querySelector('.ui-confirm'))return;
   if(e.key==='Escape'){
    // Let the existing date/time picker and custom select close first.
-   if(entry.dialog.querySelector('.shift-picker-popup:not([hidden]),.swap-menu-options:not([hidden]),.shift-code-options:not([hidden])')){closeMenus();e.preventDefault();e.stopImmediatePropagation();return;}
+   if(entry.dialog.querySelector('.shift-picker-popup:not([hidden]),.shared-choice-panel:not([hidden]),.shift-code-options:not([hidden])')){closeMenus();e.preventDefault();e.stopImmediatePropagation();return;}
    e.preventDefault();e.stopImmediatePropagation();close();return;
   }
   if(e.key!=='Tab')return;

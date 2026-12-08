@@ -1,4 +1,5 @@
 import {openDetailDialog} from './detail-dialog.js?v=2';
+import {setupChoicePicker,syncChoicePicker,closeChoicePickers} from './choice-picker.js?v=7';
 // Grafico e tabella delle misure reali degli ultimi 48h. Nessuna interpolazione.
 // La cronologia è letta dal server (SQLite), non dalla cache del browser.
 import { historyExtrema, windDirectionLabel } from './meteo-history-stats.js';
@@ -63,6 +64,7 @@ function refreshControls(key) {
   const stations = key === 'altri' ? measures[item.metric].stations : config[key].stations;
   if (!stations.includes(item.station)) item.station = stations[0];
   choices(station, stations.map(x => [x, x]), item.station);
+  for(const field of root.querySelectorAll('select[data-field]'))syncChoicePicker(field.id);
   for (const button of root.querySelectorAll('[data-mode]')) {
     button.setAttribute('aria-pressed', String(button.dataset.mode === item.mode));
   }
@@ -361,22 +363,17 @@ function initRoot(key) {
   root.dataset.ready = 'true';
 
   const controls = node('div', 'meteo-history-controls');
-  if (key === 'altri') {
-    const metric = node('label', 'meteo-history-field', 'Misura');
-    const select = node('select');
-    select.dataset.field = 'metric';
-    metric.append(select);
-    controls.append(metric);
-  }
-  const station = node('label', 'meteo-history-field', 'Stazione');
-  const select = node('select'); select.dataset.field = 'station';
-  station.append(select); controls.append(station);
-  const hours = node('label', 'meteo-history-field', 'Intervallo');
-  const hourSelect = node('select');
-  hourSelect.dataset.field = 'hours';
-  choices(hourSelect, hoursAvailable.map(n => [String(n), String(n) + ' ore']), '3');
-  hours.append(hourSelect); controls.append(hours);
+  const field=(name,labelText)=>{
+    const wrapper=node('div','meteo-history-field field'),label=node('label',null,labelText),select=node('select');
+    select.id='meteo-history-'+key+'-'+name;select.dataset.field=name;label.htmlFor=select.id;
+    wrapper.append(label,select);controls.append(wrapper);return select;
+  };
+  if(key==='altri')field('metric','Misura');
+  field('station','Stazione');
+  const hourSelect=field('hours','Intervallo');
+  choices(hourSelect,hoursAvailable.map(n=>[String(n),String(n)+' ore']),String(state[key].hours));
   root.append(controls);
+  for(const select of controls.querySelectorAll('select'))setupChoicePicker(select.id);
   const modes = node('div', 'admin-tabs meteo-history-mode-tabs');modes.setAttribute('role','group');modes.setAttribute('aria-label','Visualizzazione storico');
   for (const [mode, label] of [['chart', 'Grafico'], ['table', 'Tabella']]) {
     const btn = node('button', 'shift-control', label);
@@ -414,7 +411,7 @@ function initRoot(key) {
 export function initializeMeteoHistory() {
   for (const key of Object.keys(config)) initRoot(key);
   const dialog=document.getElementById('meteo-history-dialog');
-  if(dialog&&!dialog.dataset.historyReady){dialog.dataset.historyReady='true';dialog.addEventListener('detailclosed',()=>{for(const [key,item] of Object.entries(state)){item.request++;item.controller?.abort();item.controller=null;item.pendingKey=null;document.getElementById('meteo-history-'+key).hidden=true;}});}
+  if(dialog&&!dialog.dataset.historyReady){dialog.dataset.historyReady='true';dialog.addEventListener('detailclosed',()=>{closeChoicePickers();for(const [key,item] of Object.entries(state)){item.request++;item.controller?.abort();item.controller=null;item.pendingKey=null;document.getElementById('meteo-history-'+key).hidden=true;}});}
 }
 export function openMeteoHistory(metric, station,origin=document.activeElement) {
   const key = metric === 'visibilita' ? 'visibilita' : metric === 'vento' ? 'vento' : 'altri';
