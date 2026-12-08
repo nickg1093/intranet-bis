@@ -35,7 +35,7 @@ async function check(signal){
  const checked=successfulSeasonal(seasonalRuns,now)||(last?.ok&&Date.parse(last.at)>=seasonalDeadline(now));
  const nearExpiry=!!coverage;
  // Only one independent recovery at a time; don't race a known active publisher.
- const active=seasonalRuns.some(r=>['queued','in_progress','waiting','pending','requested'].includes(r.status));
+ const active=seasonalRuns.some(r=>['queued','in_progress','waiting','pending','requested'].includes(r.status)&&Date.parse(r.created_at)>now-45*60000);
  if(!currentArchive().manifest.paused&&!active&&recoveryStatus().enabled&&recoveryDue(last,now,nearExpiry)&&(!checked||nearExpiry)){
   await runSeasonalRecovery();
  }

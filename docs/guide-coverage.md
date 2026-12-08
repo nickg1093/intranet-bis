@@ -74,3 +74,5 @@ Percorso Permessi individuali: tocco della riga, anteprima automatica lato serve
 ## Aggiornamento stagionale
 
 La scheda `orari-departures` include la data di servizio; `admin-reports` include gli avvisi e la procedura CSV. La guida operativa dettagliata è `resources/LEGGIMI-TURNI.md`. I risultati di collaudo sono nel workflow GTFS stagionale isolato; le verifiche di consumo reale sono separate.
+
+| Gestione utenti | Aggiornare o importare il GTFS | Gestione utenti → Strumenti di servizio → Aggiornamento GTFS | admin | admin-gtfs | `#admin-seasonal-tools` | Catalogo e test di importazione isolata |

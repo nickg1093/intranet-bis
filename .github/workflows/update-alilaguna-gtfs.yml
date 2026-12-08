@@ -22,10 +22,10 @@ on:
         description: Aggiornamento normale o recupero amministrativo
         type: choice
         options: [update, approve, rollback, resume, import]
+        default: update
       import_commit:
         description: SHA commit del ramo gtfs-inbox (solo import; file alilaguna.zip nella radice)
         type: string
-        default: update
       feed_hash:
         description: SHA256 del GTFS archiviato (solo approve)
         type: string
@@ -109,6 +109,9 @@ jobs:
           export FLEET_RESULT="$RUNNER_TEMP/ali-fleet-result.json"
           node scripts/publish-fleet.mjs "$data"
           node scripts/publish-seasonal.mjs "$data"
+          if [ "$SEASONAL_ACTION" = import ]; then
+            node -e "if(require(process.env.FLEET_RESULT).error)process.exit(1)"
+          fi
       - name: Pubblica manifest e oggetti immutabili in un unico commit dati
         if: steps.reserve.outputs.skip != 'true'
         env:

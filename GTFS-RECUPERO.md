@@ -7,3 +7,13 @@ Gestione utenti → Strumenti di servizio → Aggiornamento GTFS permette una ve
 Test in isolamento; non eseguire una pubblicazione sintetica sul ramo stagionale reale.
 
 Importazione dall’app: selezionare un ZIP ufficiale (max 5 MB), verificare il riepilogo, confermare la provenienza e pubblicare entro dieci minuti. Il file verificato è temporaneo, vincolato all’admin, all’hash e alle revisioni main/seasonal-data; dopo un cambio concorrente occorre ripetere la verifica. Nessuna pubblicazione nella fase di anteprima; nessun upload di file su main. La fonte del file manuale è attestata dall’operatore, non autenticata crittograficamente. I conflitti di decorrenza non sono approvati automaticamente. Il registro dell'ultima operazione contiene l'hash del file e l'admin. Una sessione scaduta non autorizza una nuova operazione.
+
+## Procedura pratica
+
+1. Aprire Gestione utenti → Strumenti di servizio → Aggiornamento GTFS. Verifica aggiornamenti controlla la fonte ufficiale https://alilaguna.it/attuale/alilaguna.zip e i CSV.
+2. Per l’importazione manuale usare Seleziona ZIP, poi Verifica file. Il riepilogo indica date, corse, fermate, linee, esito CSV e periodi selezionati. Un file non valido non modifica nulla.
+3. Se consentito, premere Importa GTFS e confermare la provenienza ufficiale. Annulla scarta il file temporaneo. Dopo dieci minuti o un cambio concorrente occorre rifare la verifica.
+4. Controllare l’esito. I dati pubblicati vengono consumati senza commit su main né deploy. Il ramo dati riceve un commit automatico solo se cambia il contenuto.
+5. Se manca il nuovo prospetto operativo, aggiornare i CSV seguendo [LEGGIMI-TURNI.md](resources/LEGGIMI-TURNI.md). L’assenza di associazioni non deve produrre assegnazioni inventate.
+
+Il controllo di scadenza avvisa a 30, 15, 7 e 1 giorno dalla fine della copertura contigua verificata. Render non sostituisce GitHub come archivio persistente: in caso di guasto contemporaneo si conserva l’ultimo dato disponibile. Le risorse del piano Free e il primo vero passaggio stagionale restano da verificare in produzione.

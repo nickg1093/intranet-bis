@@ -12,7 +12,7 @@ const STATIC_ASSETS = [
   '/js/ui-feedback.js',
   '/js/guide-login.js?v=1',
   '/js/guide-ui.js?v=4',
-  '/js/guide-catalog.js?v=4',
+  '/js/guide-catalog.js?v=5',
   '/js/detail-dialog.js?v=2',
   '/icons/sprite.svg',
   '/icons/app-icon.svg?v=3',
