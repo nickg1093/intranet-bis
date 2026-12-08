@@ -2157,3 +2157,11 @@ button.home-panel .home-panel-title::after{content:'›';font-size:1.35em;margin
 /* Use the shared control radius for wrapped row content; preserve a readable primary label. */
 .permission-dialog #permission-edit .shift-form-actions .btn-primary{flex:1 1 10.5rem}
 .permission-dialog #permission-edit .shift-form-actions .btn-secondary{flex:1 1 7rem}
+
+/* Verifica assistita: stessi dettagli, campi e pulsanti del sistema UI. */
+.assisted-otp-panel { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+.assisted-otp-panel summary { cursor:pointer; font-weight:700; color:var(--accent); min-height:44px; align-content:center; }
+.assisted-otp-panel input { min-width:0; max-width:100%; width:100%; }
+.assisted-otp-panel .btn { max-width:100%; white-space:normal; }
+#admin-otp-tools { flex:1 1 100%; }
+#admin-otp-history-list { overflow-wrap:anywhere; }

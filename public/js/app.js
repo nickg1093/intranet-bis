@@ -1075,8 +1075,30 @@ function initAssistedOtp(){
  const clear=()=>{generation++;reference=null;result.textContent='';code.textContent='';code.hidden=true;issue.hidden=true;};
  input.addEventListener('input',clear);
  tools.addEventListener('toggle',()=>{if(!tools.open){clear();input.value='';}});
- const modal=adminEl('modal-admin');
- new MutationObserver(()=>{if(modal.hidden){clear();input.value='';tools.open=false;}}).observe(modal,{attributes:true,attributeFilter:['hidden']});
+ const modal=adminEl('modal-admin'),history=adminEl('admin-otp-history'),historyList=adminEl('admin-otp-history-list'),historyStatus=adminEl('admin-otp-history-status'),historyRefresh=adminEl('admin-otp-history-refresh');
+ let historyGeneration=0;
+ const clearHistory=()=>{historyGeneration++;historyList.replaceChildren();historyStatus.textContent='';};
+ async function loadHistory(){
+  const finish=beginAction(historyRefresh,'Aggiornamento…');if(!finish)return;
+  const revision=++historyGeneration;
+  try{
+   const response=await fetch('/api/admin/assisted-otp/history',{cache:'no-store'});
+   if(!response.ok)throw Error('Elenco non disponibile.');
+   const rows=await response.json();if(revision!==historyGeneration||modal.hidden||!history.open||!tools.open)return;
+   historyList.replaceChildren();
+   for(const row of rows){
+    const li=document.createElement('li');
+    const status=row.completed_at?'Completata':Date.parse(row.expires_at)<=Date.now()?'Scaduta':'In attesa';
+    li.textContent=(row.purpose==='REGISTER'?'Registrazione':'Modifica profilo')+' · '+row.target_matricola+' · '+status+' · '+new Date(row.created_at).toLocaleString('it-IT',{timeZone:'Europe/Rome'})+' · Admin '+row.actor;
+    historyList.append(li);
+   }
+   historyStatus.textContent=rows.length?'Ultime '+rows.length+' verifiche.':'Nessuna verifica assistita.';
+  }catch(e){if(revision===historyGeneration)historyStatus.textContent=e.message;}finally{finish();}
+ }
+ history.addEventListener('toggle',()=>{if(history.open&&tools.open&&!modal.hidden)void loadHistory();else clearHistory();});
+ historyRefresh.addEventListener('click',()=>void loadHistory());
+ tools.addEventListener('toggle',()=>{if(!tools.open){history.open=false;clearHistory();}});
+ new MutationObserver(()=>{if(modal.hidden){clear();clearHistory();input.value='';tools.open=false;history.open=false;}}).observe(modal,{attributes:true,attributeFilter:['hidden']});
  const request=async(action,body)=>{
   const response=await fetch('/api/admin/assisted-otp/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||'Verifica non disponibile.');return data;
@@ -1097,6 +1119,7 @@ function initAssistedOtp(){
   const finish=beginAction(issue,'Generazione…',[input,inspect]);if(!finish)return;
   try{const data=await request('issue',{reference:ref,confirmed:true});if(revision!==generation||modal.hidden)return;
    code.textContent='Codice monouso: '+data.code+' · Valido 10 minuti. Comunicalo soltanto al collega verificato.';code.hidden=false;issue.hidden=true;reference=null;
+   if(history.open)void loadHistory();
   }catch(e){if(revision===generation){result.textContent=e.message;issue.hidden=true;reference=null;}}finally{finish();}
  });
 }
@@ -1218,12 +1241,19 @@ document.getElementById('btn-req-otp-prof').addEventListener('click', async even
     document.getElementById('prof-otp').focus();
     const help=document.getElementById('profile-assistance');
     help.hidden=!result.reference;
-    help.textContent=result.reference?'Non ricevi il codice? Contatta un amministratore tramite un recapito già conosciuto e comunica il riferimento: '+result.reference:'';
+    help.open=Boolean(result.reference&&result.delivered===false);
+    document.getElementById('profile-otp-reference').value=result.reference||'';
     showNotice(result.delivered===false?'Invio email non confermato. Puoi usare il recupero assistito.':'Codice OTP di sicurezza inviato via email.',result.delivered===false?'error':undefined);
   } catch (error) { showNotice(error.message, 'error'); }
   finally { finish(); }
 });
 
+document.getElementById('profile-otp-copy').addEventListener('click',async()=>{
+  const input=document.getElementById('profile-otp-reference');
+  if(!input.value)return;
+  try{await navigator.clipboard.writeText(input.value);showNotice('Riferimento copiato.','success',{context:'copy'});}
+  catch{input.focus();input.select();showNotice('Copia il riferimento selezionato.','warning');}
+});
 document.getElementById('form-update-profile').addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = e.currentTarget, button = form.querySelector('[type="submit"]');

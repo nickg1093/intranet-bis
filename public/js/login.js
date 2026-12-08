@@ -91,7 +91,9 @@ formRegister.addEventListener('submit', async event => {
     showForm(formOtp);
     const help=document.getElementById('register-assistance');
     help.hidden=!result.reference;
-    help.textContent=result.reference?'Non ricevi il codice? Contatta un amministratore tramite un recapito già conosciuto e comunica questo riferimento: '+result.reference:'';
+    help.open=Boolean(result.reference&&result.delivered===false);
+    document.getElementById('register-otp-reference').value=result.reference||'';
+    document.getElementById('register-otp-feedback').textContent='';
     showMessage(result.delivered===false?'Invio email non confermato. Puoi usare il recupero assistito.':'Codice inviato. Controlla la posta e inseriscilo qui.',result.delivered!==false);
   } catch (error) {
     showMessage(error.message);
@@ -101,6 +103,18 @@ formRegister.addEventListener('submit', async event => {
   }
 });
 
+document.getElementById('register-otp-copy').addEventListener('click',async()=>{
+  const input=document.getElementById('register-otp-reference'),feedback=document.getElementById('register-otp-feedback');
+  if(!input.value)return;
+  try{await navigator.clipboard.writeText(input.value);feedback.textContent='Riferimento copiato.';}
+  catch{input.focus();input.select();feedback.textContent='Copia il riferimento selezionato.';}
+});
+document.getElementById('otp-restart').addEventListener('click',()=>{
+  if(formOtp.getAttribute('aria-busy')==='true')return;
+  pendingEmail='';formOtp.reset();
+  document.getElementById('register-otp-reference').value='';
+  showForm(formRegister);
+});
 formOtp.addEventListener('submit', async event => {
   event.preventDefault();
   const finish = beginAuthAction(formOtp, 'Verifica…'); if (!finish) return;
@@ -110,8 +124,10 @@ formOtp.addEventListener('submit', async event => {
       email: pendingEmail,
       code: document.getElementById('otp-code').value.trim()
     });
+    pendingEmail='';formOtp.reset();formRegister.reset();
+    document.getElementById('register-otp-reference').value='';
     showForm(formLogin);
-    showMessage(result.message || 'Email verificata. Attendi l’approvazione di un amministratore.', true);
+    showMessage(result.message || 'Registrazione verificata. Attendi l’approvazione di un amministratore.', true);
   } catch (error) {
     showMessage(error.message);
   } finally { finish(); }

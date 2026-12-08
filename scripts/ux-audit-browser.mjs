@@ -139,7 +139,7 @@ try{
     assert.match(await row.innerText(),new RegExp(original));
     await row.getByRole('button',{name:'Modifica account',exact:true}).click();await edit.waitFor();await page.evaluate(()=>document.documentElement.style.fontSize='200%');await capture(page,'E14-modifica-200pct',width,theme,{enlarged:true});await page.evaluate(()=>document.documentElement.style.fontSize='');await page.keyboard.press('Escape');await edit.waitFor({state:'hidden'});
    }
-   await page.locator('.admin-service-tools summary').click();await capture(page,'E14-strumenti-servizio',width,theme);await page.locator('.modal-close-admin').click();
+   await page.locator('.admin-service-tools > summary').click();await capture(page,'E14-strumenti-servizio',width,theme);await page.locator('.modal-close-admin').click();
    if(width===390&&theme==='dark'){
     await page.evaluate(()=>document.documentElement.style.fontSize='200%');
     for(const view of ['marea','visibilita','flotta','orari','turni']){await open(page,view);await capture(page,'200pct-'+view,width,theme,{enlarged:true});}
