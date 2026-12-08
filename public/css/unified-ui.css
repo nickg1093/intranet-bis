@@ -2160,7 +2160,9 @@ button.home-panel .home-panel-title::after{content:'›';font-size:1.35em;margin
 
 /* Verifica assistita: stessi dettagli, campi e pulsanti del sistema UI. */
 .assisted-otp-panel { min-width:0; max-width:100%; overflow-wrap:anywhere; }
-.assisted-otp-panel summary { display:flex; align-items:center; gap:var(--ui-control-gap,5px); cursor:pointer; font:inherit; font-weight:680; color:var(--accent); min-height:var(--ui-control-min,44px); }
+.assisted-otp-panel summary { min-width:0; }
+.assisted-otp-panel .btn > .ic { flex:none; }
+.assisted-otp-panel .btn > span { min-width:0; overflow-wrap:normal; }
 .assisted-otp-panel input { min-width:0; max-width:100%; width:100%; }
 .assisted-otp-panel .btn { max-width:100%; white-space:normal; }
 #admin-otp-tools { flex:1 1 100%; }

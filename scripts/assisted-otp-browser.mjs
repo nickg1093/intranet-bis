@@ -63,6 +63,8 @@ try{
  await login.setViewportSize({width:320,height:844});
  await login.evaluate(()=>document.documentElement.style.fontSize='200%');
  await geometry(login,'#form-otp','320-dark-200-registration');
+ await geometry(login,'#register-otp-copy','320-dark-200-copy');
+ assert.equal(await login.locator('#register-otp-copy span').textContent(),'Copia');
  const {c:admin,p:a}=await setup(390,'dark',100,'DEMO');
  await adminPanel(a);
  assert.equal((await guest.request.post(root+'/api/admin/assisted-otp/inspect',{data:{reference:register.reference}})).status(),401);
