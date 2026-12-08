@@ -1,3 +1,4 @@
+import {recoveryStatus,runSeasonalRecovery} from '../services/seasonal-recovery.js';
 import permissionRoutes from './permissions.routes.js';
 import {listCatalogReports,reviewCatalogReport,approvedCatalogCsv} from '../services/shift-catalog-reports.service.js';
 import { purgeSwaps,recordSwapConsent,swapConsent,swapPolicy,swapPolicyHash } from '../services/shift-swaps-privacy.service.js';
@@ -24,6 +25,8 @@ router.get('/privacy-erasures', (req,res) => {
 router.get('/catalog/reports',(_req,res)=>res.set('Cache-Control','no-store, private').json(listCatalogReports()));
 router.post('/catalog/reports/:id',(req,res,next)=>{try{res.json(reviewCatalogReport(Number(req.params.id),req.body));}catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}});
 router.get('/catalog/approved.csv',(_req,res)=>res.set('Cache-Control','no-store, private').type('text/csv').attachment('shift-catalog-contributi.csv').send(approvedCatalogCsv()));
+router.get('/seasonal-recovery',(_req,res)=>res.set('Cache-Control','no-store, private').json(recoveryStatus()));
+router.post('/seasonal-recovery',async(req,res,next)=>{try{if(!recoveryStatus().enabled)return res.status(503).json({error:'Recupero non disponibile.'});if(req.body.confirmed!==true)return res.status(400).json({error:'Conferma richiesta.'});const result=await runSeasonalRecovery({origin:'admin',actor:req.user.id});res.set('Cache-Control','no-store, private').json(result);}catch(e){next(e);}});
 router.get('/usage', (req, res) => res.set('Cache-Control', 'no-store, private').json(usageSnapshot()));
 
 router.get('/backup', async (req, res) => {

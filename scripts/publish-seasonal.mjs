@@ -127,11 +127,12 @@ export function formatReport(result){
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
  const root=process.argv[2];if(!root)throw Error('Cartella archivio richiesta');
  const action=process.env.SEASONAL_ACTION||'update';
- if(!['update','approve','rollback','resume'].includes(action))throw Error('Azione non valida');
+ if(!['update','approve','rollback','resume','import'].includes(action))throw Error('Azione non valida');
  const approval=action==='approve'?{feedId:process.env.SEASONAL_HASH,from:process.env.SEASONAL_FROM,through:process.env.SEASONAL_THROUGH}:null;
  if(approval&&!HASH.test(approval.feedId||''))throw Error('Hash GTFS richiesto');
  const rollback=action==='rollback'?JSON.parse(readFileSync(process.env.SEASONAL_ROLLBACK_FILE,'utf8')):null;
- const result=await planSeasonal({root,files:readCatalogFiles(resolve(project,'resources')),approval,rollback,resume:action==='resume'});
+ const zip=action==='import'?readFileSync(process.env.SEASONAL_IMPORT_FILE):null;
+ const result=await planSeasonal({root,files:readCatalogFiles(resolve(project,'resources')),zip,approval,rollback,resume:action==='resume'});
  const report=formatReport(result);console.log(report);
  if(process.env.GITHUB_STEP_SUMMARY)writeFileSync(process.env.GITHUB_STEP_SUMMARY,report,{flag:'a'});
  if(process.env.SEASONAL_REPORT)writeFileSync(process.env.SEASONAL_REPORT,report);

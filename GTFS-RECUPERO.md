@@ -1,0 +1,7 @@
+# GTFS: continuità v143
+
+Il recupero su Render usa gli stessi planner stagionali e flotta di Actions. Legge le risorse dal main fissato all'inizio, prepara una copia temporanea, scrive solo oggetti immutabili e manifest sul ramo seasonal-data, con aggiornamento fast-forward e confronto delle revisioni. Mai sovrascrivere una pubblicazione concorrente; nessuna modifica al ramo cifrato o al main. Il lettore verifica gli hash e installa senza deploy. Il recupero si attiva se manca una verifica confermata, con pausa di un'ora dopo errore, oppure vicino a scadenza ogni tre ore. Il limite memoria/dimensione del recupero su Render è intenzionalmente prudente; per archivi grandi usare Actions. La pubblicazione richiede ancora GitHub API raggiungibile. Non aggira rollback/pausa.
+
+Gestione utenti → Strumenti di servizio → Aggiornamento GTFS permette una verifica diretta; conferma e stato inline, senza caricamento ZIP. Per uno ZIP locale di provenienza verificata, creare il ramo gtfs-inbox, caricare alilaguna.zip nella radice, copiare lo SHA del commit, eseguire il workflow Aggiorna GTFS Alilaguna sul main con action import e import_commit. È un commit di input, non una modifica del codice né un deploy. Nessun utilizzo automatico persistente dello ZIP manuale. Un conflitto di date richiede l'approvazione già prevista. L'operatore deve verificare la provenienza ufficiale prima di importare.
+
+Test in isolamento; non eseguire una pubblicazione sintetica sul ramo stagionale reale.

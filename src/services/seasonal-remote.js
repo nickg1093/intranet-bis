@@ -64,6 +64,7 @@ export async function startSeasonalReader(){
  await reader.refresh();
  timer??=setInterval(()=>void reader.refresh(),TTL);timer.unref();
 }
+export function refreshSeasonal(){return reader?.refresh({force:true});}
 export async function stopSeasonalReader(){
  clearInterval(timer);timer=null;
  // The server is draining. Keep the disk cache until process exit.

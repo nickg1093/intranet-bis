@@ -6,7 +6,10 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import db,{persistPendingWrites,hasArchiveConflict} from '../config/database.js';
-import {backupDue,readScheduledRuns,scheduleIssues,reconcileIssues,SEASONAL_WORKFLOW,ORDINANCES_WORKFLOW} from './continuity-policy.js';
+import {runSeasonalRecovery,recoveryStatus,recoveryDue,stopSeasonalRecovery} from './seasonal-recovery.js';
+import {currentArchive} from './gtfs-archive.js';
+import {serviceDay} from './seasonal-gtfs.js';
+import {backupDue,readScheduledRuns,scheduleIssues,reconcileIssues,successfulSeasonal,seasonalDeadline,coverageIssue,SEASONAL_WORKFLOW,ORDINANCES_WORKFLOW} from './continuity-policy.js';
 const execute=promisify(execFile), KEY='continuity_monitor_v1';
 const backupScript=fileURLToPath(new URL('../../scripts/verify-backup.mjs',import.meta.url));
 let timer=null,initial=null,flight=null,controller=null;
@@ -18,7 +21,7 @@ function state(){
 async function check(signal){
  if(signal.aborted||hasArchiveConflict())return;
  const prev=state(),now=Date.now(),issues=[];
- const result=await Promise.allSettled([SEASONAL_WORKFLOW,ORDINANCES_WORKFLOW].map(workflow=>readScheduledRuns(workflow,{token:process.env.GITHUB_TOKEN,now,signal})));
+ const result=await Promise.allSettled([SEASONAL_WORKFLOW,ORDINANCES_WORKFLOW].map(workflow=>readScheduledRuns(workflow,{token:process.env.GITHUB_TOKEN,now,signal,allEvents:workflow===SEASONAL_WORKFLOW})));
  if(signal.aborted)return;
  issues.push(...scheduleIssues(...result.map(r=>r.status==='fulfilled'?r.value:null),now));
  const unavailable=['seasonal','ordinances'].filter((_,i)=>result[i].status==='rejected');
@@ -27,6 +30,23 @@ async function check(signal){
   issues.push(...(prev.issues||[]).filter(x=>unavailable.includes(x.id)).map(({id,title,detail})=>({id,title,detail})));
   issues.push({id:'monitor',title:'Supervisione aggiornamenti non disponibile',detail:'Impossibile leggere parte dello storico delle esecuzioni GitHub. Non è confermato un guasto dei dati.'});
  }
+ const coverage=coverageIssue(currentArchive().manifest,serviceDay());
+ const last=recoveryStatus().last,seasonalRuns=result[0].status==='fulfilled'?result[0].value:[];
+ const checked=successfulSeasonal(seasonalRuns,now)||(last?.ok&&Date.parse(last.at)>=seasonalDeadline(now));
+ const nearExpiry=!!coverage;
+ // Only one independent recovery at a time; don't race a known active publisher.
+ const active=seasonalRuns.some(r=>['queued','in_progress','waiting','pending','requested'].includes(r.status));
+ if(!currentArchive().manifest.paused&&!active&&recoveryStatus().enabled&&recoveryDue(last,now,nearExpiry)&&(!checked||nearExpiry)){
+  await runSeasonalRecovery();
+ }
+ const latest=recoveryStatus().last;
+ const confirmed=successfulSeasonal(seasonalRuns,now)||(latest?.ok&&Date.parse(latest.at)>=seasonalDeadline(now));
+ const i=issues.findIndex(x=>x.id==='seasonal');
+ if(i>=0&&confirmed){issues.splice(i,1);console.info('GTFS: aggiornamento confermato tramite avvio alternativo.');}
+ if(!confirmed&&i>=0)issues[i]={id:'seasonal',title:'Aggiornamento GTFS non confermato',detail:'Nessuna verifica riuscita nella finestra prevista. '+(latest?.detail||'Conservato l’ultimo archivio valido.')};
+ const currentCoverage=coverageIssue(currentArchive().manifest,serviceDay());
+ if(currentCoverage)issues.push(currentCoverage);
+ if(signal.aborted)return;
  let backup=prev.backup||null;
  if(backupDue(backup,now)){
   let scratch;
@@ -64,7 +84,7 @@ export function startContinuityMonitor(){
  initial=setTimeout(run,120000);initial.unref();
  timer=setInterval(run,30*60000);timer.unref();
 }
-export async function stopContinuityMonitor(){clearTimeout(initial);clearInterval(timer);initial=null;timer=null;controller?.abort();await flight;}
+export async function stopContinuityMonitor(){clearTimeout(initial);clearInterval(timer);initial=null;timer=null;controller?.abort();await stopSeasonalRecovery();await flight;}
 export function continuityNotices(){
  return (state().issues||[]).map(x=>({key:'notice:continuity-'+x.id+'-'+x.since,title:x.title,detail:x.detail,created_at:x.since}));
 }

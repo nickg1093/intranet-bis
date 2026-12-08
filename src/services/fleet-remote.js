@@ -40,6 +40,7 @@ export async function startFleetReader(options){
  await reader.refresh();
  timer??=setInterval(()=>void reader.refresh(),TTL);timer.unref();
 }
+export function refreshFleet(){return reader?.refresh({force:true});}
 export async function stopFleetReader(){clearInterval(timer);timer=null;await reader?.wait();}
 export function fleetHealth(){return reader?.snapshot()||{revision:null,active:null,error:null,report:null};}
 export function fleetNotice(){

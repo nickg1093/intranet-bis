@@ -281,7 +281,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('admin-search').addEventListener('input', renderAdminUsers);
   document.getElementById('admin-show-inactive').addEventListener('change', renderAdminUsers);
-  initAdminEditor();initPermissionPanel();initAssistedOtp();initRegistrationAttempts();
+  initAdminEditor();initPermissionPanel();initAssistedOtp();initRegistrationAttempts();initSeasonalRecovery();
 
   document.getElementById('fleet-tab-vessel').addEventListener('click', () => showFleetTab('vessel'));
   document.getElementById('fleet-tab-reports').addEventListener('click', () => showFleetTab('reports'));
@@ -1147,6 +1147,23 @@ function initRegistrationAttempts(){
   }catch(e){if(registrationAttempt===active)status.textContent=e.message;}finally{finish();}
  }
  for(const kind of ['resend','assist','delete'])adminEl('registration-attempt-'+kind).addEventListener('click',e=>void action(kind,e.currentTarget));
+}
+function initSeasonalRecovery(){
+ const tools=adminEl('admin-seasonal-tools'),status=adminEl('admin-seasonal-status'),button=adminEl('admin-seasonal-check');
+ let busy=false;
+ async function refresh(){
+  try{const r=await fetch('/api/admin/seasonal-recovery',{cache:'no-store'});if(!r.ok)throw Error('Stato non disponibile.');const data=await r.json();if(!tools.open)return;
+   status.textContent=(data.archive.through?'Archivio attivo fino al '+data.archive.through+'. ':'Nessun archivio valido per oggi. ')+(data.running?'Verifica in corso. ':data.last?data.last.detail+' ':'')+(data.last?.at?new Date(data.last.at).toLocaleString('it-IT',{timeZone:'Europe/Rome'}):'');
+   button.disabled=!data.enabled||data.running||busy;
+  }catch(e){status.textContent=e.message;button.disabled=true;}
+ }
+ tools.addEventListener('toggle',()=>{if(tools.open)void refresh();});
+ button.addEventListener('click',async()=>{
+  if(busy||!await askConfirm('Verificare subito il GTFS ufficiale e i CSV, pubblicando soltanto i dati validati?','Verifica aggiornamenti'))return;
+  busy=true;const finish=beginAction(button,'Verifica…');if(!finish){busy=false;return;}
+  try{const r=await fetch('/api/admin/seasonal-recovery',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirmed:true})});const data=await r.json();if(!r.ok)throw Error(data.error||'Verifica non disponibile.');status.textContent=data.detail;}
+  catch(e){status.textContent=e.message;}finally{busy=false;finish();await refresh();}
+ });
 }
 function initAssistedOtp(){
  const input=adminEl('admin-otp-reference'),result=adminEl('admin-otp-result'),code=adminEl('admin-otp-code'),issue=adminEl('admin-otp-issue'),inspect=adminEl('admin-otp-inspect'),tools=adminEl('admin-otp-tools');
