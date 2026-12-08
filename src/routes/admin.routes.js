@@ -1,3 +1,4 @@
+import {createSeasonalRecoveryRouter} from './seasonal-recovery.routes.js';
 import permissionRoutes from './permissions.routes.js';
 import {listCatalogReports,reviewCatalogReport,approvedCatalogCsv} from '../services/shift-catalog-reports.service.js';
 import { purgeSwaps,recordSwapConsent,swapConsent,swapPolicy,swapPolicyHash } from '../services/shift-swaps-privacy.service.js';
@@ -24,6 +25,7 @@ router.get('/privacy-erasures', (req,res) => {
 router.get('/catalog/reports',(_req,res)=>res.set('Cache-Control','no-store, private').json(listCatalogReports()));
 router.post('/catalog/reports/:id',(req,res,next)=>{try{res.json(reviewCatalogReport(Number(req.params.id),req.body));}catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}});
 router.get('/catalog/approved.csv',(_req,res)=>res.set('Cache-Control','no-store, private').type('text/csv').attachment('shift-catalog-contributi.csv').send(approvedCatalogCsv()));
+router.use('/seasonal-recovery',createSeasonalRecoveryRouter());
 router.get('/usage', (req, res) => res.set('Cache-Control', 'no-store, private').json(usageSnapshot()));
 
 router.get('/backup', async (req, res) => {

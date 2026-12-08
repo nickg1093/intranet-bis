@@ -64,13 +64,14 @@ export async function startSeasonalReader(){
  await reader.refresh();
  timer??=setInterval(()=>void reader.refresh(),TTL);timer.unref();
 }
+export function refreshSeasonal(){return reader?.refresh({force:true});}
 export async function stopSeasonalReader(){
  clearInterval(timer);timer=null;
  // The server is draining. Keep the disk cache until process exit.
 }
 export function seasonalHealth(date=serviceDay()){
  const m=currentArchive().manifest,selected=selectDescriptor(m,date);
- return {revision:dataRevision(),feedId:selected?.feedId||null,csvId:m.csv?.id||null,from:selected?.from||null,through:selected?.through||null,remote:Boolean(reader?.snapshot().revision)};
+ return {revision:dataRevision(),feedId:selected?.feedId||null,csvId:m.csv?.id||null,from:selected?.from||null,through:selected?.through||null,version:selected?.descriptor?.version||null,remote:Boolean(reader?.snapshot().revision)};
 }
 const stamp=at=>new Date(at).toISOString().slice(0,19).replace('T',' ');
 export function seasonalNotices(date=serviceDay()){

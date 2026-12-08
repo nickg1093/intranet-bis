@@ -281,7 +281,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('admin-search').addEventListener('input', renderAdminUsers);
   document.getElementById('admin-show-inactive').addEventListener('change', renderAdminUsers);
-  initAdminEditor();initPermissionPanel();initAssistedOtp();initRegistrationAttempts();
+  initAdminEditor();initPermissionPanel();initAssistedOtp();initRegistrationAttempts();initSeasonalRecovery();
 
   document.getElementById('fleet-tab-vessel').addEventListener('click', () => showFleetTab('vessel'));
   document.getElementById('fleet-tab-reports').addEventListener('click', () => showFleetTab('reports'));
@@ -1147,6 +1147,58 @@ function initRegistrationAttempts(){
   }catch(e){if(registrationAttempt===active)status.textContent=e.message;}finally{finish();}
  }
  for(const kind of ['resend','assist','delete'])adminEl('registration-attempt-'+kind).addEventListener('click',e=>void action(kind,e.currentTarget));
+}
+function initSeasonalRecovery(){
+ const tools=adminEl('admin-seasonal-tools'),status=adminEl('admin-seasonal-status'),button=adminEl('admin-seasonal-check'),file=adminEl('admin-seasonal-file'),pick=adminEl('admin-seasonal-pick'),filename=adminEl('admin-seasonal-filename'),preview=adminEl('admin-seasonal-preview'),result=adminEl('admin-seasonal-result'),summary=adminEl('admin-seasonal-summary'),importButton=adminEl('admin-seasonal-import'),cancel=adminEl('admin-seasonal-cancel'),modal=adminEl('modal-admin');
+ const root='/api/admin/seasonal-recovery';
+ let busy=false,enabled=false,staged=null,generation=0,poll=null;
+ const paint=()=>{button.disabled=pick.disabled=!enabled||busy;preview.disabled=!enabled||busy||!file.files.length;importButton.disabled=!enabled||busy||!staged;};
+ async function request(url,options){const r=await fetch(root+url,options),data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.error||'Operazione non disponibile.');return data;}
+ const json=data=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ function discard(){clearTimeout(poll);poll=null;const old=staged;staged=null;result.hidden=true;summary.textContent='';importButton.hidden=true;file.value='';filename.textContent='Nessun file selezionato';generation++;paint();if(old)void request('/cancel',json({id:old})).catch(()=>{});}
+ async function refresh(){
+  const rev=generation;
+  try{const data=await request('',{cache:'no-store'});if(rev!==generation||!tools.open||modal.hidden)return;
+   status.textContent=(data.archive.through?'Archivio '+(data.archive.version?'versione '+data.archive.version+' ':'')+'valido fino al '+data.archive.through.split('-').reverse().join('/')+'. ':'Nessun archivio valido per oggi. ')+(data.running?'Verifica in corso. ':data.last?data.last.detail+' ':'')+(data.last?.at?new Date(data.last.at).toLocaleString('it-IT',{timeZone:'Europe/Rome'}):'');
+   enabled=data.enabled&&!data.running;
+   clearTimeout(poll);poll=data.running?setTimeout(refresh,5000):null;
+  }catch(e){if(rev===generation){status.textContent=e.message;enabled=false;}}finally{paint();}
+ }
+ tools.addEventListener('toggle',()=>{if(tools.open)void refresh();else discard();});
+ new MutationObserver(()=>{if(modal.hidden){discard();tools.open=false;}}).observe(modal,{attributes:true,attributeFilter:['hidden']});
+ pick.addEventListener('click',()=>file.click());
+ file.addEventListener('change',()=>{const old=staged;staged=null;generation++;if(old)void request('/cancel',json({id:old})).catch(()=>{});result.hidden=true;importButton.hidden=true;const selected=file.files[0];filename.textContent=selected?selected.name:'Nessun file selezionato';if(selected&&(!/\.zip$/i.test(selected.name)||selected.size>5*1024*1024)){file.value='';filename.textContent='Seleziona un file ZIP di massimo 5 MB.';}paint();});
+ cancel.addEventListener('click',discard);
+ async function perform(control,label,work,refreshAfter=false){
+  if(busy||!enabled)return;
+  busy=true;const rev=generation,finish=beginAction(control,label,[button,pick,preview,importButton,cancel]);if(!finish){busy=false;paint();return;}
+  try{await work(rev);}catch(e){if(rev===generation&&!modal.hidden){result.hidden=false;summary.textContent=e.message;importButton.hidden=true;staged=null;}}
+  finally{busy=false;finish();paint();if(refreshAfter)await refresh();}
+ }
+ button.addEventListener('click',async()=>{
+  if(busy||!await askConfirm('Verificare subito il GTFS ufficiale e i CSV, pubblicando soltanto i dati validati?','Verifica aggiornamenti')||modal.hidden||!tools.open)return;
+  discard();await perform(button,'Verifica…',async rev=>{const data=await request('',json({confirmed:true}));if(rev===generation)status.textContent=data.detail;},true);
+ });
+ preview.addEventListener('click',async()=>{
+  const selected=file.files[0];if(!selected)return;
+  await perform(preview,'Verifica file…',async rev=>{
+   const previous=staged;staged=null;if(previous)await request('/cancel',json({id:previous}));
+   const data=await request('/preview',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:selected});
+   if(rev!==generation||modal.hidden||!tools.open){if(data.id)void request('/cancel',json({id:data.id})).catch(()=>{});return;}
+   const s=data.summary,dates=x=>x.split('-').reverse().join('/');
+   summary.textContent='Versione '+(s.version||'non indicata')+' · '+dates(s.from)+' – '+dates(s.through)+' · '+s.routes+(s.routes===1?' linea, ':' linee, ')+s.trips+(s.trips===1?' corsa, ':' corse, ')+s.stops+(s.stops===1?' fermata. ':' fermate. ')+(s.conflicts?'Conflitti di decorrenza: '+s.conflicts+'. ':'')+'CSV: '+({valid:'validi',waiting:'in attesa', 'waiting-open':'in attesa',error:'errori'}[s.csvStatus]||s.csvStatus)+'. '+(s.selected.length?'Periodi selezionati: '+s.selected.map(r=>dates(r.from)+' – '+dates(r.through)).join(', ')+'. ':'Nessun periodo attivabile automaticamente. ')+(data.allowed?(s.changed?'Conferma entro 10 minuti per pubblicare.':'Dati già presenti; nessuna variazione prevista.'):'Importazione bloccata dalla validazione.');
+   result.hidden=false;staged=data.id||null;importButton.hidden=!data.allowed;
+  });
+ });
+ importButton.addEventListener('click',async()=>{
+  const id=staged,rev=generation;if(!id||busy)return;
+  if(!await askConfirm('Confermi che il file ZIP proviene dal sito ufficiale di Alilaguna? Pubblicare l’archivio verificato senza modificare il codice?','Importa GTFS')||rev!==generation||modal.hidden||!tools.open)return;
+  await perform(importButton,'Importazione…',async revision=>{
+   const data=await request('/import',json({id,confirmed:true}));
+   if(revision!==generation)return;
+   staged=null;importButton.hidden=true;file.value='';filename.textContent='Nessun file selezionato';summary.textContent=data.detail;result.hidden=false;
+  },true);
+ });
 }
 function initAssistedOtp(){
  const input=adminEl('admin-otp-reference'),result=adminEl('admin-otp-result'),code=adminEl('admin-otp-code'),issue=adminEl('admin-otp-issue'),inspect=adminEl('admin-otp-inspect'),tools=adminEl('admin-otp-tools');

@@ -104,6 +104,12 @@ function tide(){
     punti:scenario.available?[...observations,...predictions]:[]};
 }
 const fixture=express();fixture.use(express.json());fixture.use(cookieParser());
+if(process.env.QA_GTFS_RECOVERY_FIXTURE==='1'){
+ const {makeRecoveryFixture}=await import('../tests/fixtures/seasonal-recovery-fixture.js');const recovery=await makeRecoveryFixture();
+ const {createSeasonalRecoveryRouter}=await import('../src/routes/seasonal-recovery.routes.js');
+ fixture.use('/api/admin/seasonal-recovery',requireAuth,createSeasonalRecoveryRouter(recovery.service));
+ fixture.get('/__qa/gtfs-recovery/state',requireAuth,(req,res)=>req.user.role==='admin'?res.json(recovery.state()):res.sendStatus(403));
+}
 if(process.env.QA_ASSISTED_OTP_FIXTURE==='1'){
  // Test-only loopback endpoint for the one synthetic successful-delivery case.
  fixture.get('/__qa/otp/delivered',(_req,res)=>qaDeliveredOtp?res.json({code:qaDeliveredOtp}):res.sendStatus(404));

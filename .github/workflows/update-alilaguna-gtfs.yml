@@ -21,8 +21,11 @@ on:
       action:
         description: Aggiornamento normale o recupero amministrativo
         type: choice
-        options: [update, approve, rollback, resume]
+        options: [update, approve, rollback, resume, import]
         default: update
+      import_commit:
+        description: SHA commit del ramo gtfs-inbox (solo import; file alilaguna.zip nella radice)
+        type: string
       feed_hash:
         description: SHA256 del GTFS archiviato (solo approve)
         type: string
@@ -68,6 +71,7 @@ jobs:
         id: stage
         env:
           SEASONAL_ACTION: ${{ inputs.action || 'update' }}
+          IMPORT_COMMIT: ${{ inputs.import_commit }}
           SEASONAL_HASH: ${{ inputs.feed_hash }}
           SEASONAL_FROM: ${{ inputs.from }}
           SEASONAL_THROUGH: ${{ inputs.through }}
@@ -90,12 +94,24 @@ jobs:
             git show "$ROLLBACK_COMMIT:manifest.json" > "$RUNNER_TEMP/ali-rollback.json"
             export SEASONAL_ROLLBACK_FILE="$RUNNER_TEMP/ali-rollback.json"
           fi
+          if [ "$SEASONAL_ACTION" = import ]; then
+            [[ "$IMPORT_COMMIT" =~ ^[a-f0-9]{40}$ ]]
+            git fetch --no-tags origin refs/heads/gtfs-inbox
+            git merge-base --is-ancestor "$IMPORT_COMMIT" FETCH_HEAD
+            [ "$(git cat-file -s "$IMPORT_COMMIT:alilaguna.zip")" -le 5242880 ]
+            git show "$IMPORT_COMMIT:alilaguna.zip" > "$RUNNER_TEMP/ali-import.zip"
+            export SEASONAL_IMPORT_FILE="$RUNNER_TEMP/ali-import.zip"
+            echo "Importazione amministrativa ZIP da gtfs-inbox: $IMPORT_COMMIT" >> "$GITHUB_STEP_SUMMARY"
+          fi
           export SEASONAL_REPORT="$RUNNER_TEMP/ali-seasonal-report.md"
           export SEASONAL_RESULT="$RUNNER_TEMP/ali-seasonal-result.json"
           export SEASONAL_INVENTORY="$RUNNER_TEMP/ali-seasonal-corse.csv"
           export FLEET_RESULT="$RUNNER_TEMP/ali-fleet-result.json"
           node scripts/publish-fleet.mjs "$data"
           node scripts/publish-seasonal.mjs "$data"
+          if [ "$SEASONAL_ACTION" = import ]; then
+            node -e "if(require(process.env.FLEET_RESULT).error)process.exit(1)"
+          fi
       - name: Pubblica manifest e oggetti immutabili in un unico commit dati
         if: steps.reserve.outputs.skip != 'true'
         env:

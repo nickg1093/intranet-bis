@@ -60,6 +60,7 @@ Base: v135 `8a8cfccc74d0b1b3cf1e995a034207c72f757627`. Riferimenti storici: audi
 | Notifiche | Segnare le notifiche come lette | Notifiche | member | notifiche-read | `#notification-read-all` | Catalogo + controllo sorgente; browser secondo suite |
 | Notifiche | Consultare i nuovi documenti pubblicati | Notifiche → Documenti → Apri documento | member | notifiche-documenti | `[data-notification-filter="documents"]` | Catalogo + controllo sorgente; browser secondo suite |
 | Gestione utenti | Approvare e aggiornare un account | Altre azioni → Gestione utenti | admin | admin-approve | `#btn-admin` | Catalogo + controllo sorgente; browser secondo suite |
+| Gestione utenti | Aggiornare o importare il GTFS | Gestione utenti → Strumenti di servizio → Aggiornamento GTFS | admin | admin-gtfs | `#admin-seasonal-tools` | Catalogo e test di importazione isolata |
 | Gestione utenti | Disattivare o eliminare un account | Gestione utenti → Utenti | admin | admin-deactivate | `#admin-tab-users` | Catalogo + controllo sorgente; browser secondo suite |
 | Gestione utenti | Gestire segnalazioni e backup | Gestione utenti | admin | admin-reports | `#admin-catalog-reports` | Catalogo + controllo sorgente; browser secondo suite |
 | Cambio turno | Cambiare turno nella stessa giornata | Cambio turno → proposta → Stessa giornata | swap | cambi-stessa-giornata | `#swap-bundle-panel` | Browser e motore esistente |
@@ -73,4 +74,4 @@ Percorso Permessi individuali: tocco della riga, anteprima automatica lato serve
 
 ## Aggiornamento stagionale
 
-La scheda `orari-departures` include la data di servizio; `admin-reports` include gli avvisi e la procedura CSV. La guida operativa dettagliata è `resources/LEGGIMI-TURNI.md`. I risultati di collaudo sono nel workflow GTFS stagionale isolato; le verifiche di consumo reale sono separate.
+La scheda `orari-departures` include la data di servizio; `admin-gtfs` include il recupero e l’importazione manuale. La guida operativa dettagliata è `resources/LEGGIMI-TURNI.md`. I risultati di collaudo sono nel workflow GTFS stagionale isolato; le verifiche di consumo reale sono separate.

@@ -1141,11 +1141,28 @@ export const guideGroups = [
           "Consulta «CSV contributi approvati» se necessario.",
           "Usa «Scarica backup cifrato» solo per la gestione autorizzata.",
           "In «Strumenti di servizio → Verifica assistita», controlla il riferimento e l’identità del collega tramite un recapito già conosciuto prima di generare un codice. Non chiedere mai la password; consulta le ultime verifiche se necessario.",
-          "Cambio stagione: leggi gli avvisi, consulta GitHub → Actions → Aggiorna GTFS Alilaguna; aggiorna shift-catalog.csv e shift-trips.csv (shift-allowances.csv solo se necessario) e verifica rapporto e consumo Render."
+          "Per il cambio di stagione consulta la scheda «Aggiornare o importare il GTFS»."
         ],
         "after": "L’approvazione pubblica il contributo; il backup è cifrato. Gli aggiornamenti stagionali validati sono letti senza deploy di codice.",
         "note": "Non divulgare informazioni di account o archivi. «Gestisci documenti» apre la raccolta amministrativa.",
         "anchor": "#admin-catalog-reports"
+      },
+      {
+        "id": "admin-gtfs",
+        "title": "Aggiornare o importare il GTFS",
+        "access": "admin",
+        "purpose": "Recuperare gli orari ufficiali anche se GitHub Actions non si avvia.",
+        "path": "Gestione utenti → Strumenti di servizio → Aggiornamento GTFS",
+        "steps": [
+          "Apri «Aggiornamento GTFS» e leggi lo stato dell’archivio. Usa «Verifica aggiornamenti» per controllare la fonte ufficiale.",
+          "Se hai lo ZIP ufficiale Alilaguna, usa «Seleziona ZIP» (massimo 5 MB), poi «Verifica file».",
+          "Controlla versione, date, corse, fermate, esito CSV e conflitti. La verifica non modifica i dati in uso.",
+          "Se il risultato lo consente, usa «Importa GTFS» e conferma la provenienza ufficiale entro dieci minuti. «Annulla» scarta la verifica.",
+          "Controlla l’esito e gli avvisi. Per nuove associazioni aggiorna i CSV su GitHub e leggi il rapporto di Aggiorna GTFS Alilaguna."
+        ],
+        "after": "I dati pubblicati sono acquisiti senza deploy di codice; i periodi validi determinano gli orari consultati.",
+        "note": "In caso di errore o conflitto non forzare le date. Se il file o l’archivio cambiano, ripeti la verifica. La conferma è riservata all’amministratore che ha verificato il file.",
+        "anchor": "#admin-seasonal-tools"
       }
     ]
   }

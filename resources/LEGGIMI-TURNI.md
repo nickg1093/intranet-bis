@@ -48,7 +48,7 @@ Arancio;LAA1;06:15;12:45;06:30;LAA0;Salute;San Marco;;01/12/2026;;prospetto nuov
 
 ## Come funziona
 
-Il workflow quotidiano (04:23 UTC) scarica lo ZIP ufficiale, valida le tabelle e deduplica per SHA-256. Le versioni normalizzate e i pacchetti CSV immutabili sono nel ramo `seasonal-data`; il manifest è l'unico puntatore di pubblicazione. Il feed incorporato nel codice è solo il bootstrap documentato 28/10/2026–30/04/2027. Non modificarlo a mano.
+Il workflow quotidiano (04:23 UTC, riserva 05:47 UTC) scarica lo ZIP ufficiale; Render può effettuare un recupero indipendente da Actions. Il motore valida le tabelle e deduplica per SHA-256. Le versioni normalizzate e i pacchetti CSV immutabili sono nel ramo `seasonal-data`; il manifest è l'unico puntatore di pubblicazione. Il feed incorporato nel codice è solo il bootstrap documentato 28/10/2026–30/04/2027. Non modificarlo a mano.
 
 In Orari → Partenze / Mappa scegli la data di servizio. Una nuova decorrenza ufficiale successiva prende precedenza solo nel suo intervallo; le sovrapposizioni non dimostrabili conservano il feed già verificato e producono un avviso. Non si presume che la versione o gli ID più recenti siano giusti per ogni giorno. Le corse oltre 24:00 appartengono alla data di servizio precedente; il calendario applica anche le eccezioni festive.
 
@@ -56,8 +56,11 @@ Il GTFS può essere pubblicato senza il nuovo prospetto: orari e mappa restano c
 
 ## Recupero amministrativo
 
+Dall’app: Gestione utenti → Strumenti di servizio → Aggiornamento GTFS. «Verifica aggiornamenti» controlla direttamente la fonte. In alternativa «Seleziona ZIP» (file ufficiale, max 5 MB), «Verifica file» e «Importa GTFS»: controlla date, corse, fermate, conflitti ed esito CSV prima di confermare entro dieci minuti. La verifica non modifica l’archivio. Una pubblicazione concorrente richiede una nuova verifica. Il nuovo archivio validato si attiva nelle sue date senza deploy. Vedi [la procedura completa](../GTFS-RECUPERO.md).
+
 Actions → Aggiorna GTFS Alilaguna → Run workflow:
 - `update`: ripete il controllo della fonte e dei CSV.
+- `import`: carica `alilaguna.zip` sul ramo `gtfs-inbox`, quindi specifica lo SHA del commit nel campo `import_commit`; si pubblicano solo dati verificati, senza deploy.
 - `approve`: solo con evidenza ufficiale della decorrenza, specifica hash, data iniziale e finale di un feed archiviato.
 - `rollback`: specifica un commit precedente del ramo dati. Il manifest torna alla selezione e al pacchetto validi, gli oggetti restano archiviati; l'automatismo si sospende.
 - `resume`: riprende la pubblicazione dopo avere verificato la fonte e corretto i CSV.

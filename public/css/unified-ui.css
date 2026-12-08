@@ -2178,3 +2178,18 @@ button.home-panel .home-panel-title::after{content:'›';font-size:1.35em;margin
 #registration-attempt-dialog{overflow-wrap:anywhere}
 #registration-attempt-dialog .field{min-width:0}
 #registration-attempt-dialog .btn{min-width:0;max-width:100%;white-space:normal}
+
+/* Same service panel, shared typography, button and disclosure components. */
+#admin-seasonal-tools { flex:1 1 100%; box-sizing:border-box; padding-inline:5px; }
+#admin-seasonal-tools .field,#admin-seasonal-result { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+#admin-seasonal-tools .btn { min-width:0; max-width:100%; white-space:normal; }
+#admin-otp-tools { box-sizing:border-box; padding-inline:5px; }
+
+#admin-seasonal-tools .btn { flex-wrap:wrap; }
+#admin-seasonal-tools .btn > .ic { flex:none; }
+#admin-seasonal-tools .btn > span { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+#admin-seasonal-check { margin-block-end:var(--ui-control-min-gap,12px); }
+@media (max-width:360px) {
+ #admin-seasonal-tools .btn { width:100%; padding-inline:8px; }
+ #admin-seasonal-tools .btn > span { flex-basis:100%; }
+}

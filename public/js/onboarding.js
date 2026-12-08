@@ -1,6 +1,6 @@
 // Guida breve sul contenuto reale dell'interfaccia. Nessun dato personale
 // viene salvato nel dispositivo; l'installazione è una scelta dell'utente.
-import {initGuide,showInstallHelp} from './guide-ui.js?v=5';
+import {initGuide,showInstallHelp} from './guide-ui.js?v=6';
 export function initOnboarding({getAccount}={}) {
   const install = document.getElementById('btn-install');
   let installPrompt = null;
