@@ -1,4 +1,4 @@
-import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=6';
+import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=7';
 import {boatSummary} from './machine-boat-display.js';
 import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js?v=5';
 import {openCatalogContribution} from './shift-catalog-reports-ui.js?v=67';
@@ -7,7 +7,7 @@ import { colorPreferenceKey } from './shift-colors.js?v=2';
 import { formatCivilDate } from './date-format.js';
 import { applyShiftColor, initShiftPalette, setShiftColorValue } from './shift-colors.js?v=2';
 // Calendario personale: tutte le richieste sono limitate all'utente della sessione sul server.
-import { formatDate, setupShiftPickers, toIsoDate } from './shift-pickers.js?v=4';
+import { formatDate, setupShiftPickers, toIsoDate } from './shift-pickers.js?v=5';
 import { repeatExamples } from './shift-repeat.js';
 import { MEAL_ALLOWANCE, calculateAllowances } from './shift-allowances.js';
 import { showNotice, beginAction, withLoading } from './ui-feedback.js';
@@ -490,7 +490,7 @@ function bindShiftDeletion(item, remove, host) {
 }
 export function activateShifts(user) { professionalRole = user?.professional_role || 'sailor'; catalogReportAllowed=Boolean(user?.catalog_report); if (!initialized) init(); else void refreshCatalog(); return load(); }
 export function refreshActiveShifts(user) { if(user&&catalogReportAllowed!==Boolean(user.catalog_report)){catalogReportAllowed=Boolean(user.catalog_report);if(initialized){closePreview(false);el('shift-report-missing').hidden=true;}} if (initialized) load({ silent: true }); }
-function closeCodeOptions() { el('shift-code-options').hidden = true; el('shift-code').setAttribute('aria-expanded', 'false'); }
+function closeCodeOptions() { el('shift-code-options').hidden = true; el('shift-code').setAttribute('aria-expanded', 'false');el('shift-code-toggle').setAttribute('aria-expanded','false'); }
 const catalogValid=(item,date)=>!date || (!item.valido_dal || date>=item.valido_dal) && (!item.valido_al || date<=item.valido_al);
 function showCodeOptions() {
   const host = el('shift-code-options'); host.replaceChildren();
@@ -503,7 +503,8 @@ function showCodeOptions() {
     button.addEventListener('click', () => { el('shift-code').value = item.codice; applyTemplateFromCatalog();suggestPreferredColor(); closeCodeOptions(); el('shift-start').focus(); });
     host.append(button);
   }
-  host.hidden = matches.length === 0; el('shift-code').setAttribute('aria-expanded', String(matches.length > 0));
+  if(!matches.length){const empty=detailNode('p','Nessun turno trovato. Puoi inserire il codice manualmente.','muted');host.append(empty);}
+  host.hidden=false;el('shift-code').setAttribute('aria-expanded','true');el('shift-code-toggle').setAttribute('aria-expanded','true');
 }
 const baseExtraIds={meal:'shift-meal'};
 function fillAllowanceFields(flags) {
@@ -595,6 +596,8 @@ function init() {
   void refreshCatalog(true);
   el('shift-kind').addEventListener('change', () => { toggleKind();applyTemplateFromCatalog();suggestPreferredColor(); });
   el('shift-code').addEventListener('focus', showCodeOptions);
+  el('shift-code-toggle').addEventListener('click',()=>{if(el('shift-code-options').hidden){showCodeOptions();el('shift-code-options').querySelector('button')?.focus({preventScroll:true});}else closeCodeOptions();});
+  el('shift-code-options').addEventListener('keydown',e=>{const a=[...el('shift-code-options').querySelectorAll('button')],i=a.indexOf(document.activeElement);if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeCodeOptions();el('shift-code-toggle').focus();}else if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)&&a.length){e.preventDefault();a[e.key==='Home'?0:e.key==='End'?a.length-1:(i+(e.key==='ArrowDown'?1:-1)+a.length)%a.length].focus();}});
   el('shift-code').addEventListener('input', () => { showCodeOptions(); applyTemplateFromCatalog();suggestPreferredColor(); });
   el('shift-date').addEventListener('change', applyTemplateFromCatalog);
   el('shift-code').addEventListener('keydown', event => { if (event.key === 'Escape') closeCodeOptions(); });

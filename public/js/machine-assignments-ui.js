@@ -2,13 +2,13 @@ import {crewCodesHTML} from './crew-ui.js?v=5';
 import { formatInstant } from './date-format.js';
 import { signalIcon } from './transit-table.js';
 import { operationalLineState } from './operational-summary.js?v=3';
-import { formatDate, setupShiftPickers, toIsoDate } from './shift-pickers.js?v=2';
+import { formatDate, setupShiftPickers, toIsoDate } from './shift-pickers.js?v=5';
 import { veniceClock,secondsForService } from './schedule-motion.js?v=4';
 import { transitAlertCopy } from './transit-alert-copy.js';
 import { askConfirm, showNotice, beginAction } from './ui-feedback.js';
 import {openDetailDialog,closeDetailDialog} from './detail-dialog.js?v=2';
 import {bandClock,bandName} from './machine-boat-display.js';
-import {setupChoicePicker,syncChoicePicker,closeChoicePickers} from './choice-picker.js?v=5';
+import {setupChoicePicker,syncChoicePicker,closeChoicePickers} from './choice-picker.js?v=7';
 
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char =>

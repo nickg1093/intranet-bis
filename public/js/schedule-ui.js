@@ -1,5 +1,5 @@
-import {setupShiftPickers,formatDate,toIsoDate} from './shift-pickers.js?v=4';
-import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=6';
+import {setupShiftPickers,formatDate,toIsoDate} from './shift-pickers.js?v=5';
+import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=7';
 import {crewCodesHTML} from './crew-ui.js?v=5';
 import { withLoading } from './ui-feedback.js';
 import { formatCivilDate } from './date-format.js';

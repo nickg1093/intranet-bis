@@ -1,5 +1,5 @@
 import {beginAction,askConfirm,showNotice,beginLoading} from './ui-feedback.js';
-import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=5';
+import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=7';
 import {openDetailDialog,closeDetailDialog} from './detail-dialog.js?v=2';
 import {fetchThemeAccount} from './account-theme.js?v=60';
 import {openPdf,paintPdfPage,paintThumbnail,fetchDocument} from './documents-render.js?v=1';

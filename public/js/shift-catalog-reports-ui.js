@@ -1,4 +1,4 @@
-import {setupShiftPickers,formatDate,toIsoDate} from './shift-pickers.js?v=4';
+import {setupShiftPickers,formatDate,toIsoDate} from './shift-pickers.js?v=5';
 import {beginAction,showNotice} from './ui-feedback.js';
 const $=id=>document.getElementById('catalog-report-'+id);
 const fields=['linea','codice','inizio','fine','ore_retribuite','turno_macchina','pontile_cambio','cavana','attivita','valido_dal','valido_al'];

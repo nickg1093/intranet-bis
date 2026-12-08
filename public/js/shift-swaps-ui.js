@@ -1,9 +1,9 @@
-import {setupChoicePicker,syncChoicePicker,closeChoicePickers} from './choice-picker.js?v=6';
+import {setupChoicePicker,syncChoicePicker,closeChoicePickers} from './choice-picker.js?v=7';
 import {createBundleUI} from './shift-swap-bundles-ui.js?v=9';
 import {createSwapSheets} from './shift-swap-sheets.js?v=2';
 import {applyShiftColor} from './shift-colors.js?v=2';
 import {legacyBounds,validBounds,matchesTime} from './shift-swap-time.js?v=47';
-import { setupShiftPickers, toIsoDate, formatDate } from './shift-pickers.js?v=4';
+import { setupShiftPickers, toIsoDate, formatDate } from './shift-pickers.js?v=5';
 import { askConfirm as sharedConfirm, beginAction, withLoading, showNotice as sharedNotice } from './ui-feedback.js';
 // Keep feedback local to this feature and avoid obsolete stacked messages.
 let dismissNotice=null;

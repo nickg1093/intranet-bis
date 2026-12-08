@@ -2208,3 +2208,8 @@ button.home-panel .home-panel-title::after{content:'›';font-size:1.35em;margin
 .admin-operations > details > :not(summary){margin-inline:8px;max-width:calc(100% - 16px)}
 .shift-picker-wrap>.shift-picker-trigger:disabled{opacity:.55;cursor:not-allowed}
 .shift-picker-wrap input{font-variant-numeric:tabular-nums}
+
+.field .shift-code-search>input{border-radius:var(--r-sm) 0 0 var(--r-sm);border-inline-end:0}
+.field .shift-code-search>.shift-picker-trigger{width:var(--ui-control-min);min-height:var(--ui-control-min);border:1.5px solid var(--control-border);border-radius:0 var(--r-sm) var(--r-sm) 0;background:var(--surface);color:var(--accent)}
+.shared-choice-trigger[aria-invalid=true]{border-color:var(--danger)}
+.repeat-until .shift-picker-wrap{width:100%;max-width:100%}

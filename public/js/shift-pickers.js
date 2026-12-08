@@ -30,14 +30,18 @@ export function setupShiftPickers(fields = [['shift-date', 'date'], ['shift-unti
     const input = document.getElementById(id);
     if(!input||input.closest('.shift-picker-wrap'))continue;
     input.type = 'text'; input.autocomplete = 'off'; input.inputMode = 'numeric';
-    input.maxLength=kind==='date'?10:5;
+    input.removeAttribute('maxlength');
     input.addEventListener('input',event=>{
       if(event.isComposing)return;
-      const digits=input.value.replace(/[^0-9]/g,'').slice(0,kind==='date'?8:4);
+      const previous=input.value;
       if(kind==='date'){
-        if(/^\d{4}-\d{2}-\d{2}$/.test(input.value)){input.value=formatDate(input.value)||input.value;return;}
-        input.value=[digits.slice(0,2),digits.slice(2,4),digits.slice(4)].filter(Boolean).join('/');
-      }else if(!/^\d{1,2}:\d{0,2}$/.test(input.value))input.value=digits.length>2?digits.slice(0,2)+':'+digits.slice(2):digits;
+        if(/^\d{4}-\d{2}-\d{2}$/.test(previous)){input.value=formatDate(previous)||previous;return;}
+        if(!/^\d{0,2}(?:\/\d{0,2}(?:\/\d{0,4})?)?$/.test(previous)&&/^\d{1,8}$/.test(previous)){
+          input.value=[previous.slice(0,2),previous.slice(2,4),previous.slice(4)].filter(Boolean).join('/');
+        }else if(/^\d{2}\/\d{3,6}$/.test(previous)){
+          const d=previous.replace('/','');input.value=d.slice(0,2)+'/'+d.slice(2,4)+'/'+d.slice(4);
+        }
+      }else if(/^\d{3,4}$/.test(previous))input.value=previous.slice(0,-2)+':'+previous.slice(-2);
     });
     input.addEventListener('blur',()=>{if(kind!=='date'&&/^\d:[0-5]\d$/.test(input.value))input.value='0'+input.value;});
     input.pattern = kind === 'date' ? '(?:0[1-9]|[12][0-9]|3[01])/(?:0[1-9]|1[0-2])/\\d{4}' : '(?:[01]\\d|2[0-3]):[0-5]\\d';
@@ -70,7 +74,7 @@ export function setupShiftPickers(fields = [['shift-date', 'date'], ['shift-unti
     const sync=()=>{trigger.disabled=input.disabled||input.readOnly;if(trigger.disabled){popup.hidden=true;trigger.setAttribute('aria-expanded','false');}};
     new MutationObserver(sync).observe(input,{attributes:true,attributeFilter:['disabled','readonly']});sync();
     let shown = dateFor(input.value), hour = 0, minute = 0;
-    const commit = value => { input.value = kind === 'date' ? formatDate(value) : value; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); closeAll(); trigger.focus({preventScroll:true}); };
+    const commit = value => { input.value = kind === 'date' ? formatDate(value) : value; if(kind==='duration')input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); closeAll(); if(trigger.isConnected&&trigger.getClientRects().length&&!trigger.disabled)trigger.focus({preventScroll:true}); };
     const render = () => {
       popup.replaceChildren();
       if (kind === 'date') {

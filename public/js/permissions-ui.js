@@ -1,5 +1,5 @@
 import {openDetailDialog,closeDetailDialog} from './detail-dialog.js?v=2';
-import {setupChoicePicker,syncChoicePicker,closeChoicePickers} from './choice-picker.js?v=5';
+import {setupChoicePicker,syncChoicePicker,closeChoicePickers} from './choice-picker.js?v=7';
 import {withLoading,beginAction,showNotice} from './ui-feedback.js';
 const $=id=>document.getElementById(id);
 let target=null,data=null,selected=null,preview=null,cursor=null,generation=0,sequence=0,screen='list',saving=false,historyBusy=false,listScroll=0;

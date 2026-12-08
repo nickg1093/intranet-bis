@@ -22,7 +22,7 @@ import { renderTideChart } from './tide-chart.js?v=2';
 import { loadVisibility } from './visibility.js?v=4';
 import { moseEventTime } from './mose-event.js';
 import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded,handleScheduleBack } from './schedule-ui.js?v=18';
-import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=6';
+import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=7';
 import { refreshTransitAlerts, setAssignmentRole, refreshAssignmentsIfNeeded } from './machine-assignments-ui.js?v=18';
 import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=83';
 import { askConfirm, showNotice, beginAction, withLoading } from './ui-feedback.js';
@@ -954,6 +954,7 @@ document.getElementById('form-create-report').addEventListener('submit', async e
   event.preventDefault();
   const button = event.currentTarget.querySelector('[type="submit"]');
   const boatId = document.getElementById('rep-boat-id').value;
+  if(!boatId){document.getElementById('rep-boat-id-trigger')?.focus();return;}
   const body = document.getElementById('rep-dettaglio').value.trim();
   if (!await askConfirm(`Pubblicare il messaggio per ${document.getElementById('rep-boat-id').selectedOptions[0].textContent}? Sarà visibile ai colleghi autorizzati.`, 'Pubblica')) return;
   const finish = beginAction(button, 'Pubblicazione…'); if (!finish) return;
