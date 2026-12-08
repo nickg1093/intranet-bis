@@ -1151,16 +1151,17 @@ function initRegistrationAttempts(){
 function initSeasonalRecovery(){
  const tools=adminEl('admin-seasonal-tools'),status=adminEl('admin-seasonal-status'),button=adminEl('admin-seasonal-check'),file=adminEl('admin-seasonal-file'),pick=adminEl('admin-seasonal-pick'),filename=adminEl('admin-seasonal-filename'),preview=adminEl('admin-seasonal-preview'),result=adminEl('admin-seasonal-result'),summary=adminEl('admin-seasonal-summary'),importButton=adminEl('admin-seasonal-import'),cancel=adminEl('admin-seasonal-cancel'),modal=adminEl('modal-admin');
  const root='/api/admin/seasonal-recovery';
- let busy=false,enabled=false,staged=null,generation=0;
+ let busy=false,enabled=false,staged=null,generation=0,poll=null;
  const paint=()=>{button.disabled=pick.disabled=!enabled||busy;preview.disabled=!enabled||busy||!file.files.length;importButton.disabled=!enabled||busy||!staged;};
  async function request(url,options){const r=await fetch(root+url,options),data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.error||'Operazione non disponibile.');return data;}
  const json=data=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
- function discard(){const old=staged;staged=null;result.hidden=true;summary.textContent='';importButton.hidden=true;file.value='';filename.textContent='Nessun file selezionato';generation++;paint();if(old)void request('/cancel',json({id:old})).catch(()=>{});}
+ function discard(){clearTimeout(poll);poll=null;const old=staged;staged=null;result.hidden=true;summary.textContent='';importButton.hidden=true;file.value='';filename.textContent='Nessun file selezionato';generation++;paint();if(old)void request('/cancel',json({id:old})).catch(()=>{});}
  async function refresh(){
   const rev=generation;
   try{const data=await request('',{cache:'no-store'});if(rev!==generation||!tools.open||modal.hidden)return;
-   status.textContent=(data.archive.through?'Archivio attivo fino al '+data.archive.through.split('-').reverse().join('/')+'. ':'Nessun archivio valido per oggi. ')+(data.running?'Verifica in corso. ':data.last?data.last.detail+' ':'')+(data.last?.at?new Date(data.last.at).toLocaleString('it-IT',{timeZone:'Europe/Rome'}):'');
+   status.textContent=(data.archive.through?'Archivio '+(data.archive.version?'versione '+data.archive.version+' ':'')+'valido fino al '+data.archive.through.split('-').reverse().join('/')+'. ':'Nessun archivio valido per oggi. ')+(data.running?'Verifica in corso. ':data.last?data.last.detail+' ':'')+(data.last?.at?new Date(data.last.at).toLocaleString('it-IT',{timeZone:'Europe/Rome'}):'');
    enabled=data.enabled&&!data.running;
+   clearTimeout(poll);poll=data.running?setTimeout(refresh,5000):null;
   }catch(e){if(rev===generation){status.textContent=e.message;enabled=false;}}finally{paint();}
  }
  tools.addEventListener('toggle',()=>{if(tools.open)void refresh();else discard();});
@@ -1181,6 +1182,7 @@ function initSeasonalRecovery(){
  preview.addEventListener('click',async()=>{
   const selected=file.files[0];if(!selected)return;
   await perform(preview,'Verifica file…',async rev=>{
+   const previous=staged;staged=null;if(previous)await request('/cancel',json({id:previous}));
    const data=await request('/preview',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:selected});
    if(rev!==generation||modal.hidden||!tools.open){if(data.id)void request('/cancel',json({id:data.id})).catch(()=>{});return;}
    const s=data.summary,dates=x=>x.split('-').reverse().join('/');

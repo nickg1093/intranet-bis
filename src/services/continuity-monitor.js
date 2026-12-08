@@ -1,4 +1,4 @@
-// Read-only checks of public workflow metadata and a disposable backup restore.
+// Workflow monitoring, bounded seasonal recovery and a disposable backup restore.
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
@@ -43,7 +43,7 @@ async function check(signal){
  const confirmed=successfulSeasonal(seasonalRuns,now)||(latest?.ok&&Date.parse(latest.at)>=seasonalDeadline(now));
  const i=issues.findIndex(x=>x.id==='seasonal');
  if(i>=0&&confirmed){issues.splice(i,1);console.info('GTFS: aggiornamento confermato tramite avvio alternativo.');}
- if(!confirmed&&i>=0)issues[i]={id:'seasonal',title:'Aggiornamento GTFS non confermato',detail:'Nessuna verifica riuscita nella finestra prevista. '+(latest?.detail||'Conservato l’ultimo archivio valido.')};
+ if(!confirmed){const issue={id:'seasonal',title:'Aggiornamento GTFS non confermato',detail:'Nessuna verifica riuscita nella finestra prevista. '+(latest?.detail||'Conservato l’ultimo archivio valido.')};if(i>=0)issues[i]=issue;else if(latest&&!latest.ok)issues.push(issue);}
  const currentCoverage=coverageIssue(currentArchive().manifest,serviceDay());
  if(currentCoverage)issues.push(currentCoverage);
  if(signal.aborted)return;

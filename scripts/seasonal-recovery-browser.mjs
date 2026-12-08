@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {summerZip} from '../tests/fixtures/seasonal-feed.js';
-const base='http://127.0.0.1:3137',out='work/seasonal/recovery-browser';
+const base='http://127.0.0.1:3137',out='work/seasonal/recovery-browser',officialZip=Buffer.from(summerZip());
 await mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true,channel:'chrome'}),contexts=[],checks=[];
 async function setup(width,theme,zoom,account){
@@ -38,7 +38,7 @@ try{
  await p.locator('#admin-seasonal-preview').click();
  await p.locator('#admin-seasonal-summary').filter({hasText:'non valido'}).waitFor();
  assert.equal((await state()).publishes,0);assert.equal(await p.locator('#admin-seasonal-import').isVisible(),false);
- await p.locator('#admin-seasonal-file').setInputFiles({name:'alilaguna-ufficiale-esempio.zip',mimeType:'application/zip',buffer:Buffer.from(summerZip())});
+ await p.locator('#admin-seasonal-file').setInputFiles({name:'alilaguna-ufficiale-esempio.zip',mimeType:'application/zip',buffer:officialZip});
  const response=p.waitForResponse(r=>r.url().endsWith('/seasonal-recovery/preview')&&r.request().method()==='POST');
  await p.locator('#admin-seasonal-preview').click();
  const preview=await (await response).json();assert.equal(preview.allowed,true);assert.equal(preview.summary.trips,6);
@@ -57,8 +57,8 @@ try{
  assert.equal((await state()).publishes,1);assert.equal((await c.request.post(base+'/api/admin/seasonal-recovery/import',{data:{id:preview.id,confirmed:true}})).status(),409);
  await geometry(p,'#admin-seasonal-tools','390-dark-imported');
  await other.p.bringToFront();await panel(other.p);await geometry(other.p,'#admin-seasonal-tools','1280-light-initial');
- await other.p.locator('#admin-seasonal-file').setInputFiles({name:'alilaguna.zip',mimeType:'application/zip',buffer:Buffer.from(summerZip())});
- await other.p.locator('#admin-seasonal-preview').click();await other.p.locator('#admin-seasonal-summary').filter({hasText:'Dati già presenti'}).waitFor();
+ await other.p.locator('#admin-seasonal-file').setInputFiles({name:'alilaguna.zip',mimeType:'application/zip',buffer:officialZip});
+ const duplicateResponse=other.p.waitForResponse(r=>r.url().endsWith('/seasonal-recovery/preview')&&r.request().method()==='POST');await other.p.locator('#admin-seasonal-preview').click();const duplicate=await (await duplicateResponse).json();assert.equal(duplicate.summary?.hash,preview.summary.hash,JSON.stringify(duplicate));assert.equal(duplicate.summary.changed,false,JSON.stringify(duplicate));await other.p.locator('#admin-seasonal-summary').filter({hasText:'Dati già presenti'}).waitFor();
  await geometry(other.p,'#admin-seasonal-tools','1280-light-deduplicated');await other.p.locator('#admin-seasonal-cancel').click();
  await other.p.setViewportSize({width:320,height:844});await other.p.evaluate(()=>document.documentElement.style.fontSize='200%');
  await geometry(other.p,'#admin-seasonal-tools','320-light-200-panel');

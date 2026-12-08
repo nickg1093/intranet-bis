@@ -11,7 +11,7 @@ export function summerZip(){
  'calendar_dates.txt':'service_id,date,exception_type\nWD,20270502,2\nHOL,20270502,1\nWD,20270503,2',
  'feed_info.txt':'feed_publisher_name,feed_publisher_url,feed_lang,feed_start_date,feed_end_date,feed_version\nFixture,https://example.invalid,it,20270501,20271031,QA-summer'
  };
- return zipSync(Object.fromEntries(Object.entries(tables).map(([k,v])=>[k,strToU8(v+'\n')])));
+ return zipSync(Object.fromEntries(Object.entries(tables).map(([k,v])=>[k,strToU8(v+'\n')])),{mtime:new Date(2027,3,20,5,0,0)});
 }
 export function summerCsv(seed,{bad=false}={}){
  const files={...seed};

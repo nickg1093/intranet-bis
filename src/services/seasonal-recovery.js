@@ -55,7 +55,7 @@ async function publish(signal,{origin,actor,zip=null,expected=null}){
 export function runSeasonalRecovery({origin='automatic',actor=null}={}){
  if(flight)return Promise.resolve({ok:false,detail:'Una verifica è già in corso.'});
  if(!recoveryEnabled()||hasArchiveConflict())return Promise.resolve({ok:false,detail:'Recupero non disponibile'});
- const last=saved();if(origin==='admin'&&Date.now()-Date.parse(last?.at||'')<60000)return Promise.resolve({...last,detail:'Verifica già eseguita da meno di un minuto.'});
+ const last=saved();if(origin==='admin'&&last?.origin!=='manual-import'&&Date.now()-Date.parse(last?.at||'')<60000)return Promise.resolve({...last,detail:'Verifica già eseguita da meno di un minuto.'});
  return single(signal=>publish(signal,{origin,actor}));
 }
 export async function previewManualSeasonal(actor,bytes){

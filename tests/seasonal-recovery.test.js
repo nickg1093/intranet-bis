@@ -62,3 +62,5 @@ test('independent source recovery: real planner accepts new feed without Actions
   assert.deepEqual(x.state().manifest.selections,stable);
  }finally{x.dispose();}
 });
+
+test('synthetic ZIP is reproducible and deduplication uses byte identity',()=>{assert.equal(digest(summerZip()),digest(summerZip()));});
