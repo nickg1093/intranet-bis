@@ -1073,7 +1073,7 @@ export const guideGroups = [
         "purpose": "Gestire le registrazioni e i permessi.",
         "path": "Altre azioni → Gestione utenti",
         "steps": [
-          "Apri «Da approvare» o «Utenti».",
+          "Apri «Da verificare», «Da approvare» o «Utenti». I tentativi incompleti restano visibili per sette giorni; usa «Gestisci» per correggere l’email, reinviare, verificare con il riferimento o eliminare.",
           "Cerca per nome, matricola o gruppo.",
           "Usa «Modifica» e verifica Qualifica, Accesso e Gruppo nella finestra.",
           "Usa «Approva accesso» per la registrazione e conferma."

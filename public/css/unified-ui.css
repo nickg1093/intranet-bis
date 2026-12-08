@@ -2165,3 +2165,12 @@ button.home-panel .home-panel-title::after{content:'›';font-size:1.35em;margin
 .assisted-otp-panel .btn { max-width:100%; white-space:normal; }
 #admin-otp-tools { flex:1 1 100%; }
 #admin-otp-history-list { overflow-wrap:anywhere; }
+
+/* Keep intrinsic grid tracks and shared controls within the mobile viewport. */
+.auth-form{grid-template-columns:minmax(0,1fr);min-width:0}
+.auth-form>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.auth-form .btn{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.auth-form .field{min-width:0}
+#registration-attempt-dialog{overflow-wrap:anywhere}
+#registration-attempt-dialog .field{min-width:0}
+#registration-attempt-dialog .btn{min-width:0;max-width:100%;white-space:normal}

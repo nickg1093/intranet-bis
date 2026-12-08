@@ -122,6 +122,7 @@ formOtp.addEventListener('submit', async event => {
   try {
     const result = await postJson('/api/auth/verify-otp', {
       email: pendingEmail,
+      ...(document.getElementById('register-otp-reference').value?{reference:document.getElementById('register-otp-reference').value}:{}),
       code: document.getElementById('otp-code').value.trim()
     });
     pendingEmail='';formOtp.reset();formRegister.reset();
