@@ -41,11 +41,11 @@ export function setupShiftPickers(fields = [['shift-date', 'date'], ['shift-unti
         }else if(/^\d{2}\/\d{3,6}$/.test(previous)){
           const d=previous.replace('/','');input.value=d.slice(0,2)+'/'+d.slice(2,4)+'/'+d.slice(4);
         }
-      }else if(/^\d{3,4}$/.test(previous))input.value=previous.slice(0,-2)+':'+previous.slice(-2);
+      }else if(/^\d{3,4}$/.test(previous))input.value=previous.slice(0,2)+':'+previous.slice(2);
     });
     input.addEventListener('blur',()=>{if(kind!=='date'&&/^\d:[0-5]\d$/.test(input.value))input.value='0'+input.value;});
     input.pattern = kind === 'date' ? '(?:0[1-9]|[12][0-9]|3[01])/(?:0[1-9]|1[0-2])/\\d{4}' : '(?:[01]\\d|2[0-3]):[0-5]\\d';
-    input.placeholder = kind === 'date' ? 'GG/MM/AAAA' : 'HH:MM';
+    input.placeholder = kind === 'date' ? 'GG/MM/AAAA' : kind==='duration'&&id==='shift-paid'?'Automatiche':'HH:MM';
     if (kind === 'date' && input.value) input.value = formatDate(input.value);
     const wrapper = document.createElement('div'); wrapper.className = 'shift-picker-wrap';
     input.parentNode.insertBefore(wrapper, input); wrapper.append(input);

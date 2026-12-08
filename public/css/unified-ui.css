@@ -2213,3 +2213,9 @@ button.home-panel .home-panel-title::after{content:'›';font-size:1.35em;margin
 .field .shift-code-search>.shift-picker-trigger{width:var(--ui-control-min);min-height:var(--ui-control-min);border:1.5px solid var(--control-border);border-radius:0 var(--r-sm) var(--r-sm) 0;background:var(--surface);color:var(--accent)}
 .shared-choice-trigger[aria-invalid=true]{border-color:var(--danger)}
 .repeat-until .shift-picker-wrap{width:100%;max-width:100%}
+
+/* Native validity rules, app-owned presentation. */
+.field-validation-error{color:var(--danger,#b42318);font-size:var(--fs-sm,.875rem);line-height:1.4;margin:4px 0 0;overflow-wrap:anywhere;grid-column:1/-1}
+input[aria-invalid=true],textarea[aria-invalid=true],.shared-choice-trigger[aria-invalid=true]{border-color:var(--danger,#b42318)}
+input[type=number]{appearance:textfield;-moz-appearance:textfield}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}

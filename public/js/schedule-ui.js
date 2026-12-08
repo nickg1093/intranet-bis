@@ -4,7 +4,7 @@ import {crewCodesHTML} from './crew-ui.js?v=5';
 import { withLoading } from './ui-feedback.js';
 import { formatCivilDate } from './date-format.js';
 import { futureDepartures, groupTripsByDestination, hhmm, routeStyle, secondsForService, secondsOf, veniceClock } from './schedule-motion.js';
-import { getTripAlerts, initMachineAssignments, refreshAssignmentsIfNeeded, refreshTransitAlerts } from './machine-assignments-ui.js?v=18';
+import { getTripAlerts, initMachineAssignments, refreshAssignmentsIfNeeded, refreshTransitAlerts } from './machine-assignments-ui.js?v=19';
 import { transitAlertCopy } from './transit-alert-copy.js';
 import {boatAt} from './machine-boat-display.js';
 
@@ -290,7 +290,7 @@ async function openTripOnMap(tripId, serviceDate, origin) {
 
 export function initSchedule() {
   initMachineAssignments(applyAssignments);setupShiftPickers([['gtfs-service-date','date']]);
-  $('gtfs-service-date').addEventListener('change',()=>{const raw=$('gtfs-service-date').value;const value=toIsoDate(raw);if(raw&&!value)return;manualDate=value;void withLoading('Caricamento orari…',async()=>{await loadSchedule();if(tab==='map')await selectTab('map');});});
+  $('gtfs-service-date').addEventListener('change',()=>{const raw=$('gtfs-service-date').value;const value=toIsoDate(raw);if(raw&&!value)return;if(value===manualDate)return;manualDate=value;void withLoading('Caricamento orari…',async()=>{await loadSchedule();if(tab==='map')await selectTab('map');});});
   for(const id of ['gtfs-line-filter','gtfs-machine-filter','gtfs-duty-filter'])setupChoicePicker(id,{allowEmpty:true});
   if(history.state?.[tripHistoryKey]){const state={...history.state};delete state[tripHistoryKey];history.replaceState(state,'',location.href);}
   window.addEventListener('popstate',restoreTripNavigation,true);

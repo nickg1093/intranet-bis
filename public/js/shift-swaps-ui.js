@@ -313,6 +313,7 @@ function renderRestAlternatives(){
 }
 function formVisibility(){
  const manual=$('manual').checked;
+ $('from').required=true;for(const id of ['manual-start','manual-end','manual-paid','manual-declare'])$(id).required=manual;
  $('manual-wrap').hidden=false;$('manual-fields').hidden=!manual;if(manual){$('use-calendar').checked=false;chosenCalendar=null;closeCodeOptions();}
  $('to-wrap').hidden=true;$('from-wrap').hidden=false;for(const id of ['code','offer-start','offer-end','offer-paid'])$(id+'-wrap').hidden=manual;$('load-calendar').parentElement.hidden=false;$('calendar-link-wrap').hidden=manual||!data?.calendar;$('submit').disabled=false;
  const ownDate=toIsoDate($('from').value),wantedDate=toIsoDate($('wanted-from').value);if(!proposal)$('mode').value=wantedDate&&ownDate&&wantedDate!==ownDate?'rest':'same';
