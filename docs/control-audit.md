@@ -1,0 +1,11 @@
+# Audit controlli v144
+
+Obiettivo: mantenere la grafica proprietaria e le stesse regole lato client e server. Test in fixture locale, mai in produzione.
+
+- Date: GG/MM/AAAA, conversione ISO per API, pulsante calendario SVG.
+- Ora e durata: HH:MM, tastiera numerica con separatore automatico, pannello ore/minuti. Ore retribuite in calendario facoltative (automatiche se vuote); segnalazione e cambio manuale richiedono durata esplicita.
+- Validità segnalazioni e approvazioni: entrambi gli estremi facoltativi, stesso significato dei CSV. Mantiene controllo sovrapposizioni e pratiche di cambio attive.
+- Menu: usare choice-picker condiviso, mantenere required, sincronizzare stato e opzioni. Campi colore e segmenti hanno i loro componenti specifici. Nessun popup select nativo per i menu visibili.
+- Errori di vincolo: presentazione inline accessibile. Gli errori di dominio rimangono gestiti dai rispettivi motori.
+- Strumenti di servizio: stessa geometria e SVG dello sprite, pannelli espandibili. Il browser/sistema operativo mantiene tastiera, selezione file, autorizzazioni e download nativi per ragioni di sicurezza.
+- Audit dedicato: inventario degli stati raggiunti e controlli, prova compilazione, pannelli, screenshot, percorso calendario → segnalazione → approvazione, viewport 320/390/430/1280. Consultare anche tutti i workflow di regressione esistenti. Non dichiarare esaustività se uno stato non è stato raggiunto o una prova non è conclusa.
