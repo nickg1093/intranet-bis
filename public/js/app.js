@@ -281,7 +281,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('admin-search').addEventListener('input', renderAdminUsers);
   document.getElementById('admin-show-inactive').addEventListener('change', renderAdminUsers);
-  initAdminEditor();initPermissionPanel();
+  initAdminEditor();initPermissionPanel();initAssistedOtp();
 
   document.getElementById('fleet-tab-vessel').addEventListener('click', () => showFleetTab('vessel'));
   document.getElementById('fleet-tab-reports').addEventListener('click', () => showFleetTab('reports'));
@@ -1069,6 +1069,37 @@ function renderAdminUsers() {
   for(const button of list.querySelectorAll('.admin-edit-open'))button.addEventListener('click',()=>openAdminEditor(button));
   for(const button of list.querySelectorAll('.admin-permissions-open'))button.addEventListener('click',()=>{const u=adminUsers.find(u=>String(u.id)===button.dataset.id);if(u)void openUserPermissions(u,button);});
 }
+function initAssistedOtp(){
+ const input=adminEl('admin-otp-reference'),result=adminEl('admin-otp-result'),code=adminEl('admin-otp-code'),issue=adminEl('admin-otp-issue'),inspect=adminEl('admin-otp-inspect'),tools=adminEl('admin-otp-tools');
+ let reference=null,generation=0;
+ const clear=()=>{generation++;reference=null;result.textContent='';code.textContent='';code.hidden=true;issue.hidden=true;};
+ input.addEventListener('input',clear);
+ tools.addEventListener('toggle',()=>{if(!tools.open){clear();input.value='';}});
+ const modal=adminEl('modal-admin');
+ new MutationObserver(()=>{if(modal.hidden){clear();input.value='';tools.open=false;}}).observe(modal,{attributes:true,attributeFilter:['hidden']});
+ const request=async(action,body)=>{
+  const response=await fetch('/api/admin/assisted-otp/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||'Verifica non disponibile.');return data;
+ };
+ inspect.addEventListener('click',async()=>{
+  clear();const revision=generation,ref=input.value.trim().toUpperCase();
+  if(!/^[A-F0-9]{24}$/.test(ref)){result.textContent='Inserisci il riferimento completo.';return;}
+  const finish=beginAction(inspect,'Verifica…',[input,issue]);if(!finish)return;
+  try{const data=await request('inspect',{reference:ref});if(revision!==generation||modal.hidden)return;
+   reference=ref;result.textContent=(data.type==='REGISTER'?'Registrazione':'Modifica profilo')+' · '+data.nome+' '+data.cognome+' · Matricola '+data.matricola+' · '+data.email;
+   issue.hidden=false;
+  }catch(e){if(revision===generation)result.textContent=e.message;}finally{finish();}
+ });
+ issue.addEventListener('click',async()=>{
+  const ref=reference,revision=generation;if(!ref)return;
+  if(!await askConfirm('Confermi di aver verificato personalmente l’identità del collega tramite un recapito già conosciuto e che il riferimento corrisponde alla sua richiesta?','Genera codice'))return;
+  if(revision!==generation||modal.hidden)return;
+  const finish=beginAction(issue,'Generazione…',[input,inspect]);if(!finish)return;
+  try{const data=await request('issue',{reference:ref,confirmed:true});if(revision!==generation||modal.hidden)return;
+   code.textContent='Codice monouso: '+data.code+' · Valido 10 minuti. Comunicalo soltanto al collega verificato.';code.hidden=false;issue.hidden=true;reference=null;
+  }catch(e){if(revision===generation){result.textContent=e.message;issue.hidden=true;reference=null;}}finally{finish();}
+ });
+}
 function adminValues(){
   return {professional_role:adminEl('admin-edit-qualification').value,role:adminEl('admin-edit-access').value,group_name:adminEl('admin-edit-group').value.trim()};
 }
@@ -1185,7 +1216,10 @@ document.getElementById('btn-req-otp-prof').addEventListener('click', async even
     if (!response.ok) throw new Error(result.error || 'Invio del codice non riuscito.');
     document.getElementById('otp-sec-wrap').hidden = false;
     document.getElementById('prof-otp').focus();
-    showNotice('Codice OTP di sicurezza inviato via email.');
+    const help=document.getElementById('profile-assistance');
+    help.hidden=!result.reference;
+    help.textContent=result.reference?'Non ricevi il codice? Contatta un amministratore tramite un recapito già conosciuto e comunica il riferimento: '+result.reference:'';
+    showNotice(result.delivered===false?'Invio email non confermato. Puoi usare il recupero assistito.':'Codice OTP di sicurezza inviato via email.',result.delivered===false?'error':undefined);
   } catch (error) { showNotice(error.message, 'error'); }
   finally { finish(); }
 });

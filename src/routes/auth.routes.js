@@ -7,6 +7,7 @@ import { randomInt } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import db from '../config/database.js';
+import { createOtpReference,checkOtp } from '../services/assisted-otp.js';
 import { sendOTP } from '../services/service.js';
 import { requireAuth } from '../middleware/auth.js';
 import { getJwtSecret } from '../config/security.js';
@@ -62,10 +63,11 @@ router.post('/register', async (req, res) => {
   const passwordHash = await bcrypt.hash(password, 10);
   const payload = JSON.stringify({ matricola, nome: nome.trim(), cognome: cognome.trim(), email, passwordHash });
 
-  db.prepare('DELETE FROM otps WHERE email = ? AND type = ?').run(email, 'REGISTER');
-  db.prepare('INSERT INTO otps (email, code, type, payload, expires_at) VALUES (?, ?, ?, ?, ?)').run(
-    email, code, 'REGISTER', payload, expiresAt
-  );
+  const reference=db.transaction(()=>{
+    db.prepare('DELETE FROM otps WHERE email = ? AND type = ?').run(email, 'REGISTER');
+    const result=db.prepare('INSERT INTO otps (email, code, type, payload, expires_at) VALUES (?, ?, ?, ?, ?)').run(email,code,'REGISTER',payload,expiresAt);
+    return createOtpReference(db,result.lastInsertRowid);
+  })();
 
   // Conferma la persistenza cifrata prima di inviare il codice: ogni OTP ricevuto deve essere verificabile dopo un riavvio.
   try {
@@ -75,11 +77,8 @@ router.post('/register', async (req, res) => {
     return res.status(503).json({ error: 'Archivio temporaneamente non disponibile. Riprova più tardi.' });
   }
 
-  if (!await sendOTP(email, code, 'REGISTER')) {
-    db.prepare('DELETE FROM otps WHERE email = ? AND type = ?').run(email, 'REGISTER');
-    return res.status(503).json({ error: 'Invio email non disponibile. Riprova più tardi.' });
-  }
-  res.json({ message: 'Codice OTP di verifica inviato alla mail indicata.' });
+  const delivered=await sendOTP(email,code,'REGISTER');
+  res.json({delivered,reference,message:delivered?'Codice OTP di verifica inviato alla mail indicata.':'Invio email non confermato. Se il codice non arriva, contatta un amministratore e comunica il riferimento.'});
 });
 
 router.post('/verify-otp', (req, res) => {
@@ -87,7 +86,7 @@ router.post('/verify-otp', (req, res) => {
   const code = typeof req.body.code === 'string' ? req.body.code.trim() : '';
   if (!/^\d{6}$/.test(code) || !email) return res.status(400).json({ error: 'Inserisci email e codice a sei cifre.' });
 
-  const otpRecord = db.prepare('SELECT * FROM otps WHERE email = ? AND code = ? AND type = ?').get(email, code, 'REGISTER');
+  const otpRecord = checkOtp(db,email,'REGISTER',code);
   if (!otpRecord) {
     return res.status(400).json({ error: 'Codice OTP errato o scaduto.' });
   }
@@ -114,7 +113,7 @@ router.post('/verify-otp', (req, res) => {
     return true;
   });
   if (!complete()) return res.status(409).json({ error: 'Account modificato durante la verifica. Ripeti la registrazione o contatta un amministratore.' });
-  res.json({ success: true, message: 'Email verificata. Attendi che un amministratore approvi l’accesso e assegni la qualifica.' });
+  res.json({ success: true, message: 'Registrazione verificata. Attendi che un amministratore approvi l’accesso e assegni la qualifica.' });
 });
 
 router.post('/login', async (req, res) => {
@@ -163,10 +162,11 @@ router.post('/request-update-otp', requireAuth, async (req, res) => {
   const code = randomInt(100000, 1000000).toString();
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
 
-  db.prepare('DELETE FROM otps WHERE email = ? AND type = ?').run(user.email, 'UPDATE_SECURITY');
-  db.prepare('INSERT INTO otps (email, code, type, expires_at) VALUES (?, ?, ?, ?)').run(
-    user.email, code, 'UPDATE_SECURITY', expiresAt
-  );
+  const reference=db.transaction(()=>{
+    db.prepare('DELETE FROM otps WHERE email = ? AND type = ?').run(user.email,'UPDATE_SECURITY');
+    const result=db.prepare('INSERT INTO otps (email, code, type, expires_at) VALUES (?, ?, ?, ?)').run(user.email,code,'UPDATE_SECURITY',expiresAt);
+    return createOtpReference(db,result.lastInsertRowid);
+  })();
 
   try {
     await persistPendingWrites();
@@ -175,11 +175,8 @@ router.post('/request-update-otp', requireAuth, async (req, res) => {
     return res.status(503).json({ error: 'Archivio temporaneamente non disponibile. Riprova più tardi.' });
   }
 
-  if (!await sendOTP(user.email, code, 'UPDATE_SECURITY')) {
-    db.prepare('DELETE FROM otps WHERE email = ? AND type = ?').run(user.email, 'UPDATE_SECURITY');
-    return res.status(503).json({ error: 'Invio email non disponibile. Riprova più tardi.' });
-  }
-  res.json({ message: 'Codice di sicurezza inviato alla tua email attuale.' });
+  const delivered=await sendOTP(user.email,code,'UPDATE_SECURITY');
+  res.json({delivered,reference,message:delivered?'Codice di sicurezza inviato alla tua email attuale.':'Invio email non confermato. Se il codice non arriva, contatta un amministratore e comunica il riferimento.'});
 });
 
 router.post('/update-profile', requireAuth, async (req, res) => {
@@ -199,20 +196,23 @@ router.post('/update-profile', requireAuth, async (req, res) => {
     return res.status(409).json({ error: 'Indirizzo email già utilizzato.' });
   }
 
-  const otpRecord = db.prepare('SELECT * FROM otps WHERE email = ? AND code = ? AND type = ?').get(user.email, otp, 'UPDATE_SECURITY');
+  const otpRecord = checkOtp(db,user.email,'UPDATE_SECURITY',otp);
   if (!otpRecord || new Date(otpRecord.expires_at) < new Date()) {
     return res.status(400).json({ error: 'Codice OTP errato o scaduto.' });
   }
 
-  if (newEmail) {
-    db.prepare('UPDATE users SET email = ? WHERE id = ?').run(newEmail, user.id);
-  }
-  if (newPassword) {
-    const hash = await bcrypt.hash(newPassword, 10);
-    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, user.id);
-  }
-
-  db.prepare('DELETE FROM otps WHERE email = ?').run(user.email);
+  const hash=newPassword?await bcrypt.hash(newPassword,10):null;
+  const changed=db.transaction(()=>{
+    const current=db.prepare('SELECT id,email,session_version FROM users WHERE id=? AND active=1 AND verified=1 AND approved_at IS NOT NULL').get(user.id);
+    const pending=db.prepare('SELECT id,code,expires_at FROM otps WHERE id=?').get(otpRecord.id);
+    if(!current||current.email!==user.email||current.session_version!==user.session_version||!pending||pending.code!==otpRecord.code||Date.parse(pending.expires_at)<=Date.now())return false;
+    if(newEmail&&newEmail!==user.email&&db.prepare('SELECT id FROM users WHERE email=? COLLATE NOCASE').get(newEmail))return false;
+    if(newEmail)db.prepare('UPDATE users SET email=? WHERE id=?').run(newEmail,user.id);
+    if(hash)db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hash,user.id);
+    db.prepare('DELETE FROM otps WHERE email=?').run(user.email);
+    return true;
+  })();
+  if(!changed)return res.status(409).json({error:'Richiesta modificata o già utilizzata. Richiedi un nuovo codice.'});
   res.json({ success: true, message: 'Profilo aggiornato con successo.' });
 });
 

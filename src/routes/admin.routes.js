@@ -1,6 +1,7 @@
 import permissionRoutes from './permissions.routes.js';
 import {listCatalogReports,reviewCatalogReport,approvedCatalogCsv} from '../services/shift-catalog-reports.service.js';
 import { purgeSwaps,recordSwapConsent,swapConsent,swapPolicy,swapPolicyHash } from '../services/shift-swaps-privacy.service.js';
+import {inspectAssistedOtp,issueAssistedOtp} from '../services/assisted-otp.js';
 import { Router } from 'express';
 import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
@@ -32,6 +33,13 @@ router.get('/backup', async (req, res) => {
   } catch (error) {
     res.status(503).json({ error: `Backup non disponibile: ${error.message}` });
   }
+});
+
+router.post('/assisted-otp/inspect',(req,res,next)=>{
+  try{res.json(inspectAssistedOtp(db,req.body.reference));}catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}
+});
+router.post('/assisted-otp/issue',(req,res,next)=>{
+  try{res.json(issueAssistedOtp(db,req.user.id,req.body.reference,req.body.confirmed));}catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}
 });
 
 router.get('/users', (req, res) => {

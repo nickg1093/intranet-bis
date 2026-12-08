@@ -2,6 +2,7 @@
 import db from '../config/database.js';
 import {discussionNotificationSummary} from './discussion-notification-summary.js';
 import {hasDiscussionAccess,canDiscussBoat,authorizedDiscussionMessage} from './discussion-authorization.js';
+import {continuityNotices} from './continuity-monitor.js';
 import {seasonalNotices} from './seasonal-remote.js';
 import {publishedNotices} from './notification-notices.js';
 import {hasPrivacyConsent} from './privacy.js';
@@ -30,7 +31,7 @@ export function notificationSnapshot(user,documents={available:false,items:[]}){
  }
  if(canAdmin(user)){
   categories.push('admin');const receipts=new Set(db.prepare('SELECT item_key FROM notification_admin_reads WHERE user_id=?').all(id).map(x=>x.item_key));
-  for(const n of seasonalNotices())items.push({...n,category:'admin',read:receipts.has(n.key),target:{kind:'notice'}});
+  for(const n of [...seasonalNotices(),...continuityNotices()])items.push({...n,category:'admin',read:receipts.has(n.key),target:{kind:'notice'}});
   const pending=db.prepare("SELECT id,nome,cognome,COALESCE(privacy_ack_at,created_at) AS stamp FROM users WHERE active=1 AND verified=1 AND approved_at IS NULL").all();
   const reports=db.prepare("SELECT id,created_at,json_extract(payload_json,'$.codice') AS code FROM shift_catalog_reports WHERE status='pending'").all();
   tasks.registration=pending.length;tasks.catalog=reports.length;

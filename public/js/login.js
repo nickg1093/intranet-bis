@@ -79,7 +79,7 @@ formRegister.addEventListener('submit', async event => {
   showMessage('');
   const email = document.getElementById('reg-email').value.trim();
   try {
-    await postJson('/api/auth/register', {
+    const result=await postJson('/api/auth/register', {
       matricola: document.getElementById('reg-matricola').value.trim(),
       nome: document.getElementById('reg-nome').value.trim(),
       cognome: document.getElementById('reg-cognome').value.trim(),
@@ -89,7 +89,10 @@ formRegister.addEventListener('submit', async event => {
     });
     pendingEmail = email.toLowerCase();
     showForm(formOtp);
-    showMessage('Codice inviato. Controlla la posta e inseriscilo qui.', true);
+    const help=document.getElementById('register-assistance');
+    help.hidden=!result.reference;
+    help.textContent=result.reference?'Non ricevi il codice? Contatta un amministratore tramite un recapito già conosciuto e comunica questo riferimento: '+result.reference:'';
+    showMessage(result.delivered===false?'Invio email non confermato. Puoi usare il recupero assistito.':'Codice inviato. Controlla la posta e inseriscilo qui.',result.delivered!==false);
   } catch (error) {
     showMessage(error.message);
     if (error.field) { finish(); document.getElementById(`reg-${error.field}`)?.focus(); }

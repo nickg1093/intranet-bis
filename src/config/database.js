@@ -33,7 +33,7 @@ nativeDb.pragma('secure_delete = ON');
 nativeDb.pragma('cache_size = -8192');
 const requiredSchemaObjects = new Set([
   ...swapSchemaObjects, 'shift_catalog_reports', 'idx_catalog_reports_status', 'notification_admin_reads', 'notification_notice_reads', 'notification_notice_presentations',
-  'users', 'otps', 'boats', 'reports', 'report_updates', 'boat_favorites', 'user_notifications', 'tide_observations', 'app_settings',
+  'users', 'otps', 'assisted_otp_requests', 'assisted_otp_audit', 'boats', 'reports', 'report_updates', 'boat_favorites', 'user_notifications', 'tide_observations', 'app_settings',
   'machine_boats', 'machine_operational_days', 'meteo_observations', 'user_discussion_reads',
   'idx_reports_boat_created', 'idx_updates_report_created', 'idx_notifications_user_created'
 ]);
@@ -68,6 +68,19 @@ nativeDb.exec(`
     type TEXT NOT NULL,
     payload TEXT,
     expires_at DATETIME NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS assisted_otp_requests (
+    otp_id INTEGER PRIMARY KEY REFERENCES otps(id) ON DELETE CASCADE,
+    reference_hash TEXT NOT NULL UNIQUE,
+    issued_at TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE IF NOT EXISTS assisted_otp_audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    actor_id INTEGER NOT NULL,
+    purpose TEXT NOT NULL,
+    reference_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL
   );
   CREATE TABLE IF NOT EXISTS boats (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -69,9 +69,10 @@
     </form>
 
     <form id="form-otp" class="auth-form" hidden>
-      <p class="muted">Inserisci il codice di sicurezza a 6 cifre inviato via mail.</p>
+      <p class="muted">Inserisci il codice di sicurezza a 6 cifre ricevuto via email o dall’amministratore.</p>
+      <p class="muted" id="register-assistance" hidden></p>
       <div class="field">
-        <label for="otp-code">Codice ricevuto via email</label>
+        <label for="otp-code">Codice di sicurezza</label>
         <input type="text" id="otp-code" maxlength="6" required inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" placeholder="123456" class="otp-input">
       </div>
       <button type="submit" class="btn btn-primary">Conferma Registrazione</button>

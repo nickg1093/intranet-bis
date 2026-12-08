@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import Database from 'better-sqlite3';
+import {createOtpReference,inspectAssistedOtp,issueAssistedOtp,checkOtp} from '../src/services/assisted-otp.js';
+const now=Date.parse('2026-12-08T08:00:00Z');
+function setup(){
+ const db=new Database(':memory:');db.pragma('foreign_keys=ON');
+ db.exec("CREATE TABLE users(id INTEGER PRIMARY KEY,matricola TEXT,nome TEXT,cognome TEXT,email TEXT,active INT,verified INT,approved_at TEXT,role TEXT);CREATE TABLE otps(id INTEGER PRIMARY KEY,email TEXT,code TEXT,type TEXT,payload TEXT,expires_at TEXT);CREATE TABLE assisted_otp_requests(otp_id INTEGER PRIMARY KEY REFERENCES otps(id) ON DELETE CASCADE,reference_hash TEXT UNIQUE,issued_at TEXT,attempts INT DEFAULT 0);CREATE TABLE assisted_otp_audit(actor_id INT,purpose TEXT,reference_hash TEXT,created_at TEXT);INSERT INTO users VALUES(1,'A','Admin','Test','admin@example.invalid',1,1,'ok','admin'),(2,'B','User','Test','user@example.invalid',1,1,'ok','member');");
+ const put=(email,type,payload=null)=>{const r=db.prepare('INSERT INTO otps(email,code,type,payload,expires_at) VALUES(?,?,?,?,?)').run(email,'123456',type,payload,new Date(now+600000).toISOString());return {id:r.lastInsertRowid,reference:createOtpReference(db,r.lastInsertRowid)};};
+ return {db,put};
+}
+test('assisted registration binds identity, replaces old code, logs no secret and is one-time',()=>{
+ const {db,put}=setup();
+ try{const {id,reference}=put('new@example.invalid','REGISTER',JSON.stringify({matricola:'C',nome:'New',cognome:'User',passwordHash:'never display'}));
+  const person=inspectAssistedOtp(db,reference,now);assert.equal(person.matricola,'C');assert.equal(person.passwordHash,undefined);
+  assert.throws(()=>issueAssistedOtp(db,2,reference,true,now),{status:403});
+  assert.throws(()=>issueAssistedOtp(db,1,reference,false,now));
+  const {code}=issueAssistedOtp(db,1,reference,true,now);assert.notEqual(code,'123456');
+  assert.equal(checkOtp(db,'new@example.invalid','REGISTER','123456',now),null);
+  assert.ok(checkOtp(db,'new@example.invalid','REGISTER',code,now));
+  assert.throws(()=>issueAssistedOtp(db,1,reference,true,now),{status:404});
+  const audit=db.prepare('SELECT * FROM assisted_otp_audit').get();assert.equal(audit.actor_id,1);assert.notEqual(audit.reference_hash,reference);assert.equal(JSON.stringify(audit).includes('never display'),false);
+  db.prepare('DELETE FROM otps WHERE id=?').run(id);assert.equal(checkOtp(db,'new@example.invalid','REGISTER',code,now),null);
+ }finally{db.close();}
+});
+test('profile requests cannot be self-issued, guessed, expired or brute forced',()=>{
+ const {db,put}=setup();
+ try{const a=put('admin@example.invalid','UPDATE_SECURITY');assert.throws(()=>issueAssistedOtp(db,1,a.reference,true,now),{status:403});
+ const b=put('user@example.invalid','UPDATE_SECURITY');
+ assert.throws(()=>inspectAssistedOtp(db,'0'.repeat(24),now),{status:404});
+ assert.throws(()=>inspectAssistedOtp(db,b.reference,now+600001),{status:404});
+ for(let i=0;i<5;i++)assert.equal(checkOtp(db,'user@example.invalid','UPDATE_SECURITY','000000',now),null);
+ assert.equal(checkOtp(db,'user@example.invalid','UPDATE_SECURITY','123456',now),null);
+ assert.throws(()=>issueAssistedOtp(db,1,b.reference,true,now),{status:404});
+ }finally{db.close();}
+});
