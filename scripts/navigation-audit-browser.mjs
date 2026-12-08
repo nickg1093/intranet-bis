@@ -80,7 +80,9 @@ try{
   const feed=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/gtfs/departures');
   await open(page,'orari');const response=await feed;assert.equal(response.status(),200,label+' GTFS response');assert.equal((await response.json()).available,true,label+' GTFS availability');await page.locator('#schedule-tab-list').click();
   await page.locator('#gtfs-line-filter option').nth(1).waitFor({state:'attached'});
+  await page.locator('#gtfs-filter-toggle').click();await page.locator('#gtfs-filter-dialog').waitFor();
   for(const id of ['gtfs-line-filter','gtfs-machine-filter','gtfs-duty-filter'])await chooseGeometry(page,id,label);
+  await page.keyboard.press('Escape');await page.locator('#gtfs-filter-dialog').waitFor({state:'hidden'});assert.equal(await page.locator('#gtfs-filter-toggle').evaluate(n=>n===document.activeElement),true);
   const line=await page.locator('#gtfs-line-filter option').nth(1).getAttribute('value');
   await pickChoice(page,'gtfs-line-filter',line);await page.locator('#gtfs-scope [data-scope=all]').click();
   assert.ok(await page.locator('#gtfs-scope [data-scope=all]').evaluate(n=>n.getBoundingClientRect().height>=44));

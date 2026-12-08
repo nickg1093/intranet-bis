@@ -64,10 +64,18 @@ async function mapCase(version,url,width,theme,zoom,i){
    assert.equal(await page.locator('#schedule-rail .schedule-rail-stop[aria-current=step]').textContent(),position);
    assert.equal(await page.locator('#schedule-rail-vehicle use').getAttribute('href'),'/icons/sprite.svg#i-boat');
    await page.locator('#schedule-rail-vehicle').evaluate(e=>e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));await shot(page,version,key,'stessa-corsa-mappa');
-  }else{await row.click();await page.locator('#schedule-rail').waitFor();await page.locator('#ui-loading').waitFor({state:'hidden'});}
+  }else{
+   if(await page.locator('#schedule-trip-dialog').count()){
+    const service=await (await context.request.get(url+'/api/gtfs/departures?date='+date)).json(),selected=service.trips.find(t=>t.id===trip),[h,m,s]=selected.departureTime.split(':').map(Number);
+    await page.evaluate(n=>globalThis.__qaSetClock(n),Date.parse(date+'T00:00:00+01:00')+(h*3600+m*60+s+60)*1000);
+    await row.click();await page.locator('#schedule-list-rail').waitFor();await page.locator('#schedule-list-rail-close').click();await page.locator('#schedule-list-rail').waitFor({state:'hidden'});
+    await page.locator('#schedule-tab-map').click();await page.locator('#ui-loading').waitFor({state:'hidden'});await page.locator('#schedule-map [data-trip-id="'+trip+'"][data-service-date="'+date+'"]').click();
+   }else await row.click();
+   await page.locator('#schedule-rail').waitFor();await page.locator('#ui-loading').waitFor({state:'hidden'});
+  }
   await page.locator('#schedule-map').scrollIntoViewIfNeeded();await shot(page,version,key,'mappa-mobile');
   if(strict){
-   assert.equal(await page.locator('#gtfs-duty-filter').inputValue(),'LBA1');assert.ok(await page.locator('#gtfs-duty-filter-trigger').isVisible());
+   assert.equal(await page.locator('#gtfs-duty-filter').inputValue(),'LBA1');assert.ok(await page.locator('#gtfs-active-filters [data-clear-filter="gtfs-duty-filter"]').isVisible());
    await page.locator('#schedule-rail-center').click();
    if(compare){const body=await openCrew(page,page.locator('#schedule-rail-crew button[data-crew-code=LBA1]'),version,key,'equipaggio-mappa');assert.equal(body,referenceBody);}
    const change=page.locator('#schedule-rail button[data-crew-code=LBA1][data-crew-at="06:51"]').first();

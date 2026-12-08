@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {departureScope,departureMatches,departureRows,dutySegments} from '../public/js/schedule-departures.js';
+const sec=(h,m=0)=>h*3600+m*60;
+const date='2026-12-08';
+const trip={id:'MAV',routeId:'A',machineShift:'MA0',origin:'Origine',destination:'Arrivo',departureTime:'17:20:00',stops:[{name:'Origine',time:'17:20:00'},{name:'Monta',time:'17:35:00'},{name:'Passaggio',time:'17:50:00'},{name:'Smonta',time:'18:12:00'}],terminus:{name:'Arrivo',time:'18:17:00',timeType:'arrivo'},duties:[{code:'MAV3',from:'17:35',through:'18:12'}]};
+const other={...trip,id:'OTHER',routeId:'B',machineShift:'MB0',departureTime:'17:20:00'};
+const rows=(opts)=>departureRows([trip],opts);
+test('departure context: origin, passage, line and machine combinations',()=>{
+ assert.equal(rows({now:sec(17,21)}).length,0);
+ assert.equal(rows({now:sec(17,20)}).length,1);
+ assert.equal(rows({now:sec(17,40),query:'passaggio'}).length,1);
+ assert.equal(rows({now:sec(17,51),query:'passaggio'}).length,0);
+ assert.deepEqual(departureMatches([trip,other],{line:'A',machine:'MA0',duty:'MAV3'}),[trip]);
+ assert.equal(rows({now:sec(17,19),machine:'MA0'})[0].group,'next');
+ assert.equal(rows({now:sec(17,20),machine:'MA0'})[0].group,'current');
+ assert.equal(rows({now:sec(18,16),machine:'MA0'})[0].group,'current');
+ assert.equal(rows({now:sec(18,17),machine:'MA0'}).length,0);
+ assert.equal(rows({now:null,machine:'MA0'}).length,1);
+});
+test('MAV3: inclusive Monta, exclusive Smonta, no whole-trip assumption',()=>{
+ assert.equal(rows({now:sec(17,34),duty:'MAV3'})[0].group,'next');
+ assert.equal(rows({now:sec(17,35),duty:'MAV3'})[0].group,'current');
+ assert.equal(rows({now:sec(18,11)+59,duty:'MAV3'})[0].group,'current');
+ assert.equal(rows({now:sec(18,12),duty:'MAV3'}).length,0);
+ assert.equal(rows({now:sec(18,13),machine:'MA0',duty:'MAV3'}).length,0);
+ assert.equal(rows({now:sec(17,20),query:'origine',duty:'MAV3'}).length,0);
+ assert.equal(rows({now:sec(17,35),query:'monta',duty:'MAV3'}).length,1);
+ assert.equal(rows({now:sec(17,40),query:'passaggio',machine:'MA0',duty:'MAV3'}).length,1);
+ assert.equal(rows({now:sec(18,11),query:'smonta',duty:'MAV3'}).length,0);
+ assert.equal(rows({now:null,duty:'MAV3'}).length,1);
+});
+test('separate stretches of same code, uncertain stretches, no invented presence',()=>{
+ const t={...trip,duties:[{code:'MAV3',from:'17:35',through:'17:45'},{code:'MAV3',from:'17:55',through:'18:12'}]};
+ assert.equal(dutySegments(t,'MAV3').length,2);
+ assert.deepEqual(departureRows([t],{now:sec(17,40),duty:'MAV3'}).map(r=>r.group),['current','next']);
+ assert.deepEqual(departureRows([t],{now:sec(17,50),duty:'MAV3'}).map(r=>r.group),['next']);
+ assert.equal(departureRows([t],{now:sec(17,40),query:'passaggio',duty:'MAV3'}).length,0);
+ assert.equal(departureRows([{...trip,duties:[{code:'MAV3',status:'cambio_da_verificare'}]}],{now:sec(17,40),duty:'MAV3'}).length,0);
+ assert.equal(departureRows([{...trip,duties:[{code:'MAV3',status:'cambio_da_verificare'}]}],{now:null,duty:'MAV3'}).length,1);
+});
+test('overnight and other service date scope',()=>{
+ const t={...trip,departureTime:'23:55:00',stops:[{name:'Origine',time:'23:55:00'},{name:'Monta',time:'24:10:00'}],terminus:{name:'Arrivo',time:'24:25:00'},duties:[{code:'MAV3',from:'24:10',through:'24:20'}]};
+ const scope=departureScope([t],date,{date:'2026-12-09',seconds:sec(0,15)},false);
+ assert.equal(scope.now,sec(24,15));assert.equal(scope.applicable,true);
+ assert.equal(departureRows([t],{now:scope.now,duty:'MAV3'})[0].group,'current');
+ assert.equal(departureRows([t],{now:sec(24,20),duty:'MAV3'}).length,0);
+ assert.equal(departureScope([t],date,{date:'2026-12-09',seconds:sec(1)},false).all,true);
+ assert.equal(departureScope([t],date,{date:'2026-12-07',seconds:sec(12)},false).applicable,false);
+ assert.equal(departureScope([t],date,{date,seconds:sec(12)},true).now,null);
+});

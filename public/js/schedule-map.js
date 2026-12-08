@@ -1,5 +1,5 @@
 import {makeTrack,personnelAt,positionAt,routeStyle,secondsForService,veniceClock,TRIP_DETAIL_INTERVAL} from './schedule-motion.js?v=5';
-import {mountTripDetail} from './schedule-trip-detail.js?v=1';
+import {mountTripDetail} from './schedule-trip-detail.js?v=3';
 import {boatAt,markerBoatName} from './machine-boat-display.js';
 
 const $ = id => document.getElementById(id);
@@ -173,7 +173,7 @@ function tick() {
   for (const key of markers.keys()) if (!keep.has(key)) removeMarker(key);
   separateOverlappingMarkers();
   keepSelectedMarkerVisible();
-  $('schedule-map-status').textContent = `${count} ${count === 1 ? 'corsa programmata in svolgimento' : 'corse programmate in svolgimento'} · posizione stimata da orario, non GPS, aggiornata ogni 10 secondi.${selectedPreview ? ' La corsa selezionata è indicata alla fermata iniziale.' : ''}${allTrips().some(item=>keyOf(item)===selectedKey&&trackOf(item)?.approximate)?' Percorso approssimativo: geometria GTFS assente.':''}`;
+  $('schedule-map-status').textContent = `${count} ${count === 1 ? 'corsa programmata in svolgimento' : 'corse programmate in svolgimento'} · aggiornamento ogni 10 secondi.${selectedPreview ? ' La corsa selezionata è indicata alla fermata iniziale.' : ''}${allTrips().some(item=>keyOf(item)===selectedKey&&trackOf(item)?.approximate)?' Percorso approssimativo: geometria GTFS assente.':''}`;
 }
 
 export function tripExcludedByFilters(tripId,date){const item=allTrips().find(x=>x.trip.id===tripId&&x.date===date);return Boolean(item&&!matches(item.trip));}

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
+import {pickChoice} from './browser-choice.mjs';
 const base='http://127.0.0.1:3135',out='work/trip-detail-browser',date='2026-11-24';
 await mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true,channel:'chrome'}),checks=[],errors=[];
@@ -35,15 +36,38 @@ async function scenario(width,theme,zoom,account){
   await p.goto(base+'/');await p.waitForFunction(m=>document.getElementById('prof-mat')?.textContent===m,account);await setClock(23,50);
   await p.evaluate(z=>document.documentElement.style.fontSize=z+'%',zoom);
   await p.locator('[data-open-view="orari"]').click();await p.locator('#ui-loading').waitFor({state:'hidden'});await p.locator('#schedule-tab-list').click();
-  await p.locator('#gtfs-scope [data-scope=all]').click();
-  const row=p.locator('#gtfs-list button[data-trip="'+tripId+'"]').first();await row.waitFor();await row.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
+  await p.locator('#gtfs-filter-toggle').click();await p.locator('#gtfs-filter-dialog').waitFor();
+  assert.equal(await p.locator('#gtfs-filter-toggle use').getAttribute('href'),await p.locator('#swap-filter-toggle use').getAttribute('href'));
+  await shot('filtri');
+  await pickChoice(p,'gtfs-line-filter',trip.routeId);await pickChoice(p,'gtfs-machine-filter',trip.machineShift);
+  await p.keyboard.press('Escape');await p.locator('#gtfs-filter-dialog').waitFor({state:'hidden'});
+  assert.equal(await p.locator('#gtfs-filter-count').innerText(),'2');
+  await p.locator('[data-clear-filter="gtfs-line-filter"]').click();assert.equal(await p.locator('#gtfs-machine-filter').inputValue(),trip.machineShift);assert.equal(await p.locator('#gtfs-filter-count').innerText(),'1');
+  await p.locator('[data-clear-filter="gtfs-machine-filter"]').click();assert.ok(await p.locator('#gtfs-active-filters').isHidden());
+  await p.locator('#gtfs-state-toggle').click();await p.locator('#gtfs-state-dialog').waitFor();assert.match(await p.locator('#gtfs-state-detail').innerText(),/GTFS.*valido/);await p.keyboard.press('Escape');await p.locator('#gtfs-state-dialog').waitFor({state:'hidden'});
+  await pickChoice(p,'gtfs-duty-filter','QAMONTA');await p.locator('#gtfs-list h3').filter({hasText:'Prossime'}).waitFor();
+  await setClock(24,10);await p.locator('#gtfs-scope [data-scope=all]').click();await p.locator('#gtfs-scope [data-scope=now]').click();await p.locator('#gtfs-list h3').filter({hasText:'In corso'}).waitFor();
+  await pickChoice(p,'gtfs-duty-filter','QASMONT');assert.equal(await p.locator('#gtfs-list button[data-trip="'+tripId+'"]').count(),0);
+  await setClock(24,2,30);
+  const stop=p.locator('#gtfs-stop-filter');await stop.fill(trip.stops[1].name);assert.equal(await p.locator('#gtfs-list button[data-trip="'+tripId+'"]').count(),0);await stop.press('Escape');
+  await pickChoice(p,'gtfs-duty-filter','QAMONTA');await p.locator('#gtfs-list button[data-trip="'+tripId+'"]').waitFor();await stop.fill('');await stop.press('Escape');
+  await p.locator('[data-clear-filter="gtfs-duty-filter"]').click();assert.equal(await p.locator('#gtfs-list button[data-trip="'+tripId+'"]').count(),0);
+  await setClock(23,50);await p.locator('#gtfs-scope [data-scope=all]').click();await shot('orari-controlli');
+  const row=p.locator('#gtfs-list button[data-trip="'+tripId+'"]').first();await row.waitFor();await row.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));await shot('elenco');
   const dateValue=await p.locator('#gtfs-service-date').inputValue(),contentScroll=list.locator('.schedule-rail-content');
   await p.locator('#gtfs-list').evaluate(list=>list.addEventListener('click',e=>{if(e.target.closest('button.schedule-trip-row'))list.dataset.qaScroll=String(window.scrollY);},{capture:true}));
   const departureScroll=()=>p.locator('#gtfs-list').evaluate(list=>Number(list.dataset.qaScroll));
   await row.click();await list.waitFor();const firstScroll=await departureScroll();assert.ok(await dialog.evaluate(e=>e.matches(':modal')));assert.ok(await vehicle.isHidden());await list.locator('#schedule-list-rail-close').click();await list.waitFor({state:'hidden'});assert.ok(await row.evaluate(e=>e===document.activeElement));await p.waitForFunction(y=>Math.abs(window.scrollY-y)<=2,firstScroll);await row.click();await list.waitFor();const originalScroll=await departureScroll();
   assert.match(await list.innerText(),/Barca non assegnata/);assert.match(await list.innerText(),/Posizione stimata da orario, non GPS/);
   await list.locator('.schedule-rail-transit-note').waitFor();assert.match(await list.innerText(),/Frazionamento a Tronchetto/);
-  await setClock(24,2,30);await vehicle.waitFor();
+  await setClock(24,10);await vehicle.waitFor();
+  await p.waitForFunction(()=>document.querySelector('#schedule-list-rail-crew')?.textContent.includes('QAMONTA'));
+  const checkAtStop=rail=>rail.evaluate(e=>{
+   const v=e.querySelector('.schedule-rail-vehicle'),dot=e.querySelectorAll('.schedule-rail-dot')[1],r=v.getBoundingClientRect(),d=dot.getBoundingClientRect();
+   return Math.abs(r.x+r.width/2-d.x-d.width/2)<1&&Math.abs(r.y+r.height/2-d.y-d.height/2)<1&&Number(getComputedStyle(v).zIndex)>Number(getComputedStyle(dot).zIndex)&&getComputedStyle(dot).visibility==='visible'&&!dot.closest('.schedule-rail-stop').classList.contains('is-passed');
+  });
+  assert.ok(await checkAtStop(list));await vehicle.evaluate(e=>e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));await shot('rail-fermata');
+  await setClock(24,2,30);await p.waitForFunction(()=>document.querySelector('#schedule-list-rail-crew')?.textContent.includes('QASMONT'));
   assert.equal(await vehicle.locator('use').getAttribute('href'),'/icons/sprite.svg#i-boat');
   assert.match(await list.locator('.crew-code-line').innerText(),/QACONT.*QASMONT/s);
   assert.doesNotMatch(await list.locator('.crew-code-line').innerText(),/QAMONTA/);
@@ -57,23 +81,36 @@ async function scenario(width,theme,zoom,account){
   assert.ok(await p.evaluate(()=>window.__qaRailRow===document.querySelector('#schedule-list-rail .schedule-rail-stop')&&window.__qaDeparture===document.querySelector('#gtfs-list button[data-trip="QA_RAIL_OVERNIGHT"]')));
   assert.equal(await contentScroll.evaluate(e=>e.scrollTop),scroll);assert.ok(await list.locator('#schedule-list-rail-close').evaluate(e=>e===document.activeElement));
   const g=await geometry(list);assert.ok(Math.abs(g.x-g.dots[1].x)<1&&Math.abs(g.fraction-.5)<.02&&g.w===g.h&&g.x+g.w/2<g.textLeft&&!g.overflows,JSON.stringify(g));
+  const attenuation=rail=>rail.evaluate(e=>{
+   const rows=[...e.querySelectorAll('.schedule-rail-stop')],color=n=>getComputedStyle(n).color,style=n=>getComputedStyle(n),v=e.querySelector('.schedule-rail-vehicle').getBoundingClientRect(),travel=e.querySelector('.schedule-rail-travel').getBoundingClientRect(),passed=rows.filter(r=>r.classList.contains('is-passed'));
+   const first=rows[0],last=rows.at(-1),muted=style(first).getPropertyValue('--muted').trim(),fg=style(last).getPropertyValue('--fg').trim(),route=style(first).getPropertyValue('--rail-color').trim(),remainingColor=style(first).getPropertyValue('--line-strong').trim();
+   const probe=document.createElement('span');e.append(probe);probe.style.color=muted;const mutedRgb=color(probe);probe.style.color=fg;const fgRgb=color(probe);probe.style.color=route;const routeRgb=color(probe);probe.style.color=remainingColor;const remainingRgb=color(probe);probe.remove();
+   const canvas=document.createElement('canvas');canvas.width=canvas.height=1;const ctx=canvas.getContext('2d',{willReadFrequently:true});const lum=value=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=value;ctx.fillRect(0,0,1,1);const [r,g,b]=[...ctx.getImageData(0,0,1,1).data].slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b;};const ratio=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
+   const vehicle=e.querySelector('.schedule-rail-vehicle'),icon=vehicle.querySelector('svg'),checkColor=getComputedStyle(first.querySelector('.schedule-rail-dot'),'::after').borderRightColor;
+   const sizes=passed.every(r=>{const dot=r.querySelector('.schedule-rail-dot'),rect=dot.getBoundingClientRect(),check=getComputedStyle(dot,'::after');return rect.width===22&&rect.height===22&&parseFloat(check.width)>=7&&parseFloat(check.height)>=12;})&&last.querySelector('.schedule-rail-dot').getBoundingClientRect().width===24;
+   const marker=vehicle.getBoundingClientRect().width===36&&vehicle.getBoundingClientRect().height===36&&icon.getBoundingClientRect().width===24&&icon.getBoundingClientRect().height===24&&style(vehicle).backgroundColor===style(e.querySelector('.schedule-rail-travel')).backgroundColor&&ratio(color(icon),style(vehicle).backgroundColor)>=4.5&&ratio(checkColor,routeRgb)>=4.5;
+   return {marker,sizes,passed:passed.length,labels:passed.every(r=>color(r.querySelector('.schedule-rail-stop-name strong'))===mutedRgb&&color(r.querySelector('time'))===mutedRgb),dots:passed.every(r=>style(r.querySelector('.schedule-rail-dot')).backgroundColor===routeRgb&&style(r.querySelector('.schedule-rail-dot')).borderTopColor===routeRgb&&getComputedStyle(r.querySelector('.schedule-rail-dot'),'::after').content!=='none'),remaining:color(last.querySelector('.schedule-rail-stop-name strong'))===fgRgb&&color(last.querySelector('time'))===fgRgb,travel:Math.abs(travel.bottom-v.top-v.height/2)<1&&style(e.querySelector('.schedule-rail-travel')).backgroundColor===routeRgb&&style(e.querySelector('.schedule-rail-line')).backgroundColor===remainingRgb,alert:passed.some(r=>r.querySelector('.schedule-rail-transit-note')&&color(r.querySelector('.schedule-rail-transit-note'))!==mutedRgb),check:getComputedStyle(first.querySelector('.schedule-rail-dot'),'::after').content!=='none'};
+  });
+  assert.deepEqual(await attenuation(list),{marker:true,sizes:true,passed:2,labels:true,dots:true,remaining:true,travel:true,alert:true,check:true});
   assert.deepEqual(mapRequests,[]);assert.ok(await p.evaluate(()=>!window.L));
   const content=await getContent(list);
   await contentScroll.evaluate(e=>e.scrollTop=0);await shot('partenze');
   await p.goBack();await list.waitFor({state:'hidden'});assert.equal(await p.locator('#gtfs-service-date').inputValue(),dateValue);assert.equal(await p.locator('#schedule-tab-list').getAttribute('aria-selected'),'true');assert.ok(await row.evaluate(e=>e===document.activeElement));await p.waitForFunction(y=>Math.abs(window.scrollY-y)<=2,originalScroll);
-  await p.locator('#schedule-tab-map').click();await p.locator('#ui-loading').waitFor({state:'hidden'});
+  await p.locator('#schedule-tab-map').click();await p.locator('#ui-loading').waitFor({state:'hidden'});await p.locator('#schedule-map').scrollIntoViewIfNeeded();await shot('mappa-generale');
   await p.locator('#schedule-map [data-trip-id="'+tripId+'"]').click();const map=p.locator('#schedule-rail');await map.waitFor();
-  assert.deepEqual(await getContent(map),content);
+  assert.deepEqual(await getContent(map),content);assert.deepEqual(await attenuation(map),{marker:true,sizes:true,passed:2,labels:true,dots:true,remaining:true,travel:true,alert:true,check:true});
   const mg=await geometry(map);assert.ok(Math.abs(mg.fraction-g.fraction)<.02,JSON.stringify(mg));assert.ok(await map.locator('#schedule-rail-center').isVisible());
   await map.locator('.schedule-rail-vehicle').evaluate(e=>e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));await shot('mappa');
+  await setClock(24,10);await p.waitForFunction(()=>{const v=document.querySelector('#schedule-rail-vehicle'),d=document.querySelectorAll('#schedule-rail .schedule-rail-dot')[1];if(!v||!d)return false;const a=v.getBoundingClientRect(),b=d.getBoundingClientRect();return Math.abs(a.top+a.height/2-b.top-b.height/2)<1;});assert.ok(await checkAtStop(map));await map.locator('.schedule-rail-vehicle').evaluate(e=>e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));await shot('rail-fermata-mappa');
   await map.locator('#schedule-rail-close').click();await map.waitFor({state:'hidden'});
   await p.locator('#schedule-tab-list').click();await row.click();await list.waitFor();await setClock(24,26);await vehicle.waitFor({state:'hidden'});
   await p.keyboard.press('Escape');await list.waitFor({state:'hidden'});
   await row.click();await list.waitFor();assert.ok(await vehicle.isHidden());await setClock(48,30);await vehicle.waitFor({state:'hidden'});await list.locator('#schedule-list-rail-close').click();await list.waitFor({state:'hidden'});
   assert.equal(await list.locator('.schedule-rail-stop').count(),0);
+
   checks.push(label+' future, underway, midnight, partial handover, unassigned boat, alerts, same rail, focus, scroll, Back, Escape, completed, other day');
   console.log('TRIP_DETAIL_MATRIX_OK '+label);
  }catch(e){await shot('errore').catch(()=>{});throw e;}finally{await c.close();}
 }
-try{await scenario(390,'dark',100,'QA01');await scenario(320,'light',200,'QA02');await scenario(1280,'light',100,'QA03');await scenario(1280,'dark',200,'QA04');assert.deepEqual(errors,[]);}finally{await writeFile(out+'/results.json',JSON.stringify({checks,errors},null,2));await browser.close();}
+try{let i=0;for(const width of [320,390,1280])for(const theme of ['light','dark'])for(const zoom of [100,200])await scenario(width,theme,zoom,'QA'+String(++i).padStart(2,'0'));assert.deepEqual(errors,[]);}finally{await writeFile(out+'/results.json',JSON.stringify({checks,errors},null,2));await browser.close();}
 console.log('TRIP_DETAIL_BROWSER_OK '+checks.length);

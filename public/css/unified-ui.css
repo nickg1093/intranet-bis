@@ -601,10 +601,10 @@ svg.ic.hero-ic { width: 44px; height: 44px; stroke-width: 1.5; color: var(--acce
 .schedule-rail-line, .schedule-rail-travel { position: absolute; width: 3px; transform: translateX(-50%); border-radius: 3px; pointer-events: none; }
 .schedule-rail-line { z-index: 1; }
 .schedule-rail-stop { position: relative; display: grid; grid-template-columns: 56px minmax(0px, 1fr) auto; align-items: center; gap: 8px; min-height: 45px; padding: 5px 2px; }
-.schedule-rail-dot { position: relative; justify-self: center; width: 16px; height: 16px; border-radius: 50%; z-index: 3; }
-.schedule-rail-stop.is-passed .schedule-rail-dot { width: 19px; height: 19px; }
+.schedule-rail-dot { position: relative; justify-self: center; width: 19px; height: 19px; border-radius: 50%; z-index: 3; }
+.schedule-rail-stop.is-passed .schedule-rail-dot { width: 22px; height: 22px; }
 .schedule-rail-stop.is-passed .schedule-rail-dot::after { content: ""; position: absolute; left: 4px; top: 1px; width: 5px; height: 9px; border-style: solid; border-color: rgb(255, 255, 255); border-image: none; border-width: 0px 2px 2px 0px; transform: rotate(45deg); filter: drop-shadow(rgba(0, 0, 0, 0.6) 0px 1px 1px); }
-.schedule-rail-stop.is-next .schedule-rail-dot { width: 21px; height: 21px; box-shadow: 0 0 0 4px var(--surface); }
+ .schedule-rail-stop.is-next .schedule-rail-dot { width: 24px; height: 24px; box-shadow: 0 0 0 4px var(--surface); }
 .schedule-rail-stop strong { display: block; font-size: var(--fs-sm); line-height: 1.2; }
 .schedule-rail-stop-main { min-width: 0px; }
 .schedule-rail-stop-name { min-width: 0px; overflow: hidden; white-space: nowrap; }
@@ -2274,7 +2274,6 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 
 .schedule-rail-stop{min-height:60px}
 .schedule-rail-dot{z-index:5}
-.schedule-rail-stop.is-boat-at-stop .schedule-rail-dot{visibility:hidden}
 
 /* Preserve readable time and full stop/alert text at narrow widths or large type. */
 .schedule-rail-timeline{container-type:inline-size;min-width:0;max-width:100%}
@@ -2319,3 +2318,36 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 #gtfs-scope button{min-width:0;max-width:100%;overflow-wrap:anywhere}
 #gtfs-scope button span{min-width:0;overflow-wrap:anywhere}
 #schedule-trip-dialog[open]{min-width:0;width:min(680px,calc(100vw - 24px),calc(100% - 24px));max-width:calc(100vw - 24px)}
+
+/* Orari: shared consultation controls and independent, compact filter chips. */
+.schedule-common-bar{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px;min-width:0;margin-block:8px}
+.schedule-common-bar>.field{flex:1 1 11em;min-width:0;max-width:100%;margin:0}
+.schedule-common-bar>button{flex:0 1 auto;min-height:44px;min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal}
+.schedule-active-filters{display:flex;flex-wrap:wrap;gap:6px;min-width:0;margin-block:6px 10px}
+.schedule-active-filters button{min-width:0;max-width:100%;min-height:44px;white-space:normal;overflow-wrap:anywhere}
+.schedule-active-filters button span{min-width:0;overflow-wrap:anywhere}
+.schedule-active-filters button .ic{flex:none}
+#gtfs-filter-dialog,#gtfs-state-dialog{min-width:0;max-width:calc(100vw - 24px)}
+#gtfs-filter-dialog .schedule-list-filters{grid-template-columns:minmax(0,1fr);gap:10px}
+#gtfs-filter-dialog .schedule-line-filter{grid-row:auto;grid-template-rows:auto auto;margin:0}
+#gtfs-filter-dialog .modal-header,#gtfs-state-dialog .modal-header{display:flex;justify-content:space-between}
+#gtfs-filter-dialog .modal-header h2,#gtfs-state-dialog .modal-header h2{flex:1;min-width:0;overflow-wrap:anywhere}
+#gtfs-filter-toggle .swap-count{flex:none}
+#gtfs-list-status{min-width:0;overflow-wrap:anywhere}
+#gtfs-scope-note{margin-block:4px 8px;overflow-wrap:anywhere}
+#gtfs-source-state[hidden],#gtfs-view-controls[hidden],#gtfs-active-filters[hidden],#gtfs-filter-count[hidden],#gtfs-scope-note[hidden],#schedule-map-panel .schedule-map-shell[hidden],#gtfs-status[hidden]{display:none!important}
+#schedule-list-panel .schedule-stop-search{margin-block:8px}
+#schedule-map-panel .schedule-disclaimer{margin-block:6px}
+@media(min-width:601px){
+ #gtfs-filter-dialog .schedule-list-filters{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #gtfs-filter-dialog .schedule-line-filter{grid-template-rows:subgrid;grid-row:span 2}
+}
+/* One rail layer order for map and departures. Keep status text and alerts independent. */
+.schedule-rail-timeline .schedule-rail-line{background:var(--line-strong)}
+.schedule-rail-timeline .schedule-rail-travel{background:var(--rail-color);width:3px}
+.schedule-rail-stop.is-passed .schedule-rail-stop-name strong,.schedule-rail-stop.is-passed>time{color:var(--muted)}
+.schedule-rail-timeline .schedule-rail-vehicle{z-index:10;background:var(--rail-color);color:var(--rail-icon-color,var(--route-text));box-shadow:inset 0 0 0 1px var(--rail-icon-color,var(--route-text)),0 2px 8px rgba(0,0,0,.3)}
+.schedule-rail-timeline .schedule-rail-boat-icon{color:inherit}
+.schedule-rail-stop.is-passed .schedule-rail-dot::after{box-sizing:border-box;left:50%;top:44%;width:7px;height:12px;border-color:var(--rail-icon-color,var(--route-text));border-width:0 2.5px 2.5px 0;transform:translate(-50%,-50%) rotate(45deg);filter:none}
+
+#gtfs-filter-dialog[open],#gtfs-state-dialog[open]{position:fixed;inset:0;margin:auto;backdrop-filter:none;-webkit-backdrop-filter:none;width:min(680px,calc(100vw - 24px));overflow-x:hidden}
