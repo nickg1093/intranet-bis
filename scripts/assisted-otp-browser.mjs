@@ -74,6 +74,9 @@ try{
  await a.locator('#admin-tab-verify').click();
  await a.locator('#admin-users .admin-user').filter({hasText:'NEWQA142'}).getByRole('button',{name:'Gestisci'}).click();
  await a.locator('#registration-attempt-dialog[open]').waitFor();
+ await a.goBack();await a.locator('#registration-attempt-dialog').waitFor({state:'hidden'});
+ await a.locator('#admin-users .admin-user').filter({hasText:'NEWQA142'}).getByRole('button',{name:'Gestisci'}).click();
+ await a.locator('#registration-attempt-dialog[open]').waitFor();
  await a.locator('#registration-attempt-email').fill('correctqa142@example.invalid');
  await a.locator('#registration-attempt-reference').fill(register.reference);
  await geometry(a,'#registration-attempt-dialog','390-dark-100-registration-admin');
@@ -100,7 +103,7 @@ try{
  const profileResponse=m.waitForResponse(r=>r.url().endsWith('/api/auth/request-update-otp')&&r.request().method()==='POST');
  await m.locator('#btn-req-otp-prof').click();
  const profile=await (await profileResponse).json();assert.equal(profile.delivered,false);
- await m.locator('#profile-assistance[open]').waitFor();assert.equal(await m.locator('#profile-otp-reference').inputValue(),profile.reference);
+ await m.locator('#profile-assistance[open]').waitFor();await m.locator('#profile-otp-feedback').filter({hasText:'Invio email non confermato'}).waitFor();assert.equal(await m.locator('#profile-otp-reference').inputValue(),profile.reference);
  await geometry(m,'#profile-assistance','390-dark-100-profile');
  const desktop=await setup(1280,'light',100,'QA01');await adminPanel(desktop.p);
  const profileCode=await issue(desktop.p,profile.reference,'1280-light-100-admin-profile');
