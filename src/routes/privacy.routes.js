@@ -97,6 +97,8 @@ router.get('/export', (req,res) => {
     preferences:userPreferences(req.user.id),
     ...(exportSwaps(req.user.id) ? {shift_swaps:exportSwaps(req.user.id)} : {}),
     account:db.prepare('SELECT matricola,nome,cognome,email,professional_role FROM users WHERE id=?').get(req.user.id),
+    security_assistance:db.prepare('SELECT purpose,created_at,expires_at,completed_at FROM assisted_otp_audit WHERE target_matricola=(SELECT matricola FROM users WHERE id=?) ORDER BY id').all(req.user.id),
+    security_assistance_actions:db.prepare('SELECT purpose,created_at,expires_at,completed_at FROM assisted_otp_audit WHERE actor_id=? ORDER BY id').all(req.user.id),
     assignment_history:db.prepare('SELECT service_date,machine_code,old_boat_id,new_boat_id,source,created_at FROM machine_assignment_events WHERE changed_by=? ORDER BY id').all(req.user.id),
     reminders:db.prepare('SELECT notice_id,version FROM user_notice_preferences WHERE user_id=?').all(req.user.id),
     notification_notice_reads:db.prepare('SELECT notice_id,read_at FROM notification_notice_reads WHERE user_id=?').all(req.user.id),

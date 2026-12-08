@@ -39,7 +39,7 @@ export function issueAssistedOtp(db,actor,reference,confirmed,now=Date.now()){
   const at=nowISO(now),expires=nowISO(now+10*60000);
   db.prepare('UPDATE otps SET code=?,expires_at=? WHERE id=?').run(code,expires,row.id);
   db.prepare('UPDATE assisted_otp_requests SET issued_at=?,attempts=0 WHERE otp_id=?').run(at,row.id);
-  db.prepare('INSERT INTO assisted_otp_audit(actor_id,purpose,reference_hash,created_at) VALUES(?,?,?,?)').run(actor,row.type,row.reference_hash,at);
+  db.prepare('INSERT INTO assisted_otp_audit(actor_id,purpose,target_matricola,reference_hash,created_at,expires_at) VALUES(?,?,?,?,?,?)').run(actor,row.type,person.matricola,row.reference_hash,at,expires);
   return {code,expires_at:expires};
  })();
 }
@@ -47,11 +47,19 @@ export function issueAssistedOtp(db,actor,reference,confirmed,now=Date.now()){
 // Legacy in-flight OTPs remain valid until their original expiry.
 export function checkOtp(db,email,type,code,now=Date.now()){
  const row=db.prepare("SELECT o.*,r.attempts FROM otps o LEFT JOIN assisted_otp_requests r ON r.otp_id=o.id WHERE o.email=? AND o.type=? ORDER BY o.id DESC LIMIT 1").get(email,type);
- if(!row||Date.parse(row.expires_at)<=now||(row.attempts!=null&&row.attempts>=5))return null;
+ if(!row||!/^\d{6}$/.test(row.code)||!Number.isFinite(Date.parse(row.expires_at))||Date.parse(row.expires_at)<=now||(row.attempts!=null&&row.attempts>=5))return null;
  const supplied=typeof code==='string'&&/^\d{6}$/.test(code)?code:'------';
  if(!timingSafeEqual(Buffer.from(row.code),Buffer.from(supplied))){
   db.prepare('UPDATE assisted_otp_requests SET attempts=attempts+1 WHERE otp_id=?').run(row.id);
   return null;
  }
  return row;
+}
+
+/** Called in the same transaction that consumes the OTP. No secret is retained. */
+export function completeAssistedOtp(db,otpId,now=Date.now()){
+ db.prepare("UPDATE assisted_otp_audit SET completed_at=? WHERE completed_at IS NULL AND reference_hash=(SELECT reference_hash FROM assisted_otp_requests WHERE otp_id=? AND issued_at IS NOT NULL)").run(nowISO(now),otpId);
+}
+export function assistedOtpHistory(db){
+ return db.prepare("SELECT a.id,a.purpose,a.target_matricola,a.created_at,a.expires_at,a.completed_at,COALESCE(u.matricola,'ID '||a.actor_id) AS actor FROM assisted_otp_audit a LEFT JOIN users u ON u.id=a.actor_id ORDER BY a.id DESC LIMIT 20").all();
 }

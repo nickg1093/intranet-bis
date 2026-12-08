@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
-import {createOtpReference,inspectAssistedOtp,issueAssistedOtp,checkOtp} from '../src/services/assisted-otp.js';
+import {createOtpReference,inspectAssistedOtp,issueAssistedOtp,checkOtp,completeAssistedOtp,assistedOtpHistory} from '../src/services/assisted-otp.js';
 const now=Date.parse('2026-12-08T08:00:00Z');
 function setup(){
  const db=new Database(':memory:');db.pragma('foreign_keys=ON');
- db.exec("CREATE TABLE users(id INTEGER PRIMARY KEY,matricola TEXT,nome TEXT,cognome TEXT,email TEXT,active INT,verified INT,approved_at TEXT,role TEXT);CREATE TABLE otps(id INTEGER PRIMARY KEY,email TEXT,code TEXT,type TEXT,payload TEXT,expires_at TEXT);CREATE TABLE assisted_otp_requests(otp_id INTEGER PRIMARY KEY REFERENCES otps(id) ON DELETE CASCADE,reference_hash TEXT UNIQUE,issued_at TEXT,attempts INT DEFAULT 0);CREATE TABLE assisted_otp_audit(actor_id INT,purpose TEXT,reference_hash TEXT,created_at TEXT);INSERT INTO users VALUES(1,'A','Admin','Test','admin@example.invalid',1,1,'ok','admin'),(2,'B','User','Test','user@example.invalid',1,1,'ok','member');");
+ db.exec("CREATE TABLE users(id INTEGER PRIMARY KEY,matricola TEXT,nome TEXT,cognome TEXT,email TEXT,active INT,verified INT,approved_at TEXT,role TEXT);CREATE TABLE otps(id INTEGER PRIMARY KEY,email TEXT,code TEXT,type TEXT,payload TEXT,expires_at TEXT);CREATE TABLE assisted_otp_requests(otp_id INTEGER PRIMARY KEY REFERENCES otps(id) ON DELETE CASCADE,reference_hash TEXT UNIQUE,issued_at TEXT,attempts INT DEFAULT 0);CREATE TABLE assisted_otp_audit(id INTEGER PRIMARY KEY,actor_id INT,purpose TEXT,target_matricola TEXT,reference_hash TEXT UNIQUE,created_at TEXT,expires_at TEXT,completed_at TEXT);INSERT INTO users VALUES(1,'A','Admin','Test','admin@example.invalid',1,1,'ok','admin'),(2,'B','User','Test','user@example.invalid',1,1,'ok','member');");
  const put=(email,type,payload=null)=>{const r=db.prepare('INSERT INTO otps(email,code,type,payload,expires_at) VALUES(?,?,?,?,?)').run(email,'123456',type,payload,new Date(now+600000).toISOString());return {id:r.lastInsertRowid,reference:createOtpReference(db,r.lastInsertRowid)};};
  return {db,put};
 }
@@ -20,6 +20,8 @@ test('assisted registration binds identity, replaces old code, logs no secret an
   assert.ok(checkOtp(db,'new@example.invalid','REGISTER',code,now));
   assert.throws(()=>issueAssistedOtp(db,1,reference,true,now),{status:404});
   const audit=db.prepare('SELECT * FROM assisted_otp_audit').get();assert.equal(audit.actor_id,1);assert.notEqual(audit.reference_hash,reference);assert.equal(JSON.stringify(audit).includes('never display'),false);
+  completeAssistedOtp(db,id,now+1000);assert.equal(assistedOtpHistory(db)[0].completed_at,new Date(now+1000).toISOString());
+  assert.equal(assistedOtpHistory(db)[0].target_matricola,'C');assert.equal(assistedOtpHistory(db)[0].reference_hash,undefined);
   db.prepare('DELETE FROM otps WHERE id=?').run(id);assert.equal(checkOtp(db,'new@example.invalid','REGISTER',code,now),null);
  }finally{db.close();}
 });

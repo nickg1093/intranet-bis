@@ -7,7 +7,7 @@ import { randomInt } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import db from '../config/database.js';
-import { createOtpReference,checkOtp } from '../services/assisted-otp.js';
+import { createOtpReference,checkOtp,completeAssistedOtp } from '../services/assisted-otp.js';
 import { sendOTP } from '../services/service.js';
 import { requireAuth } from '../middleware/auth.js';
 import { getJwtSecret } from '../config/security.js';
@@ -109,6 +109,7 @@ router.post('/verify-otp', (req, res) => {
         matricola, nome, cognome, email, passwordHash
       );
     }
+    completeAssistedOtp(db,otpRecord.id);
     db.prepare('DELETE FROM otps WHERE email = ?').run(email);
     return true;
   });
@@ -204,11 +205,13 @@ router.post('/update-profile', requireAuth, async (req, res) => {
   const hash=newPassword?await bcrypt.hash(newPassword,10):null;
   const changed=db.transaction(()=>{
     const current=db.prepare('SELECT id,email,session_version FROM users WHERE id=? AND active=1 AND verified=1 AND approved_at IS NOT NULL').get(user.id);
-    const pending=db.prepare('SELECT id,code,expires_at FROM otps WHERE id=?').get(otpRecord.id);
-    if(!current||current.email!==user.email||current.session_version!==user.session_version||!pending||pending.code!==otpRecord.code||Date.parse(pending.expires_at)<=Date.now())return false;
+    if(!current||current.email!==user.email||current.session_version!==user.session_version)return false;
+    const pending=checkOtp(db,user.email,'UPDATE_SECURITY',otp);
+    if(!pending||pending.id!==otpRecord.id)return false;
     if(newEmail&&newEmail!==user.email&&db.prepare('SELECT id FROM users WHERE email=? COLLATE NOCASE').get(newEmail))return false;
     if(newEmail)db.prepare('UPDATE users SET email=? WHERE id=?').run(newEmail,user.id);
     if(hash)db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(hash,user.id);
+    completeAssistedOtp(db,pending.id);
     db.prepare('DELETE FROM otps WHERE email=?').run(user.email);
     return true;
   })();

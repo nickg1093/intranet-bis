@@ -79,8 +79,11 @@ nativeDb.exec(`
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     actor_id INTEGER NOT NULL,
     purpose TEXT NOT NULL,
-    reference_hash TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    target_matricola TEXT NOT NULL,
+    reference_hash TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    completed_at TEXT
   );
   CREATE TABLE IF NOT EXISTS boats (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
