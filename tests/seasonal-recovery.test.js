@@ -24,3 +24,41 @@ test('coverage recognizes contiguous future feed and warns about gaps',()=>{
  assert.equal(coverageIssue({selections:[...m.selections,{from:'2026-12-22',through:'2027-04-30'}]},'2026-12-08').id,'gtfs-expiry-15');
  assert.equal(coverageIssue(m,'2026-12-21').id,'gtfs-coverage');
 });
+
+import {makeRecoveryFixture} from './fixtures/seasonal-recovery-fixture.js';
+import {summerZip} from './fixtures/seasonal-feed.js';
+import {digest} from '../src/services/seasonal-gtfs.js';
+test('manual preview, invalid input, confirmed A-to-B and deduplication through production planner',async()=>{
+ const x=await makeRecoveryFixture(),zip=Buffer.from(summerZip());
+ try{
+  const before=x.state();
+  await assert.rejects(x.plan({zip:Buffer.from('bad'),preview:true}),/non valido/);
+  assert.deepEqual(x.state(),before);
+  const preview=await x.plan({zip,preview:true});
+  assert.equal(preview.allowed,true);assert.equal(preview.summary.version,'QA-summer');assert.equal(preview.summary.hash,digest(zip));
+  assert.equal(preview.summary.trips,6);assert.equal(preview.summary.stops,3);
+  assert.deepEqual(x.state(),before);
+  const result=await x.plan({zip,expected:preview.plan});
+  assert.equal(result.changed,true);assert.equal(x.state().publishes,1);
+  assert.equal(x.state().manifest.manualImport.feedId,digest(zip));
+  assert.ok(x.state().manifest.selections.some(s=>s.feedId===digest(zip)&&s.from==='2027-05-01'));
+  assert.ok(x.state().manifest.selections.some(s=>s.through==='2027-04-30'));
+  await assert.rejects(x.plan({zip,expected:preview.plan}),/cambiati/);
+  const again=await x.plan({zip,preview:true});assert.equal(again.changed,false);
+  assert.equal((await x.plan({zip,expected:again.plan})).changed,false);assert.equal(x.state().publishes,1);
+ }finally{x.dispose();}
+});
+test('independent source recovery: real planner accepts new feed without Actions, retains last valid feed on outage',async()=>{
+ const x=await makeRecoveryFixture();
+ try{
+  const first=await x.plan({fetchFn:async()=>new Response(summerZip())});
+  assert.equal(first.sourceFailed,false);assert.equal(x.state().publishes,1);
+  const stable=x.state().manifest.selections;
+  const fail=await x.plan({fetchFn:async()=>{throw Error('offline');}});
+  assert.equal(fail.sourceFailed,true);assert.deepEqual(x.state().manifest.selections,stable);
+  assert.equal(x.state().manifest.sourceIssue.kind,'source-or-format');
+  const recovered=await x.plan({fetchFn:async()=>new Response(summerZip())});
+  assert.equal(recovered.sourceFailed,false);assert.equal(x.state().manifest.sourceIssue,undefined);
+  assert.deepEqual(x.state().manifest.selections,stable);
+ }finally{x.dispose();}
+});

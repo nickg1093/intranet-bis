@@ -1,4 +1,4 @@
-import {recoveryStatus,runSeasonalRecovery,previewManualSeasonal,importManualSeasonal,cancelManualSeasonal} from '../services/seasonal-recovery.js';
+import {createSeasonalRecoveryRouter} from './seasonal-recovery.routes.js';
 import permissionRoutes from './permissions.routes.js';
 import {listCatalogReports,reviewCatalogReport,approvedCatalogCsv} from '../services/shift-catalog-reports.service.js';
 import { purgeSwaps,recordSwapConsent,swapConsent,swapPolicy,swapPolicyHash } from '../services/shift-swaps-privacy.service.js';
@@ -6,7 +6,7 @@ import {inspectAssistedOtp,issueAssistedOtp,assistedOtpHistory} from '../service
 import {listRegistrations,reviseRegistration,recordDelivery,deleteRegistration} from '../services/registration-attempts.js';
 import {sendOTP} from '../services/service.js';
 import {persistPendingWrites} from '../config/database.js';
-import { Router,raw } from 'express';
+import { Router } from 'express';
 import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import db, { downloadEncryptedBackup } from '../config/database.js';
@@ -25,18 +25,7 @@ router.get('/privacy-erasures', (req,res) => {
 router.get('/catalog/reports',(_req,res)=>res.set('Cache-Control','no-store, private').json(listCatalogReports()));
 router.post('/catalog/reports/:id',(req,res,next)=>{try{res.json(reviewCatalogReport(Number(req.params.id),req.body));}catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}});
 router.get('/catalog/approved.csv',(_req,res)=>res.set('Cache-Control','no-store, private').type('text/csv').attachment('shift-catalog-contributi.csv').send(approvedCatalogCsv()));
-router.get('/seasonal-recovery',(_req,res)=>res.set('Cache-Control','no-store, private').json(recoveryStatus()));
-router.post('/seasonal-recovery',async(req,res,next)=>{try{if(!recoveryStatus().enabled)return res.status(503).json({error:'Recupero non disponibile.'});if(req.body.confirmed!==true)return res.status(400).json({error:'Conferma richiesta.'});const result=await runSeasonalRecovery({origin:'admin',actor:req.user.id});res.set('Cache-Control','no-store, private').json(result);}catch(e){next(e);}});
-let seasonalTransfer=false;
-function seasonalTransferGate(req,res,next){
- if(seasonalTransfer)return res.status(409).json({error:'Una verifica è già in corso.'});
- seasonalTransfer=true;const release=()=>{seasonalTransfer=false;};res.once('finish',release);res.once('close',release);next();
-}
-const seasonalAction=fn=>async(req,res,next)=>{try{res.set('Cache-Control','no-store, private').json(await fn(req));}catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}};
-router.post('/seasonal-recovery/preview',seasonalTransferGate,raw({type:'application/octet-stream',limit:5*1024*1024,inflate:false}),seasonalAction(req=>previewManualSeasonal(req.user.id,req.body)));
-router.post('/seasonal-recovery/import',seasonalAction(req=>{if(req.body.confirmed!==true)throw Object.assign(Error('Conferma richiesta.'),{status:400});return importManualSeasonal(req.user.id,req.body.id);}));
-router.post('/seasonal-recovery/cancel',seasonalAction(req=>{if(typeof req.body.id==='string')cancelManualSeasonal(req.user.id,req.body.id);return {ok:true};}));
-router.use((err,req,res,next)=>{if(req.path.startsWith('/seasonal-recovery')&&err.type==='entity.too.large')return res.status(413).json({error:'Il file supera 5 MB.'});next(err);});
+router.use('/seasonal-recovery',createSeasonalRecoveryRouter());
 router.get('/usage', (req, res) => res.set('Cache-Control', 'no-store, private').json(usageSnapshot()));
 
 router.get('/backup', async (req, res) => {

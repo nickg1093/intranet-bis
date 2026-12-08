@@ -9,6 +9,9 @@ on:
       - 'scripts/publish-seasonal.mjs'
       - 'scripts/recover-seasonal.mjs'
       - 'scripts/seasonal-browser.mjs'
+      - 'scripts/seasonal-recovery-browser.mjs'
+      - 'src/routes/seasonal-recovery.routes.js'
+      - 'tests/fixtures/seasonal-recovery-fixture.js'
       - 'scripts/review-fixture.mjs'
       - 'public/js/schedule*'
       - 'tests/seasonal*'
@@ -64,6 +67,22 @@ jobs:
             sleep 1
           done
           QA_SEASONAL_SW=1 node scripts/seasonal-browser.mjs || { cat work/seasonal/browser/fixture-sw.log; exit 1; }
+      - name: Importazione manuale GTFS browser
+        env:
+          QA_GTFS_RECOVERY_FIXTURE: '1'
+          REVIEW_PORT: '3137'
+        run: |
+          mkdir -p work/seasonal/recovery-browser
+          node --import ./scripts/isolated-env.mjs scripts/review-fixture.mjs >work/seasonal/recovery-browser/fixture.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3137/login.html >/dev/null; then break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then cat work/seasonal/recovery-browser/fixture.log; exit 1; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3137/login.html >/dev/null
+          node scripts/seasonal-recovery-browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

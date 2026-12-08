@@ -15,7 +15,7 @@ const fault=(message,status=409)=>Object.assign(Error(message),{status});
 export const recoveryEnabled=()=>process.env.NODE_ENV==='production'&&process.env.GITHUB_DATA_REPO?.toLowerCase()==='nickg1093/intranet-bis'&&!!process.env.GITHUB_TOKEN&&process.env.ALI_SEASONAL_REMOTE!=='0'&&process.env.ALI_SEASONAL_RECOVERY!=='0';
 function saved(){try{return JSON.parse(db.prepare('SELECT value FROM app_settings WHERE key=?').get(KEY)?.value||'null');}catch{return null;}}
 export function recoveryStatus(){return {enabled:recoveryEnabled(),running:!!flight,last:saved(),archive:seasonalHealth(),maxImportBytes:MAX_IMPORT_BYTES};}
-export function recoveryDue(last,now,nearExpiry=false){const stamp=Date.parse(last?.at||'');return !Number.isFinite(stamp)||now-stamp>=(last.ok?(nearExpiry?3:12):1)*3600000;}
+export function recoveryDue(last,now,nearExpiry=false){const stamp=Date.parse(last?.at||'');return !Number.isFinite(stamp)||now-stamp>=(last.ok?(nearExpiry?3:1):1)*3600000;}
 async function remember(record){if(hasArchiveConflict())return;db.prepare('INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(KEY,JSON.stringify(record));await persistPendingWrites();}
 function available(){if(!recoveryEnabled()||hasArchiveConflict())throw fault('Recupero non disponibile.',503);}
 async function child(signal,mode,zip=null,expected=null){
