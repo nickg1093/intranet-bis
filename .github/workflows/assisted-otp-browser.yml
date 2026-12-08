@@ -1,0 +1,55 @@
+name: Verifica assistita browser
+on:
+  push:
+    branches: [main,'release-candidate/**']
+    paths:
+      - 'public/login.html'
+      - 'public/index.html'
+      - 'public/js/login.js'
+      - 'public/js/app.js'
+      - 'public/css/**'
+      - 'src/routes/auth.routes.js'
+      - 'src/routes/admin.routes.js'
+      - 'src/services/assisted-otp.js'
+      - 'src/services/service.js'
+      - 'src/config/database.js'
+      - 'scripts/review-fixture.mjs'
+      - 'scripts/assisted-otp-browser.mjs'
+      - '.github/workflows/assisted-otp-browser.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.58.2
+      - name: Test recupero assistito in ambiente isolato
+        env:
+          REVIEW_BROWSER_CHANNEL: chrome
+          QA_ASSISTED_OTP_FIXTURE: '1'
+          REVIEW_PORT: '3136'
+        run: |
+          mkdir -p work/assisted-otp-browser
+          node --import ./scripts/isolated-env.mjs scripts/review-fixture.mjs >work/assisted-otp-browser/fixture.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3136/login.html >/dev/null; then break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then cat work/assisted-otp-browser/fixture.log; exit 1; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3136/login.html >/dev/null
+          node scripts/assisted-otp-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: assisted-otp-browser-results
+          path: work/assisted-otp-browser/

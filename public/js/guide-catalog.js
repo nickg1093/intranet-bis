@@ -1137,8 +1137,7 @@ export const guideGroups = [
         "purpose": "Esaminare contributi al catalogo e accedere alle funzioni riservate.",
         "path": "Gestione utenti",
         "steps": [
-          "Apri «Segnalazioni turni».",
-          "Controlla i dati e usa «Approva e pubblica» o «Rifiuta» quando previsto.",
+          "Apri «Segnalazioni turni»; controlla i dati e usa «Approva e pubblica» o «Rifiuta» quando previsto.",
           "Consulta «CSV contributi approvati» se necessario.",
           "Usa «Scarica backup cifrato» solo per la gestione autorizzata.",
           "In «Strumenti di servizio → Verifica assistita», controlla il riferimento e l’identità del collega tramite un recapito già conosciuto prima di generare un codice. Non chiedere mai la password; consulta le ultime verifiche se necessario.",
