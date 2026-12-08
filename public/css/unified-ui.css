@@ -2193,3 +2193,18 @@ button.home-panel .home-panel-title::after{content:'›';font-size:1.35em;margin
  #admin-seasonal-tools .btn { width:100%; padding-inline:8px; }
  #admin-seasonal-tools .btn > span { flex-basis:100%; }
 }
+
+/* Service commands share one row, one scale, one icon size. */
+.admin-operations{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:var(--ui-control-gap,8px)}
+.admin-operations > .btn,.admin-operations > details > .admin-service-trigger{box-sizing:border-box;width:100%;min-width:0;min-height:var(--ui-control-min);justify-content:flex-start;gap:var(--ui-control-gap);font:inherit;font-weight:650;padding:10px 14px;white-space:normal;text-align:left}
+.admin-operations > details{min-width:0;width:100%;padding:0!important;margin:0}
+.admin-operations > details > .admin-service-trigger{display:flex;list-style:none;margin:0;cursor:pointer}
+.admin-service-trigger::-webkit-details-marker{display:none}
+.admin-service-trigger > span,.admin-operations > .btn > span:not(.discussion-tab-count){flex:1;min-width:0;overflow-wrap:anywhere}
+.admin-operations > .btn > .ic,.admin-service-trigger > .ic{width:var(--ui-control-icon);height:var(--ui-control-icon);flex:0 0 var(--ui-control-icon)}
+.admin-service-trigger > .ic:last-child{margin-inline-start:auto}
+.admin-operations > details[open] > .admin-service-trigger{margin-block-end:12px}
+.admin-operations > details[open] > .admin-service-trigger > .ic:last-child{transform:rotate(180deg)}
+.admin-operations > details > :not(summary){margin-inline:8px;max-width:calc(100% - 16px)}
+.shift-picker-wrap>.shift-picker-trigger:disabled{opacity:.55;cursor:not-allowed}
+.shift-picker-wrap input{font-variant-numeric:tabular-nums}

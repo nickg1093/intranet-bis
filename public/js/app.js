@@ -4,7 +4,7 @@ import {initDocuments,activateDocuments,deactivateDocuments,endDocumentSession,r
 import {initDetailDialogs,openDetailDialog,closeDetailDialog} from './detail-dialog.js?v=2';
 import {initHeaderNavigation} from './header-navigation.js?v=2';
 import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=73';
-import {initCatalogReports,openCatalogReports,updateCatalogContributionAccess} from './shift-catalog-reports-ui.js?v=66';
+import {initCatalogReports,openCatalogReports,updateCatalogContributionAccess} from './shift-catalog-reports-ui.js?v=67';
 import {initSwapActivity,setSwapActivityUser,clearSwapActivityNotice} from './shift-swap-activity.js?v=66';
 import { formatInstant } from './date-format.js';
 import { activateSwapView, deactivateSwapView, handleSwapBack, requestSwapHome, openNotificationProposal } from './shift-swaps-ui.js?v=92';
@@ -22,7 +22,7 @@ import { renderTideChart } from './tide-chart.js?v=2';
 import { loadVisibility } from './visibility.js?v=4';
 import { moseEventTime } from './mose-event.js';
 import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded,handleScheduleBack } from './schedule-ui.js?v=18';
-import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=5';
+import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=6';
 import { refreshTransitAlerts, setAssignmentRole, refreshAssignmentsIfNeeded } from './machine-assignments-ui.js?v=18';
 import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=83';
 import { askConfirm, showNotice, beginAction, withLoading } from './ui-feedback.js';
@@ -281,7 +281,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('admin-search').addEventListener('input', renderAdminUsers);
   document.getElementById('admin-show-inactive').addEventListener('change', renderAdminUsers);
-  initAdminEditor();initPermissionPanel();initAssistedOtp();initRegistrationAttempts();initSeasonalRecovery();
+  setupChoicePicker('rep-boat-id',{search:true});initAdminEditor();initPermissionPanel();initAssistedOtp();initRegistrationAttempts();initSeasonalRecovery();
 
   document.getElementById('fleet-tab-vessel').addEventListener('click', () => showFleetTab('vessel'));
   document.getElementById('fleet-tab-reports').addEventListener('click', () => showFleetTab('reports'));

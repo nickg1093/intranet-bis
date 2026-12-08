@@ -9,7 +9,9 @@ test('Contributi: dati validi, mezzanotte, validità, CSV e input ostili',()=>{
  assert.throws(()=>normalizeCatalogReport({...example,ore_retribuite:'06:21'}));
  assert.throws(()=>normalizeCatalogReport({...example,inizio:'18:00',fine:'18:00'}));
  assert.throws(()=>normalizeCatalogReport({...example,valido_dal:'2026-02-30'}));
- assert.throws(()=>normalizeCatalogReport({...example,valido_al:''},{approval:true}));
+ assert.equal(normalizeCatalogReport({...example,valido_al:''},{approval:true}).valido_al,'');
+ assert.equal(normalizeCatalogReport({...example,valido_dal:'',valido_al:''},{approval:true}).valido_dal,'');
+ assert.equal(catalogConflict({...row,valido_dal:'',valido_al:''},[{...row,valido_dal:'2027-01-01',valido_al:'2027-01-02'}]),true);
  assert.doesNotThrow(()=>normalizeCatalogReport({...example,valido_dal:'',valido_al:''}));
  for(const attivita of ['=SUM(A1)','+test',';extra','test\nrow','"test"'])assert.throws(()=>normalizeCatalogReport({...example,attivita}));
  assert.equal(catalogCsv([row]).split('\r\n')[0],catalogFields.join(';'));

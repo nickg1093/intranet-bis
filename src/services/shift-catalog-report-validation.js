@@ -15,7 +15,7 @@ export function normalizeCatalogReport(input,{approval=false}={}){
  const a=minutes(row.inizio),b=minutes(row.fine),p=minutes(row.ore_retribuite);
  if(a===null||b===null||p===null||a===b||p>(b-a+1440)%1440)error('Controlla inizio, fine e ore retribuite.');
  if((row.valido_dal&&!validDate(row.valido_dal))||(row.valido_al&&!validDate(row.valido_al))||(row.valido_dal&&row.valido_al&&row.valido_dal>row.valido_al))error('Controlla le date di validità.');
- if(approval&&(!row.valido_dal||!row.valido_al))error('Per approvare indica entrambe le date di validità.');
+ // As in the source CSV, empty endpoints mean an open interval.
  return row;
 }
 export function catalogConflict(row,catalog){return catalog.some(x=>x.codice===row.codice&&periodsOverlap(x,row));}

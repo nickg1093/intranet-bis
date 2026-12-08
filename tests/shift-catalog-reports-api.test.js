@@ -41,8 +41,8 @@ test('Catalog contributions: role checks, moderation, CSV and encrypted restore'
   assert.equal((await call('MEM',admin+'/'+first.id,'POST',{action:'approve',turn})).status,403);
   const listing=await (await call('ADMIN',admin)).json();assert.equal(listing.length,1);assert.doesNotMatch(JSON.stringify(listing),/NOTA-PRIVATA|MEM@example|extras/);
   assert.equal((await call('ADMIN',admin+'/'+first.id,'POST',{action:'approve',turn:{...turn,codice:'LAA1'}})).status,409);
-  assert.equal((await call('ADMIN',admin+'/'+first.id,'POST',{action:'approve',turn:{...turn,valido_al:''}})).status,400);
-  const decisions=await Promise.all([call('ADMIN',admin+'/'+first.id,'POST',{action:'approve',turn}),call('ADMIN',admin+'/'+first.id,'POST',{action:'approve',turn})]);assert.deepEqual(decisions.map(r=>r.status).sort(),[200,409]);
+  assert.equal((await call('ADMIN',admin+'/'+first.id,'POST',{action:'approve',turn:{...turn,valido_al:'2026-01-01'}})).status,400);
+  const decisions=await Promise.all([call('ADMIN',admin+'/'+first.id,'POST',{action:'approve',turn:{...turn,valido_al:''}}),call('ADMIN',admin+'/'+first.id,'POST',{action:'approve',turn:{...turn,valido_al:''}})]);assert.deepEqual(decisions.map(r=>r.status).sort(),[200,409]);
   assert.equal((await catalog('PEER')).filter(t=>t.codice===turn.codice).length,1);
   const swapCatalog=await (await call('PEER','/api/shift-swaps/catalog')).json();assert.ok(swapCatalog.some(t=>t.code===turn.codice&&t.start==='06:00'));
   const published=await call('ADMIN',csv);assert.equal(published.status,200);const body=await published.text();assert.match(body,/Arancio;ZZTEST99;06:00;12:30;06:30/);assert.doesNotMatch(body,/NOTA-PRIVATA|MEM@example/);

@@ -96,7 +96,7 @@ export function syncChoicePicker(id){
  if(active===p){p.render();position(p);}
 }
 export function setupChoicePicker(id,{search=false,allowEmpty=false}={}){
- const select=document.getElementById(id);if(instances.has(id))return;
+ const select=document.getElementById(id);if(!select)return;const prior=instances.get(id);if(prior?.select===select)return;if(prior){if(active===prior)closeChoicePickers();prior.panel.remove();instances.delete(id);}
  const label=document.querySelector('label[for="'+id+'"]'),wrap=el('div','shared-choice vessel-search');
  select.before(wrap);wrap.append(select);select.hidden=true;select.tabIndex=-1;
  const trigger=el('button','btn btn-secondary shared-choice-trigger');trigger.type='button';trigger.id=id+'-trigger';
@@ -149,5 +149,6 @@ export function setupChoicePicker(id,{search=false,allowEmpty=false}={}){
   revealOption(p,options[next]);
  });
  select.addEventListener('change',()=>syncChoicePicker(id));
+ new MutationObserver(()=>{if(instances.get(id)===p)syncChoicePicker(id);}).observe(select,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled','label','selected']});
  syncChoicePicker(id);
 }

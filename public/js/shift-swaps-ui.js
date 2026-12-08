@@ -1,9 +1,9 @@
-import {setupChoicePicker,syncChoicePicker,closeChoicePickers} from './choice-picker.js?v=5';
+import {setupChoicePicker,syncChoicePicker,closeChoicePickers} from './choice-picker.js?v=6';
 import {createBundleUI} from './shift-swap-bundles-ui.js?v=9';
 import {createSwapSheets} from './shift-swap-sheets.js?v=2';
 import {applyShiftColor} from './shift-colors.js?v=2';
 import {legacyBounds,validBounds,matchesTime} from './shift-swap-time.js?v=47';
-import { setupShiftPickers, toIsoDate, formatDate } from './shift-pickers.js?v=3';
+import { setupShiftPickers, toIsoDate, formatDate } from './shift-pickers.js?v=4';
 import { askConfirm as sharedConfirm, beginAction, withLoading, showNotice as sharedNotice } from './ui-feedback.js';
 // Keep feedback local to this feature and avoid obsolete stacked messages.
 let dismissNotice=null;
@@ -765,7 +765,7 @@ function formChange(id){
  if(id==='from'){closeCodeOptions();const date=toIsoDate($('from').value);if(date&&$('mode').value==='same')$('wanted-from').value=fmt(date);if(date&&(!toIsoDate($('to').value)||toIsoDate($('to').value)<date))$('to').value=fmt(date);}
  if(!pending?.uncertain)pending=null;localError('form-error','');formVisibility();
 }
-const closePickers=setupShiftPickers([['swap-filter-date','date'],['swap-from','date'],['swap-wanted-from','date'],['swap-start','time'],['swap-end','time'],['swap-start-before','time'],['swap-filter-start','time'],['swap-filter-start-before','time'],['swap-filter-end','time'],['swap-roster-start','time'],['swap-roster-start-before','time'],['swap-roster-end','time'],['swap-roster-date','date'],['swap-rest-extra-date','date'],['swap-manual-start','time'],['swap-manual-end','time']]);
+const closePickers=setupShiftPickers([['swap-filter-date','date'],['swap-from','date'],['swap-wanted-from','date'],['swap-start','time'],['swap-end','time'],['swap-start-before','time'],['swap-filter-start','time'],['swap-filter-start-before','time'],['swap-filter-end','time'],['swap-roster-start','time'],['swap-roster-start-before','time'],['swap-roster-end','time'],['swap-roster-date','date'],['swap-rest-extra-date','date'],['swap-manual-start','time'],['swap-manual-end','time'],['swap-manual-paid','duration'],['swap-to','date'],['swap-wanted-to','date']]);
 for(let m=monthStart(tomorrow());m<=monthStart(dayAdd(today(),366));m=monthMove(m,1)){const label=monthLabel(m);$('filter-month').append(new Option(label,m.slice(5,7)+'/'+m.slice(0,4)));}
 for(let m=monthStart(tomorrow());m<=monthStart(dayAdd(today(),366));m=monthMove(m,1))$('roster-month').append(new Option(monthLabel(m),m));
 for(const id of sharedFilterIds)setupChoicePicker($(id).id,{allowEmpty:true});

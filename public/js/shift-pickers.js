@@ -23,31 +23,43 @@ function icon(name, extraClass = '') {
   svg.append(use);
   return svg;
 }
-export function setupShiftPickers(fields = [['shift-date', 'date'], ['shift-until', 'date'], ['shift-start', 'time'], ['shift-end', 'time']]) {
+export function setupShiftPickers(fields = [['shift-date', 'date'], ['shift-until', 'date'], ['shift-start', 'time'], ['shift-end', 'time'], ['shift-paid', 'duration']]) {
   const all = [];
   const closeAll = () => { for (const item of all) { item.popup.hidden = true; item.trigger.setAttribute('aria-expanded', 'false'); } };
   for (const [id, kind] of fields) {
     const input = document.getElementById(id);
+    if(!input||input.closest('.shift-picker-wrap'))continue;
     input.type = 'text'; input.autocomplete = 'off'; input.inputMode = 'numeric';
+    input.maxLength=kind==='date'?10:5;
+    input.addEventListener('input',event=>{
+      if(event.isComposing)return;
+      const digits=input.value.replace(/[^0-9]/g,'').slice(0,kind==='date'?8:4);
+      if(kind==='date'){
+        if(/^\d{4}-\d{2}-\d{2}$/.test(input.value)){input.value=formatDate(input.value)||input.value;return;}
+        input.value=[digits.slice(0,2),digits.slice(2,4),digits.slice(4)].filter(Boolean).join('/');
+      }else if(!/^\d{1,2}:\d{0,2}$/.test(input.value))input.value=digits.length>2?digits.slice(0,2)+':'+digits.slice(2):digits;
+    });
+    input.addEventListener('blur',()=>{if(kind!=='date'&&/^\d:[0-5]\d$/.test(input.value))input.value='0'+input.value;});
     input.pattern = kind === 'date' ? '(?:0[1-9]|[12][0-9]|3[01])/(?:0[1-9]|1[0-2])/\\d{4}' : '(?:[01]\\d|2[0-3]):[0-5]\\d';
     input.placeholder = kind === 'date' ? 'GG/MM/AAAA' : 'HH:MM';
     if (kind === 'date' && input.value) input.value = formatDate(input.value);
     const wrapper = document.createElement('div'); wrapper.className = 'shift-picker-wrap';
     input.parentNode.insertBefore(wrapper, input); wrapper.append(input);
     const trigger = button('', () => {
-      const opening = popup.hidden; closeAll(); popup.hidden = !opening;
+      if(input.disabled||input.readOnly)return;
+      const opening = popup.hidden; document.querySelectorAll('.shift-picker-popup:not([hidden])').forEach(p=>{p.hidden=true;p.parentElement.querySelector('.shift-picker-trigger')?.setAttribute('aria-expanded','false');}); closeAll(); popup.hidden = !opening;
       trigger.setAttribute('aria-expanded', String(opening));
       if (opening) {
         const match = /^(\d{2}):(\d{2})$/.exec(input.value);
-        if (kind === 'time' && match) { hour = Number(match[1]); minute = Number(match[2]); }
+        if (kind !== 'date') { hour = match&&Number(match[1])<24?Number(match[1]):0; minute=match&&Number(match[2])<60?Number(match[2]):0; }
         if (kind === 'date') shown = dateFor(input.value);
         render();
         popup.querySelector('[aria-current="date"], .shift-picker-time[aria-pressed="true"], .shift-picker-day')?.focus();
       }
     }, 'shift-picker-trigger');
     trigger.append(icon(kind === 'date' ? 'calendar' : 'clock'));
-    trigger.setAttribute('aria-label', kind === 'date' ? 'Apri calendario' : 'Apri scelta orario');
-    trigger.title = kind === 'date' ? 'Apri calendario' : 'Apri scelta orario';
+    trigger.setAttribute('aria-label', kind === 'date' ? 'Apri calendario' : kind==='duration'?'Apri scelta durata':'Apri scelta orario');
+    trigger.title = kind === 'date' ? 'Apri calendario' : kind==='duration'?'Apri scelta durata':'Apri scelta orario';
     trigger.setAttribute('aria-expanded', 'false');
     trigger.setAttribute('aria-controls', `picker-${id}`);
     const popup = document.createElement('div'); popup.className = 'shift-picker-popup'; popup.hidden = true;
@@ -55,8 +67,10 @@ export function setupShiftPickers(fields = [['shift-date', 'date'], ['shift-unti
     popup.setAttribute('aria-label', kind === 'date' ? 'Scelta data' : 'Scelta ora e minuti');
     popup.addEventListener('click', event => event.stopPropagation());
     wrapper.append(trigger, popup); all.push({ popup, trigger, wrapper });
+    const sync=()=>{trigger.disabled=input.disabled||input.readOnly;if(trigger.disabled){popup.hidden=true;trigger.setAttribute('aria-expanded','false');}};
+    new MutationObserver(sync).observe(input,{attributes:true,attributeFilter:['disabled','readonly']});sync();
     let shown = dateFor(input.value), hour = 0, minute = 0;
-    const commit = value => { input.value = kind === 'date' ? formatDate(value) : value; input.dispatchEvent(new Event('change', { bubbles: true })); closeAll(); input.focus(); };
+    const commit = value => { input.value = kind === 'date' ? formatDate(value) : value; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); closeAll(); trigger.focus({preventScroll:true}); };
     const render = () => {
       popup.replaceChildren();
       if (kind === 'date') {
@@ -86,7 +100,7 @@ export function setupShiftPickers(fields = [['shift-date', 'date'], ['shift-unti
         }
         popup.append(grid);
       } else {
-        const title = document.createElement('strong'); title.textContent = `Ora ${pad(hour)}:${pad(minute)}`; popup.append(title);
+        const title = document.createElement('strong'); title.textContent = `${kind==='duration'?'Durata':'Ora'} ${pad(hour)}:${pad(minute)}`; popup.append(title);
         const columns = document.createElement('div'); columns.className = 'shift-picker-time-columns';
         const commitButton = button(`Imposta ${pad(hour)}:${pad(minute)}`, () => commit(`${pad(hour)}:${pad(minute)}`), 'shift-picker-commit');
         for (const [heading, values, selected, part] of [
@@ -101,7 +115,7 @@ export function setupShiftPickers(fields = [['shift-date', 'date'], ['shift-unti
             const cell = button(pad(value), () => {
               if (part === 'hour') hour = value; else minute = value;
               grid.querySelectorAll('button').forEach(option => option.setAttribute('aria-pressed', String(option === cell)));
-              title.textContent = `Ora ${pad(hour)}:${pad(minute)}`;
+              title.textContent = `${kind==='duration'?'Durata':'Ora'} ${pad(hour)}:${pad(minute)}`;
               commitButton.textContent = `Imposta ${pad(hour)}:${pad(minute)}`;
             }, 'shift-picker-time');
             cell.setAttribute('aria-pressed', String(value === selected)); grid.append(cell);

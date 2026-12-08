@@ -1,13 +1,13 @@
-import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=5';
+import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=6';
 import {boatSummary} from './machine-boat-display.js';
 import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js?v=5';
-import {openCatalogContribution} from './shift-catalog-reports-ui.js?v=66';
+import {openCatalogContribution} from './shift-catalog-reports-ui.js?v=67';
 import { getUiPreferences, refreshUiPreferences } from './preferences-ui.js?v=62';
 import { colorPreferenceKey } from './shift-colors.js?v=2';
 import { formatCivilDate } from './date-format.js';
 import { applyShiftColor, initShiftPalette, setShiftColorValue } from './shift-colors.js?v=2';
 // Calendario personale: tutte le richieste sono limitate all'utente della sessione sul server.
-import { formatDate, setupShiftPickers, toIsoDate } from './shift-pickers.js';
+import { formatDate, setupShiftPickers, toIsoDate } from './shift-pickers.js?v=4';
 import { repeatExamples } from './shift-repeat.js';
 import { MEAL_ALLOWANCE, calculateAllowances } from './shift-allowances.js';
 import { showNotice, beginAction, withLoading } from './ui-feedback.js';
@@ -222,7 +222,7 @@ function reset() {
   el('shift-form').reset(); syncChoicePicker('shift-kind');el('shift-id').value = ''; setDate('shift-date', selected);
   el('shift-id').dataset.series = '';
   preferenceIdentity=null;explicitColor=false;el('shift-color').value = 'blue';refreshPalette();
-  el('shift-review-scope').value = 'single';
+  el('shift-review-scope').value = 'single';syncChoicePicker('shift-review-scope');
   el('shift-paid').dataset.reduction = '0';
   el('shift-follow-catalog').checked = false;
   extrasAutomatic = true;
@@ -453,7 +453,7 @@ function edit(item) {
   el('shift-paid').dataset.reduction = String(Math.max(0, span() - item.paid_minutes));
   toggleKind();
   el('shift-follow-catalog').checked = false;
-  el('shift-review-scope').querySelector('[value="future"]').disabled = !item.series_id;
+  el('shift-review-scope').querySelector('[value="future"]').disabled = !item.series_id;syncChoicePicker('shift-review-scope');
 }
 function bindShiftDeletion(item, remove, host) {
   const confirmation=detailNode('div','','shift-delete-confirm');
@@ -467,11 +467,11 @@ function bindShiftDeletion(item, remove, host) {
   const approve=detailNode('button','Conferma eliminazione','btn btn-primary'); approve.type='button';
   const cancel=detailNode('button','Annulla','shift-control'); cancel.type='button';
   const actions=detailNode('div','','shift-form-actions'); actions.append(approve,cancel);
-  confirmation.append(label,choice,message,actions); host.replaceChildren(confirmation);
+  const field=detailNode('div','','field');field.append(label,choice);confirmation.append(field,message,actions); host.replaceChildren(confirmation);setupChoicePicker(choice.id);
   const describe=()=>{ message.textContent=choice.value==='future' ? 'Eliminare anche i turni successivi della stessa serie?' :
     choice.value==='future_code' ? `Eliminare tutti i turni ${item.code} da questa data in poi, anche in altre serie?` : 'Eliminare solo questo turno?'; };
   choice.addEventListener('change',describe);
-  remove.onclick=()=>{ choice.value='single'; describe(); confirmation.hidden=false; choice.focus(); };
+  remove.onclick=()=>{ choice.value='single'; describe(); confirmation.hidden=false; syncChoicePicker(choice.id);el(choice.id+'-trigger').focus(); };
   cancel.addEventListener('click',()=>{ confirmation.hidden=true; remove.focus(); });
   approve.addEventListener('click',async()=>{
     const finish=beginAction(approve,'Eliminazione…',[choice,cancel,remove,el('shift-preview-close'),el('shift-preview-edit')]);
@@ -561,7 +561,7 @@ function refreshCatalog(initial=false){
 }
 function init() {
   initialized = true;
-  setupShiftPickers();setupChoicePicker('shift-kind');
+  setupShiftPickers();setupChoicePicker('shift-kind');setupChoicePicker('shift-review-scope');
   refreshPalette=initShiftPalette(el('shift-color'),el('shift-color-palette'),()=>getUiPreferences().colors);
   el('shift-color').addEventListener('change',()=>{explicitColor=true;});
   document.addEventListener('uipreferenceschange',()=>{

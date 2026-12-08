@@ -1,4 +1,5 @@
-import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=5';
+import {setupShiftPickers,formatDate,toIsoDate} from './shift-pickers.js?v=4';
+import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=6';
 import {crewCodesHTML} from './crew-ui.js?v=5';
 import { withLoading } from './ui-feedback.js';
 import { formatCivilDate } from './date-format.js';
@@ -215,7 +216,7 @@ async function loadSchedule() {
    if(earlier?.available&&(!data.dataRevision||earlier.dataRevision===data.dataRevision)&&earlier.trips.some(t=>(secondsOf(t.terminus?.time||t.departureTime)??-1)>second)){data=earlier;date=earlier.serviceDate;}
   }
   if(request!==scheduleRequest)return;
-  $('gtfs-service-date').value=date;
+  $('gtfs-service-date').value=formatDate(date);
   schedule = data; loadedAt = Date.now();
   const sourceState = $('gtfs-source-state');
   sourceState.dataset.state = data.available ? 'current' : 'unavailable';
@@ -288,8 +289,8 @@ async function openTripOnMap(tripId, serviceDate, origin) {
 }
 
 export function initSchedule() {
-  initMachineAssignments(applyAssignments);
-  $('gtfs-service-date').addEventListener('change',()=>{manualDate=$('gtfs-service-date').value;void withLoading('Caricamento orari…',async()=>{await loadSchedule();if(tab==='map')await selectTab('map');});});
+  initMachineAssignments(applyAssignments);setupShiftPickers([['gtfs-service-date','date']]);
+  $('gtfs-service-date').addEventListener('change',()=>{const raw=$('gtfs-service-date').value;const value=toIsoDate(raw);if(raw&&!value)return;manualDate=value;void withLoading('Caricamento orari…',async()=>{await loadSchedule();if(tab==='map')await selectTab('map');});});
   for(const id of ['gtfs-line-filter','gtfs-machine-filter','gtfs-duty-filter'])setupChoicePicker(id,{allowEmpty:true});
   if(history.state?.[tripHistoryKey]){const state={...history.state};delete state[tripHistoryKey];history.replaceState(state,'',location.href);}
   window.addEventListener('popstate',restoreTripNavigation,true);

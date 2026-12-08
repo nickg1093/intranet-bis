@@ -1,4 +1,4 @@
-import {setupShiftPickers,formatDate,toIsoDate} from './shift-pickers.js';
+import {setupShiftPickers,formatDate,toIsoDate} from './shift-pickers.js?v=4';
 import {beginAction,showNotice} from './ui-feedback.js';
 const $=id=>document.getElementById('catalog-report-'+id);
 const fields=['linea','codice','inizio','fine','ore_retribuite','turno_macchina','pontile_cambio','cavana','attivita','valido_dal','valido_al'];
@@ -12,7 +12,7 @@ async function api(url,body){
 function error(message=''){$('error').textContent=message;$('error').hidden=!message;}
 function fill(turn={}){
  $('form').reset();error();for(const name of fields)$(name).value=dates.has(name)?formatDate(turn[name]||'')||'':turn[name]||'';
- for(const name of dates)$(name).required=mode==='admin';
+ for(const name of dates)$(name).required=false;
  $('submit').querySelector('span').textContent=mode==='admin'?'Approva e pubblica':'Invia segnalazione';
  $('reject').hidden=mode!=='admin';$('form').hidden=false;
 }
@@ -32,7 +32,7 @@ function renderReports(items){
  const host=$('list');host.replaceChildren();
  const pending=items.filter(x=>x.status==='pending');
  $('status').textContent=pending.length?pending.length+' segnalazioni da verificare.':'Nessuna segnalazione in attesa.';
- for(const item of pending){const button=node('button',null,'shift-control catalog-report-choice');button.type='button';button.dataset.reportId=String(item.id);button.append(node('strong',item.turn.codice+' · '+item.turn.linea),node('span',item.turn.inizio+'–'+item.turn.fine+' · '+item.turn.ore_retribuite+' retribuite'));button.onclick=()=>{if(busy)return;selected=item.id;fill(item.turn);$('help').textContent='Verifica i dati sul prospetto aziendale. L’approvazione aggiunge soltanto un intervallo non sovrapposto e non modifica i CSV originali. I campi facoltativi possono essere lasciati vuoti se non applicabili.';$('form').scrollIntoView({block:'start'});$('linea').focus();};host.append(button);}
+ for(const item of pending){const button=node('button',null,'shift-control catalog-report-choice');button.type='button';button.dataset.reportId=String(item.id);button.append(node('strong',item.turn.codice+' · '+item.turn.linea),node('span',item.turn.inizio+'–'+item.turn.fine+' · '+item.turn.ore_retribuite+' retribuite'));button.onclick=()=>{if(busy)return;selected=item.id;fill(item.turn);$('help').textContent='Verifica i dati sul prospetto aziendale. L’approvazione aggiunge soltanto un intervallo non sovrapposto e non modifica i CSV originali. Lascia vuoto «Valido dal» o «Valido al» per non imporre il relativo limite, come nel CSV. Controlla che la validità scelta sia corretta.';$('form').scrollIntoView({block:'start'});$('linea').focus();};host.append(button);}
 }
 async function loadReports(){
  const generation=epoch,sequence=++loadSequence;$('status').textContent='Caricamento segnalazioni…';$('list').replaceChildren();$('form').hidden=true;selected=null;
@@ -57,7 +57,7 @@ export async function openCatalogReports(id=null){
  if(id!==null){const button=[...$('list').querySelectorAll('[data-report-id]')].find(n=>Number(n.dataset.reportId)===id);if(!button){$('status').textContent='Segnalazione già gestita o non disponibile.';return;}button.click();}
 }
 export function initCatalogReports(){
- closePickers=setupShiftPickers([['catalog-report-inizio','time'],['catalog-report-fine','time'],['catalog-report-valido_dal','date'],['catalog-report-valido_al','date']]);
+ closePickers=setupShiftPickers([['catalog-report-inizio','time'],['catalog-report-fine','time'],['catalog-report-ore_retribuite','duration'],['catalog-report-valido_dal','date'],['catalog-report-valido_al','date']]);
  $('close').addEventListener('click',close);$('dialog').addEventListener('cancel',e=>{e.preventDefault();close();});
  document.getElementById('admin-catalog-reports').addEventListener('click',()=>void openCatalogReports());
  $('reload').addEventListener('click',()=>{if(!busy)void loadReports();});
