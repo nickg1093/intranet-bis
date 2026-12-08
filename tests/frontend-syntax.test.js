@@ -73,7 +73,8 @@ test('historical meteo opens with 3 hour chart without reducing 48 hour retentio
   const script = readFileSync(join(process.cwd(), 'public', 'js', 'meteo-history-ui.js'), 'utf8');
   assert.ok(script.includes('const hoursAvailable = [3, 6, 12, 24, 48];'));
   assert.match(script, /hours: 3,\s*mode: 'chart'/);
-  assert.ok(script.includes("choices(hourSelect, hoursAvailable.map(n => [String(n), String(n) + ' ore']), '3');"));
+  assert.ok(script.includes("choices(hourSelect,hoursAvailable.map(n=>[String(n),String(n)+' ore']),String(state[key].hours));"));
+  assert.match(script,/setupChoicePicker\(select\.id\)/);
 });
 
 

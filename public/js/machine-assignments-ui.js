@@ -204,13 +204,13 @@ function updateEditorFields(){
  $('machine-target-field').hidden=op==='add';$('machine-anchor-fields').hidden=op!=='add';
  $('machine-anchor-field').hidden=op!=='add'||kind!=='departure';
  $('machine-time-fields').hidden=op!=='add'||kind!=='time';
- $('machine-boat-field').hidden=op==='remove';$('machine-boat').required=false;
- $('machine-anchor').required=false;
- $('machine-target').required=false;
+ $('machine-boat-field').hidden=op==='remove';$('machine-boat').required=op!=='remove';
+ $('machine-anchor').required=op==='add'&&kind==='departure';
+ $('machine-target').required=op!=='add';
  $('machine-time').required=op==='add'&&kind==='time';
  if(kind==='departure')selectOptions((editor.plan.options||[]).filter(o=>o.kind==='departure'&&(editor.plan.permissions?.assign||o.second!==editor.plan.from)));
  if(op==='correct'){$('machine-boat').value=String(editor.plan.bands.find(b=>b.from===Number($('machine-target').value))?.boat_id||'');}
- syncChoicePicker('machine-boat');
+ for(const id of ['machine-boat','machine-anchor','machine-target'])syncChoicePicker(id);
  pending=null;$('machine-editor-preview').hidden=true;$('machine-editor-confirm').hidden=true;$('machine-editor-submit').hidden=false;
 }
 async function openEditor(button){

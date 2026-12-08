@@ -24,7 +24,7 @@ import { loadVisibility } from './visibility.js?v=5';
 import { moseEventTime } from './mose-event.js';
 import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded,handleScheduleBack } from './schedule-ui.js?v=19';
 import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=7';
-import { refreshTransitAlerts, setAssignmentRole, refreshAssignmentsIfNeeded } from './machine-assignments-ui.js?v=19';
+import { refreshTransitAlerts, setAssignmentRole, refreshAssignmentsIfNeeded } from './machine-assignments-ui.js?v=20';
 import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=85';
 import { askConfirm, showNotice, beginAction, withLoading } from './ui-feedback.js';
 import { initOnboarding } from './onboarding.js?v=11';
