@@ -47,7 +47,7 @@ const documentFixture=await import('./document-store-fixture.mjs').catch(e=>{if(
 if(documentFixture){const {setDocumentStoreForTest}=await import('../src/services/documents-store.js');const store=documentFixture.makeDocumentFixture().store;setDocumentStoreForTest(store);// Permission-only data must not change the order or counts in other browser audits.
 if(process.env.QA_PERMISSION_FIXTURE==='1'){await store.upload(0,{title:'Bozza QA permessi',visible:false},documentFixture.PNG);await store.upload(1,{title:'Documento pubblico QA',visible:true},documentFixture.PNG);}}
 await syncBoatsFromCsv(db,path.join(root,'resources/boats.csv'));
-for(const [matricola,role,profession] of [['DEMO','admin','captain'],['DEMO2','member','sailor'],['DEMO3','member','captain'],['DEMO4','member','inspector'],['BOATQA','admin','captain'],['BOATREAD','member','sailor'],['FRESHQA','member','captain'],...Array.from({length:16},(_,i)=>['QA'+String(i+1).padStart(2,'0'),'admin','captain'])]){
+for(const [matricola,role,profession] of [['DEMO','admin','captain'],['DEMO2','member','sailor'],['DEMO3','member','captain'],['DEMO4','member','inspector'],['BOATQA','admin','captain'],['BOATREAD','member','sailor'],['FRESHQA','member','captain'],['QANOTIFY','admin','captain'],...Array.from({length:16},(_,i)=>['QA'+String(i+1).padStart(2,'0'),'admin','captain'])]){
   const user=db.prepare(`INSERT INTO users(matricola,nome,cognome,email,password_hash,verified,approved_at,professional_role,role)
     VALUES(?,'Utente','Dimostrazione',?,?,1,CURRENT_TIMESTAMP,?,?)`).run(matricola,matricola+'@example.invalid',bcrypt.hashSync('DemoPassword!8',4),profession,role).lastInsertRowid;
   if(matricola==='FRESHQA')continue;
