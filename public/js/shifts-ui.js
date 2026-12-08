@@ -1,13 +1,13 @@
-import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=5';
+import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=7';
 import {boatSummary} from './machine-boat-display.js';
 import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js?v=5';
-import {openCatalogContribution} from './shift-catalog-reports-ui.js?v=66';
+import {openCatalogContribution} from './shift-catalog-reports-ui.js?v=67';
 import { getUiPreferences, refreshUiPreferences } from './preferences-ui.js?v=62';
 import { colorPreferenceKey } from './shift-colors.js?v=2';
 import { formatCivilDate } from './date-format.js';
 import { applyShiftColor, initShiftPalette, setShiftColorValue } from './shift-colors.js?v=2';
 // Calendario personale: tutte le richieste sono limitate all'utente della sessione sul server.
-import { formatDate, setupShiftPickers, toIsoDate } from './shift-pickers.js';
+import { formatDate, setupShiftPickers, toIsoDate } from './shift-pickers.js?v=5';
 import { repeatExamples } from './shift-repeat.js';
 import { MEAL_ALLOWANCE, calculateAllowances } from './shift-allowances.js';
 import { showNotice, beginAction, withLoading } from './ui-feedback.js';
@@ -23,6 +23,7 @@ const pad = n => String(n).padStart(2, '0');
 const fmt = n => n == null ? 'Da completare' : `${n < 0 ? '−' : ''}${Math.floor(Math.abs(n) / 60)}:${pad(Math.abs(n) % 60)}`;
 const durationLabel = n => n == null ? 'Da completare' : `${n < 0 ? '−' : ''}${Math.floor(Math.abs(n) / 60)} ore e ${Math.abs(n) % 60} minuti`;
 const decimalHours = n => n == null ? 'Da completare' : `${new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n / 60)} ore`;
+const durationInput = n => Number.isSafeInteger(n)&&n>=0&&n<1440 ? pad(Math.floor(n/60))+':'+pad(n%60) : '';
 const paid = value => { const match = /^(\d{1,2}):([0-5]\d)$/.exec(value); return match ? Number(match[1]) * 60 + Number(match[2]) : NaN; };
 const span = () => { const start = paid(el('shift-start').value), end = paid(el('shift-end').value); return Number.isFinite(start) && Number.isFinite(end) && start !== end ? (end <= start ? end + 1440 : end) - start : NaN; };
 const summaryGroups = [
@@ -222,7 +223,7 @@ function reset() {
   el('shift-form').reset(); syncChoicePicker('shift-kind');el('shift-id').value = ''; setDate('shift-date', selected);
   el('shift-id').dataset.series = '';
   preferenceIdentity=null;explicitColor=false;el('shift-color').value = 'blue';refreshPalette();
-  el('shift-review-scope').value = 'single';
+  el('shift-review-scope').value = 'single';syncChoicePicker('shift-review-scope');
   el('shift-paid').dataset.reduction = '0';
   el('shift-follow-catalog').checked = false;
   extrasAutomatic = true;
@@ -440,7 +441,7 @@ function edit(item) {
   reset(); setPane('editor');
   el('shift-id').dataset.series = item.series_id || '';
   for (const [id, value] of Object.entries({ 'shift-id': item.id, 'shift-date': item.shift_date, 'shift-kind': item.kind || 'work', 'shift-code': ['work', 'missed_rest'].includes(item.kind) && !['Turno libero', 'Mancato riposo'].includes(item.code) ? item.code : '',
-    'shift-start': item.start_time, 'shift-end': item.end_time, 'shift-paid': ['work', 'missed_rest'].includes(item.kind) ? fmt(item.paid_minutes) : '',
+    'shift-start': item.start_time, 'shift-end': item.end_time, 'shift-paid': ['work', 'missed_rest'].includes(item.kind) ? durationInput(item.paid_minutes) : '',
     'shift-note': item.note })) el(id).value = value;
   setShiftColorValue(el('shift-color'),item.color);
   preferenceIdentity=colorPreferenceKey(item.kind,item.code);explicitColor=true;syncChoicePicker('shift-kind');
@@ -453,7 +454,7 @@ function edit(item) {
   el('shift-paid').dataset.reduction = String(Math.max(0, span() - item.paid_minutes));
   toggleKind();
   el('shift-follow-catalog').checked = false;
-  el('shift-review-scope').querySelector('[value="future"]').disabled = !item.series_id;
+  el('shift-review-scope').querySelector('[value="future"]').disabled = !item.series_id;syncChoicePicker('shift-review-scope');
 }
 function bindShiftDeletion(item, remove, host) {
   const confirmation=detailNode('div','','shift-delete-confirm');
@@ -467,11 +468,11 @@ function bindShiftDeletion(item, remove, host) {
   const approve=detailNode('button','Conferma eliminazione','btn btn-primary'); approve.type='button';
   const cancel=detailNode('button','Annulla','shift-control'); cancel.type='button';
   const actions=detailNode('div','','shift-form-actions'); actions.append(approve,cancel);
-  confirmation.append(label,choice,message,actions); host.replaceChildren(confirmation);
+  const field=detailNode('div','','field');field.append(label,choice);confirmation.append(field,message,actions); host.replaceChildren(confirmation);setupChoicePicker(choice.id);
   const describe=()=>{ message.textContent=choice.value==='future' ? 'Eliminare anche i turni successivi della stessa serie?' :
     choice.value==='future_code' ? `Eliminare tutti i turni ${item.code} da questa data in poi, anche in altre serie?` : 'Eliminare solo questo turno?'; };
   choice.addEventListener('change',describe);
-  remove.onclick=()=>{ choice.value='single'; describe(); confirmation.hidden=false; choice.focus(); };
+  remove.onclick=()=>{ choice.value='single'; describe(); confirmation.hidden=false; syncChoicePicker(choice.id);el(choice.id+'-trigger').focus(); };
   cancel.addEventListener('click',()=>{ confirmation.hidden=true; remove.focus(); });
   approve.addEventListener('click',async()=>{
     const finish=beginAction(approve,'Eliminazione…',[choice,cancel,remove,el('shift-preview-close'),el('shift-preview-edit')]);
@@ -490,7 +491,7 @@ function bindShiftDeletion(item, remove, host) {
 }
 export function activateShifts(user) { professionalRole = user?.professional_role || 'sailor'; catalogReportAllowed=Boolean(user?.catalog_report); if (!initialized) init(); else void refreshCatalog(); return load(); }
 export function refreshActiveShifts(user) { if(user&&catalogReportAllowed!==Boolean(user.catalog_report)){catalogReportAllowed=Boolean(user.catalog_report);if(initialized){closePreview(false);el('shift-report-missing').hidden=true;}} if (initialized) load({ silent: true }); }
-function closeCodeOptions() { el('shift-code-options').hidden = true; el('shift-code').setAttribute('aria-expanded', 'false'); }
+function closeCodeOptions() { el('shift-code-options').hidden = true; el('shift-code').setAttribute('aria-expanded', 'false');el('shift-code-toggle').setAttribute('aria-expanded','false'); }
 const catalogValid=(item,date)=>!date || (!item.valido_dal || date>=item.valido_dal) && (!item.valido_al || date<=item.valido_al);
 function showCodeOptions() {
   const host = el('shift-code-options'); host.replaceChildren();
@@ -503,7 +504,8 @@ function showCodeOptions() {
     button.addEventListener('click', () => { el('shift-code').value = item.codice; applyTemplateFromCatalog();suggestPreferredColor(); closeCodeOptions(); el('shift-start').focus(); });
     host.append(button);
   }
-  host.hidden = matches.length === 0; el('shift-code').setAttribute('aria-expanded', String(matches.length > 0));
+  if(!matches.length){const empty=detailNode('p','Nessun turno trovato. Puoi inserire il codice manualmente.','muted');host.append(empty);}
+  host.hidden=false;el('shift-code').setAttribute('aria-expanded','true');el('shift-code-toggle').setAttribute('aria-expanded','true');
 }
 const baseExtraIds={meal:'shift-meal'};
 function fillAllowanceFields(flags) {
@@ -561,7 +563,7 @@ function refreshCatalog(initial=false){
 }
 function init() {
   initialized = true;
-  setupShiftPickers();setupChoicePicker('shift-kind');
+  setupShiftPickers();setupChoicePicker('shift-kind');setupChoicePicker('shift-review-scope');
   refreshPalette=initShiftPalette(el('shift-color'),el('shift-color-palette'),()=>getUiPreferences().colors);
   el('shift-color').addEventListener('change',()=>{explicitColor=true;});
   document.addEventListener('uipreferenceschange',()=>{
@@ -595,15 +597,18 @@ function init() {
   void refreshCatalog(true);
   el('shift-kind').addEventListener('change', () => { toggleKind();applyTemplateFromCatalog();suggestPreferredColor(); });
   el('shift-code').addEventListener('focus', showCodeOptions);
+  el('shift-code-toggle').addEventListener('click',()=>{if(el('shift-code-options').hidden){showCodeOptions();el('shift-code-options').querySelector('button')?.focus({preventScroll:true});}else closeCodeOptions();});
+  el('shift-code-options').addEventListener('keydown',e=>{const a=[...el('shift-code-options').querySelectorAll('button')],i=a.indexOf(document.activeElement);if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeCodeOptions();el('shift-code-toggle').focus();}else if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)&&a.length){e.preventDefault();a[e.key==='Home'?0:e.key==='End'?a.length-1:(i+(e.key==='ArrowDown'?1:-1)+a.length)%a.length].focus();}});
   el('shift-code').addEventListener('input', () => { showCodeOptions(); applyTemplateFromCatalog();suggestPreferredColor(); });
   el('shift-date').addEventListener('change', applyTemplateFromCatalog);
   el('shift-code').addEventListener('keydown', event => { if (event.key === 'Escape') closeCodeOptions(); });
-  document.addEventListener('click', event => { if (!event.target.closest('.shift-code-search')) closeCodeOptions(); });
+  document.addEventListener('pointerdown', event => { if (!event.target.closest('.shift-code-search')) closeCodeOptions(); });
+  el('shift-code').closest('.shift-code-search').addEventListener('focusout',event=>{if(!event.currentTarget.contains(event.relatedTarget))closeCodeOptions();});
   el('shift-paid').addEventListener('input', () => { el('shift-follow-catalog').checked = false; const amount = paid(el('shift-paid').value); if (Number.isFinite(amount)) el('shift-paid').dataset.reduction = String(Math.max(0, span() - amount)); if (!el('shift-id').value && el('shift-kind').value === 'work') applyAutomaticAllowances(); });
   for (const id of ['shift-start', 'shift-end']) el(id).addEventListener('change', () => {
     el('shift-follow-catalog').checked = false;
     const duration = span(), reduction = Number(el('shift-paid').dataset.reduction || 0);
-    if (Number.isFinite(duration) && el('shift-paid').value) el('shift-paid').value = fmt(Math.max(0, duration - reduction));
+    if (Number.isFinite(duration) && el('shift-paid').value) el('shift-paid').value = durationInput(Math.max(0, duration - reduction));
     if (!el('shift-id').value && el('shift-kind').value === 'work') applyAutomaticAllowances();
   });
   document.querySelectorAll('[data-shift-summary]').forEach(button => button.addEventListener('click', () => {
@@ -630,6 +635,9 @@ function init() {
   el('shift-form').addEventListener('submit', async event => {
     event.preventDefault();
     if(reviewPreparing||pendingShiftSave)return;
+    closeCodeOptions();
+    if(!dateValue('shift-date')){showNotice('Inserisci una data di calendario valida.','error');el('shift-date').focus();return;}
+    if(['work','missed_rest'].includes(el('shift-kind').value)&&(!Number.isFinite(span())||span()<=0||(el('shift-paid').value&&(!Number.isFinite(paid(el('shift-paid').value))||paid(el('shift-paid').value)>span())))){showNotice('Controlla orari e ore retribuite: la durata deve essere positiva e le ore retribuite non possono superarla.','error');return;}
     // Do not save an accidental default while the account preferences are
     // still arriving. An explicit color (including an existing shift) is kept.
     if(!explicitColor){

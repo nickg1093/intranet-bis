@@ -1,9 +1,9 @@
 import {initDetailDialogs,closeDetailDialog} from './detail-dialog.js?v=2';
 import {initHeaderNavigation} from './header-navigation.js?v=2';
-import {activateOrdinances} from './ordinances-ui.js?v=8';
+import {activateOrdinances} from './ordinances-ui.js?v=9';
 import {applyAccountTheme,fetchThemeAccount,saveAccountTheme} from './account-theme.js?v=60';
 import {beginAction,showNotice} from './ui-feedback.js';
-import {initGuide} from './guide-ui.js?v=1';
+import {initGuide} from './guide-ui.js?v=7';
 initHeaderNavigation();
 initDetailDialogs();
 for(const id of ['ordinances-back','ordinances-home'])document.getElementById(id).addEventListener('click',event=>{if(closeDetailDialog())event.preventDefault();});

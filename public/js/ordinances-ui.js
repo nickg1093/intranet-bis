@@ -1,4 +1,4 @@
-import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=5';
+import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=7';
 import {declaredGroup,groupLabels,localDay} from './ordinances-periods.js?v=3';
 import {selectRecords,availableZones,zonesOf,resultCounts,analysisOf,displayNumber,searchCoverage,textMatches} from './ordinances-consultation.js?v=3';
 let initialized=false,flight=null,data=null,visibleLimit=20,loadState='idle',generation=0,queued=false,debounce=null;

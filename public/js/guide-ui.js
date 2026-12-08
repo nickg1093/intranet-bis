@@ -1,5 +1,5 @@
 // Read-only guide. No operational API, synthetic clicks, preference or consent writes.
-import {guideGroups} from './guide-catalog.js?v=5';
+import {guideGroups} from './guide-catalog.js?v=6';
 import {openDetailDialog,closeDetailDialog} from './detail-dialog.js?v=2';
 
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};

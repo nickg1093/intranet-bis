@@ -70,3 +70,5 @@ Non riscrivere gli archivi esistenti o cancellare le righe storiche. I turni per
 ## Flotta e indennità
 
 Anche `boats.csv` (ed eventuale `boats.columns.json`) viene pubblicato automaticamente senza deploy, separatamente dal pacchetto turni. `shift-allowances.csv` è già parte del pacchetto turni e viene ricaricato insieme al catalogo. Non modificare direttamente `seasonal-data`. Le colonne aggiuntive della flotta non richiedono un JSON di configurazione; le nuove regole di indennità si applicano secondo date e condizioni definite nel CSV. Riaprire la sezione dopo che il workflow ha confermato il consumo su Render.
+
+Nelle segnalazioni e nella loro approvazione in app, `valido_dal` e `valido_al` sono facoltativi come nel CSV. Un estremo vuoto non impone alcun limite in quella direzione; entrambi vuoti significano validità senza limiti. Restano i controlli di sovrapposizione e di cambi turno futuri già attivi.

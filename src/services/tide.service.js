@@ -1,4 +1,6 @@
 import {withReserve,enabled as hubEnabled} from './hub-reserve.js';
+import {createSourceLog} from './source-log.js';
+const forecastLog=createSourceLog('Previsione Centro Maree');
 import {readHistory} from './hub-history.js';
 /**
  * Lettura marea dal feed open data del Centro Maree.
@@ -317,6 +319,7 @@ async function refreshOfficialForecast(now) {
     const serialized = JSON.stringify(fresh.rows);
     db.prepare(`INSERT INTO app_settings (key, value) VALUES (?, ?)
       ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE value <> excluded.value`).run(FORECAST_CACHE_KEY, serialized);
+    forecastLog.success();
     return { points: fresh.parsed, cached: false };
   } catch (error) {
     try {
@@ -326,6 +329,7 @@ async function refreshOfficialForecast(now) {
       const serialized=JSON.stringify(web.rows);
       db.prepare(`INSERT INTO app_settings (key, value) VALUES (?, ?)
         ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE value <> excluded.value`).run(FORECAST_CACHE_KEY,serialized);
+      forecastLog.success();
       return {points:parsed,cached:false};
     } catch { /* use only the last valid official bulletin */ }
     try {
@@ -334,10 +338,11 @@ async function refreshOfficialForecast(now) {
       if(saved.length && saved[0].issuedAt>parsed[0].issuedAt)throw Error('Bollettino ACTV precedente');
       db.prepare(`INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE value<>excluded.value`)
         .run(FORECAST_CACHE_KEY,JSON.stringify(actv.rows));
+      forecastLog.success();
       return {points:parsed,cached:false};
     } catch { /* preserve the last valid bulletin with its original issue */ }
+    if(!error.cooldown)forecastLog.failure(error.message);
     if (saved.length) return { points: saved, cached: true };
-    console.warn('Previsione Centro Maree:', error.message);
     return { points: [], cached: false };
   }
 }

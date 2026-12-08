@@ -1,9 +1,10 @@
-import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=5';
+import {setupShiftPickers,formatDate,toIsoDate} from './shift-pickers.js?v=5';
+import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=7';
 import {crewCodesHTML} from './crew-ui.js?v=5';
 import { withLoading } from './ui-feedback.js';
 import { formatCivilDate } from './date-format.js';
 import { futureDepartures, groupTripsByDestination, hhmm, routeStyle, secondsForService, secondsOf, veniceClock } from './schedule-motion.js';
-import { getTripAlerts, initMachineAssignments, refreshAssignmentsIfNeeded, refreshTransitAlerts } from './machine-assignments-ui.js?v=18';
+import { getTripAlerts, initMachineAssignments, refreshAssignmentsIfNeeded, refreshTransitAlerts } from './machine-assignments-ui.js?v=20';
 import { transitAlertCopy } from './transit-alert-copy.js';
 import {boatAt} from './machine-boat-display.js';
 
@@ -123,17 +124,17 @@ async function refreshCurrentAssignments() {
 
 function closeStopSuggestions() {
   $('gtfs-stop-suggestions').hidden = true;
-  $('gtfs-stop-filter').setAttribute('aria-expanded', 'false');
+  $('gtfs-stop-filter').setAttribute('aria-expanded', 'false');$('gtfs-stop-filter-trigger').setAttribute('aria-expanded','false');
 }
 
-function renderStopSuggestions() {
+function renderStopSuggestions(all=false) {
   const input = $('gtfs-stop-filter'), list = $('gtfs-stop-suggestions');
   const query = input.value.trim().toLocaleLowerCase('it');
-  const matches = query ? stopNames.filter(name => name.toLocaleLowerCase('it').includes(query)).slice(0, 10) : [];
+  const matches = query ? stopNames.filter(name => name.toLocaleLowerCase('it').includes(query)).slice(0, 10) : all?stopNames:[];
   list.innerHTML = matches.length ? matches.map(name => `<button type="button" role="option" data-stop-name="${esc(name)}" aria-selected="${name.toLocaleLowerCase('it') === query}"><span>${esc(name)}</span></button>`).join('')
     : `<p class="muted">${query ? 'Nessuna fermata trovata.' : 'Scrivi il nome della fermata per cercare.'}</p>`;
   list.hidden = false;
-  input.setAttribute('aria-expanded', 'true');
+  input.setAttribute('aria-expanded', 'true');$('gtfs-stop-filter-trigger').setAttribute('aria-expanded','true');
 }
 
 function renderList() {
@@ -215,7 +216,7 @@ async function loadSchedule() {
    if(earlier?.available&&(!data.dataRevision||earlier.dataRevision===data.dataRevision)&&earlier.trips.some(t=>(secondsOf(t.terminus?.time||t.departureTime)??-1)>second)){data=earlier;date=earlier.serviceDate;}
   }
   if(request!==scheduleRequest)return;
-  $('gtfs-service-date').value=date;
+  $('gtfs-service-date').value=formatDate(date);
   schedule = data; loadedAt = Date.now();
   const sourceState = $('gtfs-source-state');
   sourceState.dataset.state = data.available ? 'current' : 'unavailable';
@@ -288,8 +289,8 @@ async function openTripOnMap(tripId, serviceDate, origin) {
 }
 
 export function initSchedule() {
-  initMachineAssignments(applyAssignments);
-  $('gtfs-service-date').addEventListener('change',()=>{manualDate=$('gtfs-service-date').value;void withLoading('Caricamento orari…',async()=>{await loadSchedule();if(tab==='map')await selectTab('map');});});
+  initMachineAssignments(applyAssignments);setupShiftPickers([['gtfs-service-date','date']]);
+  $('gtfs-service-date').addEventListener('change',()=>{const raw=$('gtfs-service-date').value;const value=toIsoDate(raw);if(raw&&!value)return;if(value===manualDate)return;manualDate=value;void withLoading('Caricamento orari…',async()=>{await loadSchedule();if(tab==='map')await selectTab('map');});});
   for(const id of ['gtfs-line-filter','gtfs-machine-filter','gtfs-duty-filter'])setupChoicePicker(id,{allowEmpty:true});
   if(history.state?.[tripHistoryKey]){const state={...history.state};delete state[tripHistoryKey];history.replaceState(state,'',location.href);}
   window.addEventListener('popstate',restoreTripNavigation,true);
@@ -318,7 +319,8 @@ export function initSchedule() {
     if (!$('gtfs-stop-suggestions').hidden) renderStopSuggestions();
   });
   const stopInput = $('gtfs-stop-filter'), suggestions = $('gtfs-stop-suggestions');
-  stopInput.addEventListener('focus', renderStopSuggestions);
+  $('gtfs-stop-filter-trigger').addEventListener('click',()=>{if(suggestions.hidden){renderStopSuggestions(true);suggestions.querySelector('button')?.focus({preventScroll:true});}else closeStopSuggestions();});
+  stopInput.addEventListener('focus', ()=>renderStopSuggestions());
   stopInput.addEventListener('input', () => { visibleCount = 35; renderList(); renderStopSuggestions(); });
   stopInput.addEventListener('keydown', event => {
     if (event.key === 'Escape') { closeStopSuggestions(); return; }

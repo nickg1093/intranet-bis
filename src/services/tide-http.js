@@ -9,7 +9,7 @@ export function createTideHttp({ fetchImpl = (...args) => fetch(...args), now = 
     let state = states.get(url);
     if (!state) states.set(url, state = { failures:0, nextAt:0, hosts:new Map() });
     if (state.pending) return state.pending.then(validate);
-    if (now() < state.nextAt) return Promise.reject(new Error('Fonte in attesa del prossimo tentativo'));
+    if (now() < state.nextAt) return Promise.reject(Object.assign(new Error('Fonte in attesa del prossimo tentativo'),{cooldown:true,retryAt:state.nextAt}));
     state.pending = (async () => {
       let lastError;
       for (const candidate of [url, url.replace('://dati.', '://www.dati.')]) {

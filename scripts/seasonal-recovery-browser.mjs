@@ -25,7 +25,7 @@ async function panel(p){
 }
 async function geometry(p,selector,label){
  const el=p.locator(selector);await el.waitFor();await el.scrollIntoViewIfNeeded();
- const g=await el.evaluate(n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,viewport:innerWidth,client:n.clientWidth,scroll:n.scrollWidth,doc:document.documentElement.scrollWidth};});
+ const g=await el.evaluate(n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,viewport:innerWidth,client:n.clientWidth,scroll:n.scrollWidth,doc:document.documentElement.scrollWidth,overflow:[...n.querySelectorAll('*')].filter(e=>e.getClientRects().length&&e.getBoundingClientRect().right>r.right+2).map(e=>({id:e.id,tag:e.tagName,cls:String(e.className),right:e.getBoundingClientRect().right})).slice(0,12)};});
  assert.ok(g.left>=-1&&g.right<=g.viewport+1&&g.scroll<=g.client+2&&g.doc<=g.viewport+2,label+' '+JSON.stringify(g));
  await p.screenshot({path:out+'/'+label+'.png'});checks.push({label,geometry:g});
 }
@@ -62,7 +62,7 @@ try{
  await geometry(other.p,'#admin-seasonal-tools','1280-light-deduplicated');await other.p.locator('#admin-seasonal-cancel').click();
  await other.p.setViewportSize({width:320,height:844});await other.p.evaluate(()=>document.documentElement.style.fontSize='200%');
  await geometry(other.p,'#admin-seasonal-tools','320-light-200-panel');
- const buttons=await other.p.locator('#admin-seasonal-tools .btn > span').evaluateAll(nodes=>nodes.filter(n=>n.getClientRects().length).map(n=>{const r=n.closest('button').getBoundingClientRect(),range=document.createRange();range.selectNodeContents(n);return {label:n.textContent,inside:[...range.getClientRects()].every(t=>t.left>=r.left+2&&t.right<=r.right-2)};}));
+ const buttons=await other.p.locator('#admin-seasonal-tools .btn > span').evaluateAll(nodes=>nodes.filter(n=>n.getClientRects().length).map(n=>{const r=n.closest('button,summary').getBoundingClientRect(),range=document.createRange();range.selectNodeContents(n);return {label:n.textContent,inside:[...range.getClientRects()].every(t=>t.left>=r.left+2&&t.right<=r.right-2)};}));
  assert.ok(buttons.length>=3&&buttons.every(x=>x.inside),JSON.stringify(buttons));
  await other.p.locator('#admin-seasonal-check').click();await other.p.locator('.ui-confirm').getByRole('button',{name:'Verifica aggiornamenti',exact:true}).click();
  await other.p.locator('#admin-seasonal-status').filter({hasText:'Dati invariati'}).waitFor();

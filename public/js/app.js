@@ -1,13 +1,14 @@
-import {initPermissionPanel,openUserPermissions,closePermissionPanel} from './permissions-ui.js?v=3';
+import {initFormValidation} from './form-validation-ui.js?v=1';
+import {initPermissionPanel,openUserPermissions,closePermissionPanel} from './permissions-ui.js?v=4';
 import {initCrewUI} from './crew-ui.js?v=5';
-import {initDocuments,activateDocuments,deactivateDocuments,endDocumentSession,revealPublishedDocument} from './documents-ui.js?v=6';
+import {initDocuments,activateDocuments,deactivateDocuments,endDocumentSession,revealPublishedDocument} from './documents-ui.js?v=7';
 import {initDetailDialogs,openDetailDialog,closeDetailDialog} from './detail-dialog.js?v=2';
 import {initHeaderNavigation} from './header-navigation.js?v=2';
 import {initNotifications,setNotificationUser,refreshNotifications} from './notifications-ui.js?v=73';
-import {initCatalogReports,openCatalogReports,updateCatalogContributionAccess} from './shift-catalog-reports-ui.js?v=66';
+import {initCatalogReports,openCatalogReports,updateCatalogContributionAccess} from './shift-catalog-reports-ui.js?v=67';
 import {initSwapActivity,setSwapActivityUser,clearSwapActivityNotice} from './shift-swap-activity.js?v=66';
 import { formatInstant } from './date-format.js';
-import { activateSwapView, deactivateSwapView, handleSwapBack, requestSwapHome, openNotificationProposal } from './shift-swaps-ui.js?v=92';
+import { activateSwapView, deactivateSwapView, handleSwapBack, requestSwapHome, openNotificationProposal } from './shift-swaps-ui.js?v=94';
 import {applyAccountTheme,fetchThemeAccount,saveAccountTheme} from './account-theme.js?v=60';
 import { tideCategory } from './tide-category.js';
 import { initUiPreferences,setPreferenceAccount } from './preferences-ui.js?v=62';
@@ -19,12 +20,12 @@ import { initDisclosures } from './disclosures.js';
 import { initDialogFocus } from './dialog-focus.js';
 import { initAppUpdates } from './app-update.js';
 import { renderTideChart } from './tide-chart.js?v=2';
-import { loadVisibility } from './visibility.js?v=4';
+import { loadVisibility } from './visibility.js?v=5';
 import { moseEventTime } from './mose-event.js';
-import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded,handleScheduleBack } from './schedule-ui.js?v=18';
-import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=5';
-import { refreshTransitAlerts, setAssignmentRole, refreshAssignmentsIfNeeded } from './machine-assignments-ui.js?v=18';
-import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=83';
+import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded,handleScheduleBack } from './schedule-ui.js?v=20';
+import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=7';
+import { refreshTransitAlerts, setAssignmentRole, refreshAssignmentsIfNeeded } from './machine-assignments-ui.js?v=20';
+import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=85';
 import { askConfirm, showNotice, beginAction, withLoading } from './ui-feedback.js';
 import { initOnboarding } from './onboarding.js?v=11';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';
@@ -44,7 +45,7 @@ function syncReportProtection() {
 
 document.addEventListener('DOMContentLoaded', () => {
   initContentGuard();
-  initDisclosures();
+  initDisclosures();initFormValidation();
   initDetailDialogs();
   document.querySelector('.legal-footer a')?.addEventListener('click',event=>{if(event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();const url=new URL(event.currentTarget.href);url.searchParams.set('return','app');history.replaceState({...history.state,aliLegalReturn:{view:new URL(location.href).searchParams.get('view'),interval:document.getElementById('tide-interval').value,scroll:window.scrollY}},'',location.href);location.assign(url);});
   initCrewUI();
@@ -281,7 +282,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('admin-search').addEventListener('input', renderAdminUsers);
   document.getElementById('admin-show-inactive').addEventListener('change', renderAdminUsers);
-  initAdminEditor();initPermissionPanel();initAssistedOtp();initRegistrationAttempts();initSeasonalRecovery();
+  setupChoicePicker('rep-boat-id',{search:true});initAdminEditor();initPermissionPanel();initAssistedOtp();initRegistrationAttempts();initSeasonalRecovery();
 
   document.getElementById('fleet-tab-vessel').addEventListener('click', () => showFleetTab('vessel'));
   document.getElementById('fleet-tab-reports').addEventListener('click', () => showFleetTab('reports'));
@@ -767,11 +768,14 @@ function closeVesselSuggestions() {
   for (const key of ['vessel', 'tide-vessel']) {
     document.getElementById(`${key}-suggestions`).hidden = true;
     document.getElementById(`${key}-query`).setAttribute('aria-expanded', 'false');
+    document.getElementById(`${key}-query-trigger`).setAttribute('aria-expanded','false');
   }
 }
 
 function bindVesselSearch(input, list) {
   const key = input.id === 'vessel-query' ? 'vessel' : 'tide-vessel';
+  const trigger=document.getElementById(input.id+'-trigger');
+  trigger.addEventListener('click',()=>{if(list.hidden){renderVesselSuggestions(key);list.querySelector('button')?.focus({preventScroll:true});}else closeVesselSuggestions();});
   input.addEventListener('input', () => renderVesselSuggestions(key));
   input.addEventListener('focus', () => renderVesselSuggestions(key));
   input.addEventListener('keydown', event => {
@@ -798,6 +802,7 @@ function renderVesselSuggestions(key = 'vessel') {
     : `<p class="muted">${query ? 'Nessuna imbarcazione trovata.' : 'Nessuna preferita. Scrivi un nome per cercare.'}</p>`;
   list.hidden = false;
   input.setAttribute('aria-expanded', 'true');
+  document.getElementById(input.id+'-trigger').setAttribute('aria-expanded','true');
   list.querySelectorAll('button').forEach(button => button.addEventListener('click', () => selectBoat(Number(button.dataset.boatId))));
 }
 
@@ -954,6 +959,7 @@ document.getElementById('form-create-report').addEventListener('submit', async e
   event.preventDefault();
   const button = event.currentTarget.querySelector('[type="submit"]');
   const boatId = document.getElementById('rep-boat-id').value;
+  if(!boatId){document.getElementById('rep-boat-id-trigger')?.focus();return;}
   const body = document.getElementById('rep-dettaglio').value.trim();
   if (!await askConfirm(`Pubblicare il messaggio per ${document.getElementById('rep-boat-id').selectedOptions[0].textContent}? Sarà visibile ai colleghi autorizzati.`, 'Pubblica')) return;
   const finish = beginAction(button, 'Pubblicazione…'); if (!finish) return;

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'intranet-nav-v143';
+const CACHE_NAME = 'intranet-nav-v144';
 const STATIC_ASSETS = [
   '/login.html',
   '/legal.html',
@@ -10,9 +10,11 @@ const STATIC_ASSETS = [
   '/js/app-update.js',
   '/js/app-update-core.js',
   '/js/ui-feedback.js',
-  '/js/guide-login.js?v=2',
-  '/js/guide-ui.js?v=6',
-  '/js/guide-catalog.js?v=5',
+  '/js/form-validation-ui.js?v=1',
+  '/css/unified-ui.css?v=25',
+  '/js/guide-login.js?v=3',
+  '/js/guide-ui.js?v=7',
+  '/js/guide-catalog.js?v=6',
   '/js/detail-dialog.js?v=2',
   '/icons/sprite.svg',
   '/icons/app-icon.svg?v=3',
@@ -53,7 +55,7 @@ self.addEventListener('fetch', event => {
   // Il service worker conserva solo l'interfaccia pubblica del login.
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin ||
-      !(url.pathname === '/login.html' || url.pathname === '/legal.html' || url.pathname === '/js/login.js' || url.pathname === '/js/password-controls.js' || url.pathname === '/js/theme-init.js' || ['/js/app-update.js','/js/app-update-core.js','/js/ui-feedback.js','/js/guide-login.js','/js/guide-ui.js','/js/guide-catalog.js','/js/detail-dialog.js'].includes(url.pathname) ||
+      !(url.pathname === '/login.html' || url.pathname === '/legal.html' || url.pathname === '/js/login.js' || url.pathname === '/js/password-controls.js' || url.pathname === '/js/theme-init.js' || ['/js/app-update.js','/js/app-update-core.js','/js/ui-feedback.js','/js/form-validation-ui.js','/js/guide-login.js','/js/guide-ui.js','/js/guide-catalog.js','/js/detail-dialog.js'].includes(url.pathname) ||
         (url.pathname === '/css/app.css' || url.pathname === '/css/unified-ui.css') || url.pathname.startsWith('/icons/') ||
         url.pathname === '/manifest.webmanifest')) return;
   event.respondWith(

@@ -1,9 +1,9 @@
-import {setupChoicePicker,syncChoicePicker,closeChoicePickers} from './choice-picker.js?v=5';
+import {setupChoicePicker,syncChoicePicker,closeChoicePickers} from './choice-picker.js?v=7';
 import {createBundleUI} from './shift-swap-bundles-ui.js?v=9';
-import {createSwapSheets} from './shift-swap-sheets.js?v=2';
+import {createSwapSheets} from './shift-swap-sheets.js?v=3';
 import {applyShiftColor} from './shift-colors.js?v=2';
 import {legacyBounds,validBounds,matchesTime} from './shift-swap-time.js?v=47';
-import { setupShiftPickers, toIsoDate, formatDate } from './shift-pickers.js?v=3';
+import { setupShiftPickers, toIsoDate, formatDate } from './shift-pickers.js?v=5';
 import { askConfirm as sharedConfirm, beginAction, withLoading, showNotice as sharedNotice } from './ui-feedback.js';
 // Keep feedback local to this feature and avoid obsolete stacked messages.
 let dismissNotice=null;
@@ -28,28 +28,10 @@ const monthMove=(m,n)=>{const d=new Date(m+'T12:00:00Z');d.setUTCMonth(d.getUTCM
 let linkedId=null,calendarEntryContext=null;
 const validLink=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)?value:null;
 let linkedItem=null,linkedChecked=false;
-const menus=[];
 function positionOptions(options,anchor){const rect=anchor.getBoundingClientRect(),v=window.visualViewport?.height||innerHeight;const below=v-rect.bottom-12,above=rect.top-12;const up=below<190&&above>below;options.classList.toggle('opens-up',up);options.style.maxHeight=Math.max(110,Math.min(340,up?above:below))+'px';}
-function setupMenu(id){
- const select=$(id),parent=select.parentElement,label=parent.querySelector('label');
- const wrap=node('div',null,'swap-menu'),trigger=node('button',null,'swap-menu-trigger'),options=node('div',null,'swap-menu-options');
- trigger.type='button';trigger.id=select.id+'-trigger';trigger.setAttribute('aria-haspopup','listbox');trigger.setAttribute('aria-controls',select.id+'-options');trigger.setAttribute('aria-expanded','false');
- options.id=select.id+'-options';options.setAttribute('role','listbox');options.hidden=true;
- if(label){label.htmlFor=trigger.id;label.id=select.id+'-label';trigger.setAttribute('aria-labelledby',label.id+' '+trigger.id+'-value');options.setAttribute('aria-labelledby',label.id);}
- const value=node('span');value.id=trigger.id+'-value';trigger.append(value,svg('chevron-down'));select.hidden=true;select.tabIndex=-1;wrap.append(trigger,options);parent.append(wrap);
- const close=(focus=false)=>{options.hidden=true;trigger.setAttribute('aria-expanded','false');if(focus)trigger.focus();};
- const sync=()=>{value.textContent=select.selectedOptions[0]?.textContent||'Seleziona';trigger.disabled=select.disabled;};
- const open=()=>{if(trigger.disabled)return;closeAllMenus();options.replaceChildren();
-  for(const opt of select.options){const b=node('button',null,'swap-menu-option');b.type='button';b.setAttribute('role','option');b.setAttribute('aria-selected',String(opt.selected));b.disabled=opt.disabled;b.append(node('span',opt.textContent));if(opt.selected)b.append(svg('check'));b.addEventListener('click',()=>{select.value=opt.value;sync();close(true);select.dispatchEvent(new Event('change',{bubbles:true}));});options.append(b);}
-  options.hidden=false;trigger.setAttribute('aria-expanded','true');positionOptions(options,trigger);const selected=options.querySelector('[aria-selected=true]:not(:disabled)')||options.querySelector('button:not(:disabled)');selected?.focus({preventScroll:true});if(selected)options.scrollTop=Math.max(0,selected.offsetTop-options.clientHeight/2);};
- trigger.addEventListener('click',()=>options.hidden?open():close(true));
- trigger.addEventListener('keydown',e=>{if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();open();}});
- options.addEventListener('keydown',e=>{const a=[...options.querySelectorAll('button:not(:disabled)')],i=a.indexOf(document.activeElement);if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(true);}else if(e.key==='Tab'){close(true);}else if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();a[e.key==='Home'?0:e.key==='End'?a.length-1:(i+(e.key==='ArrowDown'?1:-1)+a.length)%a.length]?.focus();}});
- select.addEventListener('change',sync);menus.push({wrap,close,sync,options,trigger});sync();
-}
-const sharedFilterIds=['filter-month','filter-kind','filter-line'];
-function closeAllMenus(){closeChoicePickers();for(const m of menus)m.close();closeCodeOptions();}
-function syncMenus(){for(const id of sharedFilterIds)syncChoicePicker($(id).id);for(const m of menus)m.sync();syncRosterControls();}
+const sharedFilterIds=['filter-month','filter-kind','filter-line','kind','wanted-line','wanted-code','roster-month'];
+function closeAllMenus(){closeChoicePickers();closeCodeOptions();}
+function syncMenus(){for(const id of sharedFilterIds)syncChoicePicker($(id).id);syncRosterControls();}
 const fmt=v=>formatDate(v)||'';
 const role=v=>v==='captain'?'Comandante':'Marinaio';
 const min=v=>v==null?'—':Math.floor(v/60)+'h '+String(v%60).padStart(2,'0')+'m';
@@ -290,7 +272,7 @@ function updateOfferFields(){
 }
 function showCodeOptions(all=false){
  if($('kind').value!=='work')return;
- for(const m of menus)m.close();
+ closeChoicePickers();
  const host=$('code-options'),date=toIsoDate($('from').value),q=all?'':$('code').value.trim().toUpperCase();
  const list=catalogFor(date).filter(t=>t.code.includes(q)||t.line.toUpperCase().includes(q)).sort((a,b)=>a.code.localeCompare(b.code,'it',{numeric:true}));
  host.replaceChildren();
@@ -313,6 +295,7 @@ function renderRestAlternatives(){
 }
 function formVisibility(){
  const manual=$('manual').checked;
+ $('from').required=true;for(const id of ['manual-start','manual-end','manual-paid','manual-declare'])$(id).required=manual;
  $('manual-wrap').hidden=false;$('manual-fields').hidden=!manual;if(manual){$('use-calendar').checked=false;chosenCalendar=null;closeCodeOptions();}
  $('to-wrap').hidden=true;$('from-wrap').hidden=false;for(const id of ['code','offer-start','offer-end','offer-paid'])$(id+'-wrap').hidden=manual;$('load-calendar').parentElement.hidden=false;$('calendar-link-wrap').hidden=manual||!data?.calendar;$('submit').disabled=false;
  const ownDate=toIsoDate($('from').value),wantedDate=toIsoDate($('wanted-from').value);if(!proposal)$('mode').value=wantedDate&&ownDate&&wantedDate!==ownDate?'rest':'same';
@@ -616,7 +599,7 @@ async function searchRoster(page=1){
 function syncRosterControls(){
  const mode=$('roster-mode').value,d=toIsoDate($('roster-date').value)||tomorrow(),minDate=tomorrow(),max=dayAdd(today(),366);
  $('roster-date-wrap').hidden=mode==='month';$('roster-month-wrap').hidden=mode!=='month';$('roster-date-label').textContent=mode==='week'?'Inizio settimana':'Data';$('roster-second-wrap').hidden=true;
- $('roster-month').value=monthStart(d);menus.find(m=>m.trigger.id==='swap-roster-month-trigger')?.sync();
+ $('roster-month').value=monthStart(d);syncChoicePicker('swap-roster-month');
  for(const b of $('roster-modes').querySelectorAll('[data-roster-mode]'))b.setAttribute('aria-pressed',String(b.dataset.rosterMode===mode));
  const first=mode==='month'?monthStart(d):d,last=mode==='month'?dayAdd(monthMove(first,1),-1):mode==='week'?dayAdd(d,6):d;
  const end=last>max?max:last;
@@ -765,13 +748,12 @@ function formChange(id){
  if(id==='from'){closeCodeOptions();const date=toIsoDate($('from').value);if(date&&$('mode').value==='same')$('wanted-from').value=fmt(date);if(date&&(!toIsoDate($('to').value)||toIsoDate($('to').value)<date))$('to').value=fmt(date);}
  if(!pending?.uncertain)pending=null;localError('form-error','');formVisibility();
 }
-const closePickers=setupShiftPickers([['swap-filter-date','date'],['swap-from','date'],['swap-wanted-from','date'],['swap-start','time'],['swap-end','time'],['swap-start-before','time'],['swap-filter-start','time'],['swap-filter-start-before','time'],['swap-filter-end','time'],['swap-roster-start','time'],['swap-roster-start-before','time'],['swap-roster-end','time'],['swap-roster-date','date'],['swap-rest-extra-date','date'],['swap-manual-start','time'],['swap-manual-end','time']]);
+const closePickers=setupShiftPickers([['swap-filter-date','date'],['swap-from','date'],['swap-wanted-from','date'],['swap-start','time'],['swap-end','time'],['swap-start-before','time'],['swap-filter-start','time'],['swap-filter-start-before','time'],['swap-filter-end','time'],['swap-roster-start','time'],['swap-roster-start-before','time'],['swap-roster-end','time'],['swap-roster-date','date'],['swap-rest-extra-date','date'],['swap-manual-start','time'],['swap-manual-end','time'],['swap-manual-paid','duration'],['swap-to','date'],['swap-wanted-to','date']]);
 for(let m=monthStart(tomorrow());m<=monthStart(dayAdd(today(),366));m=monthMove(m,1)){const label=monthLabel(m);$('filter-month').append(new Option(label,m.slice(5,7)+'/'+m.slice(0,4)));}
 for(let m=monthStart(tomorrow());m<=monthStart(dayAdd(today(),366));m=monthMove(m,1))$('roster-month').append(new Option(monthLabel(m),m));
 for(const id of sharedFilterIds)setupChoicePicker($(id).id,{allowEmpty:true});
-for(const id of ['kind','wanted-line','wanted-code','roster-month'])setupMenu(id);
-document.addEventListener('click',e=>{if(!e.target.closest('.shift-code-search'))closeCodeOptions();for(const m of menus)if(!m.wrap.contains(e.target))m.close();});
-function repositionMenus(){for(const m of menus)if(!m.options.hidden)positionOptions(m.options,m.trigger);if(!$('code-options').hidden)positionOptions($('code-options'),$('code'));}
+document.addEventListener('click',e=>{if(!e.target.closest('.shift-code-search'))closeCodeOptions();});
+function repositionMenus(){if(!$('code-options').hidden)positionOptions($('code-options'),$('code'));}
 window.addEventListener('resize',repositionMenus);window.visualViewport?.addEventListener('resize',repositionMenus);
 for(const id of ['accept','deny','revoke'])$(id).addEventListener('click',()=>run(()=>setConsent(id),$(id)));
 $('recovery-mine').addEventListener('click',()=>{tab='mine';setTabs();$('tab-mine').focus();});$('recovery-roster').addEventListener('click',()=>run(async()=>{tab='roster';setTabs();await loadRosterState();openRosterSharing();}));$('recovery-check').addEventListener('click',()=>run(recoverOperations,$('recovery-check')));$('recovery-dismiss').addEventListener('click',()=>run(dismissRecovery,$('recovery-dismiss')));

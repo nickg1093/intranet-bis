@@ -358,7 +358,7 @@ export const guideGroups = [
         "path": "Calendario turni → dettaglio",
         "steps": [
           "Se disponibile usa «Segnala turno mancante».",
-          "Compila linea, codice e orari effettivi.",
+          "Compila linea, codice, orari effettivi e ore retribuite. I pulsanti con orologio aprono la scelta di ore e minuti. Le date di validità sono facoltative.",
           "Usa «Invia segnalazione»."
         ],
         "after": "L’amministratore può esaminare la segnalazione; non viene pubblicata automaticamente.",
@@ -1137,7 +1137,7 @@ export const guideGroups = [
         "purpose": "Esaminare contributi al catalogo e accedere alle funzioni riservate.",
         "path": "Gestione utenti",
         "steps": [
-          "Apri «Segnalazioni turni»; controlla i dati e usa «Approva e pubblica» o «Rifiuta» quando previsto.",
+          "Apri «Segnalazioni turni»; controlla i dati e usa «Approva e pubblica» o «Rifiuta». Come nel CSV, le date di validità vuote indicano un intervallo senza il relativo limite; non sono ammessi periodi sovrapposti.",
           "Consulta «CSV contributi approvati» se necessario.",
           "Usa «Scarica backup cifrato» solo per la gestione autorizzata.",
           "In «Strumenti di servizio → Verifica assistita», controlla il riferimento e l’identità del collega tramite un recapito già conosciuto prima di generare un codice. Non chiedere mai la password; consulta le ultime verifiche se necessario.",

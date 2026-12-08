@@ -2193,3 +2193,67 @@ button.home-panel .home-panel-title::after{content:'›';font-size:1.35em;margin
  #admin-seasonal-tools .btn { width:100%; padding-inline:8px; }
  #admin-seasonal-tools .btn > span { flex-basis:100%; }
 }
+
+/* Service commands share one row, one scale, one icon size. */
+.admin-operations{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:var(--ui-control-gap,8px)}
+.admin-operations > .btn,.admin-operations > details > .admin-service-trigger{box-sizing:border-box;width:100%;min-width:0;min-height:var(--ui-control-min);justify-content:flex-start;gap:var(--ui-control-gap);font:inherit;font-weight:650;padding:10px 14px;white-space:normal;text-align:left}
+.admin-operations > details{min-width:0;width:100%;padding:0!important;margin:0}
+.admin-operations > details > .admin-service-trigger{display:flex;list-style:none;margin:0;cursor:pointer}
+.admin-service-trigger::-webkit-details-marker{display:none}
+.admin-service-trigger > span,.admin-operations > .btn > span:not(.discussion-tab-count){flex:1;min-width:0;overflow-wrap:anywhere}
+.admin-operations > .btn > .ic,.admin-service-trigger > .ic{width:var(--ui-control-icon);height:var(--ui-control-icon);flex:0 0 var(--ui-control-icon)}
+.admin-service-trigger > .ic:last-child{margin-inline-start:auto}
+.admin-operations > details[open] > .admin-service-trigger{margin-block-end:12px}
+.admin-operations > details[open] > .admin-service-trigger > .ic:last-child{transform:rotate(180deg)}
+.admin-operations > details > :not(summary){margin-inline:8px;max-width:calc(100% - 16px)}
+.shift-picker-wrap>.shift-picker-trigger:disabled{opacity:.55;cursor:not-allowed}
+.shift-picker-wrap input{font-variant-numeric:tabular-nums}
+
+.field .shift-code-search>input{border-radius:var(--r-sm) 0 0 var(--r-sm);border-inline-end:0}
+.field .shift-code-search>.shift-picker-trigger{width:var(--ui-control-min);min-height:var(--ui-control-min);border:1.5px solid var(--control-border);border-radius:0 var(--r-sm) var(--r-sm) 0;background:var(--surface);color:var(--accent)}
+.shared-choice-trigger[aria-invalid=true]{border-color:var(--danger)}
+.repeat-until .shift-picker-wrap{width:100%;max-width:100%}
+
+/* Native validity rules, app-owned presentation. */
+.field-validation-error{color:var(--danger,#b42318);font-size:var(--fs-sm,.875rem);line-height:1.4;margin:4px 0 0;overflow-wrap:anywhere;grid-column:1/-1}
+input[aria-invalid=true],textarea[aria-invalid=true],.shared-choice-trigger[aria-invalid=true]{border-color:var(--danger,#b42318)}
+input[type=number]{appearance:textfield;-moz-appearance:textfield}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+
+/* Keep the service row full width, including at 200% text zoom. */
+.admin-operations > details > :not(summary){box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+.admin-operations > details > .btn:not(summary){width:calc(100% - 16px)}
+.admin-operations > details > summary.admin-service-trigger{flex-wrap:nowrap;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.admin-operations > details > summary.admin-service-trigger > span{flex-basis:0;overflow-wrap:anywhere}
+#admin-seasonal-tools .field,#admin-seasonal-result{box-sizing:border-box;min-width:0;max-width:100%}
+#admin-seasonal-tools .field .btn,#admin-seasonal-result .btn{width:auto;max-width:100%}
+#admin-seasonal-tools .field{max-width:calc(100% - 16px)}
+#admin-seasonal-result{max-width:calc(100% - 16px)}
+.repeat-until .shift-picker-wrap{display:flex;align-items:stretch;min-width:0}
+.repeat-until .shift-picker-wrap input{min-width:0;flex:1;border-radius:var(--r-sm) 0 0 var(--r-sm);border-inline-end:0}
+.repeat-until .shift-picker-wrap .shift-picker-trigger{flex:0 0 var(--ui-control-min);border:1.5px solid var(--control-border);border-radius:0 var(--r-sm) var(--r-sm) 0;background:var(--surface);color:var(--accent)}
+.shift-picker-calendar.swap-picker-list{grid-template-columns:minmax(0,1fr);max-height:min(48dvh,330px);overflow:auto;text-align:start}
+.shift-picker-calendar.swap-picker-list button,.shift-picker-times button{min-height:44px}
+.shift-picker-calendar.swap-picker-list button{text-align:start;padding-inline:8px;white-space:normal;overflow-wrap:anywhere}
+.shift-picker-head strong{min-width:0;overflow-wrap:anywhere;text-align:center}
+.shift-picker-time-columns>*{min-width:0}
+.shift-picker-time-columns .shift-picker-times{grid-template-columns:repeat(auto-fit,minmax(min(100%,44px),1fr))}
+
+#admin-seasonal-tools>summary.admin-service-trigger>span,#admin-otp-tools>summary.admin-service-trigger>span{flex:1 1 0;max-width:100%;min-width:0;overflow-wrap:anywhere}
+#admin-seasonal-tools>summary.admin-service-trigger{width:100%;max-width:100%;box-sizing:border-box}
+#admin-seasonal-tools> :not(summary){width:auto;max-width:calc(100% - 16px);min-width:0;box-sizing:border-box}
+#admin-seasonal-tools>button.btn{width:calc(100% - 16px)}
+#admin-seasonal-tools .field>*{max-width:100%;box-sizing:border-box;min-width:0}
+
+#admin-seasonal-tools>summary.admin-service-trigger>.ic,#admin-otp-tools>summary.admin-service-trigger>.ic{width:var(--ui-control-icon);height:var(--ui-control-icon);flex:0 0 var(--ui-control-icon);max-width:var(--ui-control-icon)}
+@media(max-width:430px){.swap-page #swap-manual-fields .swap-times-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.swap-page #swap-manual-fields .swap-times-grid>.field:last-child{grid-column:1/-1}}
+@media(max-width:360px){.swap-page #swap-manual-fields .swap-times-grid{grid-template-columns:minmax(0,1fr)}}
+.swap-page .swap-menu-trigger{border-color:var(--control-border)}
+.swap-page .swap-menu-trigger .ic{width:var(--ui-control-icon);height:var(--ui-control-icon);flex:0 0 var(--ui-control-icon)}
+
+.shift-picker-head strong{word-break:normal;overflow-wrap:normal;white-space:normal}
+
+/* The history dialog uses the same choice widget as other screens. */
+.meteo-history-controls .meteo-history-field{min-width:0;max-width:100%;font-size:var(--fs-sm)}
+.meteo-history-field .shared-choice-trigger{font:inherit;font-weight:400}
+.meteo-history-field .shared-choice{min-width:0;max-width:100%}

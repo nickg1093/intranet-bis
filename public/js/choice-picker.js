@@ -19,7 +19,7 @@ function position(p){
  const viewport=window.visualViewport;
  const vx=viewport?.offsetLeft||0,vy=viewport?.offsetTop||0;
  const vw=viewport?.width||innerWidth,vh=viewport?.height||innerHeight;
- const d=p.trigger.closest('dialog[open],.swap-sheet-dialog[role=dialog]'),dr=d?.getBoundingClientRect();
+ const d=p.trigger.closest('dialog[open],.swap-sheet-dialog[role=dialog],.modal-body[role=dialog],.modal-body[role=alertdialog]'),dr=d?.getBoundingClientRect();
  const r=p.trigger.getBoundingClientRect(),gap=4,pad=6;
  const left=Math.max(vx+pad,dr?dr.left+d.clientLeft+pad:-Infinity);
  const right=Math.min(vx+vw-pad,dr?dr.left+d.clientLeft+d.clientWidth-pad:Infinity);
@@ -90,13 +90,14 @@ window.visualViewport?.addEventListener('scroll',()=>{if(active)position(active)
 export function closeChoicePickers(){if(active){const p=active;hide(p);history.scrollRestoration=p.restoration||'auto';if(history.state?.[key]===p.token){const s={...history.state};delete s[key];history.replaceState(s,'',location.href);}}queued=null;}
 export function syncChoicePicker(id){
  const p=instances.get(id);if(!p)return;
- p.select.required=false;
+ p.trigger.setAttribute('aria-required',String(p.select.required));
+ p.trigger.setAttribute('aria-invalid',String(!p.select.validity.valid));
  p.value.textContent=p.select.selectedOptions[0]?.textContent||'Scegli';
  p.trigger.disabled=p.select.disabled;
  if(active===p){p.render();position(p);}
 }
 export function setupChoicePicker(id,{search=false,allowEmpty=false}={}){
- const select=document.getElementById(id);if(instances.has(id))return;
+ const select=document.getElementById(id);if(!select)return;const prior=instances.get(id);if(prior?.select===select)return;if(prior){if(active===prior)closeChoicePickers();prior.panel.remove();instances.delete(id);}
  const label=document.querySelector('label[for="'+id+'"]'),wrap=el('div','shared-choice vessel-search');
  select.before(wrap);wrap.append(select);select.hidden=true;select.tabIndex=-1;
  const trigger=el('button','btn btn-secondary shared-choice-trigger');trigger.type='button';trigger.id=id+'-trigger';
@@ -131,7 +132,7 @@ export function setupChoicePicker(id,{search=false,allowEmpty=false}={}){
   history.scrollRestoration='manual';
   history.pushState({...history.state,[key]:p.token},'',location.href);
   active=p;panel.style.visibility='hidden';panel.style.top='0px';panel.style.left='0px';panel.style.width='1px';panel.style.maxHeight='1px';
-  (trigger.closest('dialog[open],.swap-sheet-dialog[role=dialog]')||document.body).append(panel);panel.hidden=false;trigger.setAttribute('aria-expanded','true');if(query)query.value='';
+  (trigger.closest('dialog[open],.swap-sheet-dialog[role=dialog],.modal-body[role=dialog],.modal-body[role=alertdialog]')||document.body).append(panel);panel.hidden=false;trigger.setAttribute('aria-expanded','true');if(query)query.value='';
   render();restoreScroll(scroll);position(p);
   // A tap on the field opens the list without immediately summoning the
   // software keyboard; search remains a separate explicit input.
@@ -148,6 +149,8 @@ export function setupChoicePicker(id,{search=false,allowEmpty=false}={}){
   const next=e.key==='Home'?0:e.key==='End'?options.length-1:e.key==='ArrowDown'?Math.min(options.length-1,i+1):Math.max(0,i<0?options.length-1:i-1);
   revealOption(p,options[next]);
  });
+ select.addEventListener('invalid',e=>{e.preventDefault();trigger.setAttribute('aria-invalid','true');trigger.focus({preventScroll:true});open();});
  select.addEventListener('change',()=>syncChoicePicker(id));
+ new MutationObserver(()=>{if(instances.get(id)===p)syncChoicePicker(id);}).observe(select,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled','label','selected','required']});
  syncChoicePicker(id);
 }

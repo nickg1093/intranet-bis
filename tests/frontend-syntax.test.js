@@ -73,7 +73,8 @@ test('historical meteo opens with 3 hour chart without reducing 48 hour retentio
   const script = readFileSync(join(process.cwd(), 'public', 'js', 'meteo-history-ui.js'), 'utf8');
   assert.ok(script.includes('const hoursAvailable = [3, 6, 12, 24, 48];'));
   assert.match(script, /hours: 3,\s*mode: 'chart'/);
-  assert.ok(script.includes("choices(hourSelect, hoursAvailable.map(n => [String(n), String(n) + ' ore']), '3');"));
+  assert.ok(script.includes("choices(hourSelect,hoursAvailable.map(n=>[String(n),String(n)+' ore']),String(state[key].hours));"));
+  assert.match(script,/setupChoicePicker\(select\.id\)/);
 });
 
 
@@ -158,4 +159,10 @@ test('navigazione senza doppioni, esportazione contestuale e simboli uniformi',(
  const symbols=[...sprite.matchAll(/<symbol\b[^>]*>[\s\S]*?<\/symbol>/g)];assert.ok(symbols.length>=56);
  for(const [symbol] of symbols){assert.match(symbol,/viewBox="0 0 24 24"/);for(const [,width] of symbol.matchAll(/stroke-width="([^"]+)"/g))assert.equal(width,'1.8');}
  assert.equal(new Set(symbols.map(([s])=>s.match(/id="([^"]+)"/)[1])).size,symbols.length);
+});
+
+test('le assegnazioni condividono una sola istanza del modulo e dello stato dei permessi',()=>{
+ const dir=join(process.cwd(),'public','js');
+ const imports=['app.js','schedule-ui.js'].map(name=>readFileSync(join(dir,name),'utf8').match(/from ['"]\.\/machine-assignments-ui\.js(\?[^'"]*)?['"]/)?.[0]);
+ assert.ok(imports.every(Boolean));assert.equal(imports[0],imports[1]);
 });

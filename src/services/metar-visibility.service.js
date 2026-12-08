@@ -1,4 +1,6 @@
 import {withReserve,enabled as hubEnabled} from './hub-reserve.js';
+import {createSourceLog} from './source-log.js';
+const sourceLog=createSourceLog('METAR LIPZ');
 /**
  * METAR LIPZ (Venezia Marco Polo), fonte NOAA Aviation Weather Center.
  * https://aviationweather.gov/api/data/metar?ids=LIPZ&format=json
@@ -159,18 +161,18 @@ export async function getMetarVisibility({ fetchFn = fetch, now = Date.now() } =
       const validate=rows=>{if(parseLipzMetar(rows,now).stale)throw Error('METAR non recente');return rows;};
       const rows=await withReserve(async()=>{const r=await getJson(fetchFn);return hubEnabled()?validate(r):r;},URL,{fetchFn,maxBytes:MAX_BYTES,now,parse:body=>validate(JSON.parse(body))});
       const reading = parseLipzMetar(rows, now);
-      lastCheckOk=true;
+      lastCheckOk=true;sourceLog.success();
       cache = { updatedAt: new Date(now).toISOString(), reading, rows };
       return snapshot(now);
     } catch (error) {
       lastCheckOk=false;
-      console.warn('METAR LIPZ:', error.message);
+      sourceLog.failure(error.message);
       return snapshot(now, 'METAR temporaneamente non disponibile');
     }
   })().finally(() => { flight = null; });
   return flight;
 }
-export function resetMetarForTest() { cache = null; lastAttempt = 0; flight = null;lastCheckOk=null;validator=null; }
+export function resetMetarForTest() { cache = null; lastAttempt = 0; flight = null;lastCheckOk=null;validator=null;sourceLog.reset(); }
 export { MAX_AGE_MS as METAR_MAX_AGE_MS };
 
 

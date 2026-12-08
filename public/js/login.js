@@ -1,4 +1,6 @@
 import { beginAction } from './ui-feedback.js';
+import {initFormValidation} from './form-validation-ui.js?v=1';
+initFormValidation();
 // Gestisce accesso, registrazione via OTP e messaggi senza dipendenze esterne.
 const formLogin = document.getElementById('form-login');
 const formRegister = document.getElementById('form-register');

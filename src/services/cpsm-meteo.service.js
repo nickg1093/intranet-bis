@@ -1,4 +1,6 @@
 import {EXPECTED,mergeSensors} from './sensor-merge.js';
+import {createSourceLog} from './source-log.js';
+const sourceLog=createSourceLog('CPSM meteo');
 import {withReserve,readHub,enabled as hubEnabled} from './hub-reserve.js';
 /**
  * CPSM Comune di Venezia — dati meteo-marini pubblicati come Open Data.
@@ -135,21 +137,25 @@ export async function getCpsmData({ fetchFn = fetch, now = Date.now() } = {}) {
   if (lastAttempt && now - lastAttempt < RETRY_MS) return refreshedSnapshot(now);
   lastAttempt = now;
   inFlight = (async () => {
-    const checks={};
+    const checks={},failures=new Map();
     const entries = await Promise.all(Object.entries(SOURCES).map(async ([key, name]) => {
       try { const validate=rows=>{if(!Array.isArray(rows)||!parseCpsmData({[key]:rows},now).categorie[key].some(item=>!item.stale))throw Error('Misura CPSM non recente');return rows;};let rows=await withReserve(async()=>{const r=await fetchJson(ROOT+name,fetchFn);return hubEnabled()?validate(r):r;},ROOT+name,{fetchFn,maxBytes:MAX_BYTES,now,parse:body=>validate(JSON.parse(body))});if(hubEnabled()){const inspect=row=>{const id=String(row?.ID_stazione??'').trim(),stamp=Date.parse(parseCpsmTime(row?.data));if(!EXPECTED[key].includes(id))return null;const p=parseCpsmData({[key]:[row]},now).categorie[key].find(x=>x.ultimoDato===parseCpsmTime(row?.data));return {id,stamp,valid:Boolean(p&&!p.stale)};};if(mergeSensors(rows,[],inspect,EXPECTED[key],now,MAX_AGE_MS).missing.length){try{const reserve=await readHub(ROOT+name,{fetchFn,maxBytes:MAX_BYTES,now});rows=mergeSensors(rows,reserve,inspect,EXPECTED[key],now,MAX_AGE_MS).rows;}catch{}}}checks[key]={checked_at:new Date(now).toISOString(),ok:true};return [key,rows]; }
       catch (error) {
         checks[key]={checked_at:new Date(now).toISOString(),ok:false};
-        console.warn('CPSM ' + key + ': ' + error.message);
+        const reason=error.message||error.name||'Acquisizione non riuscita';
+         if(!failures.has(reason))failures.set(reason,[]);
+         failures.get(reason).push(key);
         return [key, cache?.raw?.[key] ?? []];
       }
     }));
-    cache = { updatedAt: new Date(now).toISOString(), raw: Object.fromEntries(entries), checks };
+    if(failures.size)sourceLog.failure([...failures].map(([reason,keys])=>keys.sort().join(', ')+': '+reason).sort().join('; '));
+     else sourceLog.success();
+     cache = { updatedAt: new Date(now).toISOString(), raw: Object.fromEntries(entries), checks };
     return refreshedSnapshot(now);
   })().finally(() => { inFlight = null; });
   return inFlight;
 }
-export function resetCpsmForTest() { cache = null; lastAttempt = 0; inFlight = null; validators.clear(); }
+export function resetCpsmForTest() { cache = null; lastAttempt = 0; inFlight = null; validators.clear(); sourceLog.reset(); }
 
 // Lo storico usa tutti i campioni pubblicati, non solo il più recente di
 // ciascun sensore. Il timestamp originale resta la chiave di deduplicazione.

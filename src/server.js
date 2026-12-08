@@ -57,6 +57,7 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 let closing=false;
+const archiveConflictShutdown=new AbortController();
 async function closeGracefully(signal) {
   if (closing) return; closing=true;
   console.log(`Ricevuto ${signal}; chiusura ordinata.`);
@@ -70,16 +71,17 @@ async function closeGracefully(signal) {
       if (hasArchiveConflict()) return;
       try { await persistPendingWrites(); }
       catch (error) { if (!hasArchiveConflict()) throw error; }
-    });
-    db.pragma('wal_checkpoint(TRUNCATE)');db.close();clearTimeout(deadline);
+    },{conflictSignal:archiveConflictShutdown.signal,onForcedClose:()=>console.warn('Conflitto archivio: connessioni residue interrotte, scritture non confermate non pubblicate.')});
+    clearTimeout(deadline);
     if (hasArchiveConflict()) {
       console.error('Conflitto archivio: istanza obsoleta arrestata senza sovrascrivere dati; necessario nuovo ripristino.');
       process.exit(1);
     }
+    db.pragma('wal_checkpoint(TRUNCATE)');db.close();
     console.log('Archivio consolidato; chiusura completata.');process.exit(0);
   } catch { console.error('Consolidamento in chiusura non confermato.');process.exit(1); }
 }
 
 process.on('SIGTERM', () => closeGracefully('SIGTERM'));
 process.on('SIGINT', () => closeGracefully('SIGINT'));
-onArchiveConflict(() => closeGracefully('conflitto archivio remoto'));
+onArchiveConflict(() => {archiveConflictShutdown.abort();void closeGracefully('conflitto archivio remoto');});
