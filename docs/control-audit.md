@@ -9,3 +9,5 @@ Obiettivo: mantenere la grafica proprietaria e le stesse regole lato client e se
 - Errori di vincolo: presentazione inline accessibile. Gli errori di dominio rimangono gestiti dai rispettivi motori.
 - Strumenti di servizio: stessa geometria e SVG dello sprite, pannelli espandibili. Il browser/sistema operativo mantiene tastiera, selezione file, autorizzazioni e download nativi per ragioni di sicurezza.
 - Audit dedicato: inventario degli stati raggiunti e controlli, prova compilazione, pannelli, screenshot, percorso calendario → segnalazione → approvazione, viewport 320/390/430/1280. Consultare anche tutti i workflow di regressione esistenti. Non dichiarare esaustività se uno stato non è stato raggiunto o una prova non è conclusa.
+
+La suite browser registra le dimensioni, la presenza di SVG, il tipo effettivo e l'obbligatorietà dei campi. I test su più viewport riapplicano il tema e l'ingrandimento anche dopo la navigazione. Ogni scenario funzionale indipendente conserva il proprio esito; un errore non deve nascondere le altre aree. Il report distingue inventario dei comandi e interazioni effettivamente svolte.

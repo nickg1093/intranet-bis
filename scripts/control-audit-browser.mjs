@@ -6,6 +6,8 @@ const base='http://127.0.0.1:3135',out='work/control-audit-browser';
 await mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true,channel:'chrome'}),contexts=[],states=[],checks=[],failures=[];
 const shot=async(p,n)=>p.screenshot({path:out+'/'+n+'.png'});
+const presentation=new WeakMap();
+const applyPresentation=async p=>{const style=presentation.get(p);if(style)await p.evaluate(({theme,zoom})=>{document.documentElement.dataset.theme=theme;document.documentElement.style.fontSize=zoom+'%';},style);};
 const loading=p=>p.locator('#ui-loading').waitFor({state:'hidden'});
 async function session(account,width=390,theme='dark',zoom=100){
  const c=await browser.newContext({viewport:{width,height:844},isMobile:width<500,hasTouch:width<500,colorScheme:theme,serviceWorkers:'block'});contexts.push(c);
@@ -16,7 +18,7 @@ async function session(account,width=390,theme='dark',zoom=100){
  p.on('response',r=>{if(r.status()>=400&&new URL(r.url()).pathname.endsWith('.js'))failures.push({account,script:new URL(r.url()).pathname,status:r.status()});});
  if(account){assert.equal((await c.request.post(base+'/api/auth/login',{data:{matricola:account,password:'DemoPassword!8'}})).status(),200);await p.goto(base+'/');await p.waitForFunction(a=>document.getElementById('prof-mat')?.textContent===a,account);await loading(p);}
  else {await p.goto(base+'/login.html');assert.equal((await c.request.get(base+'/js/form-validation-ui.js?v=1')).status(),200);}
- await p.evaluate(({theme,zoom})=>{document.documentElement.dataset.theme=theme;document.documentElement.style.fontSize=zoom+'%';},{theme,zoom});return {p,c};
+ presentation.set(p,{theme,zoom});await applyPresentation(p);return {p,c};
 }
 async function inspect(p,label){
  await loading(p);
@@ -52,15 +54,16 @@ async function probeMenu(p,id,label){
  const trigger=p.locator('#'+id+'-trigger');if(!await trigger.isVisible()||await trigger.isDisabled())return;
  const panel=p.locator('#'+id+'-choices,#'+id+'-options');
  assert.ok(await trigger.locator('use').getAttribute('href'),id+' missing SVG');await trigger.click();await panel.waitFor();await shot(p,label+'-'+id);
- await p.keyboard.press('Escape');await panel.waitFor({state:'hidden'});await p.waitForFunction(()=>!history.state?.aliChoice);
+ const selected=panel.locator('[aria-selected="true"]:visible').first();if(await selected.isVisible()){await selected.click();checks.push({id,action:'select current option',label});}else await p.keyboard.press('Escape');await panel.waitFor({state:'hidden'});await p.waitForFunction(()=>!history.state?.aliChoice);
  checks.push({id,action:'open/close dropdown',label});
 }
 async function probeState(p,label){
  const state=await inspect(p,label);
  for(const f of state.fields){
   if(!f.id||f.disabled||f.readonly)continue;
-  if(f.picker&&await p.locator('#picker-'+f.id).count()){await probePicker(p,f.id,label);continue;}
+  if(f.picker&&await p.locator('#picker-'+f.id).count()){await probePicker(p,f.id,label);if(/^(shift|catalog-report|swap)-/.test(f.id)){const input=p.locator('#'+f.id),previous=await input.inputValue(),date=await input.getAttribute('placeholder')==='GG/MM/AAAA';await input.fill(date?'25112026':'0615');assert.equal(await input.inputValue(),date?'25/11/2026':'06:15',f.id);await input.fill(previous);checks.push({id:f.id,action:'numeric fill/restore',label});}continue;}
   if(f.type==='select-one'&&f.picker){await probeMenu(p,f.id,label);continue;}
+  if(f.type==='checkbox'&&/^(shift-meal|shift-forever|shift-extra-|catalog-report-|swap-manual-declare|admin-show-inactive|document-visible)/.test(f.id)){const input=p.locator('#'+f.id),before=await input.isChecked();await input.setChecked(!before);assert.equal(await input.isChecked(),!before);await input.setChecked(before);checks.push({id:f.id,action:'toggle/restore',label});continue;}
   // Explicit write/restore for non-destructive text controls. Save actions below
   // are separately exercised end-to-end. Never capture the value of credentials.
   const input=p.locator('#'+f.id);if(!await input.isVisible()||!await input.isEditable()||!['text','search','email','password','textarea','number'].includes(f.type))continue;
@@ -68,7 +71,7 @@ async function probeState(p,label){
   await input.fill(value);assert.equal(await input.inputValue(),value,f.id);await input.fill(previous);if(await input.getAttribute('aria-expanded')==='true')await p.keyboard.press('Escape');checks.push({id:f.id,action:'write/restore',label});
  }
 }
-async function view(p,name){await p.goto(base+'/?view='+name);await p.locator('.app-view[data-view="'+name+'"]').waitFor();await loading(p);}
+async function view(p,name){await p.goto(base+'/?view='+name);await p.locator('.app-view[data-view="'+name+'"]').waitFor();await loading(p);await applyPresentation(p);}
 async function admin(p){if(!await p.locator('#btn-admin').isVisible())await p.locator('#nav-more summary').click();await p.locator('#btn-admin').click();await p.locator('#modal-admin').waitFor();await loading(p);if(!await p.locator('.admin-service-tools').evaluate(n=>n.open))await p.locator('.admin-service-tools > summary').click();}
 async function digits(p,id,raw,expected){const f=p.locator('#'+id);await f.fill('');await f.pressSequentially(raw);assert.equal(await f.inputValue(),expected,id);checks.push({id,action:'numeric keyboard sequence',expected});}
 try{
@@ -105,8 +108,11 @@ try{
  await q.locator('.modal-close-admin').click();
  const scenarios=[];
  const run=async(label,fn)=>{try{await fn();}catch(e){failures.push({scenario:label,error:String(e)});console.error(label,e);await shot(q,'failure-'+label).catch(()=>{});}};
+ await run('admin-edit',async()=>{await q.goto(base+'/');await admin(q);const edit=q.locator('.admin-edit-open').first();await edit.click();await q.locator('#admin-edit-modal').waitFor();await probeState(q,'28-admin-modifica-account');await q.locator('#admin-edit-cancel').click();});
+ await run('notifiche',async()=>{await q.goto(base+'/');await q.locator('#btn-notifications').click();await q.locator('#modal-notifications').waitFor();await inspect(q,'29-notifiche');for(const btn of await q.locator('[data-notification-filter]:visible').all()){await btn.click();await loading(q);checks.push({action:'notification filter',label:await btn.textContent()});}await q.keyboard.press('Escape');});
  await run('orari',async()=>{await view(q,'orari');
  for(const tab of ['transit','list','map','assignments']){await q.locator('#schedule-tab-'+tab).click();await loading(q);await probeState(q,'13-orari-'+tab);}
+ const row=q.locator('button[data-machine-plan]').first();if(await row.isVisible()){await row.click();await q.locator('#machine-editor-dialog[open]').waitFor();await probeState(q,'30-assegnazioni-editor');await q.keyboard.press('Escape');}
  });
  await run('marea',async()=>{await view(q,'marea');await probeState(q,'14-marea');});
  await run('meteo',async()=>{await view(q,'visibilita');for(const tab of ['visibilita','vento','altri']){await q.locator('#meteo-tab-'+tab).click();await probeState(q,'15-meteo-'+tab);}});
@@ -114,7 +120,7 @@ try{
  await run('documenti',async()=>{await view(q,'documenti');await probeState(q,'18-documenti');await q.locator('#documents-manage').click();await probeState(q,'19-documenti-editor');if(await q.locator('#document-cancel').isVisible())await q.locator('#document-cancel').click();});
  await run('ordinanze',async()=>{await q.goto(base+'/ordinanze');await q.locator('#ordinances-query').waitFor();await probeState(q,'20-ordinanze');});
  await run('profilo',async()=>{await q.goto(base+'/');await q.waitForFunction(()=>document.getElementById('prof-mat')?.textContent==='QA01');if(!await q.locator('#btn-profile').isVisible())await q.locator('#nav-more summary').click();await q.locator('#btn-profile').click();await probeState(q,'21-profilo');});
- await run('cambi',async()=>{await q.goto(base+'/cambi');await q.locator('#swap-main').waitFor();await q.locator('#swap-filter-toggle').click();await probeState(q,'24-cambi-filtri');await q.keyboard.press('Escape');await q.locator('.swap-sheet-overlay').waitFor({state:'hidden'});await q.locator('#swap-new').click();await q.locator('#swap-bundle-panel').getByRole('button',{name:/Offri un turno/}).click();await probeState(q,'25-cambi-offerta');if(await q.locator('#swap-manual').isVisible()){await q.locator('#swap-manual').check();await probeState(q,'26-cambi-manuale');}await q.locator('#swap-wanted-advanced-open').click();await probeState(q,'27-cambi-preferenze');});
+ await run('cambi',async()=>{await q.goto(base+'/cambi');await q.locator('#swap-main').waitFor();await q.locator('#swap-filter-toggle').click();await probeState(q,'24-cambi-filtri');await q.keyboard.press('Escape');await q.locator('.swap-sheet-overlay').waitFor({state:'hidden'});await q.locator('#swap-new').click();await q.locator('#swap-bundle-panel').getByRole('button',{name:/Offri un turno/}).click();await probeState(q,'25-cambi-offerta');if(await q.locator('#swap-manual').isVisible()){await q.locator('#swap-manual').check();await probeState(q,'26-cambi-manuale');}await q.locator('#swap-wanted-advanced-open').click();await probeState(q,'27-cambi-preferenze');await q.goto(base+'/cambi');await q.locator('#swap-main').waitFor();await q.locator('#swap-tab-roster').click();await q.locator('#swap-roster-period-open').click();await probeState(q,'31-prospetto-periodo');await q.keyboard.press('Escape');await q.locator('.swap-sheet-overlay').waitFor({state:'hidden'});await q.locator('#swap-roster-filters-open').click();await probeState(q,'32-prospetto-filtri');});
  for(const [width,theme,zoom]of [[320,'dark',200],[430,'light',100],[1280,'light',100]]){await run('viewport-'+width,async()=>{const s=await session('QA01',width,theme,zoom);await admin(s.p);await inspect(s.p,'22-admin-'+width+'-'+theme+'-'+zoom);await s.p.locator('.modal-close-admin').click();await view(s.p,'turni');await s.p.locator('#shift-add').click();await inspect(s.p,'23-calendario-'+width+'-'+theme+'-'+zoom);await probePicker(s.p,'shift-date','23-'+width);await probePicker(s.p,'shift-paid','23-'+width);await s.c.close();});}
  assert.deepEqual(failures,[]);console.log('CONTROL_AUDIT_OK '+states.length+' states; '+checks.length+' interactions');
 }finally{await writeFile(out+'/results.json',JSON.stringify({states,checks,failures,limitations:['Browser Chromium emulation, no physical keyboard or real OS picker','Destructive actions on disposable fixture only','Existing dedicated workflows separately cover full swap, OTP, documents, permissions, notifications and assignments state machines']},null,2));await Promise.all(contexts.map(c=>c.close().catch(()=>{})));await browser.close();}
