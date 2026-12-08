@@ -25,6 +25,8 @@ const openCrew=async (button,expected,forbidden,filename)=>{
  return value;
 };
 const chooseDate=async date=>{
+ const display=date.split('-').reverse().join('/');
+ if(await p.locator('#gtfs-service-date').inputValue()===display){await loading();return;}
  const wait=p.waitForResponse(r=>r.url().includes('/api/gtfs/departures?date='+date)&&r.status()===200);
  await p.locator('#gtfs-service-date').fill(date.split('-').reverse().join('/'));assert.equal(await p.locator('#gtfs-service-date').inputValue(),date.split('-').reverse().join('/'));await p.locator('#gtfs-service-date').press('Tab');
  await wait;await loading();

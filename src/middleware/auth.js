@@ -30,7 +30,7 @@ export function requireAuth(req, res, next) {
     publicPaths.includes(req.path) ||
     req.path.startsWith('/css/') ||
     req.path.startsWith('/icons/') ||
-    req.path === '/js/login.js' || ['/js/app-update.js','/js/app-update-core.js','/js/ui-feedback.js'].includes(req.path) ||
+    req.path === '/js/login.js' || ['/js/app-update.js','/js/app-update-core.js','/js/ui-feedback.js','/js/form-validation-ui.js'].includes(req.path) ||
     ['/js/guide-login.js','/js/guide-ui.js','/js/guide-catalog.js','/js/detail-dialog.js'].includes(req.path) ||
     req.path === '/js/theme-init.js' || req.path === '/js/password-controls.js' || req.path === '/js/legal-return.js'
   ) {

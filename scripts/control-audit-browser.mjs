@@ -13,14 +13,17 @@ async function session(account,width=390,theme='dark',zoom=100){
  await c.route('**/api/auth/reminders',r=>r.fulfill({json:{access:{hidden:true},discussion:{hidden:true}}}));
  const p=await c.newPage();p.setDefaultTimeout(12000);
  p.on('pageerror',e=>failures.push({account,error:String(e)}));
+ p.on('response',r=>{if(r.status()>=400&&new URL(r.url()).pathname.endsWith('.js'))failures.push({account,script:new URL(r.url()).pathname,status:r.status()});});
  if(account){assert.equal((await c.request.post(base+'/api/auth/login',{data:{matricola:account,password:'DemoPassword!8'}})).status(),200);await p.goto(base+'/');await p.waitForFunction(a=>document.getElementById('prof-mat')?.textContent===a,account);await loading(p);}
- else await p.goto(base+'/login.html');
+ else {await p.goto(base+'/login.html');assert.equal((await c.request.get(base+'/js/form-validation-ui.js?v=1')).status(),200);}
  await p.evaluate(({theme,zoom})=>{document.documentElement.dataset.theme=theme;document.documentElement.style.fontSize=zoom+'%';},{theme,zoom});return {p,c};
 }
 async function inspect(p,label){
  await loading(p);
  const result=await p.evaluate(()=>{
-  const visible=e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&!e.closest('[inert]');
+  const shown=e=>e?.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&!e.closest('[inert]');
+  const top=[...document.querySelectorAll('dialog:modal')].filter(shown).at(-1)||[...document.querySelectorAll('[role=dialog],[role=alertdialog]')].filter(shown).at(-1);
+  const visible=e=>shown(e)&&(!top||top.contains(e));
   const fields=[...document.querySelectorAll('input:not([type=hidden]),textarea,select')].filter(e=>visible(e)||e.tagName==='SELECT'&&visible(document.getElementById(e.id+'-trigger')||e)).map(e=>({id:e.id,type:e.type,required:e.required,disabled:e.disabled,readonly:e.readOnly||false,inputMode:e.inputMode||'',pattern:e.pattern||'',label:e.labels?.[0]?.textContent.trim()||e.getAttribute('aria-label')||'',picker:e.closest('.shift-picker-wrap')?.querySelector('button use')?.getAttribute('href')||document.getElementById(e.id+'-trigger')?.querySelector('use')?.getAttribute('href')||null,native:visible(e)&&(['date','time','datetime-local','month','week','color'].includes(e.type)||e.tagName==='SELECT')}));
   const controls=[...document.querySelectorAll('button,summary,a[href]')].filter(visible).map(e=>({id:e.id,label:e.getAttribute('aria-label')||e.textContent.trim().slice(0,100),kind:e.tagName,disabled:!!e.disabled,svg:e.querySelector('use')?.getAttribute('href')||null}));
   return {fields,controls,overflow:document.documentElement.scrollWidth>innerWidth+2};
@@ -69,7 +72,7 @@ async function view(p,name){await p.goto(base+'/?view='+name);await p.locator('.
 async function admin(p){if(!await p.locator('#btn-admin').isVisible())await p.locator('#nav-more summary').click();await p.locator('#btn-admin').click();await p.locator('#modal-admin').waitFor();await loading(p);if(!await p.locator('.admin-service-tools').evaluate(n=>n.open))await p.locator('.admin-service-tools > summary').click();}
 async function digits(p,id,raw,expected){const f=p.locator('#'+id);await f.fill('');await f.pressSequentially(raw);assert.equal(await f.inputValue(),expected,id);checks.push({id,action:'numeric keyboard sequence',expected});}
 try{
- const guest=await session(null);await probeState(guest.p,'01-accesso');await guest.p.locator('#form-login [type=submit]').click();await guest.p.locator('.field-validation-error').first().waitFor();await guest.p.locator('#show-register').click();await probeState(guest.p,'02-registrazione');
+ const guest=await session(null);await probeState(guest.p,'01-accesso');await guest.p.locator('#form-login [type=submit]').click();await guest.p.locator('.field-validation-error').first().waitFor();await shot(guest.p,'01-accesso-errore');await guest.p.locator('#show-register').click();await probeState(guest.p,'02-registrazione');
  const m=await session('DEMO3'),p=m.p;
  await view(p,'turni');await p.locator('#shift-add').click();await p.locator('#shift-pane-editor').waitFor();
  await p.waitForFunction(()=>!document.getElementById('shift-code').disabled);
