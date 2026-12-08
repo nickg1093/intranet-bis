@@ -768,11 +768,14 @@ function closeVesselSuggestions() {
   for (const key of ['vessel', 'tide-vessel']) {
     document.getElementById(`${key}-suggestions`).hidden = true;
     document.getElementById(`${key}-query`).setAttribute('aria-expanded', 'false');
+    document.getElementById(`${key}-query-trigger`).setAttribute('aria-expanded','false');
   }
 }
 
 function bindVesselSearch(input, list) {
   const key = input.id === 'vessel-query' ? 'vessel' : 'tide-vessel';
+  const trigger=document.getElementById(input.id+'-trigger');
+  trigger.addEventListener('click',()=>{if(list.hidden){renderVesselSuggestions(key);list.querySelector('button')?.focus({preventScroll:true});}else closeVesselSuggestions();});
   input.addEventListener('input', () => renderVesselSuggestions(key));
   input.addEventListener('focus', () => renderVesselSuggestions(key));
   input.addEventListener('keydown', event => {
@@ -799,6 +802,7 @@ function renderVesselSuggestions(key = 'vessel') {
     : `<p class="muted">${query ? 'Nessuna imbarcazione trovata.' : 'Nessuna preferita. Scrivi un nome per cercare.'}</p>`;
   list.hidden = false;
   input.setAttribute('aria-expanded', 'true');
+  document.getElementById(input.id+'-trigger').setAttribute('aria-expanded','true');
   list.querySelectorAll('button').forEach(button => button.addEventListener('click', () => selectBoat(Number(button.dataset.boatId))));
 }
 

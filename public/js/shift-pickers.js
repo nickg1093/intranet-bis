@@ -87,7 +87,7 @@ export function setupShiftPickers(fields = [['shift-date', 'date'], ['shift-unti
         previous.setAttribute('aria-label', 'Mese precedente'); next.setAttribute('aria-label', 'Mese successivo');
         header.append(previous, title, next);
         popup.append(header);
-        const compact=id.startsWith('swap-')&&matchMedia('(max-width: 390px)').matches;
+        const compact=(id.startsWith('swap-')&&matchMedia('(max-width: 390px)').matches)||matchMedia('(max-width: 340px)').matches;
         const grid = document.createElement('div'); grid.className = 'shift-picker-calendar'+(compact?' swap-picker-list':'');
         if(!compact)for (const name of ['L', 'M', 'M', 'G', 'V', 'S', 'D']) { const label = document.createElement('span'); label.textContent = name; grid.append(label); }
         const first = new Date(Date.UTC(shown.getUTCFullYear(), shown.getUTCMonth(), 1, 12));

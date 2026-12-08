@@ -601,7 +601,8 @@ function init() {
   el('shift-code').addEventListener('input', () => { showCodeOptions(); applyTemplateFromCatalog();suggestPreferredColor(); });
   el('shift-date').addEventListener('change', applyTemplateFromCatalog);
   el('shift-code').addEventListener('keydown', event => { if (event.key === 'Escape') closeCodeOptions(); });
-  document.addEventListener('click', event => { if (!event.target.closest('.shift-code-search')) closeCodeOptions(); });
+  document.addEventListener('pointerdown', event => { if (!event.target.closest('.shift-code-search')) closeCodeOptions(); });
+  el('shift-code').closest('.shift-code-search').addEventListener('focusout',event=>{if(!event.currentTarget.contains(event.relatedTarget))closeCodeOptions();});
   el('shift-paid').addEventListener('input', () => { el('shift-follow-catalog').checked = false; const amount = paid(el('shift-paid').value); if (Number.isFinite(amount)) el('shift-paid').dataset.reduction = String(Math.max(0, span() - amount)); if (!el('shift-id').value && el('shift-kind').value === 'work') applyAutomaticAllowances(); });
   for (const id of ['shift-start', 'shift-end']) el(id).addEventListener('change', () => {
     el('shift-follow-catalog').checked = false;
@@ -633,6 +634,9 @@ function init() {
   el('shift-form').addEventListener('submit', async event => {
     event.preventDefault();
     if(reviewPreparing||pendingShiftSave)return;
+    closeCodeOptions();
+    if(!dateValue('shift-date')){showNotice('Inserisci una data di calendario valida.','error');el('shift-date').focus();return;}
+    if(['work','missed_rest'].includes(el('shift-kind').value)&&(!Number.isFinite(span())||span()<=0||(el('shift-paid').value&&(!Number.isFinite(paid(el('shift-paid').value))||paid(el('shift-paid').value)>span())))){showNotice('Controlla orari e ore retribuite: la durata deve essere positiva e le ore retribuite non possono superarla.','error');return;}
     // Do not save an accidental default while the account preferences are
     // still arriving. An explicit color (including an existing shift) is kept.
     if(!explicitColor){

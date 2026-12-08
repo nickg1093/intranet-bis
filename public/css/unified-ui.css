@@ -2219,3 +2219,22 @@ button.home-panel .home-panel-title::after{content:'›';font-size:1.35em;margin
 input[aria-invalid=true],textarea[aria-invalid=true],.shared-choice-trigger[aria-invalid=true]{border-color:var(--danger,#b42318)}
 input[type=number]{appearance:textfield;-moz-appearance:textfield}
 input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+
+/* Keep the service row full width, including at 200% text zoom. */
+.admin-operations > details > :not(summary){box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+.admin-operations > details > .btn:not(summary){width:calc(100% - 16px)}
+.admin-operations > details > summary.admin-service-trigger{flex-wrap:nowrap;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.admin-operations > details > summary.admin-service-trigger > span{flex-basis:0;overflow-wrap:anywhere}
+#admin-seasonal-tools .field,#admin-seasonal-result{box-sizing:border-box;min-width:0;max-width:100%}
+#admin-seasonal-tools .field .btn,#admin-seasonal-result .btn{width:auto;max-width:100%}
+#admin-seasonal-tools .field{max-width:calc(100% - 16px)}
+#admin-seasonal-result{max-width:calc(100% - 16px)}
+.repeat-until .shift-picker-wrap{display:flex;align-items:stretch;min-width:0}
+.repeat-until .shift-picker-wrap input{min-width:0;flex:1;border-radius:var(--r-sm) 0 0 var(--r-sm);border-inline-end:0}
+.repeat-until .shift-picker-wrap .shift-picker-trigger{flex:0 0 var(--ui-control-min);border:1.5px solid var(--control-border);border-radius:0 var(--r-sm) var(--r-sm) 0;background:var(--surface);color:var(--accent)}
+.shift-picker-calendar.swap-picker-list{grid-template-columns:minmax(0,1fr);max-height:min(48dvh,330px);overflow:auto;text-align:start}
+.shift-picker-calendar.swap-picker-list button,.shift-picker-times button{min-height:44px}
+.shift-picker-calendar.swap-picker-list button{text-align:start;padding-inline:8px;white-space:normal;overflow-wrap:anywhere}
+.shift-picker-head strong{min-width:0;overflow-wrap:anywhere;text-align:center}
+.shift-picker-time-columns>*{min-width:0}
+.shift-picker-time-columns .shift-picker-times{grid-template-columns:repeat(auto-fit,minmax(min(100%,44px),1fr))}

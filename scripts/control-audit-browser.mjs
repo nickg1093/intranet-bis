@@ -65,7 +65,7 @@ async function probeState(p,label){
   // are separately exercised end-to-end. Never capture the value of credentials.
   const input=p.locator('#'+f.id);if(!await input.isVisible()||!await input.isEditable()||!['text','search','email','password','textarea','number'].includes(f.type))continue;
   const previous=await input.inputValue(),value=f.type==='email'?'qa@example.invalid':f.type==='password'?'DemoPassword!8':f.type==='number'?'2':f.inputMode==='numeric'?'123456':'QA';
-  await input.fill(value);assert.equal(await input.inputValue(),value,f.id);await input.fill(previous);checks.push({id:f.id,action:'write/restore',label});
+  await input.fill(value);assert.equal(await input.inputValue(),value,f.id);await input.fill(previous);await p.keyboard.press('Escape');checks.push({id:f.id,action:'write/restore',label});
  }
 }
 async function view(p,name){await p.goto(base+'/?view='+name);await p.locator('.app-view[data-view="'+name+'"]').waitFor();await loading(p);}
@@ -76,9 +76,9 @@ try{
  const m=await session('DEMO3'),p=m.p;
  await view(p,'turni');await p.locator('#shift-add').click();await p.locator('#shift-pane-editor').waitFor();
  await p.waitForFunction(()=>!document.getElementById('shift-code').disabled);
- await probeState(p,'03-calendario-inserimento');
+ await probeState(p,'03-calendario-inserimento');await p.locator('#shift-code-toggle').click();await p.locator('#shift-code-options').waitFor();await shot(p,'03-codici-turno');await p.keyboard.press('Escape');
  await digits(p,'shift-date','25112026','25/11/2026');
- await p.locator('#shift-code').fill('QAAUDIT144');await p.locator('#shift-start').click();
+ await p.locator('#shift-code').fill('QAAUDIT144');await p.keyboard.press('Escape');await p.locator('#shift-start').click();
  await digits(p,'shift-start','0600','06:00');await digits(p,'shift-end','1230','12:30');
  await digits(p,'shift-paid','0615','06:15');await probePicker(p,'shift-paid','04-calendario-durata',{commit:true});
  await p.locator('#shift-note').fill('Nota privata QA');await p.locator('#shift-form [type=submit]').click();await p.locator('#shift-review-modal').waitFor();await probeState(p,'05-calendario-conferma');

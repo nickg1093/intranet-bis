@@ -124,17 +124,17 @@ async function refreshCurrentAssignments() {
 
 function closeStopSuggestions() {
   $('gtfs-stop-suggestions').hidden = true;
-  $('gtfs-stop-filter').setAttribute('aria-expanded', 'false');
+  $('gtfs-stop-filter').setAttribute('aria-expanded', 'false');$('gtfs-stop-filter-trigger').setAttribute('aria-expanded','false');
 }
 
-function renderStopSuggestions() {
+function renderStopSuggestions(all=false) {
   const input = $('gtfs-stop-filter'), list = $('gtfs-stop-suggestions');
   const query = input.value.trim().toLocaleLowerCase('it');
-  const matches = query ? stopNames.filter(name => name.toLocaleLowerCase('it').includes(query)).slice(0, 10) : [];
+  const matches = query ? stopNames.filter(name => name.toLocaleLowerCase('it').includes(query)).slice(0, 10) : all?stopNames:[];
   list.innerHTML = matches.length ? matches.map(name => `<button type="button" role="option" data-stop-name="${esc(name)}" aria-selected="${name.toLocaleLowerCase('it') === query}"><span>${esc(name)}</span></button>`).join('')
     : `<p class="muted">${query ? 'Nessuna fermata trovata.' : 'Scrivi il nome della fermata per cercare.'}</p>`;
   list.hidden = false;
-  input.setAttribute('aria-expanded', 'true');
+  input.setAttribute('aria-expanded', 'true');$('gtfs-stop-filter-trigger').setAttribute('aria-expanded','true');
 }
 
 function renderList() {
@@ -319,7 +319,8 @@ export function initSchedule() {
     if (!$('gtfs-stop-suggestions').hidden) renderStopSuggestions();
   });
   const stopInput = $('gtfs-stop-filter'), suggestions = $('gtfs-stop-suggestions');
-  stopInput.addEventListener('focus', renderStopSuggestions);
+  $('gtfs-stop-filter-trigger').addEventListener('click',()=>{if(suggestions.hidden){renderStopSuggestions(true);suggestions.querySelector('button')?.focus({preventScroll:true});}else closeStopSuggestions();});
+  stopInput.addEventListener('focus', ()=>renderStopSuggestions());
   stopInput.addEventListener('input', () => { visibleCount = 35; renderList(); renderStopSuggestions(); });
   stopInput.addEventListener('keydown', event => {
     if (event.key === 'Escape') { closeStopSuggestions(); return; }
