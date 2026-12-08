@@ -56,6 +56,10 @@ router.post('/registration-attempts/:id/resend',async(req,res,next)=>{
   res.json({delivered,email:result.email,expires_at:result.expires_at});
  }catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}
 });
+router.post('/registration-attempts/:id/assist',(req,res,next)=>{
+ try{res.json(issueAssistedOtp(db,req.user.id,req.body.reference,req.body.confirmed,Date.now(),Number(req.params.id)));}
+ catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}
+});
 router.delete('/registration-attempts/:id',(req,res,next)=>{
  try{deleteRegistration(db,Number(req.params.id));res.json({success:true});}
  catch(e){if(e.status)return res.status(e.status).json({error:e.message});next(e);}

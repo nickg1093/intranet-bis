@@ -1114,7 +1114,7 @@ function initRegistrationAttempts(){
   const reference=ref.value.trim().toUpperCase(),target=email.value.trim().toLowerCase();
   if(kind!=='delete'&&!/^[A-F0-9]{24}$/.test(reference)){status.textContent='Inserisci il riferimento completo.';ref.focus();return;}
   if(kind==='assist'&&target!==a.email.toLowerCase()){status.textContent='Salva prima la correzione email e reinvia il codice.';return;}
-  if(kind==='resend'&&!email.checkValidity()){email.reportValidity();return;}
+  if(kind==='resend'&&(!target||!email.checkValidity())){email.reportValidity();return;}
   const message=kind==='delete'?'Eliminare questa richiesta incompleta? Il collega dovrà registrarsi nuovamente.':'Confermi di aver verificato personalmente l’identità del collega tramite un recapito già conosciuto e il riferimento della richiesta?';
   // Shared confirm is a body-level overlay; close the native dialog during confirmation.
   d.close();await new Promise(r=>setTimeout(r,0));
@@ -1128,7 +1128,7 @@ function initRegistrationAttempts(){
   try{
    let url='/api/admin/registration-attempts/'+a.id,method='DELETE',body;
    if(kind==='resend'){url+='/resend';method='POST';body={reference,email:target,confirmed:true};}
-   if(kind==='assist'){url='/api/admin/assisted-otp/issue';method='POST';body={reference,confirmed:true};}
+   if(kind==='assist'){url+='/assist';method='POST';body={reference,confirmed:true};}
    const r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
    const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.error||'Operazione non riuscita.');
    await loadAdminUsers();

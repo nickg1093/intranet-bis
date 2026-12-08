@@ -28,12 +28,13 @@ export function inspectAssistedOtp(db,reference,now=Date.now()){
  const row=find(db,reference,now);
  return {...identity(db,row),expires_at:row.expires_at};
 }
-export function issueAssistedOtp(db,actor,reference,confirmed,now=Date.now()){
+export function issueAssistedOtp(db,actor,reference,confirmed,now=Date.now(),registrationId=null){
  if(confirmed!==true)throw fault('Confermare la verifica di persona o tramite un recapito già conosciuto.');
  return db.transaction(()=>{
   const admin=db.prepare("SELECT id FROM users WHERE id=? AND active=1 AND verified=1 AND approved_at IS NOT NULL AND role='admin'").get(actor);
   if(!admin)throw fault('Operazione riservata agli amministratori.',403);
   const row=find(db,reference,now),person=identity(db,row);
+  if(registrationId!==null&&(row.type!=='REGISTER'||!db.prepare('SELECT id FROM registration_attempts WHERE id=? AND otp_id=?').get(registrationId,row.id)))throw fault('Il riferimento non corrisponde alla richiesta selezionata.',409);
   if(person.id===actor)throw fault('La verifica del proprio account richiede un altro amministratore.',403);
   let code;do{code=randomInt(100000,1000000).toString();}while(code===row.code);
   const at=nowISO(now),expires=nowISO(now+10*60000);

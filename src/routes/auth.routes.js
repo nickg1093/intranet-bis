@@ -88,7 +88,7 @@ router.post('/register', async (req, res) => {
 router.post('/verify-otp', (req, res) => {
   const email = req.body.reference!==undefined ? registrationEmailForReference(db,req.body.reference) : typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const code = typeof req.body.code === 'string' ? req.body.code.trim() : '';
-  if (!/^\d{6}$/.test(code) || !email) return res.status(400).json({ error: 'Inserisci email e codice a sei cifre.' });
+  if (!/^\d{6}$/.test(code) || !email) return res.status(400).json({ error: 'Codice o richiesta non validi o scaduti. Ripeti la registrazione se necessario.' });
 
   const otpRecord = checkOtp(db,email,'REGISTER',code);
   if (!otpRecord) {
