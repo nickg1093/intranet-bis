@@ -8,7 +8,7 @@ import {initNotifications,setNotificationUser,refreshNotifications} from './noti
 import {initCatalogReports,openCatalogReports,updateCatalogContributionAccess} from './shift-catalog-reports-ui.js?v=67';
 import {initSwapActivity,setSwapActivityUser,clearSwapActivityNotice} from './shift-swap-activity.js?v=66';
 import { formatInstant } from './date-format.js';
-import { activateSwapView, deactivateSwapView, handleSwapBack, requestSwapHome, openNotificationProposal } from './shift-swaps-ui.js?v=94';
+import { activateSwapView, deactivateSwapView, handleSwapBack, requestSwapHome, openNotificationProposal } from './shift-swaps-ui.js?v=95';
 import {applyAccountTheme,fetchThemeAccount,saveAccountTheme} from './account-theme.js?v=60';
 import { tideCategory } from './tide-category.js';
 import { initUiPreferences,setPreferenceAccount } from './preferences-ui.js?v=62';
@@ -25,7 +25,7 @@ import { moseEventTime } from './mose-event.js';
 import { initSchedule, activateSchedule, deactivateSchedule, refreshScheduleIfNeeded,handleScheduleBack } from './schedule-ui.js?v=23';
 import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=7';
 import { refreshTransitAlerts, setAssignmentRole, refreshAssignmentsIfNeeded } from './machine-assignments-ui.js?v=20';
-import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=85';
+import { activateShifts, refreshActiveShifts } from './shifts-ui.js?v=86';
 import { askConfirm, showNotice, beginAction, withLoading } from './ui-feedback.js';
 import { initOnboarding } from './onboarding.js?v=11';
 import { activateReportWatermarks, deactivateReportWatermarks } from './report-watermark.js';

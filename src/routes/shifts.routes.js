@@ -1,3 +1,4 @@
+import {DA_ASS,isUnassignedCode,isPendingAssignment,pendingTimes} from '../../public/js/shift-assignment.js';
 import {submitCatalogReport} from '../services/shift-catalog-reports.service.js';
 import { syncAutoRosterAfterCalendar } from '../services/shift-swaps.service.js';
 import { rememberShiftColor } from '../services/user-preferences.js';
@@ -38,6 +39,8 @@ const own = db.prepare('SELECT * FROM personal_shifts WHERE id = ? AND user_id =
 const insert = db.prepare(`INSERT INTO personal_shifts (user_id, ${columns}, series_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
 function buildShift(body) {
   const kind = body.kind || 'work';
+  if(kind==='work'&&isUnassignedCode(body.code))return {shift_date:body.shift_date,kind,code:DA_ASS,...pendingTimes(),break_start:null,break_end:null,note:body.note||'',color:body.color||'blue',extras_json:JSON.stringify(extrasOf({}))};
+  if(kind==='missed_rest'&&isUnassignedCode(body.code))return {kind,code:DA_ASS,shift_date:body.shift_date,note:body.note||'',color:body.color||'blue',...pendingTimes()};
   const start = minutes(body.start_time), end = minutes(body.end_time);
   const duration = start == null || end == null || start === end ? NaN : (end <= start ? end + 1440 : end) - start;
   // Un turno personale può esistere anche senza codice GTFS o catalogo.
@@ -137,12 +140,12 @@ router.post('/', (req, res) => {
     return res.status(400).json({ error: 'Inserisci ogni quanti giorni ripetere (1–366) e scegli una data finale entro un anno oppure senza scadenza.' });
   if (forever) {
     const series = randomUUID();
-    const dated=req.body.follow_catalog===true&&shift.kind==='work' ? fromCatalog(shift,shift.shift_date) : shift;
+    const dated=req.body.follow_catalog===true&&shift.kind==='work'&&!isPendingAssignment(shift) ? fromCatalog(shift,shift.shift_date) : shift;
     if(!dated||!validateShift(dated))return res.status(400).json({error:'Nessun prospetto valido per la data iniziale.'});
     const adjusted = automaticExtras(dated, req.user, req.body.extras, req.body.extras_auto);
     db.transaction(() => {
       db.prepare('INSERT INTO shift_recurrence_rules (series_id, user_id, start_date, interval_days, template_json, follow_catalog) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(series, req.user.id, shift.shift_date, step, JSON.stringify(adjusted), Number(req.body.follow_catalog === true && shift.kind === 'work'));
+        .run(series, req.user.id, shift.shift_date, step, JSON.stringify(adjusted), Number(req.body.follow_catalog === true && shift.kind === 'work' && !isPendingAssignment(shift)));
       insertShift(req.user.id, adjusted, series);
       rememberShiftColor(req.user.id, adjusted);
     })();
@@ -154,7 +157,7 @@ router.post('/', (req, res) => {
     dates.push(date);
     if (!step) break;
   }
-  const followCatalog = req.body.follow_catalog === true && shift.kind === 'work';
+  const followCatalog = req.body.follow_catalog === true && shift.kind === 'work' && !isPendingAssignment(shift);
   const entries = dates.map(date => {
     const dated = followCatalog ? fromCatalog(shift, date) : { ...shift, shift_date: date };
     return dated && automaticExtras(dated, req.user, req.body.extras, req.body.extras_auto);
@@ -199,7 +202,7 @@ router.put('/:id', (req,res)=>{
   if(!Number.isSafeInteger(id)||id<1) return res.status(400).json({error:'Turno non valido.'});
   const previous=own.get(id,req.user.id);
   if(!previous) return res.status(404).json({error:'Turno non trovato.'});
-  const shift=buildShift(req.body), follows=req.body.follow_catalog===true && shift.kind==='work';
+  const shift=buildShift(req.body), follows=req.body.follow_catalog===true && shift.kind==='work'&&!isPendingAssignment(shift);
   if(!validateShift(shift)||!validShiftColor(shift.color)||!extrasOf(req.body)||!['single','future','future_code'].includes(scope)||
     (scope==='future' && !previous.series_id)) return res.status(400).json({error:'Modifica non valida.'});
   if(scope!=='single' && shift.shift_date!==previous.shift_date)

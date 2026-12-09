@@ -1,10 +1,11 @@
+import {isPendingAssignment,isUnassignedCode,assignmentDescription,ASSIGNMENT_PENDING_LABEL} from './shift-assignment.js';
 // Solo presentazione: i calcoli e le ricorrenze restano nel motore del Calendario.
 import {isRest,isWork,restCode,dateMode,dateCandidates,setPairDate,exchangePayload} from './shift-swap-dates.js?v=1';
 const metricGroups=[
  ['Ore e presenza',[['worked_actual','Presenza',true],['paid_total','Ore retribuite',true]]],
  ['Straordinari e recuperi',[['overtime_gross','Straordinario lordo',true],['shortfall','Carenza',true],['compensatory','Recupero compensativo',true],['overtime_ferial','Saldo straordinario feriale',true],['overtime_festive','Straordinario festivo',true],['overtime','Saldo straordinario complessivo',true]]],
  ['Maggiorazioni e festività',[['night','Notturno complessivo',true],['night_ferial','Notturno feriale',true],['festive_night','Notturno festivo',true],['festive_work','Lavoro festivo ordinario',true],['festive_work_days','Giornate festive lavorate',false],['holiday_not_enjoyed','Festività non godute',false],['sunday_work_days','Domeniche lavorate',false],['missed_rest','Mancato riposo',true],['missed_rest_days','Giornate di mancato riposo',false]]],
- ['Riposi',[['rests','Riposi ordinari',false],['comp_rests','Riposi compensativi',false]]]
+ ['Riposi',[['unassigned_days','Giornate DA ASS',false],['rests','Riposi ordinari',false],['comp_rests','Riposi compensativi',false]]]
 ];
 export function comparisonGroups(impact,items=[],showAll=false){
  const groups=[...metricGroups,['Indennità e buoni pasto',items.map(i=>[i.id,i.label,false])]];
@@ -23,7 +24,7 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
  const host=()=>panel;
  const clear=()=>{sequence++;model=null;controller?.abort();controller=null;host().replaceChildren();host().hidden=true;};
  const work=isWork;
- const describe=o=>!o?'Turno da indicare dal collega':work(o)?o.code+' · '+o.start_time+'–'+o.end_time+' · '+min(o.paid_minutes):o.kind==='comp_rest'?'Riposo compensativo':'Riposo';
+ const describe=o=>!o?'Turno da indicare dal collega':isPendingAssignment(o)?assignmentDescription(o.code):work(o)?o.code+' · '+o.start_time+'–'+o.end_time+' · '+min(o.paid_minutes):o.kind==='comp_rest'?'Riposo compensativo':'Riposo';
  const title=(v)=>node('h3',v,'swap-bundle-heading');
  function pairCard(x,index,{remove=null}={}){
   const c=node('article',null,'surface swap-item swap-bundle-card'),h=node('header',null,'swap-bundle-header');
@@ -35,7 +36,8 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
    b.append(node('strong',label,'swap-pair-label'));
    if(x.own_date!==x.other_date)b.append(node('time',fmt(date),'swap-pair-date'));
    b.append(node('strong',o?.code||'Turno da indicare dal collega','swap-pair-code'));
-   if(work(o)){b.append(node('span',o.start_time+'–'+o.end_time,'swap-pair-time'));if(o.end_time<=o.start_time)b.append(node('small','Termina il giorno successivo','swap-pair-date'));b.append(node('small',min(o.paid_minutes)+' retribuite','swap-pair-paid'));}
+   if(isPendingAssignment(o))b.append(node('span',ASSIGNMENT_PENDING_LABEL,'swap-pair-time'));
+   else if(work(o)){b.append(node('span',o.start_time+'–'+o.end_time,'swap-pair-time'));if(o.end_time<=o.start_time)b.append(node('small','Termina il giorno successivo','swap-pair-date'));b.append(node('small',min(o.paid_minutes)+' retribuite','swap-pair-paid'));}
    if(rest)b.append(node('small',describe(rest),'muted'));
    pair.append(b);
   }
@@ -57,6 +59,7 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
  function comparison(c,items=[],expanded=false){
   const wrap=node('section',null,'swap-form-section swap-bundle-comparison');
   if(!c?.impact){wrap.append(title('Confronto del mio calendario'),node('p','Confronto non disponibile: verifica che tutti i turni siano completi e ancora validi nel Calendario.','muted'));return wrap;}
+  if(c.impact.current?.unassigned_days||c.impact.proposed?.unassigned_days)wrap.append(node('p','Le giornate DA ASS sono lavorative, ma il confronto include soltanto ore e indennità note.','muted'));
   if(!expanded){
    wrap.append(title('Effetto sul mio calendario'));
    const grid=node('div',null,'swap-bundle-totals');
@@ -235,6 +238,7 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
   const result=await api('/bundles/'+encodeURIComponent(t.id)+'/action','POST',{revision:t.revision,action});await finish(t.id);return result;
  }
  function label(t){
+  if(t.assignment_changed)return 'Da aggiornare · turno modificato';
   if(t.status==='pending')return t.mine_author?'In attesa del collega':t.complete?'Proposta ricevuta':'Completa la proposta';
   if(['agreed','approved'].includes(t.status))return t.mail_sent?'Mail inviata · calendari da aggiornare':'Accordo tra colleghi';
   return ({completed:'Calendari aggiornati',refused:'Esito negativo',cancelled:'Annullata',rejected:'Rifiutata',expired:'Scaduta'})[t.status]||t.status;
@@ -256,7 +260,7 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
   const totals=comparison(p,p.allowance_items);
   let dirty=false;
   const recalculate=btn('Aggiorna riepilogo',()=>calendarReview(t,options),false,'refresh');recalculate.disabled=true;
-  for(const row of p.changes.filter(x=>x.kind==='work')){
+  for(const row of p.changes.filter(x=>x.kind==='work'&&!isUnassignedCode(x.to))){
    const field=node('fieldset',null,'swap-form-section');field.append(node('legend',fmt(row.date)+' · '+row.to));
    const automatic=node('input');automatic.type='checkbox';automatic.checked=row.extras.__auto===1;const l=node('label',null,'shift-extra-flag');l.append(automatic,node('span','Indennità automatiche'));field.append(l);
    const checks=[];
@@ -264,7 +268,7 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
    const update=()=>{for(const [,check] of checks)check.disabled=automatic.checked;options[row.date]={extras_auto:automatic.checked,extras:Object.fromEntries(checks.map(([id,c])=>[id,Number(c.checked)]))};dirty=true;totals.hidden=true;stale.hidden=false;recalculate.disabled=false;document.getElementById('swap-review-confirm').disabled=true;};
    automatic.addEventListener('change',update);for(const [,check] of checks)check.addEventListener('change',update);allowances.append(field);
   }
-  content.append(totals,stale,sheetButton('Modifica indennità',()=>allowances,'edit'),recalculate);
+  content.append(totals,stale);if(allowances.childElementCount)content.append(sheetButton('Modifica indennità',()=>allowances,'edit'),recalculate);
   showReview({title:'Conferma finale del cambio',rows:p.days.map(day=>{const row=reviewRow(fmt(day.date),'');const value=row.lastElementChild;value.replaceChildren(...day.people.map(person=>node('div',person.name+': da '+person.before+' a '+person.after)));return row;}),comparison:content,label:'Ho inviato l’email e confermo il cambio',note:'Con questa conferma aggiorni entrambi i calendari. Le indennità che puoi modificare sono soltanto le tue.',action:async()=>{
    if(dirty)throw Error('Aggiorna prima il riepilogo.');
    let result;
@@ -280,11 +284,12 @@ export function createBundleUI({node,svg,btn,api,fmt,min,run,askConfirm,showRevi
  function card(t,openCounter){
   const c=node('article',null,'surface swap-item swap-bundle-card');c.dataset.proposalId=t.id;c.dataset.practiceId=t.id;
   const head=node('header',null,'swap-bundle-header');head.append(title(t.peer.name),node('span',t.exchanges.length+' '+(t.exchanges.length===1?'scambio':'scambi'),'muted'));c.append(head,node('p',label(t),'swap-meta'));if(t.offer_id)c.append(node('p',t.sender?'Risposta alla tua offerta':'Risposta a un’offerta in Bacheca','swap-meta'));
-  const pairs=node('div',null,'swap-bundle-summary');for(const x of t.exchanges.slice(0,2)){const row=node('p',null,'swap-bundle-summary-row');row.append(node('span',x.own_date===x.other_date?fmt(x.own_date):fmt(x.own_date)+' – '+fmt(x.other_date),'muted'),node('strong',(x.own?.code||'Da concordare')+' ↔ '+(x.other?.code||'Da concordare')));pairs.append(row);}c.append(pairs,sheetButton('Tutti gli scambi ('+t.exchanges.length+')',()=>{const list=node('div',null,'swap-bundle-list');for(const [i,x] of t.exchanges.entries())list.append(pairCard(x,i));return list;},'exchange'));
+  const pairs=node('div',null,'swap-bundle-summary');for(const x of t.exchanges.slice(0,2)){const row=node('p',null,'swap-bundle-summary-row');row.append(node('span',x.own_date===x.other_date?fmt(x.own_date):fmt(x.own_date)+' – '+fmt(x.other_date),'muted'),node('strong',(assignmentDescription(x.own?.code)||'Da concordare')+' ↔ '+(assignmentDescription(x.other?.code)||'Da concordare')));pairs.append(row);}c.append(pairs,sheetButton('Tutti gli scambi ('+t.exchanges.length+')',()=>{const list=node('div',null,'swap-bundle-list');for(const [i,x] of t.exchanges.entries())list.append(pairCard(x,i));return list;},'exchange'));
   if(t.comparison)c.append(sheetButton('Confronto ore e indennità',()=>comparison(t.comparison,t.allowance_items||[],true),'chart'));
   const next=node('p',null,'swap-next-action'),actions=node('div',null,'swap-actions');let text='';
   const action=(l,a,primary=false,icon='check')=>actions.append(btn(l,async()=>{if(['reject','cancel','company_no'].includes(a)&&!await askConfirm(l+'? '+(a==='company_no'?'Il pacchetto non verrà applicato ai calendari.':''),l))return;await act(t,a);},primary,icon));
-  if(t.status==='pending'){
+  if(t.assignment_changed){text='Una giornata DA ASS è cambiata. Ritira questa pratica e invia una nuova proposta sui dati aggiornati: serve una nuova accettazione.';action('Ritira pratica non più attuale','cancel',true,'close');}
+  else if(t.status==='pending'){
    if(!t.mine_author){
     text=t.complete?'Controlla tutto il pacchetto.':'Completa le giornate mancanti con una controproposta.';
     if(t.complete)actions.append(btn('Controlla e accetta',()=>showReview({title:'Accetta l’intero pacchetto',rows:[reviewRow('Collega',t.peer.name),reviewRow('Scambi',String(t.exchanges.length))],comparison:(()=>{const list=node('div',null,'swap-bundle-list');for(const [i,x] of t.exchanges.entries())list.append(pairCard(x,i));list.append(comparison(t.comparison,t.allowance_items||[]));return list;})(),label:'Accetta tutti gli scambi',note:'Accettando l’intero pacchetto concordi anche l’aggiornamento di entrambi i calendari dopo la conferma dell’invio dell’email da parte di '+t.sender_name+'. Nessuna giornata cambia adesso.',action:async()=>{await act(t,'accept');hideModal('review-modal');}}),true,'check'));

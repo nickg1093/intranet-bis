@@ -240,12 +240,12 @@ export const guideGroups = [
         "path": "Home → Calendario turni → Calendario",
         "steps": [
           "Scegli la data o usa «Inserisci turno».",
-          "Seleziona «Giornata»; per il lavoro compila «Codice turno facoltativo», «Inizio» e «Fine».",
-          "Controlla «Ore retribuite solo se inferiori alla durata» e le indennità del giorno.",
+          "Seleziona «Giornata». Se l’orario non è ancora assegnato, scegli Lavoro e «DA ASS · Da assegnare»: non servono orari.",
+          "Per gli altri turni lavorativi, indica codice facoltativo, inizio e fine; controlla ore retribuite e indennità.",
           "Scegli colore e nota privata se utili; usa «Salva turno».",
           "In «Controlla il turno» verifica e usa «Conferma»."
         ],
-        "after": "Il turno appare nel calendario e nei riepiloghi. Oltre mezzanotte resta nel giorno in cui inizia.",
+        "after": "Il turno appare nel calendario e nei riepiloghi. DA ASS è contato a parte, senza ore né indennità. Oltre mezzanotte il turno resta nel giorno in cui inizia.",
         "note": "Se manca il codice puoi inserire un turno libero; non inventare orari.",
         "anchor": "#shift-add",
         "tour": [
@@ -283,6 +283,7 @@ export const guideGroups = [
         "steps": [
           "Apri il turno interessato.",
           "Usa «Modifica» o «Elimina» (comandi accessibili Modifica turno / Elimina turno).",
+          "Quando arriva l’orario di DA ASS, usa Modifica, scegli il turno effettivo, verifica orari e indennità e conferma soltanto la giornata interessata.",
           "Se è una serie leggi l’ambito della modifica o eliminazione.",
           "Verifica la conferma prima di proseguire."
         ],
@@ -384,7 +385,7 @@ export const guideGroups = [
           "Usa «Cerca nel prospetto» per consultare le giornate condivise.",
           "Usa «Proponi a un collega» per una trattativa privata."
         ],
-        "after": "I tre ingressi hanno visibilità diversa; nessuno conferma da solo un cambio aziendale.",
+        "after": "I tre ingressi hanno visibilità diversa; nessuno conferma da solo un cambio aziendale. DA ASS è scambiabile come lavoro senza vincoli orari: chi lo riceve trova Orario da assegnare nel proprio calendario e lo modifica quando riceve l’assegnazione. Se il turno cambia prima della conferma, ritira la pratica e concordane una nuova.",
         "note": "Per Comandante e Marinaio, secondo consensi e dati disponibili.",
         "anchor": "#swap-new",
         "tour": [

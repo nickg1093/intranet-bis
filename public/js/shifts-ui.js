@@ -1,3 +1,4 @@
+import {isPendingAssignment,isUnassignedCode,pendingTimes,assignmentCalendarOption,ASSIGNMENT_PENDING_LABEL} from './shift-assignment.js';
 import {setupChoicePicker,syncChoicePicker} from './choice-picker.js?v=7';
 import {boatSummary} from './machine-boat-display.js';
 import {crewCodesHTML,crewHandoverHTML} from './crew-ui.js?v=5';
@@ -26,8 +27,9 @@ const decimalHours = n => n == null ? 'Da completare' : `${new Intl.NumberFormat
 const durationInput = n => Number.isSafeInteger(n)&&n>=0&&n<1440 ? pad(Math.floor(n/60))+':'+pad(n%60) : '';
 const paid = value => { const match = /^(\d{1,2}):([0-5]\d)$/.exec(value); return match ? Number(match[1]) * 60 + Number(match[2]) : NaN; };
 const span = () => { const start = paid(el('shift-start').value), end = paid(el('shift-end').value); return Number.isFinite(start) && Number.isFinite(end) && start !== end ? (end <= start ? end + 1440 : end) - start : NaN; };
+const editorPending=()=>el('shift-kind').value==='work'&&isUnassignedCode(el('shift-code').value);
 const summaryGroups = [
-  { title: 'Giornate', type: 'counts', fields: [['rests', 'Riposi'], ['comp_rests', 'Riposi compensativi'], ['holiday_not_enjoyed', 'Festività non goduta'], ['non_worked_days', 'Giorni non lavorati'], ['vacation_days', 'Ferie'], ['sunday_work_days', 'Lavoro domenicale']] },
+  { title: 'Giornate', type: 'counts', fields: [['rests', 'Riposi'], ['comp_rests', 'Riposi compensativi'], ['holiday_not_enjoyed', 'Festività non goduta'], ['non_worked_days', 'Giorni non lavorati'], ['vacation_days', 'Ferie'], ['sunday_work_days', 'Lavoro domenicale'], ['unassigned_days','DA ASS · Orario da assegnare']] },
   { title: 'Ore particolari', fields: [['missed_rest', 'Mancato riposo', 'missed_rest_days'], ['festive_work', 'Lavoro festivo', 'festive_work_days'], ['overtime_ferial', 'Straordinario feriale'], ['overtime_festive', 'Straordinario festivo'], ['night_ferial', 'Notturno feriale'], ['festive_night', 'Notturno festivo']] },
   { title: 'Indennità e buoni pasto', type: 'counts', fields: [[MEAL_ALLOWANCE.id,MEAL_ALLOWANCE.label]] },
   { title: 'Dettaglio giorni non lavorati', type: 'counts', fields: [['vacation_days', 'Ferie'], ['absence_days', 'Assenze generiche'], ['leave_days', 'Congedi'], ['sickness_days', 'Malattia'], ['injury_days', 'Infortunio'], ['law104_days', 'Permessi L.104']] }
@@ -48,6 +50,7 @@ function suggestPreferredColor({refresh=false}={}){
   const saved=getUiPreferences().colors.find(item=>item.key===key);
   setShiftColorValue(el('shift-color'),saved?.color||'blue');refreshPalette();
 }
+let assignmentEditorTransition=false;
 let pendingShiftSave = null, refreshPalette=()=>{}, activeDate=null;
 function markSelectedDate(date){
   activeDate=date;
@@ -178,6 +181,7 @@ async function load({ silent = false } = {}) {
     }
     const count = annual ? data.item_count : items.length;
     el('shift-status').textContent = `${count} ${count === 1 ? 'voce' : 'voci'} ${annual ? 'nell’anno' : 'nel mese'}. Il turno oltre mezzanotte resta nel giorno di servizio in cui inizia.`;
+    if(data.totals.unassigned_days)el('shift-status').textContent+=` ${data.totals.unassigned_days} giornate DA ASS: ore e indennità ancora da assegnare, escluse dai totali.`;
     if(data.unavailable_catalog_dates)el('shift-status').textContent+=` ${data.unavailable_catalog_dates} date della serie senza prospetto: nessun orario inventato.`;
     return true;
   } catch (error) { if (!silent && request === loadRequest) el('shift-status').textContent = error.message; return false; }
@@ -226,7 +230,7 @@ function reset() {
   el('shift-review-scope').value = 'single';syncChoicePicker('shift-review-scope');
   el('shift-paid').dataset.reduction = '0';
   el('shift-follow-catalog').checked = false;
-  extrasAutomatic = true;
+  extrasAutomatic = true;assignmentEditorTransition=false;
   for(const input of document.querySelectorAll('[data-extra-id]')) input.checked=false;
   el('shift-review-modal').hidden = true; pendingShiftSave = null;
   toggleKind(); suggestPreferredColor();closeCodeOptions();
@@ -237,6 +241,7 @@ const detailNode = (tag, text, className = '') => {
   return node;
 };
 function shiftHours(item) {
+  if(isPendingAssignment(item))return ASSIGNMENT_PENDING_LABEL;
   return ['work','missed_rest'].includes(item.kind || 'work')
     ? `${item.start_time}–${item.end_time} · ${durationLabel(item.paid_minutes)} retribuite` : '';
 }
@@ -265,7 +270,8 @@ async function showShiftDetail(item) {
   const flags = allowanceItems.filter(({id}) => item.extras?.[id]).map(({label}) => label);
   host.replaceChildren();
   const facts = detailNode('dl', '', 'shift-detail-grid shift-preview-facts');
-  if (hours) {
+  if(isPendingAssignment(item)){facts.append(detailField('Orario',ASSIGNMENT_PENDING_LABEL));host.append(facts);}
+  else if (hours) {
     facts.append(detailField('Orario', `${item.start_time}–${item.end_time}`), detailField('Ore retribuite', durationLabel(item.paid_minutes)));
     if (item.break_start && item.break_end) facts.append(detailField('Pausa', `${item.break_start}–${item.break_end}`));
     host.append(facts);
@@ -280,7 +286,7 @@ async function showShiftDetail(item) {
     }
     host.append(annotations);
   }
-  if (!hours || item.code === 'Turno libero' || item.kind === 'missed_rest') return;
+  if (isPendingAssignment(item) || !hours || item.code === 'Turno libero' || item.kind === 'missed_rest') return;
   const catalogDetail = detailNode('div','','shift-preview-catalog');
   catalogDetail.append(detailNode('p','Caricamento prospetto…','muted'));
   host.append(catalogDetail);
@@ -410,7 +416,7 @@ function showPreviewItem(item) {
   el('shift-preview-swap-start').querySelector('span').textContent='Proponi un cambio';
   el('shift-preview-swap-start').onclick=()=>{closePreview(false);document.dispatchEvent(new CustomEvent('calendar-swap-start',{detail:{date:item.shift_date,kind:item.kind,action:'start'}}));};
   const code=String(item.code||'').trim().toUpperCase();
-  const report=el('shift-report-missing');report.hidden=!(catalogLoaded&&catalogReportAllowed&&item.kind==='work'&&/^[A-Z0-9]{1,32}$/.test(code)&&!catalog.some(t=>t.codice===code&&catalogValid(t,item.shift_date)));
+  const report=el('shift-report-missing');report.hidden=!(catalogLoaded&&catalogReportAllowed&&item.kind==='work'&&!isUnassignedCode(code)&&/^[A-Z0-9]{1,32}$/.test(code)&&!catalog.some(t=>t.codice===code&&catalogValid(t,item.shift_date)));
   report.onclick=()=>{closePreview();openCatalogContribution({codice:code,inizio:item.start_time,fine:item.end_time,ore_retribuite:pad(Math.floor(item.paid_minutes/60))+':'+pad(item.paid_minutes%60)},item.shift_date);};
   void showShiftDetail(item);
 }
@@ -429,20 +435,22 @@ function focusPreviewTrigger() {
 }
 function toggleKind() {
   const work = ['work', 'missed_rest'].includes(el('shift-kind').value);
-  const catalogAllowed=el('shift-kind').value==='work';
+  const pending=editorPending(),catalogAllowed=el('shift-kind').value==='work'&&!pending;
+  el('shift-assignment-status').hidden=!pending;
+  if(pending){assignmentEditorTransition=true;for(const id of ['shift-start','shift-end','shift-paid'])el(id).value='';el('shift-paid').dataset.reduction='0';fillAllowanceFields({});extrasAutomatic=true;}
   el('shift-follow-catalog').disabled=!catalogAllowed;
   document.querySelectorAll('.shift-catalog-field').forEach(field=>{field.hidden=!catalogAllowed;});
   if(!catalogAllowed)el('shift-follow-catalog').checked=false;
   if(!work){for(const id of ['shift-code','shift-start','shift-end','shift-paid'])el(id).value='';fillAllowanceFields({});extrasAutomatic=false;closeCodeOptions();}
-  document.querySelectorAll('.shift-work-field').forEach(field => { field.hidden = !work; });
-  for (const id of ['shift-start', 'shift-end']) el(id).required = work;
+  document.querySelectorAll('.shift-work-field').forEach(field => { field.hidden = !work || (pending&&!field.classList.contains('shift-code-field')); });
+  for (const id of ['shift-start', 'shift-end']) el(id).required = work&&!pending;
 }
 function edit(item) {
   reset(); setPane('editor');
   el('shift-id').dataset.series = item.series_id || '';
   for (const [id, value] of Object.entries({ 'shift-id': item.id, 'shift-date': item.shift_date, 'shift-kind': item.kind || 'work', 'shift-code': ['work', 'missed_rest'].includes(item.kind) && !['Turno libero', 'Mancato riposo'].includes(item.code) ? item.code : '',
     'shift-start': item.start_time, 'shift-end': item.end_time, 'shift-paid': ['work', 'missed_rest'].includes(item.kind) ? durationInput(item.paid_minutes) : '',
-    'shift-note': item.note })) el(id).value = value;
+    'shift-note': item.note })) el(id).value = value??'';
   setShiftColorValue(el('shift-color'),item.color);
   preferenceIdentity=colorPreferenceKey(item.kind,item.code);explicitColor=true;syncChoicePicker('shift-kind');
   setDate('shift-date', item.shift_date);refreshPalette();
@@ -497,11 +505,11 @@ function showCodeOptions() {
   const host = el('shift-code-options'); host.replaceChildren();
   const query = el('shift-code').value.trim().toUpperCase(), date = dateValue('shift-date');
   // Il menu scorre: mostra tutti i codici validi, senza tagliare dopo i primi dodici.
-  const matches = catalog.filter(item => catalogValid(item,date) && item.codice.includes(query));
+  const matches = (el('shift-kind').value==='work'?[assignmentCalendarOption,...catalog]:catalog).filter(item => catalogValid(item,date) && item.codice.includes(query));
   for (const item of matches) {
     const button = document.createElement('button'); button.type = 'button'; button.className = 'shift-code-option'; button.setAttribute('role', 'option');
     button.textContent = `${item.codice} · ${item.linea}${item.inizio ? ` · ${item.inizio}–${item.fine}` : ''}`;
-    button.addEventListener('click', () => { el('shift-code').value = item.codice; applyTemplateFromCatalog();suggestPreferredColor(); closeCodeOptions(); el('shift-start').focus(); });
+    button.addEventListener('click', () => { el('shift-code').value = item.codice; applyTemplateFromCatalog();suggestPreferredColor(); closeCodeOptions(); (editorPending()?el('shift-code'):el('shift-start')).focus();if(editorPending())closeCodeOptions(); });
     host.append(button);
   }
   if(!matches.length){const empty=detailNode('p','Nessun turno trovato. Puoi inserire il codice manualmente.','muted');host.append(empty);}
@@ -542,6 +550,7 @@ function createDynamicAllowanceFields() {
     input.addEventListener('change',()=>{extrasAutomatic=false;});
 }
 function applyTemplateFromCatalog() {
+  toggleKind();if(editorPending())return;
   if(el('shift-kind').value!=='work'){el('shift-follow-catalog').checked=false;return;}
   const date=dateValue('shift-date');
   const template=catalog.find(item=>item.codice.toUpperCase()===el('shift-code').value.trim().toUpperCase() && catalogValid(item,date));
@@ -549,7 +558,7 @@ function applyTemplateFromCatalog() {
   for(const [field,value] of [['shift-start',template.inizio],['shift-end',template.fine],['shift-paid',template.ore_retribuite]])if(value)el(field).value=value;
   el('shift-paid').dataset.reduction=String(Math.max(0,span()-paid(el('shift-paid').value))||0);
   el('shift-follow-catalog').checked=true;
-  applyAutomaticAllowances();
+  if(assignmentEditorTransition){extrasAutomatic=true;fillAllowanceFields(allowanceSuggestions());assignmentEditorTransition=false;}else applyAutomaticAllowances();
 }
 function refreshCatalog(initial=false){
  if(catalogFlight)return catalogFlight;
@@ -637,7 +646,7 @@ function init() {
     if(reviewPreparing||pendingShiftSave)return;
     closeCodeOptions();
     if(!dateValue('shift-date')){showNotice('Inserisci una data di calendario valida.','error');el('shift-date').focus();return;}
-    if(['work','missed_rest'].includes(el('shift-kind').value)&&(!Number.isFinite(span())||span()<=0||(el('shift-paid').value&&(!Number.isFinite(paid(el('shift-paid').value))||paid(el('shift-paid').value)>span())))){showNotice('Controlla orari e ore retribuite: la durata deve essere positiva e le ore retribuite non possono superarla.','error');return;}
+    if(!editorPending()&&['work','missed_rest'].includes(el('shift-kind').value)&&(!Number.isFinite(span())||span()<=0||(el('shift-paid').value&&(!Number.isFinite(paid(el('shift-paid').value))||paid(el('shift-paid').value)>span())))){showNotice('Controlla orari e ore retribuite: la durata deve essere positiva e le ore retribuite non possono superarla.','error');return;}
     // Do not save an accidental default while the account preferences are
     // still arriving. An explicit color (including an existing shift) is kept.
     if(!explicitColor){
@@ -657,12 +666,13 @@ function init() {
       extras_auto:extrasAutomatic,
       note: el('shift-note').value.trim(), color: el('shift-color').value,
       follow_catalog: el('shift-kind').value==='work' && el('shift-follow-catalog').checked };
+    if(editorPending())Object.assign(input,pendingTimes(),{follow_catalog:false});
     pendingShiftSave = { id, input };
     const details = el('shift-review-data'); details.replaceChildren();
     const working = ['work','missed_rest'].includes(input.kind);
     for (const [label, value] of [['Data', formatDate(input.shift_date)], ['Giornata', el('shift-kind').selectedOptions[0].textContent],
-      ...(working ? [['Turno', input.code || 'Turno libero']] : []), ...(working ? [['Orario', `${input.start_time}–${input.end_time}`], ['Retribuite', durationLabel(input.paid_minutes ?? span())+(input.paid_minutes===null?' · Calcolo automatico':'')]] : []),
-      ...(working ? [['Indennità', extrasAutomatic?'Calcolo automatico':'Impostate manualmente']] : []),
+      ...(working ? [['Turno', input.code || 'Turno libero']] : []), ...(editorPending()?[['Orario',ASSIGNMENT_PENDING_LABEL]]:working ? [['Orario', `${input.start_time}–${input.end_time}`], ['Retribuite', durationLabel(input.paid_minutes ?? span())+(input.paid_minutes===null?' · Calcolo automatico':'')]] : []),
+      ...(working&&!editorPending() ? [['Indennità', extrasAutomatic?'Calcolo automatico':'Impostate manualmente']] : []),
       ['Serie', id ? el('shift-id').dataset.series ? 'Turno ripetuto' : 'Turno singolo' : 'Da scegliere qui sotto'],
       ['Colore', el('shift-color').selectedOptions[0].textContent+(!explicitColor&&getUiPreferences().colors.some(item=>item.key===colorPreferenceKey(input.kind,input.code))?' · Ricordato per codice o causale':'')], ...(input.note ? [['Nota privata', input.note]] : [])]) {
       const row = document.createElement('div'); const title = document.createElement('span'); title.textContent = label;

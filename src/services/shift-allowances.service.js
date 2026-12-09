@@ -1,3 +1,4 @@
+import {isPendingAssignment,isUnassignedCode} from '../../public/js/shift-assignment.js';
 // Catalogo indennita' versionato nel codice, senza dati personali.
 import { validDate, sumTotals } from './shift-math.js';
 import {bootstrapCsvPackage,shiftTemplate } from './shift-catalog.service.js';
@@ -12,6 +13,7 @@ export function installAllowanceRules(rules){
 }
 installAllowanceRules(parseAllowanceRules(bootstrapCsvPackage.files['shift-allowances.csv']));
 export function suggestedAllowances({code,date,qualification,paidMinutes,template}) {
+  if(isUnassignedCode(code)&&paidMinutes==null)return Object.fromEntries(extraKeys.map(key=>[key,0]));
   return calculateAllowances(allowanceRules,{
     linea:template?.linea||'*',codice:code,qualifica:qualification,date,paidMinutes
   });
@@ -30,6 +32,7 @@ export function extrasOf(body) {
 
 export function automaticExtras(shift,user,supplied=null,mode=null) {
   if (!shift || shift.kind !== 'work') return shift;
+  if(isPendingAssignment(shift))return {...shift,extras_json:JSON.stringify(Object.fromEntries(extraKeys.map(key=>[key,0])))};
   const previous=JSON.parse(shift.extras_json);
   const automatic=mode===true || (mode==null && (supplied == null || previous.__auto===1));
   if(automatic) {
@@ -44,7 +47,7 @@ export function automaticExtras(shift,user,supplied=null,mode=null) {
 
 export function totalsWithAllowances(items) {
   const totals = sumTotals(items);
-  for (const key of extraKeys) totals[key] = new Set(items.filter(item=>(item.extras||JSON.parse(item.extras_json||'{}'))[key]).map(item=>item.shift_date)).size;
+  for (const key of extraKeys) totals[key] = new Set(items.filter(item=>!isPendingAssignment(item)&&(item.extras||JSON.parse(item.extras_json||'{}'))[key]).map(item=>item.shift_date)).size;
   return totals;
 }
 

@@ -1,3 +1,4 @@
+import {DA_ASS,isUnassignedCode,isPendingAssignment,pendingTimes} from '../../public/js/shift-assignment.js';
 import {validBounds,matchesTime} from '../../public/js/shift-swap-time.js';
 import { addDays, minutes, validDate, validateShift, shiftTotals, sumTotals } from './shift-math.js';
 import { shiftTemplate, shiftCatalog } from './shift-catalog.service.js';
@@ -17,6 +18,7 @@ export function normalizeOffer(input,today=todayRome()) {
   if(typeof row.start_time!=='string'||typeof row.end_time!=='string'||!/^\d{2}:\d{2}$/.test(row.start_time)||!/^\d{2}:\d{2}$/.test(row.end_time)||!validateShift(row)||!safetyInterval(row))return null;
   return {kind:'work',from:input.from,to,code,start_time:row.start_time,end_time:row.end_time,paid_minutes:row.paid_minutes,line:'',pontile:'',cavana:'',outside_catalog:true,manual_declared:true};
  }
+ if(isUnassignedCode(code))return {kind:'work',from:input.from,to,code:DA_ASS,...pendingTimes(),line:'',pontile:'',cavana:''};
  const t=shiftTemplate(code,input.from);
  if(!t)return null;
  const row={kind:'work',shift_date:input.from,code,start_time:t.inizio,end_time:t.fine,paid_minutes:minutes(t.ore_retribuite),note:''};
@@ -51,7 +53,8 @@ export function normalizeWanted(input,offer,today=todayRome()) {
  const line=offer.kind==='work'&&typeof input.line==='string'?input.line.trim():'';
  if(line&&!shiftCatalog.some(t=>t.linea===line))return null;
  const code=typeof input.code==='string'?input.code.trim().toUpperCase():'',band=input.band||'';
- if(code&&(!shiftCatalog.some(t=>t.codice===code)||from&&from===to&&!shiftTemplate(code,from)||alternatives.length>1&&!alternatives.some(d=>shiftTemplate(code,d))))return null;
+ if(isUnassignedCode(code)&&(line||start||end||startBefore||band))return null;
+ if(code&&!isUnassignedCode(code)&&(!shiftCatalog.some(t=>t.codice===code)||from&&from===to&&!shiftTemplate(code,from)||alternatives.length>1&&!alternatives.some(d=>shiftTemplate(code,d))))return null;
  if(!['','morning','afternoon','evening'].includes(band))return null;
  return {mode:input.mode,from,to,start,end,line,...(code?{code}:{}),...(band?{band}:{}),...(startBefore?{start_before:startBefore}:{}),...(alternatives.length>1?{rest_dates:alternatives}:{}),...(compensatory.length?{comp_rest_dates:[...compensatory].sort()}:{})};
 }
@@ -113,6 +116,11 @@ export function calendarScreen(rows,offered,incoming,sourceIds=[]) {
  const others=rows.filter(r=>!sourceIds.includes(r.id));
  // Unknown days are never evidence of availability.
  if(offered?.kind!=='work'||incoming?.kind!=='work')return {status:'conflict'};
+ const pending=isPendingAssignment(incoming);
+ if(pending){
+  // No invented interval: only an incompatible entry on the same service date is a known conflict.
+  return {status:others.some(row=>row.shift_date===incoming.from&&!(isRestKind(row.kind)&&offered.from!==incoming.from))?'conflict':'unknown'};
+ }
  const next=safetyInterval(workRow(incoming));
  if(!next)return {status:'rest_warning'};
  for(const row of others){
@@ -121,6 +129,7 @@ export function calendarScreen(rows,offered,incoming,sourceIds=[]) {
    if(day<next[1]&&endDay>next[0]&&!(isRestKind(row.kind)&&offered.from!==incoming.from&&row.shift_date===incoming.from))return {status:'conflict'};
    continue;
   }
+  if(isPendingAssignment(row)){if(row.shift_date===incoming.from)return {status:'conflict'};continue;}
   const i=safetyInterval(row);if(!i){if(row.shift_date>=addDays(incoming.from,-1)&&row.shift_date<=addDays(incoming.from,1))return {status:'rest_warning'};continue;}
   if(i[0]<next[1]&&next[0]<i[1])return {status:'conflict'};
   const gap=Math.max(i[0]-next[1],next[0]-i[1]);
@@ -130,6 +139,7 @@ export function calendarScreen(rows,offered,incoming,sourceIds=[]) {
 }
 export function estimate(offer,qualification){
  if(offer.kind==='vacation')return {kind:'vacation',calendar_days:days(offer.from,offer.to).length};
+ if(isPendingAssignment(offer))return {kind:'work',paid_minutes:null,presence_minutes:null,overtime:null,shortfall:null,night:null,allowances_known:false,allowances:[],unassigned:true};
  const row=workRow(offer), totals=shiftTotals(row);
  const flags=offer.outside_catalog?{}:suggestedAllowances({code:offer.code,date:offer.from,qualification,paidMinutes:offer.paid_minutes,template:shiftTemplate(offer.code,offer.from)});
  return {kind:'work',paid_minutes:offer.paid_minutes,presence_minutes:interval(row)[1]-interval(row)[0],overtime:totals.overtime_gross,shortfall:totals.shortfall,night:totals.night,...(offer.outside_catalog?{allowances_known:false}:{}),allowances:allowanceItems.filter(x=>flags[x.id]).map(x=>x.label||x.etichetta||x.id)};
@@ -147,7 +157,7 @@ export function exchangeComparison(offered,incoming,qualification,rest=null){
   before.push(restRow(incoming.from,rest.own));after.push(restRow(offered.from,rest.own));
   result.rest=rest;
  }
- const keys=['worked_actual','paid_total','overtime_gross','shortfall','compensatory','overtime_ferial','overtime_festive','overtime','night','night_ferial','festive_night','festive_work','festive_work_days','holiday_not_enjoyed','sunday_work_days','rests','comp_rests'];
+ const keys=['worked_actual','paid_total','overtime_gross','shortfall','compensatory','overtime_ferial','overtime_festive','overtime','night','night_ferial','festive_night','festive_work','festive_work_days','holiday_not_enjoyed','sunday_work_days','rests','comp_rests','unassigned_days'];
  const totals=list=>{const t=sumTotals(list);return Object.fromEntries(keys.map(k=>[k,t[k]]));};
  const compare=(a,b)=>{const current=totals(a),proposed=totals(b);return {current,proposed,delta:Object.fromEntries(keys.map(k=>[k,proposed[k]-current[k]]))};};
  result.impact=compare(before,after);

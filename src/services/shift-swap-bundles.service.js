@@ -1,3 +1,4 @@
+import {isPendingAssignment,assignmentDescription} from '../../public/js/shift-assignment.js';
 // Package negotiation engine. Existing calendar and roster primitives are injected
 // by shift-swaps.service; no independent payroll or recurrence implementation.
 import db from '../config/database.js';
@@ -105,6 +106,16 @@ export function makeBundleEngine(d){
   const actual=snapshot(id,expected.offer.from,expected.source);
   if(actual.stamp!==expected.stamp||reviewToken(actual.offer)!==reviewToken(expected.offer))fail('Una giornata è cambiata: prepara una nuova proposta.');
  }
+ function assignmentChanged(t,exchanges=parse(t.exchanges_json)){
+  if(!['pending','agreed','approved'].includes(t.status))return false;
+  for(const x of exchanges)for(const side of ['a','b']){
+   const expected=x[side];
+   if(!isPendingAssignment(expected?.offer))continue;
+   try{assertFresh(t[side+'_id'],expected);}catch(e){if(!e.swapStatus)throw e;return true;}
+  }
+  return false;
+ }
+ const assignmentChangedMessage='Una giornata DA ASS è cambiata o non è più disponibile. Ritira la pratica e invia una nuova proposta sui dati aggiornati. Serve una nuova accettazione. Nessun calendario aggiornato.';
  const cleared=JSON.stringify(Object.fromEntries([...allowanceIds].map(k=>[k,0])));
  function restNext(row,kind){return {...row,kind,code:kind==='comp_rest'?'Riposo compensativo':'Riposo',start_time:'00:00',end_time:'00:00',paid_minutes:0,extras_json:cleared,series_id:null,break_start:null,break_end:null};}
  function plan(t,id,exchanges,options={},withTotals=true){
@@ -121,7 +132,7 @@ export function makeBundleEngine(d){
    assertFresh(id,own);
    if(x.a_date!==x.b_date)assertFresh(id,ownRest);
    const off=own.offer,incoming=inc.offer;
-   if(!validateShift(workRow(incoming))||!safetyInterval(workRow(incoming)))fail('Orari ricevuti non validi.');
+   if(!validateShift(workRow(incoming))||!isPendingAssignment(incoming)&&!safetyInterval(workRow(incoming)))fail('Orari ricevuti non validi.');
    lockCheck(id,off,incoming,t.id);
    const before=one(off.from),target=one(incoming.from);
    const setting=options[incoming.from]||{},flags=extrasOf(setting);
@@ -162,6 +173,7 @@ export function makeBundleEngine(d){
  }
  function planInput(id,body){
   const prior=body.thread_id?thread(id,body.thread_id):null;
+  if(prior&&assignmentChanged(prior))fail(assignmentChangedMessage,409);
   if(prior&&(body.id!==prior.id||prior.status!=='pending'||expired(prior)||body.revision!==prior.revision))fail('La proposta è cambiata o non è più modificabile.');
   const peer=prior?peerId(prior,id):peerByKey(id,body.peer);
   const [me,otherUser]=assertPair(id,peer);
@@ -253,7 +265,7 @@ export function makeBundleEngine(d){
   const exchanges=parse(t.exchanges_json),s=side(t,id);
   let comparison=null;
   if(['pending','agreed','approved'].includes(t.status)&&!expired(t)&&exchanges.every(complete))try{const p=plan(t,id,exchanges,ownConfirmedOptions(t,id),true);comparison={impact:p.impact,months:p.months};}catch(e){if(!e.swapStatus)throw e;}
-  return {id:t.id,revision:t.revision,peer:{key:contactKey(peer.id),...name(peer)},origin:t.origin,status:expired(t)?'expired':t.status,bucket:bucket(t,id),mine_author:t.author_id===id,sender:t.sender_id===id,sender_name:name(enabled(t.sender_id)).name,complete:exchanges.every(complete),exchanges:exchanges.map(x=>orient(t,x,id)),comparison,allowance_items:allowanceItems,offer_id:t.offer_id||null,mail_sent:!!t.mail_sent,cc_allowed:!!t.cc_allowed,outcome:t['outcome_'+s],other_outcome:t['outcome_'+other(s)],confirmed:t.status==='completed'||!!t['confirm_'+s],other_confirmed:t.status==='completed'||!!t['confirm_'+other(s)],created_at:t.updated_at};
+  return {id:t.id,revision:t.revision,assignment_changed:assignmentChanged(t,exchanges),peer:{key:contactKey(peer.id),...name(peer)},origin:t.origin,status:expired(t)?'expired':t.status,bucket:bucket(t,id),mine_author:t.author_id===id,sender:t.sender_id===id,sender_name:name(enabled(t.sender_id)).name,complete:exchanges.every(complete),exchanges:exchanges.map(x=>orient(t,x,id)),comparison,allowance_items:allowanceItems,offer_id:t.offer_id||null,mail_sent:!!t.mail_sent,cc_allowed:!!t.cc_allowed,outcome:t['outcome_'+s],other_outcome:t['outcome_'+other(s)],confirmed:t.status==='completed'||!!t['confirm_'+s],other_confirmed:t.status==='completed'||!!t['confirm_'+other(s)],created_at:t.updated_at};
  }
  function list(id){
   const me=assertMe(id);
@@ -265,6 +277,11 @@ export function makeBundleEngine(d){
    if(body.revision!==t.revision)fail('La revisione è cambiata. Riapri la pratica.');
    if(expired(t))fail('Una delle giornate è trascorsa.');
    const a=body.action;
+   if(assignmentChanged(t,x)){
+    if(a!=='cancel')fail(assignmentChangedMessage,409);
+    prepare("UPDATE shift_swap_threads SET status='cancelled',updated_at=CURRENT_TIMESTAMP WHERE id=?").run(t.id);
+    const next=get(t.id);addEvent(next,id,'cancel');return view(id,next);
+   }
    if(a==='accept'){
     if(t.status==='agreed'&&t.author_id!==id)return view(id,t);
     if(t.status!=='pending'||t.author_id===id||!x.every(complete))fail('La proposta deve essere completa e accettata dal destinatario.');
@@ -292,7 +309,7 @@ export function makeBundleEngine(d){
   })();
  }
  const civil=date=>date.slice(8,10)+'/'+date.slice(5,7)+'/'+date.slice(0,4);
- const describe=o=>o.kind==='comp_rest'?'RC':o.kind==='rest'?'R':o.code+' ('+o.start_time+'–'+o.end_time+')';
+ const describe=o=>o.kind==='comp_rest'?'RC':o.kind==='rest'?'R':isPendingAssignment(o)?assignmentDescription(o.code):o.code+' ('+o.start_time+'–'+o.end_time+')';
  function publicChanges(t){
   const names=[name(enabled(t.a_id)).name,name(enabled(t.b_id)).name];
   return parse(t.exchanges_json).flatMap(x=>{
@@ -304,6 +321,7 @@ export function makeBundleEngine(d){
  function mail(id,tid){
   const t=thread(id,tid);
   if(t.sender_id!==id||!['agreed','approved'].includes(t.status)||expired(t))fail('Bozza non disponibile.',403);
+  if(assignmentChanged(t))fail(assignmentChangedMessage,409);
   const blocks=publicChanges(t),count=parse(t.exchanges_json).length;
   const dates=blocks.map(x=>civil(x.date));
   const dateLabel=dates.length===2&&dates[0].slice(3)===dates[1].slice(3)?dates[0].slice(0,2)+' e '+dates[1]:dates.join(' e ');
@@ -319,6 +337,7 @@ export function makeBundleEngine(d){
   if(t.revision!==body.revision)fail('La revisione è cambiata. Riapri la pratica.');
   if(!['agreed','approved'].includes(t.status)||expired(t)||!canCalendar(t.a_id)||!canCalendar(t.b_id))fail('Accordo o consensi non più validi. Nessun calendario aggiornato.');
   const x=parse(t.exchanges_json);
+  if(assignmentChanged(t,x))fail(assignmentChangedMessage,409);
   // Only the sender may edit their own options; the other account's choices
   // come exclusively from its previously authenticated confirmation, if any.
   const own=body.options===undefined?ownConfirmedOptions(t,id):body.options;

@@ -1,3 +1,4 @@
+import {isPendingAssignment,isUnassignedCode,assignmentDescription} from '../../public/js/shift-assignment.js';
 import { makeBundleEngine } from './shift-swap-bundles.service.js';
 import { matchesTime } from '../../public/js/shift-swap-time.js';
 import { preferredShiftColor } from './user-preferences.js';
@@ -63,7 +64,9 @@ const publicReq=(r,u)=>({id:r.id,owner:name(u),offer:parse(r.offer_json),wanted:
 function calendarOffer(row,today=todayRome()){
  if(!row||row.kind!=='work'||!validateShift(row))return null;
  const template=normalizeOffer({kind:'work',from:row.shift_date,code:row.code},today);
- if(!safetyInterval(row))return null;
+ if(isPendingAssignment(row))return template;
+ // A historical timed record with the now-reserved code must be corrected before sharing.
+ if(isUnassignedCode(row.code)||!safetyInterval(row))return null;
  if(!template){
   if(row.shift_date<=today||row.shift_date>addDays(today,366)||shiftTemplate(String(row.code).trim().toUpperCase(),row.shift_date))return null;
   return {kind:'work',from:row.shift_date,to:row.shift_date,code:outsideCode,start_time:row.start_time,end_time:row.end_time,paid_minutes:row.paid_minutes,line:'',pontile:'',cavana:'',calendar_actual:true,outside_catalog:true};
@@ -223,7 +226,7 @@ function projectedRows(id,from,to,stored,stats=null){
    const delta=(Date.parse(date+'T12:00:00Z')-Date.parse(rule.start_date+'T12:00:00Z'))/86400000;
    if(delta%rule.interval_days||storedKeys.has(rule.series_id+'|'+date)||excepted.has(date))continue;
    let row={...template,shift_date:date,series_id:rule.series_id,id:'projected:'+rule.series_id+':'+date};
-   if(rule.follow_catalog&&row.kind==='work'){
+   if(rule.follow_catalog&&row.kind==='work'&&!isPendingAssignment(row)){
     const t=shiftTemplate(row.code,date);if(!t){if(stats)stats.unavailable++;continue;}
     row={...row,start_time:t.inizio,end_time:t.fine,paid_minutes:minutes(t.ore_retribuite)};
    }
@@ -482,7 +485,7 @@ export function swapMailDraft(id,pid){
  if(typeof cc!=='string'||cc.length>254||!/^[^\s@,;<>?&#%]+@[^\s@,;<>?&#%]+\.[^\s@,;<>?&#%]+$/.test(cc))fail('Indirizzo del collega non valido. Usa il riepilogo da copiare.');
  const a=enabled(r.owner_id),b=enabled(p.proposer_id),off=parse(r.offer_json),inc=parse(p.offer_json),terms=proposalRestTerms(r,p);
  const person=u=>u.nome+' '+u.cognome,date=d=>d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4);
- const shift=o=>o.code+' ('+o.start_time+'–'+o.end_time+(o.end_time<=o.start_time?' del giorno successivo':'')+')';
+ const shift=o=>isPendingAssignment(o)?assignmentDescription(o.code):o.code+' ('+o.start_time+'–'+o.end_time+(o.end_time<=o.start_time?' del giorno successivo':'')+')';
  const rest=k=>k==='comp_rest'?'Riposo compensativo':'Riposo ordinario';
  const lines=terms?[date(off.from)+': '+person(a)+' da '+shift(off)+' a '+rest(terms.owner)+'; '+person(b)+' da '+rest(terms.proposer)+' a '+shift(off)+'.',date(inc.from)+': '+person(a)+' da '+rest(terms.owner)+' a '+shift(inc)+'; '+person(b)+' da '+shift(inc)+' a '+rest(terms.proposer)+'.']:[date(off.from)+': '+person(a)+' da '+shift(off)+' a '+shift(inc)+'.',date(off.from)+': '+person(b)+' da '+shift(inc)+' a '+shift(off)+'.'];
  return {to:'cambioturno@alilaguna.it',cc,subject:'Richiesta '+(terms?'cambio riposo':'cambio turno')+' – '+[...new Set([off.from,inc.from])].sort().map(date).join(' e '),body:['Buongiorno,','','chiediamo l’autorizzazione al seguente cambio, concordato tra entrambi i colleghi:','',...lines,'','Restiamo in attesa di conferma.','Grazie e cordiali saluti.','',person(state.sender_is_owner?a:b)].join('\r\n')};
@@ -544,7 +547,7 @@ function calendarPlan(id,pid,options={}){
  const original=parse(own?r.offer_json:p.offer_json),incoming=parse(own?p.offer_json:r.offer_json);
  if(original.kind!=='work'||incoming.kind!=='work')fail('Ferie programmate: verifica il nuovo prospetto e aggiorna manualmente le singole giornate.');
  if(original.from<=todayRome()||incoming.from<=todayRome())fail('Date già iniziate: aggiorna manualmente il calendario.');
- if(!validateShift(workRow(incoming))||!safetyInterval(workRow(incoming)))fail('Orari ricevuti non validi: verifica il prospetto autorizzato.');
+ if(!validateShift(workRow(incoming))||!isPendingAssignment(incoming)&&!safetyInterval(workRow(incoming)))fail('Orari ricevuti non validi: verifica il prospetto autorizzato.');
  if(!incoming.outside_catalog&&!incoming.calendar_actual&&!same(normalizeOffer(incoming),incoming))fail('Prospetto modificato: aggiorna manualmente dopo verifica.');
  let sources=parse(own?r.source_json:p.source_json);
  if(!sources.length)sources=sourceFor(id,original,true);

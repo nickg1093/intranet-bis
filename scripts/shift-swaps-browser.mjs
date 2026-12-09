@@ -470,5 +470,97 @@ try{
   await p.locator('#swap-review-confirm').click();await p.locator('#swap-editor').waitFor({state:'hidden'});assert.deepEqual(rows(),before);
   console.log('TWO_DATE_UNSHARED_OK: R/RC reali, ingresso dal Calendario, seconda data vuota, dati privati non dedotti, proposta senza scritture calendario');
  }finally{await restCtx.close();}
+
+ // DA ASS: real browser save, detail, shared roster, acceptance and final update.
+ const daA=insert.run('SWDAA','Demo','Assegnazione','da-a@example.invalid',bcrypt.hashSync('Password!8',4)).lastInsertRowid;
+ const daB=insert.run('SWDAB','Demo','Collega','da-b@example.invalid',bcrypt.hashSync('Password!8',4)).lastInsertRowid;
+ for(const id of [daA,daB]){
+  db.prepare('INSERT INTO privacy_events(user_id,purpose,choice,version,policy_hash,policy_text) VALUES(?,?,?,?,?,?)').run(id,'calendar','accept',policies.calendar.version,policyHash('calendar'),JSON.stringify(policies.calendar));
+  recordSwapConsent(id,'accept',swapPolicy.version,swapPolicyHash);recordContactConsent(id,'accept',contactPolicy.version,contactPolicyHash);
+ }
+ insertShift.run(daB,'2026-12-10','LAA2','work','10:15','18:10',445,'');
+ const contexts=[];
+ try{
+  for(const [matricola,theme] of [['SWDAA','dark'],['SWDAB','light']]){
+   const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,colorScheme:theme,serviceWorkers:'block'});contexts.push(ctx);
+   await ctx.addInitScript(date=>{const Native=Date;globalThis.Date=class extends Native{constructor(...a){super(...(a.length?a:[date]));}static now(){return date;}};},date);
+   await mockShell(ctx);assert.equal((await ctx.request.post(base+'/api/auth/login',{data:{matricola,password:'Password!8'}})).status(),200);
+  }
+  const pa=await contexts[0].newPage(),pb=await contexts[1].newPage();pa.setDefaultTimeout(15000);pb.setDefaultTimeout(15000);
+  await pa.goto(base+'/?view=turni');
+  await pa.locator('#shift-add').click();
+  await pa.locator('#shift-date').fill('10/12/2026');await pa.locator('#shift-date').dispatchEvent('change');
+  await pa.locator('#shift-code').fill('DA ASS');await pa.locator('#shift-code-options').getByRole('option',{name:'DA ASS · Da assegnare',exact:true}).click();
+  assert.equal(await pa.locator('#shift-start').isHidden(),true);assert.equal(await pa.locator('#shift-end').isHidden(),true);assert.equal(await pa.locator('#shift-paid').isHidden(),true);
+  await pa.locator('#shift-assignment-status').waitFor();
+  await pa.screenshot({path:path.join(output,'da-ass-editor.png'),fullPage:true});
+  await pa.locator('#shift-form').getByRole('button',{name:'Salva turno',exact:true}).click();await pa.locator('#shift-review-modal').waitFor();
+  assert.match(await pa.locator('#shift-review-data').innerText(),/Orario da assegnare/);
+  await pa.locator('#shift-review-confirm').click();await pa.locator('#shift-review-modal').waitFor({state:'hidden'});
+  const chip=page=>page.locator('#shift-calendar [data-date="2026-12-10"] .shift-chip');
+  await chip(pa).waitFor();assert.match(await chip(pa).innerText(),/DA ASS/);
+  await chip(pa).click();await pa.locator('#shift-detail').getByText('Orario da assegnare',{exact:true}).waitFor();assert.equal(await pa.locator('#shift-report-missing').isHidden(),true);
+  await pa.screenshot({path:path.join(output,'da-ass-calendario.png'),fullPage:true});
+  rosterChoice(daB,{choice:'accept',version:rosterPolicy.version,hash:rosterPolicyHash});
+  await pa.locator('#shift-preview-swap-start').click();
+  const daEntry=pa.locator('#swap-bundle-panel');await daEntry.getByRole('button',{name:/Proponi a un collega/}).click();await daEntry.getByRole('button',{name:'Demo Collega',exact:true}).click();
+  await daEntry.getByRole('button',{name:'Verifica proposta',exact:true}).click();await pa.locator('#swap-review-modal').waitFor();
+  assert.match(await pa.locator('#swap-review-comparison').innerText(),/DA ASS/);assert.match(await pa.locator('#swap-review-comparison').innerText(),/Orario da assegnare/);
+  await pa.screenshot({path:path.join(output,'da-ass-riepilogo-cambio.png'),fullPage:true});
+  await pa.locator('#swap-review-confirm').click();await pa.locator('#swap-editor').waitFor({state:'hidden'});
+  const tid=db.prepare('SELECT id FROM shift_swap_threads WHERE a_id=? AND b_id=?').get(daA,daB).id;
+  await pb.goto(base+'/cambi');await pb.locator('#swap-main').waitFor();await pb.locator('#swap-tab-mine').click();
+  const otherCard=pb.locator('[data-proposal-id="'+tid+'"]');await otherCard.getByRole('button',{name:'Controlla e accetta',exact:true}).click();await pb.locator('#swap-review-confirm').click();await pb.locator('#swap-review-modal').waitFor({state:'hidden'});
+  await refreshFromFocus(pa);await pa.locator('[data-practice=todo]').click();
+  const ownCard=pa.locator('[data-proposal-id="'+tid+'"]');await ownCard.getByRole('button',{name:'Prepara email',exact:true}).click();assert.match(await pa.locator('#swap-review-comparison textarea').inputValue(),/DA ASS \(orario da assegnare\)/);
+  await pa.locator('#swap-review-cancel').click();await ownCard.getByRole('button',{name:'Ho inviato l’email e confermo il cambio',exact:true}).click();await pa.locator('#swap-review-modal').waitFor();
+  await pa.locator('#swap-review-confirm').click();await pa.locator('#swap-review-modal').waitFor({state:'hidden'});
+  for(const [page,code,file] of [[pa,'LAA2','da-ass-calendario-cedente.png'],[pb,'DA ASS','da-ass-calendario-ricevente.png']]){
+   await page.goto(base+'/?view=turni');await chip(page).waitFor();assert.match(await chip(page).innerText(),new RegExp(code));await chip(page).click();await page.screenshot({path:path.join(output,file),fullPage:true});
+  }
+  const received=db.prepare('SELECT code,start_time,end_time,paid_minutes FROM personal_shifts WHERE user_id=? AND shift_date=?').get(daB,'2026-12-10');
+  assert.deepEqual(received,{code:'DA ASS',start_time:null,end_time:null,paid_minutes:null});
+  await pb.locator('#shift-preview-edit').click();await pb.locator('#shift-code').fill('LAA2');await pb.locator('#shift-code-options').getByRole('option').filter({hasText:'LAA2'}).first().click();assert.equal(await pb.locator('#shift-start').isVisible(),true);assert.equal(await pb.locator('#shift-start').inputValue(),'10:15');
+  await pb.locator('#shift-form').getByRole('button',{name:'Salva turno',exact:true}).click();
+  await pb.locator('#shift-review-modal').waitFor();
+  assert.match(await pb.locator('#shift-review-data').innerText(),/LAA2/);
+  await pb.locator('#shift-review-confirm').click();await pb.locator('#shift-review-modal').waitFor({state:'hidden'});
+  await chip(pb).waitFor();assert.match(await chip(pb).innerText(),/LAA2/);
+  assert.equal(db.prepare("SELECT count(*) n FROM personal_shifts WHERE user_id=? AND shift_date='2026-12-10'").get(daB).n,1);
+  assert.equal(db.prepare("SELECT start_time FROM personal_shifts WHERE user_id=? AND shift_date='2026-12-10'").get(daB).start_time,'10:15');
+  // Additional paths using real browser controls, not synthetic response payloads.
+  insertShift.run(daA,'2026-12-14','DA ASS','work',null,null,null,'');
+  insertShift.run(daB,'2026-12-14','LAA2','work','10:15','18:10',445,'');
+  insertShift.run(daA,'2026-12-18','LAA2','work','10:15','18:10',445,'');
+  insertShift.run(daB,'2026-12-18','DA ASS','work',null,null,null,'');
+  const {syncAutoRoster}=await import('../src/services/shift-swaps.service.js');
+  syncAutoRoster(daB);
+  await pa.goto(base+'/?view=turni');
+  await pa.locator('#shift-calendar [data-date="2026-12-14"] .shift-chip').click();await pa.locator('#shift-preview-swap-start').click();
+  await daEntry.getByRole('button',{name:/Offri un turno/}).click();await pa.locator('#swap-form').waitFor();
+  await pa.locator('#swap-entry-summary').getByText(/DA ASS/).waitFor();
+  assert.equal(await pa.locator('#swap-offer-start-wrap').isHidden(),true);
+  await pa.locator('#swap-submit').click();await pa.locator('#swap-review-modal').waitFor();
+  assert.match(await pa.locator('#swap-review-data').innerText(),/DA ASS \(orario da assegnare\)/);
+  await pa.locator('#swap-review-confirm').click();await pa.locator('#swap-editor').waitFor({state:'hidden'});
+  const boardId=db.prepare("SELECT id FROM shift_swap_requests WHERE owner_id=? AND json_extract(offer_json,'$.from')='2026-12-14'").get(daA).id;
+  await pa.goto(base+'/cambi?richiesta='+boardId);const copy=pa.getByRole('button',{name:'Copia per WhatsApp',exact:true});await copy.waitFor();
+  await pa.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__daCopy=text;}}});});
+  await copy.click();assert.match(await pa.evaluate(()=>window.__daCopy),/DA ASS \(orario da assegnare\)/);
+  await pb.goto(base+'/cambi?richiesta='+boardId);await pb.getByRole('button',{name:'Proponi cambio',exact:true}).click();
+  const boardEntry=pb.locator('#swap-bundle-panel');await boardEntry.getByRole('button',{name:'Verifica proposta',exact:true}).click();await pb.locator('#swap-review-modal').waitFor();
+  assert.match(await pb.locator('#swap-review-comparison').innerText(),/DA ASS/);await pb.screenshot({path:path.join(output,'da-ass-bacheca-ricevi.png'),fullPage:true});
+  await pb.locator('#swap-review-cancel').click();await boardEntry.getByRole('button',{name:'Annulla',exact:true}).click();
+  await pa.goto(base+'/cambi');await pa.locator('#swap-tab-roster').click();await pa.locator('[data-roster-mode=month]').click();
+  const pendingCell=pa.getByRole('button',{name:/Proponi cambio con Demo Collega il 18\/12\/2026, DA ASS/});
+  await pendingCell.waitFor();assert.ok(await pendingCell.isEnabled());
+  await pa.locator('#swap-roster-filters-open').click();await pa.locator('#swap-roster-start').fill('06:00');await pa.locator('#swap-roster-start').dispatchEvent('change');
+  await pa.locator('.swap-sheet-footer').getByRole('button',{name:'Chiudi',exact:true}).click();assert.equal(await pendingCell.isEnabled(),false);
+  await pa.locator('#swap-roster-filters-open').click();await pa.locator('#swap-roster-clear-filters').click();await pa.locator('.swap-sheet-footer').getByRole('button',{name:'Chiudi',exact:true}).click();
+  assert.equal(await pendingCell.isEnabled(),true);await pendingCell.click();
+  await daEntry.getByRole('button',{name:'Verifica proposta',exact:true}).click();await pa.locator('#swap-review-modal').waitFor();
+  assert.match(await pa.locator('#swap-review-comparison').innerText(),/DA ASS/);await pa.screenshot({path:path.join(output,'da-ass-prospetto-ricevi.png'),fullPage:true});
+  console.log('DA_ASS_BROWSER_OK');
+ }finally{for(const ctx of contexts)await ctx.close();}
  console.log('SWAP_BROWSER_OK: 8 viewport/theme combinations, privacy, shared roster, single calendar action, three entry modes, multiple exchanges, revised acceptance and two-calendar transaction');
 }finally{await browser.close();await new Promise(r=>server.close(r));db.close();await rm(dir,{recursive:true,force:true});}

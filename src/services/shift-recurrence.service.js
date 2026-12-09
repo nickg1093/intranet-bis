@@ -1,3 +1,4 @@
+import {isPendingAssignment} from '../../public/js/shift-assignment.js';
 // Shared, bounded date projection: no writes or payroll calculations.
 import {addDays,minutes} from './shift-math.js';
 import {shiftTemplate} from './shift-catalog.service.js';
@@ -8,6 +9,7 @@ export function* ruleDates(rule,from,to){
  for(let date=addDays(rule.start_date,count*rule.interval_days);date<=to&&(!rule.until_date||date<=rule.until_date);date=addDays(date,rule.interval_days))yield date;
 }
 export function fromCatalog(shift,date){
+ if(isPendingAssignment(shift))return {...shift,shift_date:date};
  const template=shiftTemplate(shift.code,date);if(!template)return null;
  if(shift.kind!=='work')return {...shift,shift_date:date};
  return {...shift,shift_date:date,start_time:template.inizio,end_time:template.fine,paid_minutes:minutes(template.ore_retribuite)};

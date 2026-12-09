@@ -1,3 +1,4 @@
+import {isPendingAssignment} from '../../public/js/shift-assignment.js';
 // Conteggio delle durate in minuti interi: evita errori dei numeri decimali.
 // Come nel foglio Excel: ore notturne dall'intervallo, ore del prospetto per
 // il totale giornaliero, e compensazione mensile delle giornate sotto 6h30.
@@ -53,6 +54,7 @@ export function isFestive(date) {
   return holiday(date) !== null;
 }
 export function validateShift(input) {
+  if(isPendingAssignment(input))return validDate(input.shift_date)&&typeof input.note==='string'&&input.note.length<=500&&input.break_start==null&&input.break_end==null;
   if (input.kind && !['work', 'missed_rest'].includes(input.kind)) return Object.hasOwn(ABSENCE_KINDS, input.kind) && validDate(input.shift_date) &&
     input.code === ABSENCE_KINDS[input.kind] && input.paid_minutes === 0 &&
     typeof input.note === 'string' && input.note.length <= 500;
@@ -66,7 +68,7 @@ export function validateShift(input) {
 }
 export function shiftTotals(shift, regularMinutes = 390) {
   if (!validateShift(shift)) throw new Error('Turno non valido');
-  if (shift.kind && !['work', 'missed_rest'].includes(shift.kind)) return { worked: 0, night: 0, night_ferial: 0,
+  if (isPendingAssignment(shift)||shift.kind && !['work', 'missed_rest'].includes(shift.kind)) return { worked: 0, night: 0, night_ferial: 0,
     overtime: shift.kind === 'comp_rest' ? -regularMinutes : 0, compensatory: shift.kind === 'comp_rest' ? regularMinutes : 0,
     overtime_gross: 0, overtime_ferial: shift.kind === 'comp_rest' ? -regularMinutes : 0,
     overtime_festive: 0, shortfall: 0,
@@ -105,10 +107,11 @@ export function sumTotals(shifts, regularMinutes = 390) {
     compensatory: 0, overtime_ferial: 0, overtime_festive: 0, festive_night: 0,
     rests: 0, comp_rests: 0, holiday_not_enjoyed: 0, non_worked_days: 0,
     vacation_days: 0, absence_days: 0, leave_days: 0, sickness_days: 0, injury_days: 0, law104_days: 0,
-    missed_rest: 0, missed_rest_days: 0, festive_work: 0, festive_work_days: 0, sunday_work_days: 0 };
+    missed_rest: 0, missed_rest_days: 0, festive_work: 0, festive_work_days: 0, sunday_work_days: 0, unassigned_days:0 };
   const daily = new Map();
-  const days = new Map();
+  const days = new Map(), pendingDays=new Set();
   for (const shift of shifts) {
+    if(isPendingAssignment(shift)){if(!validateShift(shift))throw new Error('Turno non valido');pendingDays.add(shift.shift_date);continue;}
     const row = shiftTotals(shift, regularMinutes);
     // La durata deriva dagli orari; il totale retribuito usa invece i minuti
     // del prospetto o la riduzione inserita dall'utente. Include il mancato riposo.
@@ -162,5 +165,6 @@ export function sumTotals(shifts, regularMinutes = 390) {
   // sottrae 6h30 come richiesto dall'utente.
   result.overtime_ferial -= result.shortfall + result.compensatory;
   result.overtime = result.overtime_ferial + result.overtime_festive;
+  result.unassigned_days=pendingDays.size;
   return result;
 }

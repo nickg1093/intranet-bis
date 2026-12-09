@@ -5,6 +5,7 @@
  */
 import 'dotenv/config';
 import Database from 'better-sqlite3';
+import {DA_ASS} from '../../public/js/shift-assignment.js';
 import { swapSchemaObjects, swapSchema } from './shift-swaps-schema.js';
 import { mkdir } from 'node:fs/promises';
 import os from 'node:os';
@@ -40,6 +41,7 @@ const requiredSchemaObjects = new Set([
 const existingSchemaObjects = new Set(
   nativeDb.prepare("SELECT name FROM sqlite_master WHERE type IN ('table', 'index')").all().map(row => row.name)
 );
+const assignmentConstraint = `CHECK ((start_time IS NOT NULL AND end_time IS NOT NULL AND paid_minutes IS NOT NULL) OR (kind='work' AND upper(trim(code))='${DA_ASS}' AND start_time IS NULL AND end_time IS NULL AND paid_minutes IS NULL))`;
 const schemaNeedsMigration = [...requiredSchemaObjects].some(name => !existingSchemaObjects.has(name));
 nativeDb.exec(`
   CREATE TABLE IF NOT EXISTS users (
@@ -203,9 +205,9 @@ nativeDb.exec(`
     shift_date TEXT NOT NULL,
     code TEXT NOT NULL,
     kind TEXT NOT NULL DEFAULT 'work',
-    start_time TEXT NOT NULL,
-    end_time TEXT NOT NULL,
-    paid_minutes INTEGER NOT NULL,
+    start_time TEXT,
+    end_time TEXT,
+    paid_minutes INTEGER,
     break_start TEXT,
     break_end TEXT,
     note TEXT NOT NULL DEFAULT '',
@@ -213,7 +215,8 @@ nativeDb.exec(`
     series_id TEXT,
     color TEXT NOT NULL DEFAULT 'blue',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CHECK ((break_start IS NULL) = (break_end IS NULL))
+    CHECK ((break_start IS NULL) = (break_end IS NULL)),
+    ${assignmentConstraint}
   );
   CREATE TABLE IF NOT EXISTS machine_boats (
     service_date TEXT NOT NULL,
@@ -360,6 +363,30 @@ const chatColumns = new Set(nativeDb.prepare('PRAGMA table_info(boat_chat_messag
 const chatRepliesAdded = !chatColumns.has('reply_to');
 if (chatRepliesAdded) nativeDb.exec('ALTER TABLE boat_chat_messages ADD COLUMN reply_to INTEGER REFERENCES boat_chat_messages(id) ON DELETE SET NULL');
 if (shiftColorAdded) nativeDb.exec("ALTER TABLE personal_shifts ADD COLUMN color TEXT NOT NULL DEFAULT 'blue'");
+ // Preserve every existing row, ID, series, index, trigger and AUTOINCREMENT
+ // high-water mark. Historical timed entries are not silently rewritten.
+ const assignmentSchemaMigrated = nativeDb.prepare('PRAGMA table_info(personal_shifts)').all()
+   .some(c=>['start_time','end_time','paid_minutes'].includes(c.name)&&c.notnull);
+ if(assignmentSchemaMigrated) nativeDb.transaction(()=>{
+   const schema=nativeDb.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='personal_shifts'").get().sql;
+   const objects=nativeDb.prepare("SELECT sql FROM sqlite_master WHERE tbl_name='personal_shifts' AND type IN ('index','trigger') AND sql IS NOT NULL").all();
+   const columns=nativeDb.prepare('PRAGMA table_info(personal_shifts)').all().map(c=>'"'+c.name.replaceAll('"','""')+'"').join(',');
+   const sequence=nativeDb.prepare("SELECT seq FROM sqlite_sequence WHERE name='personal_shifts'").get()?.seq||0;
+   let definition=schema.replace(/^CREATE TABLE(?: IF NOT EXISTS)? "?personal_shifts"?/i,'CREATE TABLE personal_shifts_assignment_migration');
+   if(definition===schema)throw new Error('Schema calendario non riconosciuto');
+   definition=definition.replace(/\b(start_time\s+TEXT|end_time\s+TEXT|paid_minutes\s+INTEGER)\s+NOT NULL\b/gi,'$1');
+   definition=definition.replace(/\)\s*$/,`, ${assignmentConstraint})`);
+   nativeDb.exec(definition);
+   nativeDb.exec('INSERT INTO personal_shifts_assignment_migration ('+columns+') SELECT '+columns+' FROM personal_shifts');
+   nativeDb.exec('DROP TABLE personal_shifts; ALTER TABLE personal_shifts_assignment_migration RENAME TO personal_shifts;');
+   for(const {sql} of objects)nativeDb.exec(sql);
+   if(sequence){
+     const current=nativeDb.prepare("SELECT seq FROM sqlite_sequence WHERE name='personal_shifts'").get();
+     if(!current)nativeDb.prepare("INSERT INTO sqlite_sequence(name,seq) VALUES('personal_shifts',?)").run(sequence);
+     else if(current.seq<sequence)nativeDb.prepare("UPDATE sqlite_sequence SET seq=? WHERE name='personal_shifts'").run(sequence);
+   }
+   if(nativeDb.pragma('foreign_key_check').length)throw new Error('Relazioni calendario non valide dopo migrazione');
+ })();
 let absenceMigrated = false;
 if (!nativeDb.prepare("SELECT 1 FROM app_settings WHERE key='generic_absence_v1'").get()) {
   nativeDb.transaction(() => {
@@ -476,7 +503,7 @@ CREATE TABLE IF NOT EXISTS shift_catalog_reports (
 CREATE INDEX IF NOT EXISTS idx_catalog_reports_status ON shift_catalog_reports(status,id);
 `);
 let dirtyVersion = !existingSchemaObjects.has('tide_sensor_observations') || boatAttributesAdded || !existingSchemaObjects.has('user_ui_preferences') || !existingSchemaObjects.has('user_shift_colors') || !existingSchemaObjects.has('user_notice_preferences') || !existingSchemaObjects.has('privacy_notice_documents') || absenceMigrated || schemaNeedsMigration || boatSchemaNeedsMigration || boatFieldsAdded || userSchemaNeedsMigration || adminBootstrapped ||
-  !existingSchemaObjects.has('privacy_erasure_jobs') || !existingSchemaObjects.has('privacy_events') || !existingSchemaObjects.has('personal_shifts') || shiftKindAdded || shiftExtrasAdded || shiftColorAdded || chatRepliesAdded || !existingSchemaObjects.has('boat_chat_messages') || !existingSchemaObjects.has('shift_recurrence_rules') || chatImported ||
+  !existingSchemaObjects.has('privacy_erasure_jobs') || !existingSchemaObjects.has('privacy_events') || !existingSchemaObjects.has('personal_shifts') || shiftKindAdded || shiftExtrasAdded || shiftColorAdded || assignmentSchemaMigrated || chatRepliesAdded || !existingSchemaObjects.has('boat_chat_messages') || !existingSchemaObjects.has('shift_recurrence_rules') || chatImported ||
   assignmentHistoryMissing ? 1 : 0;
 let persistedVersion = 0;
 const persistedRef = { current: persistedVersion };
